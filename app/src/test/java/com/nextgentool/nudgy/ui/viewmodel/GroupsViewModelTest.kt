@@ -538,6 +538,63 @@ class GroupsViewModelTest {
         assertTrue(fake.sharedItems[entity.groupId]?.get(listId).isNullOrEmpty())
     }
 
+    // ---- Shared lists (micro-task 5) ----
+
+    @Test
+    fun `assignSharedListItem as a member assigns to any member`() = vmTest {
+        val created = groupRepository.createGroup(userId, "Creator", "DIU 41")
+        val entity = (created as GroupResult.Ok).value
+        val (listId, itemId) = seedSharedListWithItem(entity.groupId)
+        // user-2 is a member, not the creator — Q1=(a) says any
+        // member may assign (unlike group tasks, Q3=(b) creator-only).
+        setActiveUser("user-2")
+        val viewModel = buildViewModel()
+
+        viewModel.assignSharedListItem(entity.groupId, listId, itemId, "user-1")
+
+        val assigned = viewModel.observeSharedListItems(listId)
+            .first { it.single().assigneeUid == "user-1" }
+        assertEquals(itemId, assigned.single().id)
+        assertEquals(
+            "user-1",
+            fake.sharedItems[entity.groupId]?.get(listId)?.get(itemId)?.get("assigneeUid")
+        )
+    }
+
+    @Test
+    fun `addSharedListComment with a blank text emits the error`() = vmTest {
+        val viewModel = buildViewModel()
+        val created = viewModel.createGroup("DIU 41")
+        val entity = (created as GroupResult.Ok).value
+        val (listId, itemId) = seedSharedListWithItem(entity.groupId)
+        val errorDeferred = backgroundScope.async { viewModel.groupTaskError.first() }
+
+        viewModel.addSharedListComment(entity.groupId, listId, itemId, "   ")
+
+        assertEquals("মন্তব্য লেখো।", errorDeferred.await())
+        assertTrue(fake.sharedComments[itemId].isNullOrEmpty())
+    }
+
+    @Test
+    fun `deleteSharedListComment as the author removes it from the repo and the flow`() = vmTest {
+        val created = groupRepository.createGroup(userId, "Creator", "DIU 41")
+        val entity = (created as GroupResult.Ok).value
+        val (listId, itemId) = seedSharedListWithItem(entity.groupId)
+        val comment = (
+            groupRepository.addSharedListComment(
+                entity.groupId, listId, itemId, userId, "Creator", "Buy the low-fat one"
+            ) as GroupResult.Ok
+            ).value
+        val viewModel = buildViewModel()
+        // The comment landed in the local flow.
+        viewModel.observeSharedListComments(itemId).first { it.size == 1 }
+
+        viewModel.deleteSharedListComment(entity.groupId, listId, itemId, comment.id)
+
+        viewModel.observeSharedListComments(itemId).first { it.isEmpty() }
+        assertTrue(fake.sharedComments[itemId].isNullOrEmpty())
+    }
+
     @Test
     fun `refreshNotices returns the fresh list from the gateway`() = vmTest {
         val viewModel = buildViewModel()

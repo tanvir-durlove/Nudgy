@@ -8,6 +8,7 @@ import com.nextgentool.nudgy.auth.GroupAuth
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
+import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -194,6 +195,57 @@ class GroupsViewModel @Inject constructor(
         viewModelScope.launch {
             val result = groupRepository.deleteSharedListItem(
                 groupId, listId, userId, itemId
+            )
+            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+        }
+    }
+
+    /** The comments of one shared-list item, oldest first (live — the Room flow). */
+    fun observeSharedListComments(itemId: String): Flow<List<SharedListCommentEntity>> =
+        groupRepository.observeSharedListComments(itemId)
+
+    /**
+     * Shared lists (micro-task 5): ANY member may assign an item — to
+     * any member, or to themselves (Q1=(a)). This is a DELIBERATE
+     * deviation from group tasks, where only the creator may assign
+     * (Q3=(b), [assignGroupTask]); the repo enforces each rule. A null
+     * assignee unassigns. An Err surfaces on [groupTaskError].
+     */
+    fun assignSharedListItem(groupId: String, listId: String, itemId: String, assigneeUid: String?) {
+        viewModelScope.launch {
+            val result = groupRepository.assignSharedListItem(
+                groupId, listId, userId, itemId, assigneeUid
+            )
+            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+        }
+    }
+
+    /**
+     * Shared lists (micro-task 5, Q1=(a)): any member may comment.
+     * The repo enforces the blank-text + member guards; an Err
+     * surfaces on [groupTaskError] and the sheet field keeps its text
+     * (the sheet only clears the field when the new comment lands in
+     * the flow).
+     */
+    fun addSharedListComment(groupId: String, listId: String, itemId: String, text: String) {
+        viewModelScope.launch {
+            val result = groupRepository.addSharedListComment(
+                groupId, listId, itemId, userId, currentUser.displayName, text
+            )
+            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+        }
+    }
+
+    /**
+     * Shared lists (micro-task 5): only the author or the group
+     * creator may delete a comment — the repo enforces it (the sheet
+     * only shows the delete icon to those two). An Err surfaces on
+     * [groupTaskError].
+     */
+    fun deleteSharedListComment(groupId: String, listId: String, itemId: String, commentId: String) {
+        viewModelScope.launch {
+            val result = groupRepository.deleteSharedListComment(
+                groupId, listId, itemId, userId, commentId
             )
             if (result is GroupResult.Err) _groupTaskError.emit(result.message)
         }

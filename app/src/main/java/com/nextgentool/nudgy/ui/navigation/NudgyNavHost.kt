@@ -773,6 +773,12 @@ fun NudgyNavHost(
                 onAddSharedListItem = { groupId, listId, text -> groupsViewModel.addSharedListItem(groupId, listId, text) },
                 onToggleSharedListItem = { groupId, listId, item -> groupsViewModel.toggleSharedListItem(groupId, listId, item) },
                 onDeleteSharedListItem = { groupId, listId, itemId -> groupsViewModel.deleteSharedListItem(groupId, listId, itemId) },
+                // Shared lists (micro-task 5): the item sheet (Mark
+                // done / assign / comments / activity).
+                onObserveSharedListComments = { itemId -> groupsViewModel.observeSharedListComments(itemId) },
+                onAssignSharedListItem = { groupId, listId, itemId, assigneeUid -> groupsViewModel.assignSharedListItem(groupId, listId, itemId, assigneeUid) },
+                onAddSharedListComment = { groupId, listId, itemId, text -> groupsViewModel.addSharedListComment(groupId, listId, itemId, text) },
+                onDeleteSharedListComment = { groupId, listId, itemId, commentId -> groupsViewModel.deleteSharedListComment(groupId, listId, itemId, commentId) },
                 openGroupId = pendingOpenGroupId ?: searchOpenGroupId,
                 onOpenGroupIdConsumed = {
                     // Sprint 6-4 (step 2c) — the search tap's id is

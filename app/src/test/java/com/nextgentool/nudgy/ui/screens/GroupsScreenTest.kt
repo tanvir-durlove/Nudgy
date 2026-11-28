@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performTextInput
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
+import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -114,6 +115,13 @@ class GroupsScreenTest {
         onToggleSharedListItem: (String, String, SharedListItemEntity) -> Unit = { _, _, _ -> },
         onDeleteSharedListItem: (String, String, String) -> Unit = { _, _, _ -> },
         initialSelectedSharedList: SharedListEntity? = null,
+        // Shared lists (micro-task 5): the item sheet.
+        sharedListCommentsOverride: List<SharedListCommentEntity> = emptyList(),
+        sharedListCommentsFlowOverride: Flow<List<SharedListCommentEntity>>? = null,
+        onAssignSharedListItem: (String, String, String, String?) -> Unit = { _, _, _, _ -> },
+        onAddSharedListComment: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+        onDeleteSharedListComment: (String, String, String, String) -> Unit = { _, _, _, _ -> },
+        initialSheetSharedListItem: SharedListItemEntity? = null,
         onAssignGroupTask: (String, String, String?) -> Unit = { _, _, _ -> },
         onSendNotice: (String, String) -> Unit = { _, _ -> },
         onDeleteGroup: (String) -> Unit = {},
@@ -160,12 +168,17 @@ class GroupsScreenTest {
                     onAddSharedListItem = onAddSharedListItem,
                     onToggleSharedListItem = onToggleSharedListItem,
                     onDeleteSharedListItem = onDeleteSharedListItem,
+                    onObserveSharedListComments = { sharedListCommentsFlowOverride ?: flowOf(sharedListCommentsOverride) },
+                    onAssignSharedListItem = onAssignSharedListItem,
+                    onAddSharedListComment = onAddSharedListComment,
+                    onDeleteSharedListComment = onDeleteSharedListComment,
                     onSendNotice = onSendNotice,
                     onSignInClick = onSignInClick,
                     openGroupId = openGroupId,
                     prefillJoinCode = prefillJoinCode,
                     initialSelectedGroup = initialSelectedGroup,
-                    initialSelectedSharedList = initialSelectedSharedList
+                    initialSelectedSharedList = initialSelectedSharedList,
+                    initialSheetSharedListItem = initialSheetSharedListItem
                 )
             }
         }
@@ -927,6 +940,270 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("Ayesha created list \u201CMonthly shopping\u201D").assertExists()
         composeRule.onNodeWithText("Ayesha added \u201CMilk 2 L\u201D").assertExists()
         composeRule.onNodeWithText("Tanvir created list \u201COther list\u201D").assertDoesNotExist()
+    }
+
+    private fun sharedListComment(
+        id: String = "c-1",
+        authorUid: String = "user-1",
+        authorName: String = "Ayesha",
+        text: String = "Buy the low-fat one"
+    ) = SharedListCommentEntity(
+        id = id, itemId = "i-1", listId = "l-1", groupId = "g-1",
+        authorUid = authorUid, authorName = authorName, text = text,
+        createdAtEpochMillis = 1_700_000_000_000L
+    )
+
+    // ---- Shared lists (micro-task 5): the item sheet ----
+
+    @Test
+    fun `shared list item sheet shows title meta mark done assignee comments and activity`() {
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            activityOverride = listOf(
+                GroupActivityEntry(
+                    id = "a-1", groupId = "g-1", actorUid = "user-1", actorName = "Ayesha",
+                    type = GroupActivityType.LIST_ITEM_ADDED, itemId = "i-1",
+                    itemTitle = "Milk 2 L",
+                    createdAtEpochMillis = 1_700_000_000_000L
+                )
+            ),
+            sharedListItemsOverride = listOf(sharedListItem()),
+            sharedListCommentsOverride = listOf(sharedListComment()),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem()
+        )
+
+        composeRule.onNodeWithTag("shared_list_item_sheet_title").assertExists()
+        composeRule.onNodeWithText("Shared list · Monthly shopping · DIU 41 group").assertExists()
+        composeRule.onNodeWithText("Mark done").assertExists()
+        composeRule.onNodeWithText("Not assigned yet — anyone can take it.").assertExists()
+        composeRule.onNodeWithText("Buy the low-fat one").assertExists()
+        composeRule.onNodeWithTag("delete_shared_list_comment_c-1").assertExists()
+        composeRule.onNodeWithText("Comments").assertExists()
+        // "Activity history" renders in the detail AND the sheet (2);
+        // the activity sentence does too — the sheet contributes one.
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Activity history").fetchSemanticsNodes().size
+        )
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Ayesha added \u201CMilk 2 L\u201D")
+                .fetchSemanticsNodes().size
+        )
+        // No Attachments section (Q2, parked to Phase 2).
+        composeRule.onNodeWithText("Attachments").assertDoesNotExist()
+        composeRule.onNodeWithText("Attach a file").assertDoesNotExist()
+    }
+
+    @Test
+    fun `shared list item sheet mark done toggles through the callback`() {
+        val toggled = mutableListOf<Triple<String, String, SharedListItemEntity>>()
+        render(
+            groupTasksEnabled = true,
+            sharedListItemsOverride = listOf(sharedListItem()),
+            onToggleSharedListItem = { groupId, listId, item ->
+                toggled += Triple(groupId, listId, item)
+            },
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem()
+        )
+
+        composeRule.onNodeWithTag("shared_list_item_sheet_mark_done").performClick()
+        composeRule.waitForIdle()
+
+        // Compare ids only: sharedListItem() defaults createdAt/updatedAt
+        // to System.currentTimeMillis(), so two calls never equal.
+        assertEquals(
+            listOf(Triple("g-1", "l-1", "i-1")),
+            toggled.map { Triple(it.first, it.second, it.third.id) }
+        )
+    }
+
+    @Test
+    fun `shared list item sheet done item shows mark as not done`() {
+        val toggled = mutableListOf<String>()
+        render(
+            groupTasksEnabled = true,
+            sharedListItemsOverride = listOf(sharedListItem(done = true)),
+            onToggleSharedListItem = { _, _, item -> toggled += item.id },
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem(done = true)
+        )
+
+        composeRule.onNodeWithText("Mark as not done").assertExists()
+        composeRule.onNodeWithTag("shared_list_item_sheet_mark_done").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("i-1"), toggled)
+    }
+
+    @Test
+    fun `add shared list comment calls the callback and clears the field when it lands`() {
+        val added = mutableListOf<String>()
+        val commentsFlow = MutableStateFlow<List<SharedListCommentEntity>>(emptyList())
+        render(
+            groupTasksEnabled = true,
+            sharedListItemsOverride = listOf(sharedListItem()),
+            sharedListCommentsFlowOverride = commentsFlow,
+            onAddSharedListComment = { groupId, listId, itemId, text ->
+                added += "$groupId|$listId|$itemId|$text"
+            },
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem()
+        )
+
+        composeRule.onNodeWithTag("add_shared_list_comment_field").performScrollTo()
+        composeRule.onNodeWithTag("add_shared_list_comment_field").assertIsDisplayed()
+        composeRule.onNodeWithTag("add_shared_list_comment_field").performTextInput("Buy the low-fat one")
+        composeRule.onNodeWithTag("add_shared_list_comment_submit").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("g-1|l-1|i-1|Buy the low-fat one"), added)
+        // The comment has not landed in the flow yet, so the field keeps
+        // its text (the error case behaves the same — the field only
+        // clears on a real new row).
+        composeRule.onNodeWithTag("add_shared_list_comment_submit").assertIsEnabled()
+
+        commentsFlow.value = listOf(sharedListComment())
+        // The placeholder only renders when the field is empty, so
+        // waiting for it is waiting for the clear itself.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Add a comment…")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        // The field cleared once the comment landed, so Post is disabled.
+        composeRule.onNodeWithTag("add_shared_list_comment_submit").assertIsNotEnabled()
+    }
+
+    @Test
+    fun `delete comment icon shows only for the author or the creator`() {
+        // memberUser (user-2) wrote c-2 but not c-1 (by user-1) —
+        // only c-2 shows the icon.
+        render(
+            groupTasksEnabled = true,
+            sharedListItemsOverride = listOf(sharedListItem()),
+            sharedListCommentsOverride = listOf(
+                sharedListComment(),
+                sharedListComment(id = "c-2", authorUid = "user-2", authorName = "Tanvir", text = "Got it")
+            ),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem()
+        )
+
+        composeRule.onNodeWithTag("delete_shared_list_comment_c-1").assertDoesNotExist()
+        composeRule.onNodeWithTag("delete_shared_list_comment_c-2").assertExists()
+    }
+
+    @Test
+    fun `delete comment icon shows for the group creator on every comment`() {
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            sharedListItemsOverride = listOf(sharedListItem()),
+            sharedListCommentsOverride = listOf(
+                sharedListComment(),
+                sharedListComment(id = "c-2", authorUid = "user-2", authorName = "Tanvir", text = "Got it")
+            ),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem()
+        )
+
+        composeRule.onNodeWithTag("delete_shared_list_comment_c-1").assertExists()
+        composeRule.onNodeWithTag("delete_shared_list_comment_c-2").assertExists()
+    }
+
+    @Test
+    fun `shared list item assign picker assigns through the callback`() {
+        val assigned = mutableListOf<String>()
+        render(
+            groupTasksEnabled = true,
+            sharedListItemsOverride = listOf(sharedListItem()),
+            onAssignSharedListItem = { groupId, listId, itemId, assigneeUid ->
+                assigned += "$groupId|$listId|$itemId|${assigneeUid ?: "null"}"
+            },
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem()
+        )
+
+        composeRule.onNodeWithTag("shared_list_item_sheet_assign_open").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("assign_shared_list_item_dialog").assertExists()
+        composeRule.onNodeWithTag("assign_shared_list_item_member_row_user-2").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("g-1|l-1|i-1|user-2"), assigned)
+    }
+
+    @Test
+    fun `shared list item assign picker nobody unassigns`() {
+        val assigned = mutableListOf<String?>()
+        val item = sharedListItem().copy(assigneeUid = "user-1", assigneeName = "Ayesha")
+        render(
+            groupTasksEnabled = true,
+            sharedListItemsOverride = listOf(item),
+            onAssignSharedListItem = { _, _, _, assigneeUid -> assigned += assigneeUid },
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = item
+        )
+
+        composeRule.onNodeWithText("Assigned to Ayesha").assertExists()
+        composeRule.onNodeWithTag("shared_list_item_sheet_assign_open").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("assign_shared_list_item_member_row_nobody").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf<String?>(null), assigned)
+    }
+
+    @Test
+    fun `shared list item sheet activity shows only this items entries`() {
+        render(
+            groupTasksEnabled = true,
+            activityOverride = listOf(
+                GroupActivityEntry(
+                    id = "a-1", groupId = "g-1", actorUid = "user-1", actorName = "Ayesha",
+                    type = GroupActivityType.LIST_ITEM_ADDED, itemId = "i-1",
+                    itemTitle = "Milk 2 L",
+                    createdAtEpochMillis = 1_700_000_000_000L
+                ),
+                GroupActivityEntry(
+                    id = "a-2", groupId = "g-1", actorUid = "user-2", actorName = "Tanvir",
+                    type = GroupActivityType.LIST_ITEM_ADDED, itemId = "i-2",
+                    itemTitle = "Rice 10 kg",
+                    createdAtEpochMillis = 1_700_000_000_000L
+                )
+            ),
+            sharedListItemsOverride = listOf(
+                sharedListItem(),
+                sharedListItem(id = "i-2", text = "Rice 10 kg", addedByUid = "user-2")
+            ),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(),
+            initialSheetSharedListItem = sharedListItem()
+        )
+
+        // This item's entry renders in the detail AND the sheet (2);
+        // the other item's entry renders in the detail only (1).
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Ayesha added \u201CMilk 2 L\u201D")
+                .fetchSemanticsNodes().size
+        )
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("Tanvir added \u201CRice 10 kg\u201D")
+                .fetchSemanticsNodes().size
+        )
     }
 
     private fun groupEvent(
