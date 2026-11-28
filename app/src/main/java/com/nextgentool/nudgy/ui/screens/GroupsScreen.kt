@@ -82,6 +82,7 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
+import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -101,6 +102,7 @@ import com.nextgentool.nudgy.ui.sheets.CreateTaskSheet
 import com.nextgentool.nudgy.ui.sheets.EditTaskSheet
 import com.nextgentool.nudgy.ui.sheets.GroupScheduleSheet
 import com.nextgentool.nudgy.ui.sheets.GroupTaskDetailSheet
+import com.nextgentool.nudgy.ui.sheets.SharedListItemSheet
 import com.nextgentool.nudgy.ui.theme.NudgyAvatarPalettes
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
@@ -249,6 +251,13 @@ fun GroupsScreen(
     onAddSharedListItem: (groupId: String, listId: String, text: String) -> Unit = { _, _, _ -> },
     onToggleSharedListItem: (groupId: String, listId: String, item: SharedListItemEntity) -> Unit = { _, _, _ -> },
     onDeleteSharedListItem: (groupId: String, listId: String, itemId: String) -> Unit = { _, _, _ -> },
+    // Shared lists (micro-task 5): the item sheet — Mark done (the
+    // micro-task 4 toggle), assign (any member, Q1=(a)), comments,
+    // this item's activity. No attachments (Q2, parked to Phase 2).
+    onObserveSharedListComments: (itemId: String) -> Flow<List<SharedListCommentEntity>> = { flowOf(emptyList()) },
+    onAssignSharedListItem: (groupId: String, listId: String, itemId: String, assigneeUid: String?) -> Unit = { _, _, _, _ -> },
+    onAddSharedListComment: (groupId: String, listId: String, itemId: String, text: String) -> Unit = { _, _, _, _ -> },
+    onDeleteSharedListComment: (groupId: String, listId: String, itemId: String, commentId: String) -> Unit = { _, _, _, _ -> },
     // Sprint 5-3 — notification tap: opens the detail for this group
     // (the worker puts the group id in the launch intent; MainActivity
     // feeds it through NudgyApp → NavHost). Consumed once — even when
@@ -269,6 +278,10 @@ fun GroupsScreen(
     // initialSelectedGroup — CI opens the list detail through this
     // entry point; the row tap is verified on the device.
     initialSelectedSharedList: SharedListEntity? = null,
+    // Shared list item sheet entry (micro-task 5): same reason —
+    // CI opens the sheet through this entry point; the row tap is
+    // verified on the device.
+    initialSheetSharedListItem: SharedListItemEntity? = null,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -456,6 +469,16 @@ fun GroupsScreen(
             pendingSharedListItemTotal = null
         }
     }
+    // Shared lists (micro-task 5): the item sheet — opened by tapping
+    // an item row in the list detail; the comments are observed
+    // declaratively (same pattern as notices/activity).
+    var sheetSharedListItem by remember { mutableStateOf(initialSheetSharedListItem) }
+    val sheetSharedListItemId = sheetSharedListItem?.id
+    val sheetCommentsFlow = remember(sheetSharedListItemId) {
+        if (sheetSharedListItemId == null) flowOf(emptyList())
+        else onObserveSharedListComments(sheetSharedListItemId)
+    }
+    val sheetComments by sheetCommentsFlow.collectAsState(initial = emptyList())
     // Sprint 5-3 — notification tap: open the detail once the group
     // list has loaded (a stale id is consumed without opening).
     LaunchedEffect(openGroupId, groups) {
@@ -471,6 +494,7 @@ fun GroupsScreen(
         if (selected != null && groups.none { it.groupId == selected.groupId }) {
             selectedGroup = null
             selectedSharedList = null
+            sheetSharedListItem = null
         }
     }
 
@@ -1975,8 +1999,8 @@ fun GroupsScreen(
                 )
                 // Items card (prototype scr-shared-list): checkbox +
                 // text per row; done mirrors the group task row
-                // (muted + strikethrough). The row body tap is a
-                // no-op — the item sheet lands in micro-task 5.
+                // (muted + strikethrough). The row body tap opens the
+                // item sheet (micro-task 5).
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
@@ -2000,7 +2024,7 @@ fun GroupsScreen(
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .clickable { }
+                                        .clickable { sheetSharedListItem = item }
                                         .padding(vertical = 12.dp)
                                 ) {
                                     NudgyCheckbox(
@@ -2236,6 +2260,44 @@ fun GroupsScreen(
             onDismiss = { detailTask = null },
             onToggleComplete = { onToggleTask(it) }
         )
+    }
+    // Shared lists (micro-task 5): the item sheet — Mark done, assign
+    // (any member, Q1=(a)), comments, this item's activity. The live
+    // item row wins over the captured entity (a change on another
+    // device shows up while the sheet is open); the captured entity
+    // is the fallback when the item has not landed in the flow yet.
+    sheetSharedListItem?.let { sheetItem ->
+        val liveItem = sharedListItems.firstOrNull { it.id == sheetItem.id } ?: sheetItem
+        val sheetList = sharedLists.firstOrNull { it.id == liveItem.listId } ?: selectedSharedList
+        if (sheetList != null && activeGroup != null) {
+            SharedListItemSheet(
+                item = liveItem,
+                listName = sheetList.name,
+                groupName = activeGroup.name,
+                members = members,
+                comments = sheetComments,
+                activity = activity,
+                currentUserUid = user.uid,
+                groupCreatorUid = activeGroup.creatorUid,
+                onDismiss = { sheetSharedListItem = null },
+                onToggleDone = { onToggleSharedListItem(it.groupId, it.listId, it) },
+                onAssign = { assigneeUid ->
+                    onAssignSharedListItem(
+                        liveItem.groupId, liveItem.listId, liveItem.id, assigneeUid
+                    )
+                },
+                onAddComment = { text ->
+                    onAddSharedListComment(
+                        liveItem.groupId, liveItem.listId, liveItem.id, text
+                    )
+                },
+                onDeleteComment = { commentId ->
+                    onDeleteSharedListComment(
+                        liveItem.groupId, liveItem.listId, liveItem.id, commentId
+                    )
+                }
+            )
+        }
     }
     // Sprint 5-2 (feature 31, Q5=(a)): who completed this task — every
     // member sees the names. UIDs are resolved against the member list;
