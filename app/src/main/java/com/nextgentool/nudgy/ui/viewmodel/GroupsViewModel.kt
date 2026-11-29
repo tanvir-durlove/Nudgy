@@ -200,6 +200,19 @@ class GroupsViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Shared lists (micro-task 6): only the list creator or the group
+     * creator may delete a list — the repo enforces it (the screen
+     * only shows the delete icon to those two). An Err surfaces on
+     * [groupTaskError].
+     */
+    fun deleteSharedList(groupId: String, listId: String) {
+        viewModelScope.launch {
+            val result = groupRepository.deleteSharedList(groupId, userId, listId)
+            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+        }
+    }
+
     /** The comments of one shared-list item, oldest first (live — the Room flow). */
     fun observeSharedListComments(itemId: String): Flow<List<SharedListCommentEntity>> =
         groupRepository.observeSharedListComments(itemId)

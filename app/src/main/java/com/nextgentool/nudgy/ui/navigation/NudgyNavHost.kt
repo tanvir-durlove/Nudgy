@@ -773,6 +773,8 @@ fun NudgyNavHost(
                 onAddSharedListItem = { groupId, listId, text -> groupsViewModel.addSharedListItem(groupId, listId, text) },
                 onToggleSharedListItem = { groupId, listId, item -> groupsViewModel.toggleSharedListItem(groupId, listId, item) },
                 onDeleteSharedListItem = { groupId, listId, itemId -> groupsViewModel.deleteSharedListItem(groupId, listId, itemId) },
+                // Shared lists (micro-task 6): the list delete.
+                onDeleteSharedList = { groupId, listId -> groupsViewModel.deleteSharedList(groupId, listId) },
                 // Shared lists (micro-task 5): the item sheet (Mark
                 // done / assign / comments / activity).
                 onObserveSharedListComments = { itemId -> groupsViewModel.observeSharedListComments(itemId) },

@@ -286,85 +286,6 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
      *   decision). No snapshot listeners are added — the spec's
      *   sync is polling.
      */
-    private suspend fun pollSharedLists(
-        repo: GroupRepository,
-        prefs: android.content.SharedPreferences,
-        groupId: String,
-        now: Long
-    ) {
-        val lists = repo.querySharedLists(groupId)
-        repo.applyPolledSharedListDocs(groupId, lists, emptyList(), emptyList())
-        repo.reconcileSharedLists(groupId, lists.map { it.id }.toSet())
-
-        val itemsSeenKey = KEY_LAST_SEEN_SHARED_ITEMS_PREFIX + groupId
-        val lastSeenItems = prefs.getLong(itemsSeenKey, 0L)
-        val changedItems = mutableListOf<SharedListItemDoc>()
-        if (lastSeenItems == 0L) {
-            for (list in lists) {
-                changedItems += repo.querySharedListItemsSince(groupId, list.id, 0L)
-            }
-            prefs.edit().putLong(itemsSeenKey, now).apply()
-        } else {
-            for (list in lists) {
-                changedItems += repo.querySharedListItemsSince(groupId, list.id, lastSeenItems)
-            }
-            if (changedItems.isNotEmpty()) {
-                var maxUpdatedAt = lastSeenItems
-                for (doc in changedItems) {
-                    if (doc.updatedAtEpochMillis > maxUpdatedAt) {
-                        maxUpdatedAt = doc.updatedAtEpochMillis
-                    }
-                }
-                prefs.edit().putLong(itemsSeenKey, maxUpdatedAt).apply()
-            }
-        }
-        repo.applyPolledSharedListDocs(groupId, emptyList(), changedItems, emptyList())
-        val itemIdsByList = mutableMapOf<String, List<String>>()
-        for (list in lists) {
-            val remoteIds = repo.querySharedListItemIds(groupId, list.id)
-            repo.reconcileSharedListItems(list.id, remoteIds.toSet())
-            itemIdsByList[list.id] = remoteIds
-        }
-
-        val commentsSeenKey = KEY_LAST_SEEN_SHARED_COMMENTS_PREFIX + groupId
-        val lastSeenComments = prefs.getLong(commentsSeenKey, 0L)
-        val changedComments = mutableListOf<SharedListCommentDoc>()
-        if (lastSeenComments == 0L) {
-            for ((listId, itemIds) in itemIdsByList) {
-                for (itemId in itemIds) {
-                    changedComments += repo.querySharedListCommentsSince(
-                        groupId, listId, itemId, 0L
-                    )
-                }
-            }
-            prefs.edit().putLong(commentsSeenKey, now).apply()
-        } else {
-            for ((listId, itemIds) in itemIdsByList) {
-                for (itemId in itemIds) {
-                    changedComments += repo.querySharedListCommentsSince(
-                        groupId, listId, itemId, lastSeenComments
-                    )
-                }
-            }
-            if (changedComments.isNotEmpty()) {
-                var maxCreatedAt = lastSeenComments
-                for (doc in changedComments) {
-                    if (doc.createdAtEpochMillis > maxCreatedAt) {
-                        maxCreatedAt = doc.createdAtEpochMillis
-                    }
-                }
-                prefs.edit().putLong(commentsSeenKey, maxCreatedAt).apply()
-            }
-        }
-        repo.applyPolledSharedListDocs(groupId, emptyList(), emptyList(), changedComments)
-        for ((listId, itemIds) in itemIdsByList) {
-            for (itemId in itemIds) {
-                val remoteIds = repo.querySharedListCommentIds(groupId, listId, itemId)
-                repo.reconcileSharedListComments(itemId, remoteIds.toSet())
-            }
-        }
-    }
-
     private fun postSummaryNotification(
         context: Context,
         groupId: String,
@@ -419,6 +340,96 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
     }
 
     companion object {
+
+        /**
+         * Shared lists (micro-task 2/6): one tick's shared-list sync —
+         * full list fetch + reconcile, then since-queries for items and
+         * comments on their own watermarks (60s overlap in the gateway),
+         * then id-reconciles. Internal (not private) so
+         * [GroupPollWorkerTest] can drive the real orchestration against
+         * a fake gateway — doWork's guards (guest, inactive pause, night
+         * skip) are covered by the device test, like MorningBriefWorker.
+         * It takes no worker state, so it lives in the companion rather
+         * than needing a WorkManager instance to test.
+         */
+        internal suspend fun pollSharedLists(
+            repo: GroupRepository,
+            prefs: android.content.SharedPreferences,
+            groupId: String,
+            now: Long
+        ) {
+            val lists = repo.querySharedLists(groupId)
+            repo.applyPolledSharedListDocs(groupId, lists, emptyList(), emptyList())
+            repo.reconcileSharedLists(groupId, lists.map { it.id }.toSet())
+
+            val itemsSeenKey = KEY_LAST_SEEN_SHARED_ITEMS_PREFIX + groupId
+            val lastSeenItems = prefs.getLong(itemsSeenKey, 0L)
+            val changedItems = mutableListOf<SharedListItemDoc>()
+            if (lastSeenItems == 0L) {
+                for (list in lists) {
+                    changedItems += repo.querySharedListItemsSince(groupId, list.id, 0L)
+                }
+                prefs.edit().putLong(itemsSeenKey, now).apply()
+            } else {
+                for (list in lists) {
+                    changedItems += repo.querySharedListItemsSince(groupId, list.id, lastSeenItems)
+                }
+                if (changedItems.isNotEmpty()) {
+                    var maxUpdatedAt = lastSeenItems
+                    for (doc in changedItems) {
+                        if (doc.updatedAtEpochMillis > maxUpdatedAt) {
+                            maxUpdatedAt = doc.updatedAtEpochMillis
+                        }
+                    }
+                    prefs.edit().putLong(itemsSeenKey, maxUpdatedAt).apply()
+                }
+            }
+            repo.applyPolledSharedListDocs(groupId, emptyList(), changedItems, emptyList())
+            val itemIdsByList = mutableMapOf<String, List<String>>()
+            for (list in lists) {
+                val remoteIds = repo.querySharedListItemIds(groupId, list.id)
+                repo.reconcileSharedListItems(list.id, remoteIds.toSet())
+                itemIdsByList[list.id] = remoteIds
+            }
+
+            val commentsSeenKey = KEY_LAST_SEEN_SHARED_COMMENTS_PREFIX + groupId
+            val lastSeenComments = prefs.getLong(commentsSeenKey, 0L)
+            val changedComments = mutableListOf<SharedListCommentDoc>()
+            if (lastSeenComments == 0L) {
+                for ((listId, itemIds) in itemIdsByList) {
+                    for (itemId in itemIds) {
+                        changedComments += repo.querySharedListCommentsSince(
+                            groupId, listId, itemId, 0L
+                        )
+                    }
+                }
+                prefs.edit().putLong(commentsSeenKey, now).apply()
+            } else {
+                for ((listId, itemIds) in itemIdsByList) {
+                    for (itemId in itemIds) {
+                        changedComments += repo.querySharedListCommentsSince(
+                            groupId, listId, itemId, lastSeenComments
+                        )
+                    }
+                }
+                if (changedComments.isNotEmpty()) {
+                    var maxCreatedAt = lastSeenComments
+                    for (doc in changedComments) {
+                        if (doc.createdAtEpochMillis > maxCreatedAt) {
+                            maxCreatedAt = doc.createdAtEpochMillis
+                        }
+                    }
+                    prefs.edit().putLong(commentsSeenKey, maxCreatedAt).apply()
+                }
+            }
+            repo.applyPolledSharedListDocs(groupId, emptyList(), emptyList(), changedComments)
+            for ((listId, itemIds) in itemIdsByList) {
+                for (itemId in itemIds) {
+                    val remoteIds = repo.querySharedListCommentIds(groupId, listId, itemId)
+                    repo.reconcileSharedListComments(itemId, remoteIds.toSet())
+                }
+            }
+        }
         private const val TAG = "GroupPollWorker"
 
         /** Unique periodic work name (plan §3.5). */
