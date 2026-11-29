@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -32,7 +33,10 @@ import kotlinx.coroutines.launch
  * tests may call it directly — the S6-3 rule: never call a
  * viewModelScope.launch method from a plain-JUnit/Robolectric test).
  * [taskResults] follows the query + the live user (TasksViewModel
- * pattern): blank query = no search, empty list, and the screen shows
+ * pattern). Design fix 3 — the landing: a blank query shows the
+ * first 2 real items per section (the prototype's sample rows, real
+ * data only — never demo data), so a blank query is no longer an
+ * empty list; a section with no data at all still shows the screen's
  * "Type to search".
  *
  * Scope of this step: tasks only (title / description / tag name, one
@@ -56,6 +60,24 @@ import kotlinx.coroutines.launch
  * production; call sites that don't pass one keep the previous
  * repository-derived behaviour).
  */
+
+/**
+ * Design fix 3 — the landing sample size: a blank query shows the
+ * first [LANDING_SAMPLE_SIZE] real items per section (the prototype
+ * scr-search shows 2 per section); never demo data.
+ */
+private const val LANDING_SAMPLE_SIZE = 2
+
+/**
+ * Design fix 3 — one group's honest counts for the search meta
+ * ("Group · N members · M open tasks"): members from the Room cache
+ * ([GroupRepository.observeGroupMembers]) + open group tasks
+ * (TaskEntity rows with this groupId that are not completed — the
+ * GroupsScreen group-detail pattern). GroupEntity carries neither
+ * count, so the counts are resolved here, never invented.
+ */
+data class GroupSearchMeta(val memberCount: Int, val openTaskCount: Int)
+
 @HiltViewModel
 class SearchViewModel @Inject constructor(
     private val repository: TaskRepository,
@@ -87,21 +109,32 @@ class SearchViewModel @Inject constructor(
         _query.value = value
     }
 
-    /** Tasks matching the query; empty while the query is blank. */
+    /** Tasks matching the query; a blank query shows the landing samples. */
     val taskResults: StateFlow<List<TaskEntity>> =
         combine(_query, userFlow) { query, user -> query to user.uid }
             .flatMapLatest { (query, uid) ->
-                if (query.isBlank()) flowOf(emptyList())
-                else repository.searchTasks(uid, query)
+                if (query.isBlank()) {
+                    // Design fix 3 — landing samples: LIKE "%%" matches
+                    // everything, due-date order; take the first 2.
+                    repository.searchTasks(uid, "").map { it.take(LANDING_SAMPLE_SIZE) }
+                } else {
+                    repository.searchTasks(uid, query)
+                }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Calendar events matching the query; empty while the query is blank (or with no calendar source). */
+    /** Calendar events matching the query; a blank query shows the landing samples. */
     val scheduleResults: StateFlow<List<CalendarEventEntity>> =
         combine(_query, userFlow) { query, user -> query to user.uid }
             .flatMapLatest { (query, uid) ->
-                if (query.isBlank()) flowOf(emptyList())
-                else calendarRepository?.searchEvents(uid, query) ?: flowOf(emptyList())
+                if (query.isBlank()) {
+                    // Design fix 3 — landing samples: LIKE "%%" matches
+                    // everything, start-time order; take the first 2.
+                    calendarRepository?.searchEvents(uid, "")?.map { it.take(LANDING_SAMPLE_SIZE) }
+                        ?: flowOf(emptyList())
+                } else {
+                    calendarRepository?.searchEvents(uid, query) ?: flowOf(emptyList())
+                }
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -112,21 +145,68 @@ class SearchViewModel @Inject constructor(
      * searches descriptions, this filters the same LIKE results to
      * description hits only). The contains check is literal (no LIKE
      * wildcards), so it agrees with the escaped SQL match.
+     *
+     * Design fix 3 — the landing: a blank query shows the sample
+     * tasks that actually have a description, first 2.
      */
     val noteResults: StateFlow<List<TaskEntity>> =
         combine(taskResults, _query) { tasks, query ->
-            if (query.isBlank()) emptyList()
-            else tasks.filter { it.description?.contains(query, ignoreCase = true) == true }
+            if (query.isBlank()) {
+                tasks.filter { !it.description.isNullOrBlank() }.take(LANDING_SAMPLE_SIZE)
+            } else {
+                tasks.filter { it.description?.contains(query, ignoreCase = true) == true }
+            }
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    /** Groups whose name matches the query; empty while the query is blank (or with no group source). */
+    /** Groups whose name matches the query; a blank query shows the landing samples. */
     val groupResults: StateFlow<List<GroupEntity>> =
         combine(_query, groupRepository?.observeGroups() ?: flowOf(emptyList())) { query, groups ->
-            if (query.isBlank()) emptyList()
+            if (query.isBlank()) groups.take(LANDING_SAMPLE_SIZE)
             else groups.filter { it.name.contains(query, ignoreCase = true) }
         }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * Design fix 3 — one group's honest counts for the search meta,
+     * live from Room: the member cache
+     * ([GroupRepository.observeGroupMembers]) + the open group tasks
+     * ([TaskRepository.observeAllTasks] rows with this groupId that
+     * are not completed — the GroupsScreen group-detail pattern).
+     * Empty while there are no groups (or no group source); the screen
+     * falls back to the bare "Group" meta when a group has no entry.
+     */
+    val groupMeta: StateFlow<Map<String, GroupSearchMeta>> =
+        combine(
+            userFlow,
+            groupRepository?.observeGroups() ?: flowOf(emptyList())
+        ) { user, groups -> user.uid to groups }
+            .flatMapLatest { (uid, groups) ->
+                if (groups.isEmpty()) {
+                    flowOf(emptyMap())
+                } else {
+                    combine(
+                        repository.observeAllTasks(uid),
+                        combine(
+                            groups.map { group ->
+                                (groupRepository?.observeGroupMembers(group.groupId)
+                                    ?: flowOf(emptyList()))
+                                    .map { members -> group.groupId to members.size }
+                            }
+                        ) { pairs -> pairs.toMap() }
+                    ) { allTasks, memberCounts ->
+                        groups.associate { group ->
+                            group.groupId to GroupSearchMeta(
+                                memberCount = memberCounts[group.groupId] ?: 0,
+                                openTaskCount = allTasks.count {
+                                    it.groupId == group.groupId && !it.isCompleted
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     init {
         groupAuth?.let { auth ->

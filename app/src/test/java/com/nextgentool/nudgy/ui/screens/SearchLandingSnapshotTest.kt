@@ -26,9 +26,10 @@ import org.mockito.Mockito
  *
  * Robolectric নয় — Paparazzi নিজের layoutlib রানটাইমে রেন্ডার
  * করে। ViewModel-টা আসল SearchViewModel, in-memory Room DB-সহ
- * (SearchScreenTest-এর প্যাটার্ন)। খালি query-তে প্রতিটা result
- * flow `emptyList()` দেয় — DB-তে কোনো query যায় না, তাই
- * layoutlib-র SQLite না চললেও ল্যান্ডিং রেন্ডার হবে।
+ * (SearchScreenTest-এর প্যাটার্ন)। খালি query-তে result flow-গুলো
+ * ল্যান্ডিং নমুনা চায় (design fix 3: LIKE "%%" — সব রো), কিন্তু
+ * এই DB খালি, তাই নমুনা শূন্য আর ল্যান্ডিং আগের মতোই "Type to
+ * search" দেখায় — গোল্ডেন বদলায় না।
  *
  * একটা তফাত: Paparazzi-র layoutlib context-এ
  * getSystemService(ALARM_SERVICE / NOTIFICATION_SERVICE) null দেয় —

@@ -56,6 +56,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.viewmodel.GroupSearchMeta
 import com.nextgentool.nudgy.ui.viewmodel.SearchViewModel
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -64,7 +65,8 @@ import java.util.Locale
 /**
  * Sprint 6-4, step 2a — global search screen: UI shell + navigation
  * only (approved Sprint 6 spec, Q5 + §7 — a separate search screen,
- * grouped results, tap navigates; empty query = genuine empty state).
+ * grouped results, tap navigates; a blank query shows the landing
+ * samples, design fix 3).
  *
  * Step 2b — the Tasks section is wired to real data: the query lives
  * in the SearchViewModel and the Tasks group shows the Room LIKE
@@ -128,14 +130,20 @@ import java.util.Locale
  * task. The schedule meta is day · time · location (or "Google
  * Calendar" when the event came from Google and has no location);
  * all-day events show "All day" instead of a time. The group meta
- * is just "Group": member counts and open-task counts are NOT on
- * GroupEntity, so the prototype's "4 members · 3 open tasks" cannot
- * be shown honestly. Day words ("Today" / "Tomorrow" / "All day")
+ * is "Group · N members · M open tasks" (design fix 3, the
+ * prototype's format verbatim): the counts come from the ViewModel's
+ * [GroupSearchMeta] — members from the Room member cache, open tasks
+ * from the TaskEntity rows with this groupId that are not completed.
+ * GroupEntity carries neither count, so the counts are resolved in
+ * the ViewModel, never invented; a group with no meta yet falls back
+ * to the bare "Group". Day words ("Today" / "Tomorrow" / "All day")
  * are English, following TasksScreen.formatDueLabel's established
  * precedent.
  *
- * Empty states: a blank query still shows the per-section "Type to
- * search" (established model). When a non-blank query matches
+ * Empty states: a blank query shows the first 2 real items per
+ * section (design fix 3 — the prototype's landing samples, real data
+ * only); a section with no data at all still shows its per-section
+ * "Type to search". When a non-blank query matches
  * NOTHING anywhere, the four per-section "No results" are replaced
  * by the prototype's single centered sentence ("Nothing matches.
  * Search covers tasks, schedules, notes and groups — try a shorter
@@ -156,6 +164,7 @@ fun SearchScreen(
     val scheduleResults by viewModel.scheduleResults.collectAsState()
     val noteResults by viewModel.noteResults.collectAsState()
     val groupResults by viewModel.groupResults.collectAsState()
+    val groupMeta by viewModel.groupMeta.collectAsState()
     // Sprint 7 — the prototype's single empty sentence, shown only
     // when a non-blank query matches nothing anywhere.
     val nothingMatches = query.isNotBlank() &&
@@ -223,9 +232,11 @@ fun SearchScreen(
                     .testTag("search_empty_all")
             )
         } else {
-            // Empty query: "type to search". A non-blank query with no
-            // matches in this group: "no results" (every group is live
-            // since step 2c; a group with no matches still shows it).
+            // Design fix 3 — a section shows rows whenever its list
+            // is non-empty: a blank query now carries the landing
+            // samples, so the empty text only shows when the section
+            // truly has nothing (blank query: "Type to search";
+            // non-blank with no matches: "No results").
             val emptyText = if (query.isBlank()) {
                 stringResource(R.string.search_type_to_search)
             } else {
@@ -234,7 +245,6 @@ fun SearchScreen(
             // Step 2b — the Tasks section is live (Room LIKE results).
             SearchTaskSection(
                 tasks = taskResults,
-                query = query,
                 emptyText = emptyText,
                 onTaskClick = onTaskClick
             )
@@ -243,7 +253,6 @@ fun SearchScreen(
             // LIKE results).
             SearchScheduleSection(
                 events = scheduleResults,
-                query = query,
                 emptyText = emptyText,
                 onScheduleClick = onScheduleClick
             )
@@ -252,7 +261,6 @@ fun SearchScreen(
             // the task search, as their own group).
             SearchNoteSection(
                 tasks = noteResults,
-                query = query,
                 emptyText = emptyText,
                 onTaskClick = onTaskClick
             )
@@ -261,8 +269,8 @@ fun SearchScreen(
             // the observed groups).
             SearchGroupSection(
                 groups = groupResults,
-                query = query,
                 emptyText = emptyText,
+                groupMeta = groupMeta,
                 onGroupClick = onGroupClick
             )
         }
@@ -396,9 +404,11 @@ private fun searchScheduleMeta(event: CalendarEventEntity): String {
 
 /**
  * Sprint 6-4, step 2b — the Tasks group, wired to real data: the
- * Room LIKE results (title / description / tag name). Blank query or
- * no matches show the honest empty state, with the same testTags the
- * shell used (search_section_tasks, search_empty_tasks). A result row
+ * Room LIKE results (title / description / tag name). No rows show
+ * the honest empty state ("Type to search" for a blank query, "No
+ * results" otherwise — design fix 3 shows the landing samples when
+ * the query is blank), with the same testTags the shell used
+ * (search_section_tasks, search_empty_tasks). A result row
  * is one clickable Row carrying its own testTag
  * (search_result_task_<id>) ON the clickable — a testTag inside a
  * clickable row is invisible in the merged semantics tree, so the tag
@@ -407,7 +417,6 @@ private fun searchScheduleMeta(event: CalendarEventEntity): String {
 @Composable
 private fun SearchTaskSection(
     tasks: List<TaskEntity>,
-    query: String,
     emptyText: String,
     onTaskClick: (TaskEntity) -> Unit
 ) {
@@ -417,7 +426,7 @@ private fun SearchTaskSection(
             .testTag("search_section_tasks")
     ) {
         SearchSectionHeader(text = stringResource(R.string.search_section_tasks))
-        if (query.isBlank() || tasks.isEmpty()) {
+        if (tasks.isEmpty()) {
             Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
@@ -454,9 +463,9 @@ private fun SearchTaskSection(
 /**
  * Sprint 6-4, step 2c — the Schedules group, wired to real data: the
  * calendar_events LIKE results (title / location). Same shape as the
- * Tasks group: blank query or no matches show the honest empty
- * state, with the same testTags the shell used
- * (search_section_schedules, search_empty_schedules). A result row
+ * Tasks group: no rows show the honest empty state, with the same
+ * testTags the shell used (search_section_schedules,
+ * search_empty_schedules). A result row
  * is one clickable Row carrying its own testTag
  * (search_result_schedule_<id>) ON the clickable — a testTag inside
  * a clickable row is invisible in the merged semantics tree, so the
@@ -465,7 +474,6 @@ private fun SearchTaskSection(
 @Composable
 private fun SearchScheduleSection(
     events: List<CalendarEventEntity>,
-    query: String,
     emptyText: String,
     onScheduleClick: (CalendarEventEntity) -> Unit
 ) {
@@ -475,7 +483,7 @@ private fun SearchScheduleSection(
             .testTag("search_section_schedules")
     ) {
         SearchSectionHeader(text = stringResource(R.string.search_section_schedules))
-        if (query.isBlank() || events.isEmpty()) {
+        if (events.isEmpty()) {
             Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
@@ -518,7 +526,6 @@ private fun SearchScheduleSection(
 @Composable
 private fun SearchNoteSection(
     tasks: List<TaskEntity>,
-    query: String,
     emptyText: String,
     onTaskClick: (TaskEntity) -> Unit
 ) {
@@ -528,7 +535,7 @@ private fun SearchNoteSection(
             .testTag("search_section_notes")
     ) {
         SearchSectionHeader(text = stringResource(R.string.search_section_notes))
-        if (query.isBlank() || tasks.isEmpty()) {
+        if (tasks.isEmpty()) {
             Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
@@ -571,8 +578,8 @@ private fun SearchNoteSection(
 @Composable
 private fun SearchGroupSection(
     groups: List<GroupEntity>,
-    query: String,
     emptyText: String,
+    groupMeta: Map<String, GroupSearchMeta> = emptyMap(),
     onGroupClick: (GroupEntity) -> Unit
 ) {
     Column(
@@ -581,7 +588,7 @@ private fun SearchGroupSection(
             .testTag("search_section_groups")
     ) {
         SearchSectionHeader(text = stringResource(R.string.search_section_groups))
-        if (query.isBlank() || groups.isEmpty()) {
+        if (groups.isEmpty()) {
             Text(
                 text = emptyText,
                 style = MaterialTheme.typography.bodyMedium,
@@ -622,9 +629,19 @@ private fun SearchGroupSection(
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))
+                        // Design fix 3 — the prototype's group meta:
+                        // "Group · N members · M open tasks" from the
+                        // ViewModel; bare "Group" while no meta yet.
+                        val meta = groupMeta[group.groupId]?.let { counts ->
+                            stringResource(
+                                R.string.search_group_meta_counts,
+                                counts.memberCount,
+                                counts.openTaskCount
+                            )
+                        } ?: stringResource(R.string.search_group_meta)
                         SearchRowTexts(
                             title = group.name,
-                            meta = stringResource(R.string.search_group_meta)
+                            meta = meta
                         )
                     }
                 }
