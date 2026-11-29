@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.ui.navigation
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
@@ -37,7 +38,7 @@ class BottomNavSnapshotTest {
     fun bottomNav_todaySelected() {
         val navController = TestNavHostController(paparazzi.context)
         navController.navigatorProvider.addNavigator(ComposeNavigator())
-        navController.setGraph(
+        navController.graph =
             navController.createGraph(startDestination = NudgyRoute.Today.route) {
                 composable(NudgyRoute.Today.route) {}
                 composable(NudgyRoute.Calendar.route) {}
@@ -45,7 +46,6 @@ class BottomNavSnapshotTest {
                 composable(NudgyRoute.Groups.route) {}
                 composable(NudgyRoute.Settings.route) {}
             }
-        )
         paparazzi.snapshot {
             NudgyTheme {
                 // Paparazzi 2.x কনটেন্টকে wrapped size-এ মাপে — নেভ
