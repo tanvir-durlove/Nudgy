@@ -1514,7 +1514,7 @@ class GroupsScreenTest {
             initialSelectedSharedList = sharedList(createdByUid = "user-2")
         )
 
-        composeRule.onNodeWithTag("delete_shared_list_l-1").performClick()
+        composeRule.onNodeWithTag("delete_shared_list_l-1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Delete this list?").assertExists()
         composeRule.onNodeWithText("Delete").performClick()
@@ -1535,7 +1535,7 @@ class GroupsScreenTest {
             initialSelectedSharedList = sharedList(createdByUid = "user-2")
         )
 
-        composeRule.onNodeWithTag("delete_shared_list_l-1").performClick()
+        composeRule.onNodeWithTag("delete_shared_list_l-1").performScrollTo().performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithText("Cancel").performClick()
         composeRule.waitForIdle()
