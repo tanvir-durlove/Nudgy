@@ -1,10 +1,12 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.tasks.testing.Test
 
 plugins {
   alias(libs.plugins.android.application)
   alias(libs.plugins.kotlin.compose)
   alias(libs.plugins.google.devtools.ksp)
   alias(libs.plugins.hilt.android)
+  alias(libs.plugins.paparazzi)
   alias(libs.plugins.secrets)
   alias(libs.plugins.google.services)
   alias(libs.plugins.firebase.crashlytics)
@@ -138,11 +140,14 @@ dependencies {
   // implementation(libs.play.services.location)
   implementation(libs.retrofit)
   testImplementation(libs.androidx.compose.ui.test.junit4)
+  testImplementation(libs.androidx.navigation.testing)
+  testImplementation(libs.paparazzi)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
   testImplementation(libs.junit)
   testImplementation(libs.kotlinx.coroutines.test)
   testImplementation(libs.robolectric)
+  testImplementation(libs.mockito.core)
   androidTestImplementation(platform(libs.androidx.compose.bom))
   androidTestImplementation(libs.androidx.compose.ui.test.junit4)
   androidTestImplementation(libs.androidx.espresso.core)
@@ -153,4 +158,27 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.hilt.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+}
+
+// Paparazzi 2.x + Robolectric একই JVM-এ চলে না (cashapp/paparazzi#1979):
+// দুটোই একই native layoutlib (libandroid_runtime) লোড করে, আলাদা ভাবে —
+// একবার কোনো Robolectric টেস্ট চললে তারপর Paparazzi-র Bridge.init()
+// ব্যর্থ হয় ("Failed to init Bridge", Renderer.kt:97) আর পরের সব
+// Paparazzi টেস্ট "sessionParamsBuilder has not been initialized"-এ
+// ভাঙে। তাই সাধারণ testDebugUnitTest রানে Snapshot টেস্ট বাদ যায়
+// (সাধারণ টেস্টগুলো চলে, সবুজ); Snapshot টেস্ট চলে শুধু Paparazzi টাস্কে
+// (record/verify, --tests "*SnapshotTest" ফিল্টারসহ — আলাদা JVM,
+// Robolectric ছাড়া)। ভবিষ্যতের Snapshot টেস্টের নাম *SnapshotTest
+// দিয়ে শেষ হতে হবে, নাহলে এই ফিল্টারে ধরা পড়বে না।
+// (whenReady-র বদলে startParameter দেখা হয় — Kotlin DSL-এ whenReady-র
+// Closure overload-এ graph-এর টাইপ ধরা যায় না বলে কম্পাইল ভাঙে।)
+val paparazziTaskRequested = gradle.startParameter.taskNames.any { name ->
+  name.contains("recordPaparazzi") || name.contains("verifyPaparazzi")
+}
+if (!paparazziTaskRequested) {
+  // named() চলে না — AGP test টাস্ক পরে রেজিস্টার করে, তাই withType +
+  // configureEach (টাস্ক তৈরি হলে অ্যাকশন চলে)।
+  tasks.withType<Test>().configureEach {
+    exclude("**/*SnapshotTest.class")
+  }
 }
