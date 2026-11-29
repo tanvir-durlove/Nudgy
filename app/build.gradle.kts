@@ -169,12 +169,13 @@ dependencies {
 // (record/verify, --tests "*SnapshotTest" ফিল্টারসহ — আলাদা JVM,
 // Robolectric ছাড়া)। ভবিষ্যতের Snapshot টেস্টের নাম *SnapshotTest
 // দিয়ে শেষ হতে হবে, নাহলে এই ফিল্টারে ধরা পড়বে না।
-gradle.taskGraph.whenReady { graph ->
-  val paparazziRun = graph.hasTask(":app:recordPaparazziDebug") ||
-    graph.hasTask(":app:verifyPaparazziDebug")
-  if (!paparazziRun) {
-    tasks.named<Test>("testDebugUnitTest") {
-      exclude("**/*SnapshotTest.class")
-    }
+// (whenReady-র বদলে startParameter দেখা হয় — Kotlin DSL-এ whenReady-র
+// Closure overload-এ graph-এর টাইপ ধরা যায় না বলে কম্পাইল ভাঙে।)
+val paparazziTaskRequested = gradle.startParameter.taskNames.any { name ->
+  name.contains("recordPaparazzi") || name.contains("verifyPaparazzi")
+}
+if (!paparazziTaskRequested) {
+  tasks.named<Test>("testDebugUnitTest") {
+    exclude("**/*SnapshotTest.class")
   }
 }
