@@ -33,6 +33,7 @@ import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
 import com.nextgentool.nudgy.ui.viewmodel.startOfTodayMillis
 import java.util.Calendar
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -320,12 +321,9 @@ class TodayScreenS12Test {
         }
         assertEquals(at(-1, 14), untouched.dueDateEpochMillis)
         // The flag lives in the ViewModel, not in composition state:
-        // re-setting the content keeps the banner hidden today.
-        setTodayContent()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Add task")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
+        // wait for the ViewModel's dismissed flag directly instead of
+        // re-setting the content (setContent twice per test is illegal).
+        runBlocking { todayViewModel.uiState.first { it.carryOverBannerDismissed } }
         composeRule.onAllNodesWithTag("carry_over_banner").assertCountEquals(0)
     }
 
