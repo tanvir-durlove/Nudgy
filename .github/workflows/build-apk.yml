@@ -96,6 +96,14 @@ jobs:
         timeout-minutes: 10
         run: |
           ./gradlew testDebugUnitTest --no-daemon --stacktrace
+
+      # Paparazzi (pilot) — screenshot goldens must match; a visual
+      # regression fails the build (and skips the release) by design.
+      # Re-record goldens with: ./gradlew recordPaparazziDebug
+      - name: Verify Paparazzi snapshots
+        timeout-minutes: 10
+        run: |
+          ./gradlew verifyPaparazziDebug --no-daemon --stacktrace
           
             # No reflective Moshi adapters: a Moshi adapter found by reflection
       # breaks under R8 (ci-345 launch crash — the generated adapter was

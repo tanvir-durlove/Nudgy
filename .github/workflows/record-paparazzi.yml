@@ -1,0 +1,73 @@
+# TEMPORARY — Paparazzi গোল্ডেন রেকর্ড করার জন্য। গোল্ডেন কমিট
+# হয়ে গেলে এই ফাইল মুছে ফেলতে হবে; মূল workflow-তে verify ধাপই
+# থাকে। Run: gh workflow run record-paparazzi.yml --ref <branch>
+name: Record Paparazzi goldens
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  record:
+    name: Record Paparazzi snapshots
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Accept Android SDK Licenses
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || yes | sdkmanager --licenses || true
+
+      - name: Set up Gradle Cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Environment Secrets (.env)
+        run: |
+          if [ -n "${{ secrets.GEMINI_API_KEY }}" ]; then
+            echo "Injecting GEMINI_API_KEY from GitHub Secrets..."
+            echo "GEMINI_API_KEY=${{ secrets.GEMINI_API_KEY }}" >> .env
+          elif [ ! -f .env ]; then
+            echo "Using default .env.example..."
+            cp .env.example .env
+          fi
+
+      - name: Restore Debug Keystore
+        run: |
+          if [ ! -f debug.keystore ]; then
+            if [ -f debug.keystore.base64 ]; then
+              echo "Restoring debug.keystore from base64..."
+              base64 -d debug.keystore.base64 > debug.keystore
+            else
+              echo "Generating fallback debug keystore..."
+              keytool -genkey -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            fi
+          fi
+
+      - name: Grant Execute Permission to Gradlew
+        run: chmod +x gradlew
+
+      - name: Record Paparazzi snapshots
+        timeout-minutes: 15
+        run: |
+          ./gradlew recordPaparazziDebug --no-daemon --stacktrace
+
+      - name: Upload goldens
+        uses: actions/upload-artifact@v4
+        with:
+          name: paparazzi-goldens
+          path: app/src/test/snapshots
+          retention-days: 3
