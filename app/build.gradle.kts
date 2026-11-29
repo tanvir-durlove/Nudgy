@@ -175,7 +175,9 @@ val paparazziTaskRequested = gradle.startParameter.taskNames.any { name ->
   name.contains("recordPaparazzi") || name.contains("verifyPaparazzi")
 }
 if (!paparazziTaskRequested) {
-  tasks.named<Test>("testDebugUnitTest") {
+  // named() চলে না — AGP test টাস্ক পরে রেজিস্টার করে, তাই withType +
+  // configureEach (টাস্ক তৈরি হলে অ্যাকশন চলে)।
+  tasks.withType<Test>().configureEach {
     exclude("**/*SnapshotTest.class")
   }
 }
