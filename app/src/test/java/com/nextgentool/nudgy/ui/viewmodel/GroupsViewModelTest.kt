@@ -595,6 +595,45 @@ class GroupsViewModelTest {
         assertTrue(fake.sharedComments[itemId].isNullOrEmpty())
     }
 
+    // ---- Shared lists (micro-task 6): the list delete ----
+
+    @Test
+    fun `deleteSharedList as the creator deletes the list from the repo and the flow`() = vmTest {
+        val created = groupRepository.createGroup(userId, "Creator", "DIU 41")
+        val entity = (created as GroupResult.Ok).value
+        val (listId, _) = seedSharedListWithItem(entity.groupId)
+        val viewModel = buildViewModel()
+        viewModel.observeSharedLists(entity.groupId).first { it.size == 1 }
+
+        viewModel.deleteSharedList(entity.groupId, listId)
+
+        viewModel.observeSharedLists(entity.groupId).first { it.isEmpty() }
+        assertTrue(fake.sharedLists[entity.groupId].isNullOrEmpty())
+        assertTrue(
+            fake.activity[entity.groupId]?.values?.any { it["type"] == "list_deleted" } == true
+        )
+    }
+
+    @Test
+    fun `deleteSharedList as a plain member emits the error`() = vmTest {
+        val created = groupRepository.createGroup(userId, "Creator", "DIU 41")
+        val entity = (created as GroupResult.Ok).value
+        val (listId, _) = seedSharedListWithItem(entity.groupId)
+        // user-2 is a member, not the list creator (user-1) nor the
+        // group creator (user-1).
+        setActiveUser("user-2")
+        val viewModel = buildViewModel()
+        val errorDeferred = backgroundScope.async { viewModel.groupTaskError.first() }
+
+        viewModel.deleteSharedList(entity.groupId, listId)
+
+        assertEquals(
+            "শুধু তালিকার বানানো ব্যক্তি বা গ্রুপের creator তালিকা মুছতে পারে।",
+            errorDeferred.await()
+        )
+        checkNotNull(fake.sharedLists[entity.groupId]?.get(listId))
+    }
+
     @Test
     fun `refreshNotices returns the fresh list from the gateway`() = vmTest {
         val viewModel = buildViewModel()

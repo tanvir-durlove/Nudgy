@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -114,6 +115,8 @@ class GroupsScreenTest {
         onAddSharedListItem: (String, String, String) -> Unit = { _, _, _ -> },
         onToggleSharedListItem: (String, String, SharedListItemEntity) -> Unit = { _, _, _ -> },
         onDeleteSharedListItem: (String, String, String) -> Unit = { _, _, _ -> },
+        // Shared lists (micro-task 6): the list delete.
+        onDeleteSharedList: (String, String) -> Unit = { _, _ -> },
         initialSelectedSharedList: SharedListEntity? = null,
         // Shared lists (micro-task 5): the item sheet.
         sharedListCommentsOverride: List<SharedListCommentEntity> = emptyList(),
@@ -168,6 +171,7 @@ class GroupsScreenTest {
                     onAddSharedListItem = onAddSharedListItem,
                     onToggleSharedListItem = onToggleSharedListItem,
                     onDeleteSharedListItem = onDeleteSharedListItem,
+                    onDeleteSharedList = onDeleteSharedList,
                     onObserveSharedListComments = { sharedListCommentsFlowOverride ?: flowOf(sharedListCommentsOverride) },
                     onAssignSharedListItem = onAssignSharedListItem,
                     onAddSharedListComment = onAddSharedListComment,
@@ -775,10 +779,11 @@ class GroupsScreenTest {
     // toggles, the delete icon is adder-or-creator only.
     private fun sharedList(
         id: String = "l-1",
-        name: String = "Monthly shopping"
+        name: String = "Monthly shopping",
+        createdByUid: String = "user-1"
     ) = SharedListEntity(
         id = id, groupId = "g-1", name = name,
-        createdByUid = "user-1", createdByName = "Ayesha"
+        createdByUid = createdByUid, createdByName = "Ayesha"
     )
 
     private fun sharedListItem(
@@ -1428,6 +1433,115 @@ class GroupsScreenTest {
         )
 
         composeRule.onNodeWithTag("activity_card").assertDoesNotExist()
+    }
+
+    // ---- Shared lists (micro-task 6): the list delete + row tap ----
+
+    @Test
+    fun `shared list row tap opens the detail`() {
+        render(
+            sharedListsOverride = listOf(sharedList()),
+            initialSelectedGroup = group()
+        )
+
+        composeRule.onNodeWithTag("shared_list_row_l-1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shared_list_detail_backbar").assertExists()
+        composeRule.onNodeWithText("ADD AN ITEM").assertExists()
+    }
+
+    @Test
+    fun `shared list detail back returns to the group detail`() {
+        render(
+            sharedListItemsOverride = listOf(sharedListItem()),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList()
+        )
+
+        composeRule.onNodeWithContentDescription("Back to group").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shared_list_detail_backbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_detail_backbar").assertExists()
+    }
+
+    @Test
+    fun `delete list icon shows for the list creator`() {
+        // memberUser (user-2) created this list — the icon shows even
+        // though user-2 is not the group creator.
+        render(
+            sharedListItemsOverride = listOf(sharedListItem()),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(createdByUid = "user-2")
+        )
+
+        composeRule.onNodeWithTag("delete_shared_list_l-1").assertExists()
+    }
+
+    @Test
+    fun `delete list icon shows for the group creator`() {
+        render(
+            user = creator,
+            sharedListItemsOverride = listOf(sharedListItem()),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(createdByUid = "user-2")
+        )
+
+        composeRule.onNodeWithTag("delete_shared_list_l-1").assertExists()
+    }
+
+    @Test
+    fun `delete list icon hides for a plain member`() {
+        // memberUser (user-2) is neither the list creator (user-1)
+        // nor the group creator (user-1).
+        render(
+            sharedListItemsOverride = listOf(sharedListItem()),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList()
+        )
+
+        composeRule.onNodeWithTag("delete_shared_list_l-1").assertDoesNotExist()
+    }
+
+    @Test
+    fun `delete list confirm calls the callback and closes the detail`() {
+        val deleted = mutableListOf<Pair<String, String>>()
+        render(
+            sharedListItemsOverride = listOf(sharedListItem()),
+            onDeleteSharedList = { groupId, listId -> deleted += groupId to listId },
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(createdByUid = "user-2")
+        )
+
+        composeRule.onNodeWithTag("delete_shared_list_l-1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Delete this list?").assertExists()
+        composeRule.onNodeWithText("Delete").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf("g-1" to "l-1"), deleted)
+        composeRule.onNodeWithTag("shared_list_detail_backbar").assertDoesNotExist()
+        composeRule.onNodeWithTag("group_detail_backbar").assertExists()
+    }
+
+    @Test
+    fun `delete list cancel keeps the detail open`() {
+        val deleted = mutableListOf<Pair<String, String>>()
+        render(
+            sharedListItemsOverride = listOf(sharedListItem()),
+            onDeleteSharedList = { groupId, listId -> deleted += groupId to listId },
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList(createdByUid = "user-2")
+        )
+
+        composeRule.onNodeWithTag("delete_shared_list_l-1").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitForIdle()
+
+        assertTrue(deleted.isEmpty())
+        composeRule.onNodeWithTag("shared_list_detail_backbar").assertExists()
     }
 
 }

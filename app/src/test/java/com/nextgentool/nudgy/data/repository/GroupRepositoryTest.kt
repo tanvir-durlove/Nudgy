@@ -7,6 +7,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
+import com.nextgentool.nudgy.data.local.entity.GroupMemberEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
@@ -17,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -1306,5 +1308,250 @@ class GroupRepositoryTest {
         assertTrue(
             fake.activity[group.groupId]?.values?.any { it["type"] == "list_deleted" } == true
         )
+    }
+
+    // ---- Shared lists (micro-task 6): verification round ----
+
+    private suspend fun seedMember(groupId: String, uid: String, displayName: String) {
+        db.groupMemberDao().insertMembers(
+            listOf(GroupMemberEntity(groupId = groupId, uid = uid, displayName = displayName))
+        )
+    }
+
+    private fun activityTypes(groupId: String): Set<String> =
+        fake.activity[groupId]?.values?.mapNotNull { it["type"] as? String }?.toSet()
+            ?: emptySet()
+
+    @Test
+    fun `assignSharedListItem lets any member assign to a member and records the activity`() = runTest {
+        val group = createTestGroup()
+        seedMember(group.groupId, "user-2", "Tanvir")
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        val item = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Milk 2 L") as GroupResult.Ok).value
+        // user-2 is a plain member, not the creator — Q1=(a).
+        assertTrue(repo.assignSharedListItem(group.groupId, list.id, "user-2", item.id, "user-2") is GroupResult.Ok)
+        val assigned = db.sharedListItemDao().getItemById(item.id)
+        checkNotNull(assigned)
+        assertEquals("user-2", assigned.assigneeUid)
+        assertEquals("Tanvir", assigned.assigneeName)
+        assertEquals(
+            "user-2",
+            fake.sharedItems[group.groupId]?.get(list.id)?.get(item.id)?.get("assigneeUid")
+        )
+        assertTrue(activityTypes(group.groupId).contains("list_item_assigned"))
+    }
+
+    @Test
+    fun `assignSharedListItem refuses a non-member assignee`() = runTest {
+        val group = createTestGroup()
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        val item = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Milk 2 L") as GroupResult.Ok).value
+        assertTrue(repo.assignSharedListItem(group.groupId, list.id, "user-1", item.id, "user-9") is GroupResult.Err)
+        assertNull(db.sharedListItemDao().getItemById(item.id)?.assigneeUid)
+        assertFalse(activityTypes(group.groupId).contains("list_item_assigned"))
+    }
+
+    @Test
+    fun `assignSharedListItem with null unassigns and records no activity`() = runTest {
+        val group = createTestGroup()
+        seedMember(group.groupId, "user-2", "Tanvir")
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        val item = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Milk 2 L") as GroupResult.Ok).value
+        assertTrue(repo.assignSharedListItem(group.groupId, list.id, "user-1", item.id, "user-2") is GroupResult.Ok)
+        assertTrue(repo.assignSharedListItem(group.groupId, list.id, "user-1", item.id, null) is GroupResult.Ok)
+        val unassigned = db.sharedListItemDao().getItemById(item.id)
+        checkNotNull(unassigned)
+        assertNull(unassigned.assigneeUid)
+        assertNull(unassigned.assigneeName)
+        // Exactly one assigned entry — unassign records no history.
+        assertEquals(
+            1,
+            fake.activity[group.groupId]?.values?.count { it["type"] == "list_item_assigned" }
+        )
+    }
+
+    @Test
+    fun `addSharedListComment rejects blank text and round-trips a comment with its activity`() = runTest {
+        val group = createTestGroup()
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        val item = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Milk 2 L") as GroupResult.Ok).value
+        assertTrue(repo.addSharedListComment(group.groupId, list.id, item.id, "user-1", "Creator", "   ") is GroupResult.Err)
+        val comment = (repo.addSharedListComment(group.groupId, list.id, item.id, "user-1", "Creator", "Full-cream") as GroupResult.Ok).value
+        assertEquals(
+            "Full-cream",
+            db.sharedListCommentDao().getCommentsOnce(item.id).singleOrNull()?.text
+        )
+        assertEquals("Full-cream", fake.sharedComments[item.id]?.get(comment.id)?.get("text"))
+        assertTrue(activityTypes(group.groupId).contains("list_item_commented"))
+    }
+
+    @Test
+    fun `deleteSharedListComment allows the author and the group creator but not another member`() = runTest {
+        val group = createTestGroup()
+        seedMember(group.groupId, "user-2", "Tanvir")
+        seedMember(group.groupId, "user-3", "Karim")
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        val item = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Milk 2 L") as GroupResult.Ok).value
+        val byAuthor = (repo.addSharedListComment(group.groupId, list.id, item.id, "user-2", "Tanvir", "By author") as GroupResult.Ok).value
+        val byOther = (repo.addSharedListComment(group.groupId, list.id, item.id, "user-2", "Tanvir", "By other") as GroupResult.Ok).value
+        // Another member (user-3) may not delete user-2's comment.
+        assertTrue(repo.deleteSharedListComment(group.groupId, list.id, item.id, "user-3", byOther.id) is GroupResult.Err)
+        assertEquals(
+            "By other",
+            db.sharedListCommentDao().getCommentsOnce(item.id).singleOrNull { it.id == byOther.id }?.text
+        )
+        // The author may delete their own.
+        assertTrue(repo.deleteSharedListComment(group.groupId, list.id, item.id, "user-2", byAuthor.id) is GroupResult.Ok)
+        assertNull(db.sharedListCommentDao().getCommentsOnce(item.id).singleOrNull { it.id == byAuthor.id })
+        // The group creator may delete anyone's.
+        assertTrue(repo.deleteSharedListComment(group.groupId, list.id, item.id, "user-1", byOther.id) is GroupResult.Ok)
+        assertTrue(db.sharedListCommentDao().getCommentsOnce(item.id).isEmpty())
+    }
+
+    @Test
+    fun `shared list writes reject a guest and an unknown group`() = runTest {
+        val group = createTestGroup()
+        assertTrue(repo.createSharedList(group.groupId, AuthManager.GUEST_USER_ID, "", "Monthly shopping") is GroupResult.Err)
+        assertTrue(repo.createSharedList("no-such-group", "user-1", "Creator", "Monthly shopping") is GroupResult.Err)
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        assertTrue(repo.addSharedListItem(group.groupId, list.id, AuthManager.GUEST_USER_ID, "", "Milk") is GroupResult.Err)
+        assertTrue(repo.addSharedListItem("no-such-group", list.id, "user-1", "Creator", "Milk") is GroupResult.Err)
+    }
+
+    @Test
+    fun `createSharedList and addSharedListItem reject blank text`() = runTest {
+        val group = createTestGroup()
+        assertTrue(repo.createSharedList(group.groupId, "user-1", "Creator", "   ") is GroupResult.Err)
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        assertTrue(repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "   ") is GroupResult.Err)
+        assertTrue(repo.renameSharedList(group.groupId, "user-1", list.id, "   ") is GroupResult.Err)
+        assertEquals("Monthly shopping", db.sharedListDao().getListById(list.id)?.name)
+    }
+
+    @Test
+    fun `shared list lifecycle covers create add assign comment done reopen delete item delete list`() = runTest {
+        val group = createTestGroup()
+        seedMember(group.groupId, "user-2", "Tanvir")
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        assertTrue(activityTypes(group.groupId).contains("list_created"))
+        val item = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Milk 2 L") as GroupResult.Ok).value
+        assertTrue(activityTypes(group.groupId).contains("list_item_added"))
+        assertTrue(repo.assignSharedListItem(group.groupId, list.id, "user-1", item.id, "user-2") is GroupResult.Ok)
+        assertTrue(activityTypes(group.groupId).contains("list_item_assigned"))
+        assertTrue(repo.addSharedListComment(group.groupId, list.id, item.id, "user-1", "Creator", "Full-cream") is GroupResult.Ok)
+        assertTrue(activityTypes(group.groupId).contains("list_item_commented"))
+        assertTrue(repo.setSharedListItemDone(group.groupId, list.id, "user-1", item.id, true) is GroupResult.Ok)
+        assertTrue(activityTypes(group.groupId).contains("list_item_completed"))
+        assertTrue(repo.setSharedListItemDone(group.groupId, list.id, "user-1", item.id, false) is GroupResult.Ok)
+        assertTrue(activityTypes(group.groupId).contains("list_item_reopened"))
+        val beforeDelete = activityTypes(group.groupId).size
+        assertTrue(repo.deleteSharedListItem(group.groupId, list.id, "user-1", item.id) is GroupResult.Ok)
+        // Item delete has no history entry (the seven list types have none).
+        assertEquals(beforeDelete, activityTypes(group.groupId).size)
+        assertTrue(repo.deleteSharedList(group.groupId, "user-1", list.id) is GroupResult.Ok)
+        assertTrue(activityTypes(group.groupId).contains("list_deleted"))
+        assertNull(db.sharedListDao().getListById(list.id))
+    }
+
+    @Test
+    fun `deleteSharedListItem allows the adder and the group creator but not another member`() = runTest {
+        val group = createTestGroup()
+        seedMember(group.groupId, "user-2", "Tanvir")
+        seedMember(group.groupId, "user-3", "Karim")
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        val byMember = (repo.addSharedListItem(group.groupId, list.id, "user-2", "Tanvir", "Milk") as GroupResult.Ok).value
+        // Another member may not delete user-2's item.
+        assertTrue(repo.deleteSharedListItem(group.groupId, list.id, "user-3", byMember.id) is GroupResult.Err)
+        checkNotNull(db.sharedListItemDao().getItemById(byMember.id))
+        // The adder may.
+        assertTrue(repo.deleteSharedListItem(group.groupId, list.id, "user-2", byMember.id) is GroupResult.Ok)
+        assertNull(db.sharedListItemDao().getItemById(byMember.id))
+        val byCreator = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Rice") as GroupResult.Ok).value
+        // The group creator may delete anyone's item.
+        assertTrue(repo.deleteSharedListItem(group.groupId, list.id, "user-1", byCreator.id) is GroupResult.Ok)
+        assertNull(db.sharedListItemDao().getItemById(byCreator.id))
+    }
+
+    @Test
+    fun `deleteSharedList allows the list creator and the group creator but not another member`() = runTest {
+        val group = createTestGroup()
+        seedMember(group.groupId, "user-2", "Tanvir")
+        seedMember(group.groupId, "user-3", "Karim")
+        val byMember = (repo.createSharedList(group.groupId, "user-2", "Tanvir", "Member list") as GroupResult.Ok).value
+        // Another member may not delete user-2's list.
+        assertTrue(repo.deleteSharedList(group.groupId, "user-3", byMember.id) is GroupResult.Err)
+        checkNotNull(db.sharedListDao().getListById(byMember.id))
+        // The list creator may delete their own, even as a plain member.
+        assertTrue(repo.deleteSharedList(group.groupId, "user-2", byMember.id) is GroupResult.Ok)
+        assertNull(db.sharedListDao().getListById(byMember.id))
+        val byCreator = (repo.createSharedList(group.groupId, "user-1", "Creator", "Creator list") as GroupResult.Ok).value
+        // A plain member may not delete the creator's list.
+        assertTrue(repo.deleteSharedList(group.groupId, "user-2", byCreator.id) is GroupResult.Err)
+        checkNotNull(db.sharedListDao().getListById(byCreator.id))
+        // The group creator may.
+        assertTrue(repo.deleteSharedList(group.groupId, "user-1", byCreator.id) is GroupResult.Ok)
+        assertNull(db.sharedListDao().getListById(byCreator.id))
+    }
+
+    @Test
+    fun `reconcileSharedListItems and reconcileSharedListComments drop remotely deleted rows`() = runTest {
+        val group = createTestGroup()
+        val now = System.currentTimeMillis()
+        val list = SharedListDoc(
+            id = "l-1", groupId = group.groupId, name = "Monthly shopping",
+            createdByUid = "user-2", createdByName = "Bob", createdAtEpochMillis = now
+        )
+        val itemA = SharedListItemDoc(
+            id = "i-1", listId = "l-1", groupId = group.groupId, text = "Milk",
+            addedByUid = "user-2", addedByName = "Bob",
+            createdAtEpochMillis = now, updatedAtEpochMillis = now
+        )
+        val itemB = SharedListItemDoc(
+            id = "i-2", listId = "l-1", groupId = group.groupId, text = "Rice",
+            addedByUid = "user-2", addedByName = "Bob",
+            createdAtEpochMillis = now, updatedAtEpochMillis = now
+        )
+        val commentA = SharedListCommentDoc(
+            id = "c-1", itemId = "i-1", listId = "l-1", groupId = group.groupId,
+            authorUid = "user-2", authorName = "Bob", text = "Full-cream",
+            createdAtEpochMillis = now
+        )
+        val commentB = SharedListCommentDoc(
+            id = "c-2", itemId = "i-1", listId = "l-1", groupId = group.groupId,
+            authorUid = "user-2", authorName = "Bob", text = "Low-fat",
+            createdAtEpochMillis = now
+        )
+        repo.applyPolledSharedListDocs(group.groupId, listOf(list), listOf(itemA, itemB), listOf(commentA, commentB))
+        repo.reconcileSharedListItems("l-1", setOf("i-1"))
+        assertNull(db.sharedListItemDao().getItemById("i-2"))
+        checkNotNull(db.sharedListItemDao().getItemById("i-1"))
+        repo.reconcileSharedListComments("i-1", setOf("c-1"))
+        assertEquals(listOf("c-1"), db.sharedListCommentDao().getCommentsOnce("i-1").map { it.id })
+    }
+
+    @Test
+    fun `applyPolledSharedListDocs skips an item whose list is missing`() = runTest {
+        val group = createTestGroup()
+        val now = System.currentTimeMillis()
+        val orphan = SharedListItemDoc(
+            id = "i-9", listId = "l-9", groupId = group.groupId, text = "Orphan",
+            addedByUid = "user-2", addedByName = "Bob",
+            createdAtEpochMillis = now, updatedAtEpochMillis = now
+        )
+        assertEquals(0, repo.applyPolledSharedListDocs(group.groupId, emptyList(), listOf(orphan), emptyList()))
+        assertNull(db.sharedListItemDao().getItemById("i-9"))
+    }
+
+    @Test
+    fun `purgeLocalGroup removes the group's shared lists`() = runTest {
+        val group = createTestGroup()
+        val list = (repo.createSharedList(group.groupId, "user-1", "Creator", "Monthly shopping") as GroupResult.Ok).value
+        val item = (repo.addSharedListItem(group.groupId, list.id, "user-1", "Creator", "Milk 2 L") as GroupResult.Ok).value
+        (repo.addSharedListComment(group.groupId, list.id, item.id, "user-1", "Creator", "Full-cream") as GroupResult.Ok)
+        repo.purgeLocalGroup("user-1", group.groupId)
+        assertNull(db.sharedListDao().getListById(list.id))
+        assertNull(db.sharedListItemDao().getItemById(item.id))
+        assertTrue(db.sharedListCommentDao().getCommentsOnce(item.id).isEmpty())
+        assertNull(db.groupDao().getGroupById(group.groupId))
     }
 }

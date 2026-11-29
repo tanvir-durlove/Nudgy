@@ -286,7 +286,16 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
      *   decision). No snapshot listeners are added — the spec's
      *   sync is polling.
      */
-    private suspend fun pollSharedLists(
+    /**
+     * Shared lists (micro-task 2/6): one tick's shared-list sync —
+     * full list fetch + reconcile, then since-queries for items and
+     * comments on their own watermarks (60s overlap in the gateway),
+     * then id-reconciles. Internal (not private) so
+     * [GroupPollWorkerTest] can drive the real orchestration against
+     * a fake gateway — doWork's guards (guest, inactive pause, night
+     * skip) are covered by the device test, like MorningBriefWorker.
+     */
+    internal suspend fun pollSharedLists(
         repo: GroupRepository,
         prefs: android.content.SharedPreferences,
         groupId: String,

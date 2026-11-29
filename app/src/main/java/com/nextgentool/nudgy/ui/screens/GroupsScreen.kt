@@ -251,6 +251,10 @@ fun GroupsScreen(
     onAddSharedListItem: (groupId: String, listId: String, text: String) -> Unit = { _, _, _ -> },
     onToggleSharedListItem: (groupId: String, listId: String, item: SharedListItemEntity) -> Unit = { _, _, _ -> },
     onDeleteSharedListItem: (groupId: String, listId: String, itemId: String) -> Unit = { _, _, _ -> },
+    // Shared lists (micro-task 6): the list delete — only the list
+    // creator or the group creator (Q1=(a)); the repo enforces it
+    // and the screen only shows the icon to those two.
+    onDeleteSharedList: (groupId: String, listId: String) -> Unit = { _, _ -> },
     // Shared lists (micro-task 5): the item sheet — Mark done (the
     // micro-task 4 toggle), assign (any member, Q1=(a)), comments,
     // this item's activity. No attachments (Q2, parked to Phase 2).
@@ -337,6 +341,9 @@ fun GroupsScreen(
     // Shared lists (micro-task 4): the shared-list item awaiting its
     // delete confirm dialog (same pattern as taskPendingDelete).
     var sharedListItemPendingDelete by remember { mutableStateOf<SharedListItemEntity?>(null) }
+    // Shared lists (micro-task 6): the shared list awaiting its
+    // delete confirm dialog (same pattern as deleteGroupTarget).
+    var sharedListPendingDelete by remember { mutableStateOf<SharedListEntity?>(null) }
     var deleteGroupTarget by remember { mutableStateOf<GroupEntity?>(null) }
     var leaveGroupTarget by remember { mutableStateOf<GroupEntity?>(null) }
     // Members for the selected group, observed declaratively:
@@ -1980,6 +1987,24 @@ fun GroupsScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     DetailTagChip(text = "${group.name} group")
+                    // Shared lists (micro-task 6): delete is list-creator
+                    // or group-creator only (the repo enforces it too);
+                    // anyone else never sees the icon.
+                    if (sharedList.createdByUid == user.uid || group.creatorUid == user.uid) {
+                        IconButton(
+                            onClick = { sharedListPendingDelete = sharedList },
+                            modifier = Modifier
+                                .size(32.dp)
+                                .testTag("delete_shared_list_${sharedList.id}")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.DeleteOutline,
+                                contentDescription = "Delete list",
+                                tint = NudgyMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
                 }
                 // Intro (prototype scr-shared-list, "attach a file"
                 // left out on purpose — attachments are parked to
@@ -2468,6 +2493,34 @@ fun GroupsScreen(
             },
             dismissButton = {
                 TextButton(onClick = { sharedListItemPendingDelete = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+    // Shared lists (micro-task 6): the list delete confirm — the
+    // group creator or the list creator. Confirm closes the detail
+    // (the list is gone), like the group delete dialog.
+    sharedListPendingDelete?.let { list ->
+        AlertDialog(
+            onDismissRequest = { sharedListPendingDelete = null },
+            title = { Text("Delete this list?") },
+            text = {
+                Text(
+                    "\"${list.name}\" and all its items and comments will be deleted for every member. This cannot be undone."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    onDeleteSharedList(list.groupId, list.id)
+                    sharedListPendingDelete = null
+                    selectedSharedList = null
+                }) {
+                    Text("Delete", color = Color(0xFFB3261E))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { sharedListPendingDelete = null }) {
                     Text("Cancel")
                 }
             }
