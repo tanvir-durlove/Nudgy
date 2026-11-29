@@ -209,12 +209,12 @@ class S15SmokeTest {
             )
             repository.updateTask(slipped.copy(carriedOverFromDate = mondayDate))
         }
-        var reviewClicked = false
+        var statsClicked = false
         composeRule.setContent {
             TodayScreen(
                 onPlanClick = {},
                 onAllTasksClick = {},
-                onWeeklyReviewClick = { reviewClicked = true },
+                onStatisticsClick = { statsClicked = true },
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
             )
@@ -235,10 +235,10 @@ class S15SmokeTest {
         assertTrue(
             nodeText("this_week_rate_value").contains(if (canMiss) "[50%]" else "[100%]")
         )
-        // "See full statistics" opens the review screen.
+        // "See full statistics" opens the Statistics screen.
         composeRule.onNodeWithTag("see_full_statistics")
             .performSemanticsAction(SemanticsActions.OnClick)
-        assertTrue(reviewClicked)
+        assertTrue(statsClicked)
     }
 
     @Test

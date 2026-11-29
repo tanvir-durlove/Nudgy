@@ -156,10 +156,13 @@ fun TodayScreen(
     // (prototype "More in Nudgy" tile). Defaults to no-op so older
     // call sites keep compiling.
     onMatrixClick: () -> Unit = {},
-    // Sprint 4-4: entry point to the weekly review screen (Q9=(a)) —
-    // the progress ring opens the week's summary. Defaults to no-op
-    // so older call sites keep compiling.
-    onWeeklyReviewClick: () -> Unit = {},
+    // Design fix 2 — entry point to the Statistics screen
+    // (prototype: the progress ring opens Statistics, JS
+    // index.html:1729; "See full statistics" data-goto="stats").
+    // Sprint 4-4's Q9=(a) (ring opens the weekly review) is
+    // superseded by the prototype. Defaults to no-op so older
+    // call sites keep compiling.
+    onStatisticsClick: () -> Unit = {},
     // Sprint 6-5 (step 3b) — the widget "+" quick-add: the NavHost
     // passes the one-shot focus signal here; the QuickAddTask field
     // focuses on entry and consumes it. Defaults to no-op so older
@@ -252,10 +255,9 @@ fun TodayScreen(
                             color = NudgyMuted
                         )
                     }
-                    // Sprint 4-4 — the progress ring opens the week's
-                    // summary (spec §7, Q9=(a)): completed count, focus
-                    // minutes and streaks on one screen.
-                    DonutRing(percent = percent, onClick = onWeeklyReviewClick)
+                    // Design fix 2 — the progress ring opens the
+                    // Statistics screen (prototype JS index.html:1729).
+                    DonutRing(percent = percent, onClick = onStatisticsClick)
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 // Sprint 4-1 — Focus timer entry (Q10=(a)): next to the
@@ -708,7 +710,7 @@ fun TodayScreen(
                     Spacer(modifier = Modifier.height(12.dp))
                     SoftButton(
                         text = "See full statistics",
-                        onClick = onWeeklyReviewClick,
+                        onClick = onStatisticsClick,
                         modifier = Modifier.testTag("see_full_statistics")
                     )
                 }

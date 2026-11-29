@@ -98,13 +98,13 @@ class WeeklyReviewEntriesTest {
     }
 
     @Test
-    fun `tapping the Today progress ring fires the weekly review callback`() {
-        var reviewClicked = false
+    fun `tapping the Today progress ring fires the statistics callback`() {
+        var statsClicked = false
         composeRule.setContent {
             TodayScreen(
                 onPlanClick = {},
                 onAllTasksClick = {},
-                onWeeklyReviewClick = { reviewClicked = true },
+                onStatisticsClick = { statsClicked = true },
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
             )
@@ -116,7 +116,7 @@ class WeeklyReviewEntriesTest {
 
         composeRule.onNodeWithTag("progress_ring").performClick()
 
-        assertTrue(reviewClicked)
+        assertTrue(statsClicked)
     }
 
     @Test
