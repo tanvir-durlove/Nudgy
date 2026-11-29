@@ -136,7 +136,9 @@ fun StatsScreenContent(
             }
             Text(
                 text = "Statistics",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                ),
                 color = NudgyCharcoal
             )
         }

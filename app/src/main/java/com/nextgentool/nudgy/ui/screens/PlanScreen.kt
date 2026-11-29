@@ -119,7 +119,9 @@ fun PlanScreen(
             }
             Text(
                 text = "Plan my day",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                ),
                 color = NudgyCharcoal
             )
         }

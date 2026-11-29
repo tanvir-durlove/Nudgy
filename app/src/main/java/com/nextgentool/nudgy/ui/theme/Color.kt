@@ -7,14 +7,22 @@ import androidx.compose.ui.graphics.Color
 
 // Fixed brand colors — identical in light and dark themes.
 // Contrast (verified programmatically, WCAG ratios):
-//   White on NudgyPrimary 4.87:1, NudgyPrimary on Canvas 4.63:1
-//   NudgyPrimaryDark on Canvas 5.20:1, on Peach 4.95:1
+//   White on teal #0F766E 5.47:1, teal on Canvas 5.04:1
+//   Teal-dark #0B5E57 on teal-soft #E6F4F1 6.75:1
+//   Light teal #5EEAD4 on dark canvas 11.24:1, on dark card 9.90:1
 //   NudgyMuted (light) on Canvas 7.0:1, on white 7.5:1 (S7-2a:
 //   darkened from #6F6A72 to the prototype's #475569).
-val NudgyPrimary = Color(0xFFCC3F27)      // Iconic coral primary (darkened from 0xFFF06449 for contrast)
-val NudgyPrimaryLight = Color(0xFFFF8E78) // Highlight coral
-val NudgyCardBorder = Color(0xFFECE7DE)   // Subtle warm border (hairlines; visible on both themes)
-val NudgyBorder = Color(0xFFE6E1D6)       // Divider and outline color
+// 2026-11-28 (Tanvir, prototype-verified): primary is TEAL, never
+// coral — the prototype's UI has no coral. Coral lives only in the
+// logo mark, the high-priority dot, the offline sync dot and the
+// calendar event dot. NudgyPrimary was coral #CC3F27 by mistake.
+val NudgyPrimary = Color(0xFF0F766E)      // Prototype teal primary
+val NudgyPrimaryLight = Color(0xFF5EEAD4) // Light teal highlight (dark-theme accent)
+val NudgyTealBright = Color(0xFF5EEAD4)   // Light teal for dark-theme accents (11.24:1 on dark canvas)
+val NudgyTealContainerDark = Color(0xFF0B3B36) // Dark teal container (primaryContainer in dark)
+val NudgyDim = Color(0xFF94A3B8)          // Prototype --muted: placeholders and dim text ONLY
+val NudgyCardBorder = Color(0xFFE5EAE8)   // Prototype --line (card/divider border)
+val NudgyBorder = Color(0xFFE5EAE8)       // Prototype --line (divider and outline color)
 val NudgyPeachBorder = Color(0xFFF8D8D4)
 val NudgyLavenderBorder = Color(0xFFDCDAF8)
 val NudgySageBorder = Color(0xFFD0EDDD)
@@ -61,14 +69,14 @@ private val NudgyLightPalette = NudgyPalette(
     lavender = Color(0xFFF1F0FD),     // Deep work / focus time cards
     sage = Color(0xFFEBF7F0),         // Daily progress card & complete badges
     green = Color(0xFF2E7D32),        // Completed check icon & progress arc
-    primaryDark = Color(0xFFBE3B24),  // Pressed coral (darkened from 0xFFD64E34)
+    primaryDark = Color(0xFF0B5E57),  // Pressed teal (prototype teal-dark)
     memberPillText = Color(0xFF5D4FD6), // MEMBER pill text (darkened from 0xFF6C5CE7: 5.24:1 on lavender)
     butter = Color(0xFFFEF9E7),       // "Nudgy remembers" & AI suggestion cards
     butterBorder = Color(0xFFF5E8B9),
     butterText = Color(0xFF8D6200),   // Rich gold/amber for insight headlines
     avatarGold = Color(0xFFF6DE95),   // Avatar circle background
     chipBackground = Color(0xFFF3EFE6), // Unselected chip fill
-    accent = Color(0xFFCC3F27)        // Small-text accent links (same as primary in light)
+    accent = Color(0xFF0F766E)        // Small-text accent links (prototype teal)
 )
 
 private val NudgyDarkPalette = NudgyPalette(
@@ -81,14 +89,14 @@ private val NudgyDarkPalette = NudgyPalette(
     lavender = Color(0xFF2C2C40),     // Dark focus tint
     sage = Color(0xFF22332A),         // Dark progress tint
     green = Color(0xFF81C784),        // Completed accents (7.28:1 on card)
-    primaryDark = Color(0xFFFFB4A6),  // Light coral text on dark tints (7.88:1 on dark peach)
+    primaryDark = Color(0xFF5EEAD4),  // Light teal text on dark tints (9.90:1 on dark card)
     memberPillText = Color(0xFFB7B0F5), // MEMBER pill text (6.84:1 on dark lavender)
     butter = Color(0xFF38311F),       // Dark warm insight card
     butterBorder = Color(0xFF57492A),
     butterText = Color(0xFFE8C87A),   // Gold headlines (7.97:1 on dark butter)
     avatarGold = Color(0xFF6B5A1E),   // Dark gold avatar (light text 6.00:1)
     chipBackground = Color(0xFF2E3038), // Unselected chip fill
-    accent = Color(0xFFFF8E78)        // Small-text accent links (7.44:1 on background)
+    accent = Color(0xFF5EEAD4)        // Small-text accent links (11.24:1 on dark canvas)
 )
 
 internal val LocalNudgyPalette = staticCompositionLocalOf { NudgyLightPalette }
@@ -118,19 +126,21 @@ val NudgyButterText: Color @Composable get() = LocalNudgyPalette.current.butterT
 val NudgyAvatarGold: Color @Composable get() = LocalNudgyPalette.current.avatarGold
 val NudgyChipBackground: Color @Composable get() = LocalNudgyPalette.current.chipBackground
 
-// Small-text accent (links like Change/Pick/Tap to pick). Light = primary;
-// dark = light coral so small accent text still passes contrast on dark surfaces.
+// Small-text accent (links like Change/Pick/Tap to pick). Light = teal
+// primary; dark = light teal so small accent text still passes contrast
+// on dark surfaces. 2026-11-28: the prototype has no coral text — the
+// old light-mode coral small-text rule is cancelled; NudgyAccent is
+// teal in light, light teal in dark.
 // NOTE: primary-colored small text now uses NudgyAccent everywhere it was found
 // (UX/UI pass: Calendar/Chat/Groups/Home/Tasks screens, create/edit sheets,
-// group detail, profile sheet, reminder bubble). NudgyPrimary (~3:1 in dark)
-// remains only for icon tints, borders, and selected-chip/button backgrounds
-// (white text on those passes at 4.87:1).
+// group detail, profile sheet, reminder bubble). NudgyPrimary (~5.5:1 white
+// on teal in light) remains only for icon tints, borders, and selected-chip/button backgrounds.
 val NudgyAccent: Color @Composable get() = LocalNudgyPalette.current.accent
 
 // Groups UI tokens (Figma redesign; Groups screens only for now).
 // Static light pairs on purpose: see the NudgyAvatarPalettes note above.
 val NudgyAvatarPalettes: List<Pair<Color, Color>> = listOf(
-    Color(0xFFFDF1F0) to Color(0xFFBE3B24),
+    Color(0xFFE6F4F1) to Color(0xFF0B5E57),
     Color(0xFFF1F0FD) to Color(0xFF5D4FD6),
     NudgySageBorder to Color(0xFF2E7D32),
     Color(0xFFF5E8B9) to Color(0xFF8D6200)

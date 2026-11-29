@@ -82,6 +82,7 @@ import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.ui.components.ChatInputBar
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -292,7 +293,9 @@ fun ChatScreen(
                 }
                 Text(
                     text = "Chat",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                    ),
                     color = ink
                 )
             }
@@ -1306,6 +1309,7 @@ fun ChatScreen(
                 text = {
                     Column {
                         OutlinedTextField(
+                            shape = NudgyTokens.fieldRadius,
                             value = editTitle,
                             onValueChange = { editTitle = it },
                             label = { Text("Title") },

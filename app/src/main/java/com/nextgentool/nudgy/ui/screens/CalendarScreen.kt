@@ -4,6 +4,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -99,6 +100,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyGreen
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgySage
@@ -635,7 +637,9 @@ fun CalendarScreen(
                             color = if (isCalendarConnected) {
                                 colorResource(R.color.nudgy_teal)
                             } else {
-                                NudgyMuted
+                                // Offline: the prototype's .syncpill.off
+                                // dot is coral, not muted.
+                                colorResource(R.color.nudgy_coral)
                             }
                         )
                 )
@@ -1273,7 +1277,7 @@ fun CalendarScreen(
                         // title text also sits on the event row behind
                         // the dialog, so text alone is ambiguous).
                         modifier = Modifier.fillMaxWidth().testTag("edit_event_title_field"),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = NudgyTokens.fieldRadius,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = NudgyPrimary,
                             unfocusedBorderColor = NudgyFieldBorder
@@ -1287,7 +1291,7 @@ fun CalendarScreen(
                         label = { Text("Location / Link") },
                         placeholder = { Text("Google Meet or Room 4B") },
                         modifier = Modifier.fillMaxWidth(),
-                        shape = MaterialTheme.shapes.medium,
+                        shape = NudgyTokens.fieldRadius,
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedBorderColor = NudgyPrimary,
                             unfocusedBorderColor = NudgyFieldBorder
@@ -1523,7 +1527,10 @@ fun CalendarScreen(
 /**
  * Sprint 7 — Month/Week seg (prototype scr-calendar): the Tasks
  * two-pill shape (PR #132) — a nudgy_track pill track, the selected
- * pill teal with a cream label, the other muted. Local state only.
+ * pill a white card with a soft shadow and an ink label, the other
+ * muted (mirrors TodayTabButton). 2026-11-28 theme teal fix: the old
+ * teal fill + cream label was wrong — the prototype's .seg .on is
+ * white, not teal. Local state only.
  */
 @Composable
 private fun CalendarViewModeSeg(
@@ -1546,9 +1553,16 @@ private fun CalendarViewModeSeg(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 38.dp)
+                    .then(
+                        if (viewMode == mode) {
+                            Modifier.shadow(4.dp, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .background(
                         color = if (viewMode == mode) {
-                            colorResource(R.color.nudgy_teal)
+                            NudgyCard
                         } else {
                             Color.Transparent
                         },
@@ -1562,7 +1576,7 @@ private fun CalendarViewModeSeg(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (viewMode == mode) {
-                        colorResource(R.color.nudgy_cream)
+                        NudgyCharcoal
                     } else {
                         NudgyMuted
                     }
@@ -1674,7 +1688,7 @@ private fun MonthGridCard(
                                     },
                                     color = when {
                                         isSelected -> colorResource(R.color.nudgy_cream)
-                                        !cell.isInMonth -> NudgyMuted
+                                        !cell.isInMonth -> NudgyDim
                                         else -> NudgyCharcoal
                                     }
                                 )

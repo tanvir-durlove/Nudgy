@@ -83,6 +83,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import kotlinx.coroutines.CoroutineScope
 
 private const val PRIVACY_POLICY_URL = "https://tanvir-durlove.github.io/nudgy/privacy-policy.html"
@@ -532,6 +533,7 @@ fun YourNudgySheet(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedTextField(
+                            shape = NudgyTokens.fieldRadius,
                             value = newMemoryInput,
                             onValueChange = { newMemoryInput = it },
                             placeholder = { Text("Teach Nudgy a preference...", fontSize = 12.sp) },
@@ -676,6 +678,7 @@ fun YourNudgySheet(
                         color = NudgyMuted
                     )
                     OutlinedTextField(
+                        shape = NudgyTokens.fieldRadius,
                         value = customApiKeyInput,
                         onValueChange = { customApiKeyInput = it },
                         placeholder = { Text("AIzaSy...", color = NudgyMuted) },

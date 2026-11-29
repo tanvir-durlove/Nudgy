@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -185,7 +186,9 @@ fun TasksScreen(
             }
             Text(
                 text = "All tasks",
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                ),
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.weight(1f))
@@ -248,7 +251,7 @@ fun TasksScreen(
                         )
                     },
                     singleLine = true,
-                    shape = NudgyTokens.cardRadius,
+                    shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -275,6 +278,7 @@ fun TasksScreen(
                         items(uiState.savedViews, key = { it.id }) { view ->
                             val active = uiState.activeViewId == view.id
                             FilterChip(
+                                shape = CircleShape,
                                 selected = active,
                                 onClick = { viewModel.applySavedView(view) },
                                 label = { Text(view.name) },
@@ -571,7 +575,7 @@ fun TasksScreen(
                     onValueChange = { saveViewName = it },
                     placeholder = { Text("View name") },
                     singleLine = true,
-                    shape = NudgyTokens.cardRadius,
+                    shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
                 )
             },
@@ -596,10 +600,13 @@ fun TasksScreen(
 
 /**
  * Sprint 7 — the List | Board segmented control (prototype .seg):
- * a nudgy_track pill track; the selected pill is a teal fill with a
- * cream label, the unselected one is plain with a muted label. The
- * testTags stay `view_mode_list` / `view_mode_board` so the S14 Board
- * test keeps working. Local UI state only — the caller owns viewMode.
+ * a nudgy_track pill track; the selected pill is a white card with
+ * a soft shadow and an ink label, the unselected one is plain with
+ * a muted label (mirrors TodayTabButton). 2026-11-28 theme teal fix:
+ * the old teal fill + cream label was wrong — the prototype's .seg
+ * .on is white, not teal. The testTags stay `view_mode_list` /
+ * `view_mode_board` so the S14 Board test keeps working. Local UI
+ * state only — the caller owns viewMode.
  */
 @Composable
 private fun ViewModeSeg(
@@ -622,9 +629,16 @@ private fun ViewModeSeg(
                 modifier = Modifier
                     .weight(1f)
                     .heightIn(min = 38.dp)
+                    .then(
+                        if (viewMode == mode) {
+                            Modifier.shadow(4.dp, CircleShape)
+                        } else {
+                            Modifier
+                        }
+                    )
                     .background(
                         color = if (viewMode == mode) {
-                            colorResource(R.color.nudgy_teal)
+                            NudgyCard
                         } else {
                             Color.Transparent
                         },
@@ -638,7 +652,7 @@ private fun ViewModeSeg(
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (viewMode == mode) {
-                        colorResource(R.color.nudgy_cream)
+                        NudgyCharcoal
                     } else {
                         NudgyMuted
                     }
@@ -658,6 +672,7 @@ private fun FilterChipRow(
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         item(key = "chip_all") {
             FilterChip(
+                shape = CircleShape,
                 selected = filter.isEmpty(),
                 onClick = { onFilterChange(SavedViewFilter.empty()) },
                 label = { Text(stringResource(R.string.tasks_filter_all)) },
@@ -668,6 +683,7 @@ private fun FilterChipRow(
             item(key = "chip_project_${project.id}") {
                 val selected = filter.projectId == project.id
                 FilterChip(
+                    shape = CircleShape,
                     selected = selected,
                     onClick = {
                         onFilterChange(
@@ -691,6 +707,7 @@ private fun FilterChipRow(
             item(key = "chip_tag_${tag.id}") {
                 val selected = tag.id in filter.tagIds
                 FilterChip(
+                    shape = CircleShape,
                     selected = selected,
                     onClick = {
                         onFilterChange(
@@ -714,6 +731,7 @@ private fun FilterChipRow(
             item(key = "chip_priority_${priority.name}") {
                 val selected = filter.priority == priority
                 FilterChip(
+                    shape = CircleShape,
                     selected = selected,
                     onClick = {
                         onFilterChange(
@@ -729,6 +747,7 @@ private fun FilterChipRow(
             item(key = "chip_status_${status.name}") {
                 val selected = filter.status == status
                 FilterChip(
+                    shape = CircleShape,
                     selected = selected,
                     onClick = {
                         onFilterChange(
@@ -753,6 +772,7 @@ private fun FilterChipRow(
         }
         item(key = "chip_group") {
             FilterChip(
+                shape = CircleShape,
                 selected = filter.groupOnly,
                 onClick = { onFilterChange(filter.copy(groupOnly = !filter.groupOnly)) },
                 label = { Text(stringResource(R.string.tasks_filter_group)) },

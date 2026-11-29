@@ -45,6 +45,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
 
 /**
  * Sprint 6-1 — the Settings dialogs (spec §4–§5, v1 texts verbatim).
@@ -98,6 +99,7 @@ fun ByokKeyDialog(
                     color = NudgyMuted
                 )
                 OutlinedTextField(
+                    shape = NudgyTokens.fieldRadius,
                     value = input,
                     onValueChange = { input = it },
                     placeholder = { Text("AIzaSy...", color = NudgyMuted) },
@@ -160,6 +162,7 @@ fun MemoriesDialog(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     OutlinedTextField(
+                        shape = NudgyTokens.fieldRadius,
                         value = newMemoryInput,
                         onValueChange = { newMemoryInput = it },
                         placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.sp) },
@@ -271,6 +274,7 @@ fun ProfileEditDialog(
         },
         text = {
             OutlinedTextField(
+                shape = NudgyTokens.fieldRadius,
                 value = input,
                 onValueChange = { input = it.take(256) },
                 label = { Text(stringResource(R.string.settings_profile_edit_label)) },

@@ -608,7 +608,9 @@ fun CreateTaskSheet(
                 Priority.values().forEach { p ->
                     val isSelected = p == priority
                     val pColor = when (p) {
-                        Priority.HIGH -> Color(0xFFCC3F27)
+                        // Prototype .pdot: HIGH is coral #F97360 (the
+                        // old #CC3F27 was the darkened theme coral).
+                        Priority.HIGH -> Color(0xFFF97360)
                         Priority.MEDIUM -> Color(0xFFB45309)
                         Priority.LOW -> Color(0xFF2E7D32)
                     }

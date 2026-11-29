@@ -522,7 +522,9 @@ fun GroupsScreen(
         if (user.isGuest) {
             Text(
                 text = "Groups",
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                ),
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -1148,6 +1150,7 @@ fun GroupsScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         OutlinedTextField(
+                            shape = NudgyTokens.fieldRadius,
                             value = noticeText,
                             onValueChange = { noticeText = it.take(MAX_NOTICE_TEXT_LENGTH) },
                             placeholder = { Text("Write a notice for all members…") },
