@@ -61,6 +61,12 @@ data class TodayUiState(
     val untimedTodayItems: List<TaskListItem> = emptyList(),
     /** Yesterday's (and older) unfinished tasks — the banner. */
     val carryOverItems: List<TaskListItem> = emptyList(),
+    /**
+     * Design fix 4 — the carry-over banner was dismissed for today
+     * (the "Dismiss" button). The items stay carried over; only the
+     * banner hides, until the next day.
+     */
+    val carryOverBannerDismissed: Boolean = false,
     /** Next 7 days, today first, grouped by day (not-completed only). */
     val upcomingDays: List<UpcomingDay> = emptyList(),
     /** Tasks with no due date at all (Upcoming's last section). */
@@ -182,13 +188,31 @@ class TodayViewModel @Inject constructor(
         statsRefreshFlow.value += 1
     }
 
+    /**
+     * Design fix 4 — the day (local-midnight millis) the carry-over
+     * banner was dismissed for, null when it was not dismissed. The
+     * [statsRefreshFlow] pattern: a trigger flow combined into
+     * [uiState], so the flag survives every state rebuild. Day-keyed,
+     * so a dismissal can never leak into the next day even if this
+     * ViewModel outlives midnight. Session-scoped: a cold restart
+     * shows the banner again — the prototype's reload behaviour
+     * (its Dismiss hides until reload).
+     */
+    private val carryBannerDismissedDayFlow = MutableStateFlow<Long?>(null)
+
+    /** Hides the carry-over banner for today (the items stay carried over). */
+    fun dismissCarryOverBanner() {
+        carryBannerDismissedDayFlow.value = todayStart
+    }
+
     val uiState: StateFlow<TodayUiState> = userFlow.flatMapLatest { user ->
         combine(
             repository.observeAllTasks(user.uid),
             calendarRepository.observeEventsForDay(user.uid, System.currentTimeMillis()),
             tabFlow,
-            statsRefreshFlow
-        ) { allTasks, events, tab, _ ->
+            statsRefreshFlow,
+            carryBannerDismissedDayFlow
+        ) { allTasks, events, tab, _, dismissedDay ->
         val now = System.currentTimeMillis()
         val topLevel = allTasks.filter { it.parentTaskId == null }
         val subtasksByParent = allTasks.filter { it.parentTaskId != null }
@@ -297,6 +321,7 @@ class TodayViewModel @Inject constructor(
             timelineEntries = timelineEntries,
             untimedTodayItems = untimedTodayItems,
             carryOverItems = carryOverItems,
+            carryOverBannerDismissed = dismissedDay == todayStart,
             upcomingDays = upcomingDays,
             noDateItems = noDateItems,
             hasPlannedToday = myDayItems.isNotEmpty(),
