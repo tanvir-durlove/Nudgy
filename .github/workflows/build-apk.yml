@@ -104,14 +104,14 @@ jobs:
 
       # Paparazzi (pilot) — screenshot goldens must match; a visual
       # regression fails the build (and skips the release) by design.
-      # Re-record goldens with: ./gradlew recordPaparazziDebug
+      # Re-record goldens with: ./gradlew recordPaparazziDebug --tests "*SnapshotTest"
       # TEMPORARY record step — dispatch with record_paparazzi=true to
       # record goldens; remove this input + step once goldens are committed.
       - name: Record Paparazzi snapshots
         if: ${{ github.event.inputs.record_paparazzi == 'true' }}
         timeout-minutes: 15
         run: |
-          ./gradlew recordPaparazziDebug --no-daemon --stacktrace
+          ./gradlew recordPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
 
       - name: Upload Paparazzi goldens
         if: ${{ github.event.inputs.record_paparazzi == 'true' }}
@@ -125,7 +125,7 @@ jobs:
         if: ${{ github.event.inputs.record_paparazzi != 'true' }}
         timeout-minutes: 10
         run: |
-          ./gradlew verifyPaparazziDebug --no-daemon --stacktrace
+          ./gradlew verifyPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
           
             # No reflective Moshi adapters: a Moshi adapter found by reflection
       # breaks under R8 (ci-345 launch crash — the generated adapter was

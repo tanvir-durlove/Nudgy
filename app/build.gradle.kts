@@ -1,4 +1,5 @@
 import com.google.gms.googleservices.GoogleServicesPlugin.MissingGoogleServicesStrategy
+import org.gradle.api.tasks.testing.Test
 
 plugins {
   alias(libs.plugins.android.application)
@@ -156,4 +157,24 @@ dependencies {
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.hilt.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+}
+
+// Paparazzi 2.x + Robolectric একই JVM-এ চলে না (cashapp/paparazzi#1979):
+// দুটোই একই native layoutlib (libandroid_runtime) লোড করে, আলাদা ভাবে —
+// একবার কোনো Robolectric টেস্ট চললে তারপর Paparazzi-র Bridge.init()
+// ব্যর্থ হয় ("Failed to init Bridge", Renderer.kt:97) আর পরের সব
+// Paparazzi টেস্ট "sessionParamsBuilder has not been initialized"-এ
+// ভাঙে। তাই সাধারণ testDebugUnitTest রানে Snapshot টেস্ট বাদ যায়
+// (১২২৬টা চলে, সবুজ); Snapshot টেস্ট চলে শুধু Paparazzi টাস্কে
+// (record/verify, --tests "*SnapshotTest" ফিল্টারসহ — আলাদা JVM,
+// Robolectric ছাড়া)। ভবিষ্যতের Snapshot টেস্টের নাম *SnapshotTest
+// দিয়ে শেষ হতে হবে, নাহলে এই ফিল্টারে ধরা পড়বে না।
+gradle.taskGraph.whenReady { graph ->
+  val paparazziRun = graph.hasTask(":app:recordPaparazziDebug") ||
+    graph.hasTask(":app:verifyPaparazziDebug")
+  if (!paparazziRun) {
+    tasks.named<Test>("testDebugUnitTest") {
+      exclude("**/*SnapshotTest.class")
+    }
+  }
 }
