@@ -1,6 +1,5 @@
 package com.nextgentool.nudgy.ui.screens
 
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -10,12 +9,9 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.printToLog
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
@@ -1512,20 +1508,15 @@ class GroupsScreenTest {
     fun `delete list confirm calls the callback and closes the detail`() {
         val deleted = mutableListOf<Pair<String, String>>()
         render(
+            groupTasksEnabled = true,
             sharedListItemsOverride = listOf(sharedListItem()),
             onDeleteSharedList = { groupId, listId -> deleted += groupId to listId },
             initialSelectedGroup = group(),
             initialSelectedSharedList = sharedList(createdByUid = "user-2")
         )
 
-        // TEMPORARY PROBE (micro-task 6): touch injection on this
-        // icon drops the click in CI (runs 1092/1093) — drive the
-        // semantics action directly and dump the tree so the next
-        // round can see what is on screen after the click.
-        composeRule.onNodeWithTag("delete_shared_list_l-1")
-            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("delete_shared_list_l-1").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onRoot().printToLog("MT6-PROBE-AFTER-CLICK")
         composeRule.onNodeWithText("Delete this list?").assertExists()
         composeRule.onNodeWithText("Delete").performClick()
         composeRule.waitForIdle()
@@ -1539,6 +1530,7 @@ class GroupsScreenTest {
     fun `delete list cancel keeps the detail open`() {
         val deleted = mutableListOf<Pair<String, String>>()
         render(
+            groupTasksEnabled = true,
             sharedListItemsOverride = listOf(sharedListItem()),
             onDeleteSharedList = { groupId, listId -> deleted += groupId to listId },
             initialSelectedGroup = group(),

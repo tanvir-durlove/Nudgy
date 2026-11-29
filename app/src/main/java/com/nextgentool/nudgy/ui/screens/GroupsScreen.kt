@@ -342,7 +342,9 @@ fun GroupsScreen(
     // delete confirm dialog (same pattern as taskPendingDelete).
     var sharedListItemPendingDelete by remember { mutableStateOf<SharedListItemEntity?>(null) }
     // Shared lists (micro-task 6): the shared list awaiting its
-    // delete confirm dialog (same pattern as deleteGroupTarget).
+    // delete confirm dialog. It lives in the groupTasksEnabled block
+    // below (same gate as the item-delete dialog — ON in the NavHost),
+    // so tests must pass groupTasksEnabled = true to open it.
     var sharedListPendingDelete by remember { mutableStateOf<SharedListEntity?>(null) }
     var deleteGroupTarget by remember { mutableStateOf<GroupEntity?>(null) }
     var leaveGroupTarget by remember { mutableStateOf<GroupEntity?>(null) }
