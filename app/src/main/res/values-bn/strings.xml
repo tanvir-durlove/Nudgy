@@ -177,6 +177,9 @@
 
     <!-- Global search screen (S6-4) -->
     <string name="search_title">খুঁজুন</string>
+    <!-- Design fix 1 — top-bar sync pill (prototype .syncpill). -->
+    <string name="topbar_synced">সিঙ্ক হয়েছে</string>
+    <string name="topbar_offline">অফলাইন</string>
     <string name="search_hint">টাস্ক, শিডিউল, নোট, গ্রুপ খুঁজুন…</string>
     <string name="search_section_tasks">টাস্ক</string>
     <string name="search_section_schedules">শিডিউল</string>

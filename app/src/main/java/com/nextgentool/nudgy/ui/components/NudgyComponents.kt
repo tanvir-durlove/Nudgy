@@ -7,7 +7,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +45,8 @@ import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -53,8 +54,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.nextgentool.nudgy.ui.theme.NudgyAvatarGold
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.theme.NudgyButter
 import com.nextgentool.nudgy.ui.theme.NudgyButterBorder
 import com.nextgentool.nudgy.ui.theme.NudgyButterText
@@ -129,111 +131,102 @@ fun NudgyLogoMark(
 }
 
 /**
- * Top App Bar matching all Figma screens:
- * Left: Mascot + brand logo mark
- * Right: Notification bell with red badge + Avatar circle ("AR")
+ * Design fix 1 — the prototype's persistent app bar (index.html:371-378):
+ * cascade logo mark + "Nudgy" brand name + sync pill + search icon.
+ * Replaces the dead mascot top bar (bell + avatar, never called):
+ * the prototype has no bell/avatar — the logo mark, the brand name,
+ * the sync pill and the search entry are the whole bar.
+ *
+ * Layout (prototype `.appbar` — flex, gap 10px, padding 10px 18px 8px):
+ * logo 55x24 (NudgyLogoMark default — the mark is wide, 249.2x109.1,
+ * so a 30x30 square would distort it), brand name 21sp/ExtraBold,
+ * grow spacer, sync pill (white card bg, 1px line border, radius 999,
+ * 12sp/Medium sub text, 8dp dot), search IconButton 40dp.
+ *
+ * Sync pill (prototype `.syncpill`, JS index.html:2219-2224): the
+ * pill is network online/offline — online shows "Synced" + teal dot,
+ * offline shows "Offline" + coral dot. The state comes from the
+ * caller's NetworkCallback observation ([isOnline]); this composable
+ * only renders it.
+ *
+ * Placement: NudgyApp's Scaffold topBar slot — visible on every
+ * screen inside NudgyApp. Onboarding and Sign-in live in MainActivity
+ * (outside NudgyApp), so the prototype's hide rule
+ * (chromeScreens = {onboarding, signin}) holds structurally.
  */
 @Composable
 fun NudgyTopBar(
-    modifier: Modifier = Modifier,
-    userInitials: String = "AR",
-    isGuest: Boolean = false,
-    hasNotifications: Boolean = true,
-    onNotificationsClick: () -> Unit = {},
-    onProfileClick: () -> Unit = {},
-    onGuestBadgeClick: () -> Unit = {}
+    isOnline: Boolean,
+    onSearchClick: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
     Row(
         modifier = modifier
             .fillMaxWidth()
             .background(NudgyCanvas)
             .statusBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 12.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+            .padding(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Left: Mascot + Brand + optional Guest Mode Badge
+        NudgyLogoMark()
+        Text(
+            text = "Nudgy",
+            fontSize = 21.sp,
+            fontWeight = FontWeight.ExtraBold,
+            letterSpacing = (-0.01).em,
+            color = NudgyCharcoal
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        // Sync pill — prototype `.syncpill`: white pill, 1px line
+        // border, radius 999, 12sp/Medium, 8dp dot (teal when online,
+        // coral when offline).
         Row(
+            modifier = Modifier
+                .clip(CircleShape)
+                .background(NudgyCard)
+                .border(1.dp, NudgyCardBorder, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 5.dp)
+                .testTag("sync_pill"),
             verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.clickable(
-                indication = null,
-                interactionSource = remember { MutableInteractionSource() }
-            ) { onProfileClick() }
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            NudgyMascot(size = 36.dp)
-            Spacer(modifier = Modifier.width(10.dp))
-            Column {
-                NudgyLogoMark()
-                if (isGuest) {
-                    Surface(
-                        color = Color(0xFFFFF3E0),
-                        shape = CircleShape,
-                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFB74D)),
-                        modifier = Modifier.clickable { onGuestBadgeClick() }
-                    ) {
-                        Text(
-                            text = "Guest (Local) • Tap to Sync",
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFFE65100)
-                            ),
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 1.dp)
-                        )
-                    }
-                }
-            }
-        }
-
-        // Right: Notifications & Avatar
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            // Notification bell with badge
             Box(
                 modifier = Modifier
-                    .size(48.dp)
+                    .size(8.dp)
                     .clip(CircleShape)
-                    .background(NudgyCard)
-                    .border(1.dp, NudgyCardBorder, CircleShape)
-                    .clickable(role = Role.Button) { onNotificationsClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
-                    imageVector = Icons.Outlined.Notifications,
-                    contentDescription = "Notifications",
-                    tint = NudgyCharcoal,
-                    modifier = Modifier.size(20.dp)
-                )
-                if (hasNotifications) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(top = 12.dp, end = 13.dp)
-                            .size(7.dp)
-                            .clip(CircleShape)
-                            .background(NudgyPrimary)
+                    .background(
+                        color = if (isOnline) {
+                            colorResource(R.color.nudgy_teal)
+                        } else {
+                            colorResource(R.color.nudgy_coral)
+                        }
                     )
-                }
-            }
-
-            // User Avatar (Matches the "AR" yellow circle in designs)
-            Box(
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(CircleShape)
-                    .background(NudgyAvatarGold)
-                    .clickable(role = Role.Button) { onProfileClick() },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = userInitials,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
-                    color = NudgyCharcoal
-                )
-            }
+            )
+            Text(
+                text = stringResource(
+                    if (isOnline) {
+                        R.string.topbar_synced
+                    } else {
+                        R.string.topbar_offline
+                    }
+                ),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium,
+                color = NudgyMuted
+            )
+        }
+        IconButton(
+            onClick = onSearchClick,
+            modifier = Modifier
+                .size(40.dp)
+                .testTag("search_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Search,
+                contentDescription = stringResource(R.string.search_title),
+                tint = NudgyCharcoal
+            )
         }
     }
 }

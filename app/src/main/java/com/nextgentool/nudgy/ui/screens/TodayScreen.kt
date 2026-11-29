@@ -31,7 +31,6 @@ import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -161,10 +160,6 @@ fun TodayScreen(
     // the progress ring opens the week's summary. Defaults to no-op
     // so older call sites keep compiling.
     onWeeklyReviewClick: () -> Unit = {},
-    // Sprint 6-4: entry point to the global search screen (Q5) — the
-    // magnifier in the hero card's action row. Defaults to no-op so
-    // older call sites keep compiling.
-    onSearchClick: () -> Unit = {},
     // Sprint 6-5 (step 3b) — the widget "+" quick-add: the NavHost
     // passes the one-shot focus signal here; the QuickAddTask field
     // focuses on entry and consumes it. Defaults to no-op so older
@@ -293,15 +288,6 @@ fun TodayScreen(
                         modifier = Modifier.testTag("focus_button")
                     ) {
                         Text(text = "Focus")
-                    }
-                    IconButton(
-                        onClick = onSearchClick,
-                        modifier = Modifier.testTag("search_button")
-                    ) {
-                        Icon(
-                            Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.search_title)
-                        )
                     }
                 }
             }

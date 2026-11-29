@@ -169,7 +169,9 @@ class TodayScreenS7Test {
         composeRule.onNodeWithTag("progress_ring").assertExists()
         composeRule.onNodeWithText("Plan my day").assertExists()
         composeRule.onNodeWithText("Focus").assertExists()
-        composeRule.onNodeWithTag("search_button").assertExists()
+        // Design fix 1 (spec §4): the hero magnifier moved to the
+        // top bar — the prototype hero has no magnifier.
+        composeRule.onNodeWithTag("search_button").assertDoesNotExist()
         // The ring shows 0% on an empty day, with the "of My Day" line.
         // Scoped to the donut: the This-week rate statbox also shows
         // "0%" on an empty day, so a bare global "0%" matches two nodes.
