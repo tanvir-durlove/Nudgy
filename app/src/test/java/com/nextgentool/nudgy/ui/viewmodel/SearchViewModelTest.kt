@@ -342,12 +342,32 @@ class SearchViewModelTest {
 
     @Test
     fun `blank query yields note samples from tasks with descriptions`() = vmTest {
-        taskRepository.createTask(userId = userId, title = "Has note A", description = "Note one")
-        taskRepository.createTask(userId = userId, title = "No note", description = null)
-        taskRepository.createTask(userId = userId, title = "Has note B", description = "Note two")
+        // The undescribed task has the LATEST due date, so the
+        // take(2) sample holds the two described tasks — otherwise
+        // the sample could swallow the undescribed row and the notes
+        // would never reach size 2 (run 1125: UncompletedCoroutinesError).
+        val base = 1_800_000_000_000L
+        taskRepository.createTask(
+            userId = userId,
+            title = "Has note A",
+            description = "Note one",
+            dueEpochMillis = base + 1000
+        )
+        taskRepository.createTask(
+            userId = userId,
+            title = "Has note B",
+            description = "Note two",
+            dueEpochMillis = base + 2000
+        )
+        taskRepository.createTask(
+            userId = userId,
+            title = "No note",
+            description = null,
+            dueEpochMillis = base + 3000
+        )
         val viewModel = buildWiredViewModel()
         val noted = viewModel.noteResults.first { it.size == 2 }
-        assertEquals(listOf("Has note A", "Has note B"), noted.map { it.title }.sorted())
+        assertEquals(listOf("Has note A", "Has note B"), noted.map { it.title })
     }
 
     @Test
