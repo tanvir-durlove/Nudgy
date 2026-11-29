@@ -4,22 +4,11 @@ import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import androidx.work.Data
-import androidx.work.ForegroundUpdater
-import androidx.work.ProgressUpdater
-import androidx.work.WorkerFactory
-import androidx.work.WorkerParameters
-import com.google.common.util.concurrent.ListenableFuture
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
 import com.nextgentool.nudgy.data.repository.FakeGroupRemoteGateway
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.GroupResult
-import java.util.UUID
-import java.util.concurrent.CompletableFuture
-import java.util.concurrent.Executor
-import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -38,8 +27,10 @@ import org.robolectric.annotation.Config
  * reconcile remotely deleted rows away. The worker builds its own
  * repository inside doWork, so the test calls the internal
  * [GroupPollWorker.pollSharedLists] with a repo wired to the fake.
- * doWork's guards (guest, inactive pause, night skip) are covered by
- * the device test, like MorningBriefWorker.
+ * The orchestration takes no worker state, so it lives in the
+ * worker's companion — no WorkManager instance is needed to test
+ * it. doWork's guards (guest, inactive pause, night skip) are
+ * covered by the device test, like MorningBriefWorker.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -49,7 +40,6 @@ class GroupPollWorkerTest {
     private lateinit var db: NudgyDatabase
     private lateinit var fake: FakeGroupRemoteGateway
     private lateinit var repo: GroupRepository
-    private lateinit var worker: GroupPollWorker
     private lateinit var prefs: SharedPreferences
 
     @Before
@@ -60,7 +50,6 @@ class GroupPollWorkerTest {
             .build()
         fake = FakeGroupRemoteGateway()
         repo = GroupRepository(context, db, fake)
-        worker = GroupPollWorker(context, workerParameters())
         prefs = context.getSharedPreferences("test_group_poll_prefs", Context.MODE_PRIVATE)
         prefs.edit().clear().apply()
     }
@@ -70,40 +59,6 @@ class GroupPollWorkerTest {
         repo.stopGroupSync()
         db.close()
         prefs.edit().clear().apply()
-    }
-
-    /** A worker instance with no WorkManager — the test never calls doWork. */
-    private fun workerParameters(): WorkerParameters {
-        val executor = Executors.newSingleThreadExecutor()
-        return WorkerParameters(
-            UUID.randomUUID(),
-            Data.EMPTY,
-            emptySet(),
-            WorkerParameters.RuntimeExtras(),
-            1,
-            executor,
-            WorkerFactory.getDefaultWorkerFactory(),
-            ProgressUpdater { _, _, _ -> immediateVoidFuture() },
-            ForegroundUpdater { _, _, _ -> immediateVoidFuture() }
-        )
-    }
-
-    /** A ListenableFuture already completed with null — the test never awaits it. */
-    private fun immediateVoidFuture(): ListenableFuture<Void> {
-        val done = CompletableFuture<Void?>().apply { complete(null) }
-        return object : ListenableFuture<Void> {
-            override fun addListener(listener: Runnable, executor: Executor) {
-                done.thenRunAsync(listener, executor)
-            }
-
-            override fun cancel(mayInterruptIfRunning: Boolean): Boolean =
-                done.cancel(mayInterruptIfRunning)
-
-            override fun isCancelled(): Boolean = done.isCancelled
-            override fun isDone(): Boolean = done.isDone
-            override fun get(): Void? = done.get()
-            override fun get(timeout: Long, unit: TimeUnit): Void? = done.get(timeout, unit)
-        }
     }
 
     private suspend fun createTestGroup(): GroupEntity {
@@ -144,7 +99,7 @@ class GroupPollWorkerTest {
         val t0 = 1_700_000_000_000L
         seedRemote(group.groupId, t0)
 
-        worker.pollSharedLists(repo, prefs, group.groupId, t0)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0)
 
         assertEquals("Monthly shopping", db.sharedListDao().getListById("l-1")?.name)
         assertEquals("Milk 2 L", db.sharedListItemDao().getItemById("i-1")?.text)
@@ -159,7 +114,7 @@ class GroupPollWorkerTest {
         val group = createTestGroup()
         val t0 = 1_700_000_000_000L
         seedRemote(group.groupId, t0)
-        worker.pollSharedLists(repo, prefs, group.groupId, t0)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0)
 
         // A new item and an edit land remotely after the baseline tick.
         fake.seedSharedListItem(
@@ -178,7 +133,7 @@ class GroupPollWorkerTest {
                 "done" to false, "createdAt" to t0, "updatedAt" to t0 + 10_000L
             )
         )
-        worker.pollSharedLists(repo, prefs, group.groupId, t0 + 20_000L)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0 + 20_000L)
 
         assertEquals("Oat milk 2 L", db.sharedListItemDao().getItemById("i-1")?.text)
         assertEquals("Rice 5 kg", db.sharedListItemDao().getItemById("i-2")?.text)
@@ -186,7 +141,7 @@ class GroupPollWorkerTest {
 
         // A third tick with nothing new changes nothing (the 60s
         // overlap re-applies the same docs as updates, not arrivals).
-        worker.pollSharedLists(repo, prefs, group.groupId, t0 + 30_000L)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0 + 30_000L)
         assertEquals(2, db.sharedListItemDao().getItemsOnce("l-1").size)
         assertEquals("Oat milk 2 L", db.sharedListItemDao().getItemById("i-1")?.text)
     }
@@ -196,7 +151,7 @@ class GroupPollWorkerTest {
         val group = createTestGroup()
         val t0 = 1_700_000_000_000L
         seedRemote(group.groupId, t0)
-        worker.pollSharedLists(repo, prefs, group.groupId, t0)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0)
 
         fake.seedSharedListComment(
             "i-1", "c-2",
@@ -205,7 +160,7 @@ class GroupPollWorkerTest {
                 "text" to "Low-fat", "createdAt" to t0 + 10_000L
             )
         )
-        worker.pollSharedLists(repo, prefs, group.groupId, t0 + 20_000L)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0 + 20_000L)
 
         assertEquals(
             listOf("c-1", "c-2"),
@@ -241,14 +196,14 @@ class GroupPollWorkerTest {
                 "text" to "Basmati", "createdAt" to t0
             )
         )
-        worker.pollSharedLists(repo, prefs, group.groupId, t0)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0)
         checkNotNull(db.sharedListDao().getListById("l-2"))
 
         // Deleted remotely between ticks.
         fake.sharedLists[group.groupId]?.remove("l-2")
         fake.sharedItems[group.groupId]?.get("l-2")?.remove("i-2")
         fake.sharedComments.remove("i-2")
-        worker.pollSharedLists(repo, prefs, group.groupId, t0 + 20_000L)
+        GroupPollWorker.pollSharedLists(repo, prefs, group.groupId, t0 + 20_000L)
 
         assertNull(db.sharedListDao().getListById("l-2"))
         assertNull(db.sharedListItemDao().getItemById("i-2"))
