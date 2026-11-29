@@ -7,9 +7,12 @@ import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
+import com.nextgentool.nudgy.data.local.entity.GroupMemberEntity
+import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.ui.viewmodel.GroupSearchMeta
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -303,5 +306,133 @@ class SearchViewModelTest {
         // The previous emission had one row, so this empty emission
         // proves the search ran — it is not the initial value.
         assertTrue(viewModel.groupResults.first { it.isEmpty() }.isEmpty())
+    }
+
+    // ---- Design fix 3: landing samples + group meta ----
+
+    @Test
+    fun `blank query yields at most two task samples, soonest due first`() = vmTest {
+        val base = 1_800_000_000_000L
+        taskRepository.createTask(userId = userId, title = "Third", dueEpochMillis = base + 3000)
+        taskRepository.createTask(userId = userId, title = "First", dueEpochMillis = base + 1000)
+        taskRepository.createTask(userId = userId, title = "Second", dueEpochMillis = base + 2000)
+        val viewModel = buildViewModel()
+        val results = viewModel.taskResults.first { it.size == 2 }
+        assertEquals(listOf("First", "Second"), results.map { it.title })
+    }
+
+    @Test
+    fun `blank query yields at most two schedule samples, earliest first`() = vmTest {
+        val base = 1_800_000_000_000L
+        listOf("Third" to base + 3000, "First" to base + 1000, "Second" to base + 2000)
+            .forEach { (title, start) ->
+                db.calendarDao().insertEvent(
+                    CalendarEventEntity(
+                        userId = userId,
+                        title = title,
+                        startEpochMillis = start,
+                        endEpochMillis = start + 600_000
+                    )
+                )
+            }
+        val viewModel = buildWiredViewModel()
+        val results = viewModel.scheduleResults.first { it.size == 2 }
+        assertEquals(listOf("First", "Second"), results.map { it.title })
+    }
+
+    @Test
+    fun `blank query yields note samples from tasks with descriptions`() = vmTest {
+        // The undescribed task has the LATEST due date, so the
+        // take(2) sample holds the two described tasks — otherwise
+        // the sample could swallow the undescribed row and the notes
+        // would never reach size 2 (run 1125: UncompletedCoroutinesError).
+        val base = 1_800_000_000_000L
+        taskRepository.createTask(
+            userId = userId,
+            title = "Has note A",
+            description = "Note one",
+            dueEpochMillis = base + 1000
+        )
+        taskRepository.createTask(
+            userId = userId,
+            title = "Has note B",
+            description = "Note two",
+            dueEpochMillis = base + 2000
+        )
+        taskRepository.createTask(
+            userId = userId,
+            title = "No note",
+            description = null,
+            dueEpochMillis = base + 3000
+        )
+        val viewModel = buildWiredViewModel()
+        val noted = viewModel.noteResults.first { it.size == 2 }
+        assertEquals(listOf("Has note A", "Has note B"), noted.map { it.title })
+    }
+
+    @Test
+    fun `blank query yields at most two group samples, most recently joined first`() = vmTest {
+        val base = 1_800_000_000_000L
+        db.groupDao().insertGroup(
+            GroupEntity(
+                groupId = "g1",
+                name = "Oldest",
+                code = "OLD001",
+                creatorUid = userId,
+                joinedAtEpochMillis = base
+            )
+        )
+        db.groupDao().insertGroup(
+            GroupEntity(
+                groupId = "g2",
+                name = "Middle",
+                code = "MID001",
+                creatorUid = userId,
+                joinedAtEpochMillis = base + 1000
+            )
+        )
+        db.groupDao().insertGroup(
+            GroupEntity(
+                groupId = "g3",
+                name = "Newest",
+                code = "NEW001",
+                creatorUid = userId,
+                joinedAtEpochMillis = base + 2000
+            )
+        )
+        val viewModel = buildWiredViewModel()
+        val results = viewModel.groupResults.first { it.size == 2 }
+        assertEquals(listOf("Newest", "Middle"), results.map { it.name })
+    }
+
+    @Test
+    fun `group meta carries honest member and open-task counts`() = vmTest {
+        db.groupDao().insertGroup(
+            GroupEntity(groupId = "g1", name = "Family", code = "FAM001", creatorUid = userId)
+        )
+        db.groupMemberDao().insertMembers(
+            listOf(
+                GroupMemberEntity(groupId = "g1", uid = "u1", displayName = "A"),
+                GroupMemberEntity(groupId = "g1", uid = "u2", displayName = "B")
+            )
+        )
+        db.taskDao().insertTask(
+            TaskEntity(userId = userId, title = "Open 1", groupId = "g1")
+        )
+        db.taskDao().insertTask(
+            TaskEntity(userId = userId, title = "Open 2", groupId = "g1")
+        )
+        db.taskDao().insertTask(
+            TaskEntity(userId = userId, title = "Done 1", groupId = "g1", isCompleted = true)
+        )
+        val viewModel = buildWiredViewModel()
+        val meta = viewModel.groupMeta.first { it.containsKey("g1") }
+        assertEquals(GroupSearchMeta(memberCount = 2, openTaskCount = 2), meta["g1"])
+    }
+
+    @Test
+    fun `group meta is empty when there are no groups`() = vmTest {
+        val viewModel = buildWiredViewModel()
+        assertTrue(viewModel.groupMeta.first { it.isEmpty() }.isEmpty())
     }
 }

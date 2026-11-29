@@ -13,6 +13,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
+import com.nextgentool.nudgy.data.local.entity.GroupMemberEntity
+import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
@@ -364,5 +366,81 @@ class SearchScreenTest {
         )
         // A real result replaces the Groups empty state.
         composeRule.onNodeWithTag("search_empty_groups").assertDoesNotExist()
+    }
+
+    // ---- Design fix 3: landing samples + group meta ----
+
+    @Test
+    fun `blank query shows sample rows from real data`() {
+        val task = runBlocking {
+            repository.createTask(
+                userId = repository.currentUserId(),
+                title = "Buy groceries",
+                description = "Weekly shop at the market"
+            )
+        }
+        setSearchContent()
+
+        // The sample task lands in Tasks — and its description lands
+        // in Notes too; the sections with no data keep "Type to search".
+        waitForRow("search_result_task_${task.id}")
+        waitForRow("search_result_note_${task.id}")
+        composeRule.onNodeWithTag("search_result_task_${task.id}").assertExists()
+        assertTrue(
+            "task row should show the sample title, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Buy groceries")
+        )
+        composeRule.onNodeWithTag("search_result_note_${task.id}").assertExists()
+        assertTrue(
+            "schedules empty state should invite typing, was: " +
+                nodeText("search_empty_schedules"),
+            nodeText("search_empty_schedules").contains("Type to search")
+        )
+        assertTrue(
+            "groups empty state should invite typing, was: " +
+                nodeText("search_empty_groups"),
+            nodeText("search_empty_groups").contains("Type to search")
+        )
+    }
+
+    @Test
+    fun `blank query group row shows member and open-task counts`() {
+        runBlocking {
+            val uid = repository.currentUserId()
+            db.groupDao().insertGroup(
+                GroupEntity(
+                    groupId = "g1",
+                    name = "Family",
+                    code = "FAM001",
+                    creatorUid = uid
+                )
+            )
+            db.groupMemberDao().insertMembers(
+                listOf(
+                    GroupMemberEntity(groupId = "g1", uid = "u1", displayName = "A"),
+                    GroupMemberEntity(groupId = "g1", uid = "u2", displayName = "B")
+                )
+            )
+            db.taskDao().insertTask(TaskEntity(userId = uid, title = "Open 1", groupId = "g1"))
+            db.taskDao().insertTask(TaskEntity(userId = uid, title = "Open 2", groupId = "g1"))
+            db.taskDao().insertTask(
+                TaskEntity(userId = uid, title = "Done 1", groupId = "g1", isCompleted = true)
+            )
+        }
+        setWiredSearchContent()
+
+        waitForRow("search_result_group_g1")
+        // The row renders first with the bare "Group" meta; the counts
+        // stream in from the ViewModel and the row recomposes.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            nodeText("search_result_group_g1").contains("2 members")
+        }
+        assertTrue(
+            "group row meta should carry honest counts, was: " +
+                nodeText("search_result_group_g1"),
+            nodeText("search_result_group_g1")
+                .contains("Group · 2 members · 2 open tasks")
+        )
     }
 }
