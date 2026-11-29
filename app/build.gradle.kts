@@ -166,7 +166,7 @@ dependencies {
 // ব্যর্থ হয় ("Failed to init Bridge", Renderer.kt:97) আর পরের সব
 // Paparazzi টেস্ট "sessionParamsBuilder has not been initialized"-এ
 // ভাঙে। তাই সাধারণ testDebugUnitTest রানে Snapshot টেস্ট বাদ যায়
-// (১২২৬টা চলে, সবুজ); Snapshot টেস্ট চলে শুধু Paparazzi টাস্কে
+// (সাধারণ টেস্টগুলো চলে, সবুজ); Snapshot টেস্ট চলে শুধু Paparazzi টাস্কে
 // (record/verify, --tests "*SnapshotTest" ফিল্টারসহ — আলাদা JVM,
 // Robolectric ছাড়া)। ভবিষ্যতের Snapshot টেস্টের নাম *SnapshotTest
 // দিয়ে শেষ হতে হবে, নাহলে এই ফিল্টারে ধরা পড়বে না।
