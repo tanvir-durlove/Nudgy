@@ -12,11 +12,6 @@ on:
         required: false
         type: boolean
         default: true
-      record_paparazzi:
-        description: 'TEMPORARY — record Paparazzi goldens instead of verifying (upload as paparazzi-goldens artifact)'
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -105,24 +100,7 @@ jobs:
       # Paparazzi (pilot) — screenshot goldens must match; a visual
       # regression fails the build (and skips the release) by design.
       # Re-record goldens with: ./gradlew recordPaparazziDebug --tests "*SnapshotTest"
-      # TEMPORARY record step — dispatch with record_paparazzi=true to
-      # record goldens; remove this input + step once goldens are committed.
-      - name: Record Paparazzi snapshots
-        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
-        timeout-minutes: 15
-        run: |
-          ./gradlew recordPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
-
-      - name: Upload Paparazzi goldens
-        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: paparazzi-goldens
-          path: app/src/test/snapshots
-          retention-days: 3
-
       - name: Verify Paparazzi snapshots
-        if: ${{ github.event.inputs.record_paparazzi != 'true' }}
         timeout-minutes: 10
         run: |
           ./gradlew verifyPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
