@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -123,10 +124,10 @@ class TodayScreenS12Test {
         db.close()
     }
 
-    private fun setTodayContent() {
+    private fun setTodayContent(onPlanClick: () -> Unit = {}) {
         composeRule.setContent {
             TodayScreen(
-                onPlanClick = {},
+                onPlanClick = onPlanClick,
                 onAllTasksClick = {},
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
@@ -216,17 +217,17 @@ class TodayScreenS12Test {
     }
 
     @Test
-    fun `carry-over banner shows the count and Move all moves tasks to today`() {
+    fun `carry-over banner shows the prototype title and Move to today moves tasks to today`() {
         val overdue = createTask("Overdue task", at(-1, 14))
         setTodayContent()
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("1 task carried over")
+            composeRule.onAllNodesWithText("1 unfinished from yesterday")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("1 task carried over").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("1 unfinished from yesterday").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("carry_over_move_all").performScrollTo().performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("1 task carried over")
+            composeRule.onAllNodesWithText("1 unfinished from yesterday")
                 .fetchSemanticsNodes().isEmpty()
         }
         val moved = runBlocking {
@@ -239,6 +240,70 @@ class TodayScreenS12Test {
                 .format(at(-1, 14)),
             moved.carriedOverFromDate
         )
+    }
+
+    @Test
+    fun `carry-over banner shows the plural title and all three prototype buttons`() {
+        createTask("Overdue one", at(-1, 14))
+        createTask("Overdue two", at(-1, 16))
+        setTodayContent()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("2 unfinished from yesterday")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("2 unfinished from yesterday").performScrollTo().assertIsDisplayed()
+        // The subtitle is verbatim from the prototype, and the three
+        // buttons are in the prototype's order.
+        composeRule.onNodeWithText("Carry-over is never automatic — you choose.")
+            .performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Move to today").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Choose in Plan").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Dismiss").performScrollTo().assertIsDisplayed()
+        // The per-item "Move" rows stay (established model).
+        composeRule.onAllNodesWithText("Overdue one").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Overdue two").assertCountEquals(1)
+    }
+
+    @Test
+    fun `carry-over banner Choose in Plan fires onPlanClick`() {
+        createTask("Overdue task", at(-1, 14))
+        var planClicked = false
+        setTodayContent(onPlanClick = { planClicked = true })
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("1 unfinished from yesterday")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("carry_over_choose_in_plan").performScrollTo().performClick()
+        assertTrue(planClicked)
+    }
+
+    @Test
+    fun `carry-over banner Dismiss hides it for the day without moving anything`() {
+        val overdue = createTask("Overdue task", at(-1, 14))
+        setTodayContent()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("1 unfinished from yesterday")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("carry_over_dismiss").performScrollTo().performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("carry_over_banner")
+                .fetchSemanticsNodes().isEmpty()
+        }
+        // The task was NOT moved — Dismiss only hides the banner.
+        val untouched = runBlocking {
+            repository.getAllTasksOnce(repository.currentUserId())
+                .first { it.id == overdue.id }
+        }
+        assertEquals(at(-1, 14), untouched.dueDateEpochMillis)
+        // The flag lives in the ViewModel, not in composition state:
+        // re-setting the content keeps the banner hidden today.
+        setTodayContent()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Add task")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithTag("carry_over_banner").assertCountEquals(0)
     }
 
     @Test

@@ -5,6 +5,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -361,11 +362,17 @@ fun TodayScreen(
         }
         // Carry-over banner (Feature 16, Q2): yesterday's unfinished
         // tasks wait here — never moved automatically. Prototype
-        // shape (white card, teal icon, subcopy); the actions stay
-        // the established ones — "Move all to today" + per-item
-        // "Move". The prototype's "Choose in Plan" / "Dismiss"
-        // buttons have no behaviour behind them and are not added.
-        if (uiState.carryOverItems.isNotEmpty()) {
+        // shape (white card, teal icon, subcopy) + the prototype's
+        // title ("{N} unfinished from yesterday", the same string
+        // resource Plan's banner uses) + its three buttons in order:
+        // "Move to today" (teal), "Choose in Plan" (ghost → the Plan
+        // screen, where the draft marks them "Carried over") and
+        // "Dismiss" (ghost — hides the banner for today, the items
+        // stay carried over). The per-item "Move" rows stay — the
+        // established model, not flagged in the audit. The buttons
+        // scroll horizontally like the prototype's .acts (flex
+        // nowrap + overflow-x auto).
+        if (uiState.carryOverItems.isNotEmpty() && !uiState.carryOverBannerDismissed) {
             Spacer(modifier = Modifier.height(16.dp))
             Surface(
                 modifier = Modifier
@@ -392,11 +399,10 @@ fun TodayScreen(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = if (uiState.carryOverItems.size == 1) {
-                                "1 task carried over"
-                            } else {
-                                "${uiState.carryOverItems.size} tasks carried over"
-                            },
+                            text = stringResource(
+                                R.string.plan_carry_banner_title,
+                                uiState.carryOverItems.size
+                            ),
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = colorResource(R.color.nudgy_ink)
@@ -407,7 +413,12 @@ fun TodayScreen(
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 2.dp)
                         )
-                        Row(modifier = Modifier.padding(top = 10.dp)) {
+                        Row(
+                            modifier = Modifier
+                                .padding(top = 10.dp)
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Button(
                                 onClick = { todayViewModel.moveCarryOverAll() },
                                 colors = ButtonDefaults.buttonColors(
@@ -422,8 +433,18 @@ fun TodayScreen(
                                     .defaultMinSize(minHeight = 38.dp)
                                     .testTag("carry_over_move_all")
                             ) {
-                                Text(text = "Move all to today", fontSize = 14.sp)
+                                Text(text = "Move to today", fontSize = 14.sp)
                             }
+                            GhostSmallButton(
+                                text = "Choose in Plan",
+                                onClick = onPlanClick,
+                                testTag = "carry_over_choose_in_plan"
+                            )
+                            GhostSmallButton(
+                                text = "Dismiss",
+                                onClick = { todayViewModel.dismissCarryOverBanner() },
+                                testTag = "carry_over_dismiss"
+                            )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1083,6 +1104,38 @@ private fun GhostButton(
         )
         Spacer(modifier = Modifier.width(8.dp))
         Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+    }
+}
+
+/**
+ * Design fix 4 — the prototype's .btn-ghost at the carry-over
+ * banner's small size: white pill, 1px line border, ink text, no
+ * icon. Same metrics as the banner's teal "Move to today" button
+ * (38dp min height, 14sp) so the three buttons sit level in the
+ * prototype's .acts row. [GhostButton] above is the icon version
+ * (44dp) used by "All tasks" / "Templates" — not reused here.
+ */
+@Composable
+private fun GhostSmallButton(
+    text: String,
+    onClick: () -> Unit,
+    testTag: String,
+    modifier: Modifier = Modifier
+) {
+    Button(
+        onClick = onClick,
+        colors = ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = NudgyCharcoal
+        ),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        shape = CircleShape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+        modifier = modifier
+            .defaultMinSize(minHeight = 38.dp)
+            .testTag(testTag)
+    ) {
+        Text(text = text, fontSize = 14.sp, fontWeight = FontWeight.Medium)
     }
 }
 
