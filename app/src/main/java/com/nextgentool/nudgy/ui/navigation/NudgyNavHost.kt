@@ -415,9 +415,11 @@ fun NudgyNavHost(
                     // Sprint 7-2b — the "More in Nudgy" Priority matrix
                     // tile on Today.
                     onMatrixClick = { navController.navigate(NudgyRoute.Matrix.route) },
-                    // Sprint 4-4 — the progress ring opens the week's
-                    // summary (spec §7, Q9=(a)).
-                    onWeeklyReviewClick = { navController.navigate(NudgyRoute.WeeklyReview.route) },
+                    // Design fix 2 — the progress ring opens the
+                    // Statistics screen (prototype JS index.html:1729;
+                    // "See full statistics" data-goto="stats").
+                    // Sprint 4-4's Q9=(a) is superseded by the prototype.
+                    onStatisticsClick = { navController.navigate(NudgyRoute.Stats.route) },
                     // Sprint 6-5 (step 3b) — the widget "+" quick-add:
                     // the quick-add field focuses on entry and
                     // consumes the flag once.
@@ -908,13 +910,13 @@ fun NudgyNavHost(
                 }
             }
             SettingsShell(
-                // Sprint 4-4 — the Settings entry to the same weekly
-                // review screen the progress ring opens (spec §7).
+                // Sprint 4-4 — the Settings entry to the weekly review
+                // screen (spec §7). It used to share its callback with
+                // the Today progress ring; design fix 2 moved the ring
+                // to Statistics, so the two entries are separate now.
                 onWeeklyReviewClick = { navController.navigate(NudgyRoute.WeeklyReview.route) },
                 // Sprint 7 — the Statistics row opens the Stats
-                // screen (PR #141). The Weekly review row above is
-                // deliberately NOT rewired: it shares its callback
-                // with the Today progress ring.
+                // screen (PR #141).
                 onStatisticsClick = { navController.navigate(NudgyRoute.Stats.route) },
                 user = user,
                 memories = memories,

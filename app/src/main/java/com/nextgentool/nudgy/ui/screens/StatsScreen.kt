@@ -55,17 +55,12 @@ import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
  * 4 statboxes; "Completed per day" bar-chart card; "Weekly review"
  * card; "Streaks" card.
  *
- * Entry point — NONE yet, deliberately. The prototype sends Today's
- * "See full statistics" button to Statistics, but in the app that
- * button shares ONE callback ([onWeeklyReviewClick]) with the Today
- * progress ring and the Settings "Weekly review" row, and it opens
- * the Weekly Review screen — a real screen (S4-4, Q9=(a): the ONE
- * report), not a sheet or a placeholder. Rewiring the shared callback
- * would move all three entries, a behaviour change to an established
- * model — a product decision, not a design-only micro-task (the
- * brief's check-first rule says rewire only if it is a
- * sheet/placeholder). The natural entries for later: the prototype's
- * Settings "Statistics" row (Settings micro-task) or an S7-2b tile.
+ * Entry point — Today's progress ring and "See full statistics"
+ * button (design fix 2, prototype JS index.html:1729 and
+ * data-goto="stats"), plus the Settings "Statistics" row. Sprint 7
+ * spec §7 Q9=(a) (ring opens the weekly review) is superseded by
+ * the prototype; the Weekly Review screen itself is still reachable
+ * from the Settings "Weekly review" row.
  *
  * Statboxes — Today's This-week numbers, per the brief (done /
  * missed / carried over / completion rate, the same arithmetic as

@@ -253,8 +253,8 @@ private fun SettingsStubRow(section: SettingsSection) {
 @Composable
 fun SettingsShell(
     // Sprint 4-4 — the Settings entry to the weekly review screen
-    // (spec §7, Q9=(a)): the same screen the Today progress ring
-    // opens. Defaults to no-op so older call sites keep compiling.
+    // (spec §7, Q9=(a)). Defaults to no-op so older call sites keep
+    // compiling.
     onWeeklyReviewClick: () -> Unit = {},
     // Sprint 7 — the Statistics row (new section, prototype General
     // group): opens the Stats screen (NudgyRoute.Stats, PR #141).

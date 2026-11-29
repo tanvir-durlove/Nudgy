@@ -116,7 +116,7 @@ class TodayScreenS7Test {
     }
 
     private fun setTodayContent(
-        onWeeklyReviewClick: () -> Unit = {},
+        onStatisticsClick: () -> Unit = {},
         onFocusClick: () -> Unit = {},
         onMatrixClick: () -> Unit = {}
     ) {
@@ -127,7 +127,7 @@ class TodayScreenS7Test {
                 onTemplatesClick = {},
                 onFocusClick = onFocusClick,
                 onMatrixClick = onMatrixClick,
-                onWeeklyReviewClick = onWeeklyReviewClick,
+                onStatisticsClick = onStatisticsClick,
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
             )
@@ -227,8 +227,8 @@ class TodayScreenS7Test {
             )
             repository.updateTask(slipped.copy(carriedOverFromDate = mondayDate))
         }
-        var reviewClicked = false
-        setTodayContent(onWeeklyReviewClick = { reviewClicked = true })
+        var statsClicked = false
+        setTodayContent(onStatisticsClick = { statsClicked = true })
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag("this_week_section")
                 .fetchSemanticsNodes().isNotEmpty()
@@ -239,10 +239,10 @@ class TodayScreenS7Test {
         assertTrue(nodeText("this_week_missed_value").contains("[0]"))
         assertTrue(nodeText("this_week_carried_value").contains("[1]"))
         assertTrue(nodeText("this_week_rate_value").contains("[100%]"))
-        // "See full statistics" opens the review screen.
+        // "See full statistics" opens the Statistics screen.
         composeRule.onNodeWithTag("see_full_statistics")
             .performSemanticsAction(SemanticsActions.OnClick)
-        assertTrue(reviewClicked)
+        assertTrue(statsClicked)
     }
 
     @Test
