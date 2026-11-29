@@ -60,6 +60,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.TimeZone
@@ -172,6 +173,7 @@ fun GroupScheduleSheet(
             Spacer(modifier = Modifier.height(20.dp))
 
             OutlinedTextField(
+                shape = NudgyTokens.fieldRadius,
                 value = title,
                 onValueChange = { title = it },
                 label = { Text("Title") },
@@ -210,6 +212,7 @@ fun GroupScheduleSheet(
             if (showMoreOptions) {
                 Spacer(modifier = Modifier.height(12.dp))
                 OutlinedTextField(
+                    shape = NudgyTokens.fieldRadius,
                     value = location,
                     onValueChange = { location = it },
                     label = { Text("Location or link (optional)") },

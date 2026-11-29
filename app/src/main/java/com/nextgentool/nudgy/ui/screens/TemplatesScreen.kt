@@ -140,7 +140,9 @@ fun TemplatesScreen(
                 }
                 Text(
                     text = "Templates",
-                    style = MaterialTheme.typography.titleLarge,
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                    ),
                     color = NudgyCharcoal
                 )
             }
@@ -518,6 +520,7 @@ private fun TemplateEditorForm(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
+            shape = NudgyTokens.fieldRadius,
             value = state.name,
             onValueChange = { state.name = it },
             label = if (!usePlaceholders) {
@@ -538,6 +541,7 @@ private fun TemplateEditorForm(
         state.drafts.forEachIndexed { index, row ->
             Column {
                 OutlinedTextField(
+                    shape = NudgyTokens.fieldRadius,
                     value = row.title,
                     onValueChange = { row.title = it },
                     label = if (!usePlaceholders) {
@@ -568,6 +572,7 @@ private fun TemplateEditorForm(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     OutlinedTextField(
+                        shape = NudgyTokens.fieldRadius,
                         value = row.estimate,
                         onValueChange = { row.estimate = it.filter { c -> c.isDigit() } },
                         label = { Text("Minutes") },

@@ -18,9 +18,17 @@ object NudgyTokens {
     /** Card corner radius (prototype: 22px). */
     val cardRadius = RoundedCornerShape(22.dp)
 
-    /** Generous screen padding (Figma: 16-20px). */
-    val screenPadding = 16.dp
+    /** Text-field corner radius (prototype .field: 16px). */
+    val fieldRadius = RoundedCornerShape(16.dp)
 
-    /** One soft shadow only — no heavy gradients, no decoration. */
-    val cardElevation = 2.dp
+    /** Generous screen padding (prototype: 18px). */
+    val screenPadding = 18.dp
+
+    /**
+     * One soft shadow only — no heavy gradients, no decoration.
+     * Prototype --shadow is a soft two-layer shadow (0 1px 2px +
+     * 0 8px 24px); M3 has no two-layer shadow, so 4dp is the closest
+     * single-elevation approximation (was 2dp, too flat).
+     */
+    val cardElevation = 4.dp
 }

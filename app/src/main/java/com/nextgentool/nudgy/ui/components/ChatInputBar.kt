@@ -83,7 +83,7 @@ fun ChatInputBar(
     val cream = colorResource(R.color.nudgy_cream)
     val creamDark = colorResource(R.color.nudgy_cream_dark)
     val ink = colorResource(R.color.nudgy_ink)
-    val muted = colorResource(R.color.nudgy_muted)
+    val muted = colorResource(R.color.nudgy_dim)
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()

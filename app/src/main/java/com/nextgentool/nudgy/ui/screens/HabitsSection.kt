@@ -187,7 +187,7 @@ fun HabitsSectionContent(
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onCreateHabit() }),
-                shape = NudgyTokens.cardRadius,
+                shape = NudgyTokens.fieldRadius,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("habit_new_title")
@@ -296,7 +296,7 @@ private fun HabitRow(
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                     keyboardActions = KeyboardActions(onDone = { onConfirmRename() }),
-                    shape = NudgyTokens.cardRadius,
+                    shape = NudgyTokens.fieldRadius,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("habit_edit_field_$id")

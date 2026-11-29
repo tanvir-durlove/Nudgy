@@ -133,6 +133,7 @@ fun ReminderSection(
                     option.label
                 }
                 FilterChip(
+                    shape = CircleShape,
                     selected = selected == option,
                     onClick = {
                         if (!enabled) return@FilterChip
@@ -183,6 +184,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(repeatOptions, key = { it.first?.toString() ?: "off" }) { (minutes, label) ->
                     FilterChip(
+                        shape = CircleShape,
                         selected = task.reminderRepeatMinutes == minutes,
                         onClick = {
                             if (!enabled) return@FilterChip
@@ -218,7 +220,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(colorResource(R.color.nudgy_coral))
+                        .background(NudgyMuted)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
@@ -378,6 +380,7 @@ fun RecurrenceSection(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(RepeatType.entries, key = { it.name }) { repeatType ->
                 FilterChip(
+                    shape = CircleShape,
                     selected = type == repeatType,
                     onClick = {
                         if (!enabled) return@FilterChip
@@ -419,6 +422,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(days, key = { it.first }) { (day, label) ->
                     FilterChip(
+                        shape = CircleShape,
                         selected = day in weeklyDays,
                         onClick = {
                             if (!enabled) return@FilterChip
@@ -451,7 +455,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 label = { Text("Day of month (1–31)") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = NudgyTokens.cardRadius,
+                shape = NudgyTokens.fieldRadius,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -468,7 +472,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 label = { Text("Every N days") },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                shape = NudgyTokens.cardRadius,
+                shape = NudgyTokens.fieldRadius,
                 modifier = Modifier.fillMaxWidth()
             )
         }

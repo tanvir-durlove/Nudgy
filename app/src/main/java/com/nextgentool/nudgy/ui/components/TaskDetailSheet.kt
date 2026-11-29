@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -63,6 +64,7 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
+import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
@@ -179,7 +181,7 @@ fun TaskDetailSheet(
                     label = { Text("Title") },
                     singleLine = true,
                     readOnly = isGroup,
-                    shape = NudgyTokens.cardRadius,
+                    shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -189,7 +191,7 @@ fun TaskDetailSheet(
                     onValueChange = { if (!isGroup) description = it },
                     label = { Text("Notes") },
                     readOnly = isGroup,
-                    shape = NudgyTokens.cardRadius,
+                    shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
                 )
             }
@@ -290,6 +292,7 @@ fun TaskDetailSheet(
                         Priority.entries.forEach { priority ->
                             val selected = task.priority == priority
                             FilterChip(
+                                shape = CircleShape,
                                 selected = selected,
                                 onClick = { if (!isGroup) onUpdateTask(task.copy(priority = priority)) },
                                 label = {
@@ -437,7 +440,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                     placeholder = { Text("Add subtask") },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                                    shape = NudgyTokens.cardRadius,
+                                    shape = NudgyTokens.fieldRadius,
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
@@ -487,14 +490,17 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         modifier = Modifier.weight(1f)
                     ) { Text("Done") }
                     if (!isGroup) {
+                        // Ghost delete (prototype .btn-ghost): white bg,
+                        // 1px line border, ink text — never a coral fill.
                         Button(
                             onClick = {
                                 onDeleteTask(task)
                                 onDismiss()
                             },
+                            border = BorderStroke(1.dp, NudgyBorder),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = colorResource(R.color.nudgy_coral),
-                                contentColor = colorResource(R.color.nudgy_cream)
+                                containerColor = NudgyCard,
+                                contentColor = NudgyCharcoal
                             )
                         ) { Text("Delete") }
                     }
@@ -611,6 +617,7 @@ private fun EstimateSection(
             EstimateQuickPick.entries.forEach { pick ->
                 val selected = estimate == pick.minutes
                 FilterChip(
+                    shape = CircleShape,
                     selected = selected,
                     onClick = {
                         showCustom = false
@@ -629,6 +636,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 )
             }
             FilterChip(
+                shape = CircleShape,
                 selected = estimate != null && estimate !in EstimateQuickPick.entries.map { it.minutes },
                 onClick = { showCustom = true },
                 label = { Text("Custom") },
@@ -666,7 +674,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         keyboardType = KeyboardType.Number,
                         imeAction = ImeAction.Done
                     ),
-                    shape = NudgyTokens.cardRadius,
+                    shape = NudgyTokens.fieldRadius,
                     modifier = Modifier
                         .weight(1f)
                         .testTag("estimate_custom_field")
@@ -749,7 +757,7 @@ private fun ActualTimeSection(
                     keyboardType = KeyboardType.Number,
                     imeAction = ImeAction.Done
                 ),
-                shape = NudgyTokens.cardRadius,
+                shape = NudgyTokens.fieldRadius,
                 modifier = Modifier
                     .weight(1f)
                     .testTag("actual_minutes_field")
@@ -939,6 +947,7 @@ fun LabelSelectorDialog(
                             Spacer(modifier = Modifier.width(8.dp))
                             if (editingId == label.id) {
                                 OutlinedTextField(
+                                    shape = NudgyTokens.fieldRadius,
                                     value = editingName,
                                     onValueChange = { editingName = it },
                                     singleLine = true,
@@ -986,7 +995,7 @@ fun LabelSelectorDialog(
                     onValueChange = { newName = it },
                     placeholder = { Text("New name") },
                     singleLine = true,
-                    shape = NudgyTokens.cardRadius,
+                    shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -10,11 +10,13 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shadow
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -22,9 +24,12 @@ import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Group
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -38,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
@@ -80,6 +86,11 @@ import com.nextgentool.nudgy.ui.screens.TodayScreen
 import com.nextgentool.nudgy.ui.screens.WeeklyReviewScreen
 import com.nextgentool.nudgy.ui.sheets.CreateTaskSheet
 import com.nextgentool.nudgy.ui.sheets.QuickChatSheet
+import com.nextgentool.nudgy.ui.theme.NudgyCard
+import com.nextgentool.nudgy.ui.theme.NudgyIsDarkTheme
+import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyTealBright
+import com.nextgentool.nudgy.ui.theme.NudgyTealContainerDark
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import com.nextgentool.nudgy.ui.viewmodel.CalendarViewModel
 import com.nextgentool.nudgy.ui.viewmodel.ChatViewModel
@@ -1025,42 +1036,80 @@ fun NudgyBottomNav(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = NudgyRoute.fromRoute(navBackStackEntry?.destination?.route)
-    NavigationBar {
-        bottomNavEntries.forEach { entry ->
-            val selected = currentRoute == entry.route
-            if (entry.isCentreChat) {
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = {
-                        // Already in the full chat — nothing to open.
-                        if (currentRoute != NudgyRoute.Chat) onCentreChatClick()
-                    },
-                    icon = {
-                        Box(
-                            contentAlignment = Alignment.Center,
-                            modifier = Modifier
-                                .size(48.dp)
-                                .background(
-                                    color = colorResource(R.color.nudgy_teal),
-                                    shape = CircleShape
+    // 2026-11-28 theme teal fix — prototype .bottomnav: white bg,
+    // 1px line border on top, selected pill teal-soft, selected
+    // icon+label teal, unselected sub. M3 defaults are lavender
+    // (secondaryContainer/surfaceContainer), so every color is set
+    // explicitly here. Dark: light teal on a dark teal pill.
+    val teal = colorResource(R.color.nudgy_teal)
+    val tealSoft = colorResource(R.color.nudgy_teal_soft)
+    val selectedColor = if (NudgyIsDarkTheme) NudgyTealBright else teal
+    val indicatorColor = if (NudgyIsDarkTheme) NudgyTealContainerDark else tealSoft
+    Column {
+        HorizontalDivider(
+            thickness = 1.dp,
+            color = MaterialTheme.colorScheme.outlineVariant
+        )
+        NavigationBar(
+            containerColor = NudgyCard
+        ) {
+            bottomNavEntries.forEach { entry ->
+                val selected = currentRoute == entry.route
+                if (entry.isCentreChat) {
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = {
+                            // Already in the full chat — nothing to open.
+                            if (currentRoute != NudgyRoute.Chat) onCentreChatClick()
+                        },
+                        icon = {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(58.dp)
+                                    .shadow(
+                                        elevation = 8.dp,
+                                        shape = CircleShape,
+                                        spotColor = teal.copy(alpha = 0.35f)
+                                    )
+                                    .background(
+                                        color = teal,
+                                        shape = CircleShape
+                                    )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Add,
+                                    contentDescription = "Quick Chat",
+                                    tint = colorResource(R.color.nudgy_cream),
+                                    modifier = Modifier.size(26.dp)
                                 )
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.Add,
-                                contentDescription = "Quick Chat",
-                                tint = colorResource(R.color.nudgy_cream)
-                            )
-                        }
-                    },
-                    label = { Text(stringResource(R.string.nav_chat)) }
-                )
-            } else {
-                NavigationBarItem(
-                    selected = selected,
-                    onClick = { navigateTo(navController, entry.route) },
-                    icon = { Icon(entry.icon, contentDescription = stringResource(entry.titleRes)) },
-                    label = { Text(stringResource(entry.titleRes)) }
-                )
+                            }
+                        },
+                        // Prototype .fab has no label — the + circle
+                        // stands alone; the contentDescription above
+                        // keeps it accessible. No indicator pill
+                        // behind the circle either.
+                        label = {},
+                        alwaysShowLabel = false,
+                        colors = NavigationBarItemDefaults.colors(
+                            indicatorColor = Color.Transparent
+                        )
+                    )
+                } else {
+                    NavigationBarItem(
+                        selected = selected,
+                        onClick = { navigateTo(navController, entry.route) },
+                        icon = { Icon(entry.icon, contentDescription = stringResource(entry.titleRes)) },
+                        label = { Text(stringResource(entry.titleRes)) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = selectedColor,
+                            selectedTextColor = selectedColor,
+                            indicatorColor = indicatorColor,
+                            unselectedIconColor = NudgyMuted,
+                            unselectedTextColor = NudgyMuted
+                        )
+                    )
+                }
             }
         }
     }

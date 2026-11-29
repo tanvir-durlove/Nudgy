@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -46,6 +47,7 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import java.text.SimpleDateFormat
@@ -129,7 +131,7 @@ fun QuickAddTask(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = { Text("Add task", color = NudgyMuted) },
+                placeholder = { Text("Add task", color = NudgyDim) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -150,7 +152,7 @@ fun QuickAddTask(
                         }
                     }
                 },
-                shape = NudgyTokens.cardRadius,
+                shape = NudgyTokens.fieldRadius,
                 modifier = fieldModifier
                     .focusRequester(focusRequester)
                     .testTag("quick_add_field")
@@ -238,6 +240,7 @@ fun QuickAddTask(
                         Priority.entries.forEach { priority ->
                             val selected = lastCreatedTask.priority == priority
                             FilterChip(
+                                shape = CircleShape,
                                 selected = selected,
                                 onClick = { onLastCreatedPriority(priority) },
                                 label = { Text(priority.name.lowercase().replaceFirstChar { it.uppercase() }) },

@@ -59,12 +59,15 @@ class DarkPaletteTest {
     fun `light palette token values are the approved ones`() {
         val light = nudgyPaletteFor(false)
         // S7-2a / spec §4 prototype tokens: ink #111827, sub #475569,
-        // background #F4F6F5 (card and accent unchanged).
+        // background #F4F6F5. 2026-11-28 theme teal fix (Tanvir,
+        // prototype-verified): the accent is TEAL #0F766E — the
+        // prototype's UI has no coral; the old coral #CC3F27 was a
+        // theme mistake, corrected here.
         assertEquals(Color(0xFF111827), light.charcoal)
         assertEquals(Color(0xFF475569), light.muted)
         assertEquals(Color(0xFFFFFFFF), light.card)
         assertEquals(Color(0xFFF4F6F5), light.canvas)
-        assertEquals(Color(0xFFCC3F27), light.accent)
+        assertEquals(Color(0xFF0F766E), light.accent)
     }
 
     /** WCAG 2.x contrast ratio between two opaque sRGB colors. */

@@ -24,11 +24,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PersonOutline
+import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -274,23 +274,28 @@ fun SignInScreen(
                         )
                     }
 
-                    // Guest entry — a plain button, NOT a settings toggle
-                    OutlinedButton(
+                    // Guest entry — prototype SI-3: a teal-soft button
+                    // with teal-dark text (52dp), not an outlined coral
+                    // button. The soft button keeps the same tap target
+                    // and the same "Continue as Guest" label.
+                    Button(
                         onClick = {
                             authManager.continueAsGuest()
                             onSignInSuccess()
                         },
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(54.dp),
+                            .height(52.dp),
                         shape = RoundedCornerShape(100.dp),
-                        border = BorderStroke(1.2.dp, NudgyPrimary.copy(alpha = 0.55f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NudgyCharcoal)
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = colorResource(R.color.nudgy_teal_soft),
+                            contentColor = colorResource(R.color.nudgy_teal_dark)
+                        )
                     ) {
                         Icon(
                             imageVector = Icons.Default.PersonOutline,
                             contentDescription = null,
-                            tint = NudgyPrimary,
+                            tint = colorResource(R.color.nudgy_teal_dark),
                             modifier = Modifier.size(19.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))

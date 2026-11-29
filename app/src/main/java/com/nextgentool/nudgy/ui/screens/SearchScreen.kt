@@ -342,7 +342,7 @@ private fun RowScope.SearchRowTexts(title: String, meta: String?) {
 private fun searchPriorityDotColor(priority: Priority): Color = when (priority) {
     Priority.HIGH -> colorResource(R.color.nudgy_coral)
     Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
+    Priority.LOW -> colorResource(R.color.nudgy_dim)
 }
 
 /** "Today" / "Tomorrow" / "EEE, MMM d" for a timestamp (TasksScreen.formatDueLabel shape). */

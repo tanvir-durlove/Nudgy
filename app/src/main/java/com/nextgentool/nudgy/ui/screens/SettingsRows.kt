@@ -164,14 +164,14 @@ fun SettingsProfileRow(
             modifier = Modifier
                 .size(52.dp)
                 .clip(CircleShape)
-                .background(NudgyPrimary),
+                .background(colorResource(R.color.nudgy_teal_soft)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = if (isGuest) "GU" else user!!.initials,
                 fontSize = 19.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = colorResource(R.color.nudgy_teal_dark)
             )
         }
         Spacer(modifier = Modifier.width(14.dp))
