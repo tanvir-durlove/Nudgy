@@ -22,6 +22,8 @@ import com.nextgentool.nudgy.domain.usecase.SaveViewUseCase
 import com.nextgentool.nudgy.domain.usecase.ToggleTaskCompletionUseCase
 import com.nextgentool.nudgy.domain.usecase.UpdateTaskUseCase
 import com.nextgentool.nudgy.domain.usecase.WeeklyReviewUseCase
+import com.nextgentool.nudgy.ui.components.NudgyTopBar
+import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
 import org.junit.After
@@ -34,28 +36,33 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Step 2d — the global search entry point (S6-4, Q5): the magnifier in
- * the Today hero card's action row opens the search screen.
+ * Step 2d — the global search entry point (S6-4, Q5), moved in
+ * design fix 1 (spec §4) from the Today hero card's action row to the
+ * prototype's persistent top bar (index.html:371-378). The entry
+ * point is the top bar's search icon now; the hero has no magnifier.
  *
- * Renders Today with MANUALLY-constructed ViewModels (real in-memory
- * Room repository, no Hilt — the TodayScreenS12Test pattern).
+ * Renders the top bar directly for the entry-point tests, and Today
+ * with MANUALLY-constructed ViewModels (real in-memory Room
+ * repository, no Hilt — the TodayScreenS12Test pattern) for the hero
+ * regression test.
  *
- * What this test proves, and what it does NOT: tapping the magnifier
- * fires the onSearchClick callback the NavHost wires to
+ * What this test proves, and what it does NOT: tapping the top bar's
+ * search icon fires the onSearchClick callback the NavHost wires to
  * NudgyRoute.Search, and the hero card's existing actions ("Plan my
- * day", "Focus") still render. It does NOT render the real NudgyNavHost
- * — the NavHost calls hiltViewModel() and there is no Hilt test infra
- * in this repo — so the one-line NavHost wiring (plain navigate, same
- * as the sibling Plan/Focus/WeeklyReview entries in the same
- * destination) is verified by reading + CI compile, not by this test.
+ * day", "Focus") still render with no magnifier left in the hero. It
+ * does NOT render the real NudgyNavHost — the NavHost calls
+ * hiltViewModel() and there is no Hilt test infra in this repo — so
+ * the one-line NavHost wiring (plain navigate, same as the sibling
+ * Plan/Focus/WeeklyReview entries in the same destination) is
+ * verified by reading + CI compile, not by this test.
  *
  * Harness rules, all proven in this repo — do NOT "fix" them:
  * - NO performScrollTo(): it hangs the test worker on this harness
- *   (OnboardingScreenTest KDoc, runs 851/852). The magnifier sits in
- *   the hero card at the top, so no scrolling is needed.
+ *   (OnboardingScreenTest KDoc, runs 851/852). The search icon sits
+ *   in the top bar, so no scrolling is needed.
  * - assertExists (not assertIsDisplayed): the safe choice on this
  *   harness for anything that can sit below the fold.
- * - The magnifier's testTag lives ON the IconButton itself — a
+ * - The search icon's testTag lives ON the IconButton itself — a
  *   testTag inside a clickable is invisible in the merged tree.
  * - Text is read the PlanScreenTest way: fetchSemanticsNode() is a
  *   rule MEMBER (not a top-level import) and the text is matched by
@@ -115,12 +122,20 @@ class TodayScreenSearchEntryTest {
         db.close()
     }
 
-    private fun setTodayContent(onSearchClick: () -> Unit) {
+    private fun setTopBarContent(onSearchClick: () -> Unit) {
+        composeRule.setContent {
+            NudgyTheme {
+                NudgyTopBar(isOnline = true, onSearchClick = onSearchClick)
+            }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun setTodayContent() {
         composeRule.setContent {
             TodayScreen(
                 onPlanClick = {},
                 onAllTasksClick = {},
-                onSearchClick = onSearchClick,
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
             )
@@ -132,29 +147,38 @@ class TodayScreenSearchEntryTest {
     }
 
     @Test
-    fun `tapping the search magnifier fires onSearchClick and the header actions still render`() {
+    fun `tapping the top bar search icon fires onSearchClick`() {
         var searchClicked = false
-        setTodayContent(onSearchClick = { searchClicked = true })
+        setTopBarContent(onSearchClick = { searchClicked = true })
 
         // The entry point itself (testTag ON the IconButton).
         composeRule.onNodeWithTag("search_button").assertExists()
-        // Regression: the hero card's existing actions are untouched.
-        composeRule.onNodeWithText("Plan my day").assertExists()
-        composeRule.onNodeWithText("Focus").assertExists()
 
         composeRule.onNodeWithTag("search_button").performClick()
-        assertTrue("tapping the magnifier should fire onSearchClick", searchClicked)
+        assertTrue("tapping the search icon should fire onSearchClick", searchClicked)
     }
 
     @Test
-    fun `search magnifier carries the Search content description`() {
-        setTodayContent(onSearchClick = {})
+    fun `top bar search icon carries the Search content description`() {
+        setTopBarContent(onSearchClick = {})
 
         val node = composeRule.onNodeWithTag("search_button").fetchSemanticsNode()
         val descriptions = node.config[SemanticsProperties.ContentDescription].toString()
         assertTrue(
-            "magnifier should describe itself as Search, was: $descriptions",
+            "search icon should describe itself as Search, was: $descriptions",
             descriptions.contains("Search")
         )
+    }
+
+    @Test
+    fun `hero keeps Plan my day and Focus with no magnifier left`() {
+        setTodayContent()
+
+        // Regression: the hero card's existing actions are untouched…
+        composeRule.onNodeWithText("Plan my day").assertExists()
+        composeRule.onNodeWithText("Focus").assertExists()
+        // …and the magnifier is gone from the hero (design fix 1,
+        // spec §4 — it lives in the top bar now).
+        composeRule.onNodeWithTag("search_button").assertDoesNotExist()
     }
 }

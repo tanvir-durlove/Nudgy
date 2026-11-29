@@ -2,7 +2,12 @@ package com.nextgentool.nudgy.ui.navigation
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -33,13 +38,16 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.State
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +107,7 @@ import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
 import com.nextgentool.nudgy.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 import com.nextgentool.nudgy.ui.viewmodel.ShareIntentViewModel
+import com.nextgentool.nudgy.ui.components.NudgyTopBar
 
 /**
  * Sprint 0 — NavHost + bottom navigation for the scratch rebuild (v2).
@@ -216,7 +225,21 @@ fun NudgyApp(
         // chat gets the full height, one less inset layer in the
         // keyboard-gap equation (S3-8 diagnoses the gap itself).
         val isImeVisible = WindowInsets.isImeVisible
+        // Design fix 1 — the prototype's persistent top bar (logo +
+        // "Nudgy" + sync pill + search). It lives in the Scaffold's
+        // topBar slot, so it shows on every screen inside NudgyApp;
+        // Onboarding and Sign-in render in MainActivity (outside
+        // NudgyApp), so the prototype's hide rule holds structurally.
+        val isOnline by rememberIsOnline()
         Scaffold(
+            topBar = {
+                NudgyTopBar(
+                    isOnline = isOnline,
+                    // The hero magnifier's old wiring, moved to the top
+                    // bar (spec §4): plain navigate, back pops to Today.
+                    onSearchClick = { navController.navigate(NudgyRoute.Search.route) }
+                )
+            },
             bottomBar = {
                 if (shouldShowBottomNav(isImeVisible)) {
                     NudgyBottomNav(
@@ -395,10 +418,6 @@ fun NudgyNavHost(
                     // Sprint 4-4 — the progress ring opens the week's
                     // summary (spec §7, Q9=(a)).
                     onWeeklyReviewClick = { navController.navigate(NudgyRoute.WeeklyReview.route) },
-                    // Sprint 6-4 — the hero card's magnifier opens the
-                    // global search screen (Q5). Plain navigate like
-                    // the sibling entries: back pops to Today.
-                    onSearchClick = { navController.navigate(NudgyRoute.Search.route) },
                     // Sprint 6-5 (step 3b) — the widget "+" quick-add:
                     // the quick-add field focuses on entry and
                     // consumes the flag once.
@@ -1025,6 +1044,64 @@ private val bottomNavEntries = listOf(
  * so the flip itself is a device-test item (spec §10.15).
  */
 internal fun shouldShowBottomNav(isImeVisible: Boolean): Boolean = !isImeVisible
+
+/**
+ * Design fix 1 — reactive network state for the top-bar sync pill.
+ * The pill is network online/offline (prototype JS index.html:2219-2224),
+ * so a one-shot check is not enough: a NetworkCallback keeps the pill
+ * live as connectivity changes. The initial value is the same one-shot
+ * check SystemLlmConnectivity uses (active network + INTERNET
+ * capability), so the first frame is already correct.
+ */
+@Composable
+private fun rememberIsOnline(): State<Boolean> {
+    val context = LocalContext.current
+    val isOnline = remember { mutableStateOf(isNetworkOnline(context)) }
+    DisposableEffect(context) {
+        val manager =
+            context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                isOnline.value = true
+            }
+
+            override fun onLost(network: Network) {
+                // Another network may still be up — re-check instead
+                // of assuming offline.
+                isOnline.value = isNetworkOnline(context)
+            }
+
+            override fun onCapabilitiesChanged(
+                network: Network,
+                capabilities: NetworkCapabilities
+            ) {
+                isOnline.value =
+                    capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            }
+        }
+        if (manager != null) {
+            manager.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build(),
+                callback
+            )
+        }
+        onDispose {
+            manager?.unregisterNetworkCallback(callback)
+        }
+    }
+    return isOnline
+}
+
+private fun isNetworkOnline(context: Context): Boolean {
+    val manager =
+        context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+        ?: return false
+    val network = manager.activeNetwork ?: return false
+    val capabilities = manager.getNetworkCapabilities(network) ?: return false
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+}
 
 @Composable
 fun NudgyBottomNav(
