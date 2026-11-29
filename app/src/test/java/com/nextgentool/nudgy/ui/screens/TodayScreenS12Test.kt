@@ -1,8 +1,10 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertExists
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -11,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -50,9 +53,25 @@ import org.robolectric.annotation.Config
  * the day's full schedule (blocks / points / events + teal now-line),
  * Upcoming groups the next 7 days plus "No date", the carry-over
  * banner moves tasks to today, and the ring matches real completion.
+ *
+ * The viewport is 1000 dp tall on purpose: the carry-over banner
+ * sits below the fold, and its three buttons live inside a
+ * horizontally scrolling row — and in Robolectric performScrollTo
+ * leaves the bounds of such a nested-scroll node stale (the node is
+ * still reported below the fold, so a real click lands outside the
+ * window and does nothing; CalendarDragTest rounds 9–15 proved the
+ * same for its strip card). With h1000dp the banner is in view from
+ * the first layout, so no scrolling is needed; the buttons are
+ * clicked with performSemanticsAction (the OnboardingScreenTest
+ * precedent for below-fold buttons), which fires the onClick wiring
+ * directly. "Dismiss" is only assertExists, not assertIsDisplayed:
+ * on a 360 dp screen the three buttons are wider than the card, so
+ * Dismiss sits partly past the row's right edge — the prototype's
+ * .acts hides it the same way (overflow-x: auto), and the click
+ * below proves the button itself works.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w360dp-h1000dp")
 class TodayScreenS12Test {
 
     @get:Rule
@@ -224,8 +243,9 @@ class TodayScreenS12Test {
             composeRule.onAllNodesWithText("1 unfinished from yesterday")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("1 unfinished from yesterday").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("carry_over_move_all").performScrollTo().performClick()
+        composeRule.onNodeWithText("1 unfinished from yesterday").assertIsDisplayed()
+        composeRule.onNodeWithTag("carry_over_move_all")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("1 unfinished from yesterday")
                 .fetchSemanticsNodes().isEmpty()
@@ -251,14 +271,16 @@ class TodayScreenS12Test {
             composeRule.onAllNodesWithText("2 unfinished from yesterday")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("2 unfinished from yesterday").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("2 unfinished from yesterday").assertIsDisplayed()
         // The subtitle is verbatim from the prototype, and the three
         // buttons are in the prototype's order.
         composeRule.onNodeWithText("Carry-over is never automatic — you choose.")
-            .performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Move to today").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Choose in Plan").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Dismiss").performScrollTo().assertIsDisplayed()
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Move to today").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose in Plan").assertIsDisplayed()
+        // "Dismiss" is only assertExists: on a 360 dp screen it sits
+        // partly past the buttons row's right edge (see the class KDoc).
+        composeRule.onNodeWithText("Dismiss").assertExists()
         // The per-item "Move" rows stay (established model).
         composeRule.onAllNodesWithText("Overdue one").assertCountEquals(1)
         composeRule.onAllNodesWithText("Overdue two").assertCountEquals(1)
@@ -273,7 +295,8 @@ class TodayScreenS12Test {
             composeRule.onAllNodesWithText("1 unfinished from yesterday")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("carry_over_choose_in_plan").performScrollTo().performClick()
+        composeRule.onNodeWithTag("carry_over_choose_in_plan")
+            .performSemanticsAction(SemanticsActions.OnClick)
         assertTrue(planClicked)
     }
 
@@ -285,7 +308,8 @@ class TodayScreenS12Test {
             composeRule.onAllNodesWithText("1 unfinished from yesterday")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("carry_over_dismiss").performScrollTo().performClick()
+        composeRule.onNodeWithTag("carry_over_dismiss")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag("carry_over_banner")
                 .fetchSemanticsNodes().isEmpty()
