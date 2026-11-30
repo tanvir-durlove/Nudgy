@@ -86,11 +86,16 @@ fun GroupScheduleSheet(
         locationOrLink: String?,
         eventType: String
     ) -> Unit,
+    // Design fix 6 — group quick-add prefill: the quick-add field's
+    // typed title lands here, so schedule mode's Save opens this sheet
+    // with the title already filled (a schedule needs a start/end, so
+    // it cannot be created inline like a task).
+    initialTitle: String = "",
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
-    var title by remember { mutableStateOf("") }
+    var title by remember(initialTitle) { mutableStateOf(initialTitle) }
     var location by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("EVENT") }
     var selectedDayOption by remember { mutableIntStateOf(0) } // Shortcuts: 0: Today, 1: Tomorrow, 2: In 2 days (a picked date overrides these)

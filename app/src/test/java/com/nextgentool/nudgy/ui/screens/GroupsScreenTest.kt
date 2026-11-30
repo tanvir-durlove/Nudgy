@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.ui.screens
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
@@ -12,6 +13,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.semantics.SemanticsProperties
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
@@ -19,12 +21,15 @@ import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.data.model.Priority
+import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.GroupActivityEntry
 import com.nextgentool.nudgy.data.repository.GroupActivityType
 import com.nextgentool.nudgy.data.repository.GroupCompletion
 import com.nextgentool.nudgy.data.repository.GroupMember
 import com.nextgentool.nudgy.data.repository.GroupNotice
 import com.nextgentool.nudgy.data.repository.GroupResult
+import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -127,6 +132,14 @@ class GroupsScreenTest {
         initialSheetSharedListItem: SharedListItemEntity? = null,
         onAssignGroupTask: (String, String, String?) -> Unit = { _, _, _ -> },
         onSendNotice: (String, String) -> Unit = { _, _ -> },
+        // Design fix 6 — quick-add captures (task + schedule creates).
+        onCreateGroupTask: (
+            String, String, String?, Long,
+            Priority, TaskCategory, Boolean
+        ) -> Unit = { _, _, _, _, _, _, _ -> },
+        onCreateGroupSchedule: (
+            String, String, Long, Long, String?, String
+        ) -> Unit = { _, _, _, _, _, _ -> },
         onDeleteGroup: (String) -> Unit = {},
         onLeaveGroup: (String) -> Unit = {},
         onToggleTask: (TaskEntity) -> Unit = {},
@@ -152,6 +165,8 @@ class GroupsScreenTest {
                     onObserveMembers = { flowOf(shownMembers) },
                     onRefreshMembers = { shownMembers },
                     onToggleTask = onToggleTask,
+                    onCreateGroupTask = onCreateGroupTask,
+                    onCreateGroupSchedule = onCreateGroupSchedule,
                     completions = completions,
                     groupTasksEnabled = groupTasksEnabled,
                     groupNoticesEnabled = groupNoticesEnabled,
@@ -537,8 +552,12 @@ class GroupsScreenTest {
         assertEquals("t-1", toggled?.id)
     }
 
+    // Design fix 6 — the seg pills switch the quick-add mode now
+    // (they no longer open the create sheets); the field + Save do
+    // the creating. Tapping the task pill shows the task placeholder
+    // and opens no sheet.
     @Test
-    fun `creator tapping Add task opens the create sheet`() {
+    fun `creator tapping Add task switches quick-add to task mode, no sheet`() {
         render(
             user = creator,
             groupTasksEnabled = true,
@@ -548,7 +567,156 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("+ Add a task").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Post a group task").assertIsDisplayed()
+        composeRule.onNodeWithText("Task for the whole group…").assertExists()
+        composeRule.onNodeWithText("Post a group task").assertDoesNotExist()
+    }
+
+    // ---- Design fix 6: group quick-add (field + Save) ----
+
+    @Test
+    fun `quick-add task Save creates the task due today MEDIUM and reports the save`() {
+        data class CreatedTask(
+            val groupId: String,
+            val title: String,
+            val description: String?,
+            val due: Long,
+            val priority: Priority,
+            val category: TaskCategory,
+            val reminderSet: Boolean
+        )
+        var created: CreatedTask? = null
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            onCreateGroupTask = { groupId, title, description, due, priority, category, reminderSet ->
+                created = CreatedTask(
+                    groupId, title, description, due, priority, category, reminderSet
+                )
+            },
+            initialSelectedGroup = group()
+        )
+
+        composeRule.onNodeWithTag("group_quickadd_field").performScrollTo()
+            .performTextInput("Buy rice and oil")
+        composeRule.onNodeWithTag("group_quickadd_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("onCreateGroupTask was not called", created != null)
+        val task = created!!
+        assertEquals("g-1", task.groupId)
+        assertEquals("Buy rice and oil", task.title)
+        assertEquals(null, task.description)
+        assertEquals(startOfDayMillis(System.currentTimeMillis()), task.due)
+        assertEquals(Priority.MEDIUM, task.priority)
+        assertEquals(TaskCategory.WORK, task.category)
+        assertEquals(false, task.reminderSet)
+        // The hint reports the save, with the group name.
+        composeRule.onNodeWithText(
+            "Saved — “Buy rice and oil” was added to DIU 41 at the top of the list above."
+        ).assertExists()
+    }
+
+    @Test
+    fun `quick-add empty Save creates nothing and asks to type first`() {
+        var called = false
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            onCreateGroupTask = { _, _, _, _, _, _, _ -> called = true },
+            initialSelectedGroup = group()
+        )
+
+        composeRule.onNodeWithTag("group_quickadd_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertTrue("nothing should be created from a blank field", !called)
+        composeRule.onNodeWithText("Type it first — then tap Save.").assertExists()
+    }
+
+    @Test
+    fun `quick-add schedule Save opens the schedule sheet with the title prefilled`() {
+        var savedTitle: String? = null
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            onCreateGroupSchedule = { _, title, _, _, _, _ -> savedTitle = title },
+            initialSelectedGroup = group()
+        )
+
+        // Schedule mode: the placeholder switches with the pill.
+        composeRule.onNodeWithText("+ Add a schedule").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(
+            "Schedule for the whole group, e.g. Friday meeting 4 PM…"
+        ).assertExists()
+        composeRule.onNodeWithTag("group_quickadd_field").performScrollTo()
+            .performTextInput("Friday meeting")
+        composeRule.onNodeWithTag("group_quickadd_save").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // The sheet opens with the typed title prefilled: its save
+        // button is enabled (it is disabled for a blank title), and
+        // saving carries the typed title through. The button sits at
+        // the bottom of the sheet's scrollable column, below the
+        // default viewport's fold — scroll to it first (a bare
+        // performClick lands outside the window and does nothing,
+        // the calendar row-6 lesson; every other click in this file
+        // already scrolls first).
+        composeRule.onNodeWithText("Add a group schedule").assertIsDisplayed()
+        composeRule.onNodeWithText("Post to group").assertIsEnabled()
+        composeRule.onNodeWithText("Post to group").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals("Friday meeting", savedTitle)
+    }
+
+    @Test
+    fun `quick-add placeholder follows the mode`() {
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            initialSelectedGroup = group()
+        )
+
+        composeRule.onNodeWithText("Task for the whole group…").assertExists()
+        composeRule.onNodeWithText("+ Add a schedule").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(
+            "Schedule for the whole group, e.g. Friday meeting 4 PM…"
+        ).assertExists()
+        composeRule.onNodeWithText("Task for the whole group…").assertDoesNotExist()
+    }
+
+    @Test
+    fun `group task rows render in due order, today first`() {
+        // The detail sorts group tasks by due date, so a due-today
+        // task lands above later ones — the quick-add's new task (due
+        // today) appears at the top by construction. Traversal order
+        // is render order: read it from the semantics tree.
+        render(
+            user = creator,
+            allTasks = listOf(
+                groupTask(id = "t-later", title = "Later task").copy(
+                    dueDateEpochMillis = 1_900_000_000_000L
+                ),
+                groupTask(id = "t-today", title = "Today task").copy(
+                    dueDateEpochMillis = startOfDayMillis(System.currentTimeMillis())
+                )
+            ),
+            groupTasksEnabled = true,
+            initialSelectedGroup = group()
+        )
+
+        val texts = composeRule.onAllNodes(hasText("task", substring = true, ignoreCase = true))
+            .fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.Text].joinToString("") { text -> text.text } }
+        val todayIndex = texts.indexOfFirst { it.contains("Today task") }
+        val laterIndex = texts.indexOfFirst { it.contains("Later task") }
+        assertTrue("both rows should render", todayIndex >= 0 && laterIndex >= 0)
+        assertTrue(
+            "today row ($todayIndex) should precede later row ($laterIndex)",
+            todayIndex < laterIndex
+        )
     }
 
     // ---------------------------------------------------------------- Sprint 5-3: notices + notification tap
