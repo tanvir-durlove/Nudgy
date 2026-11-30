@@ -4,12 +4,16 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -61,6 +65,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -72,6 +77,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -79,10 +86,14 @@ import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.FocusTimeSlot
+import com.nextgentool.nudgy.domain.CalendarWeekItem
 import com.nextgentool.nudgy.domain.DEFAULT_SLOT_MINUTES
+import com.nextgentool.nudgy.domain.DayScheduleItem
 import com.nextgentool.nudgy.domain.PendingDropConflict
 import com.nextgentool.nudgy.domain.dayIndexInWeek
+import com.nextgentool.nudgy.domain.dayScheduleItems
 import com.nextgentool.nudgy.domain.minutesOfTime
 import com.nextgentool.nudgy.domain.parseStrictDate
 import com.nextgentool.nudgy.domain.slotBlockMinutes
@@ -194,6 +205,13 @@ fun CalendarScreen(
     // Sprint 7 — month-grid dots: day-start millis with an event or a
     // placed task (from the ViewModel; the screen has no month data).
     daysWithItems: Set<Long> = emptySet(),
+    // Design fix 5 — the "Week of …" card's rows (a ViewModel flow —
+    // the screen has no week data), the Schedule card's free-slot
+    // starts, and a day task row's tap (Search's open-task pattern:
+    // the NavHost sets searchOpenTaskId and navigates to Tasks).
+    weekItems: List<CalendarWeekItem> = emptyList(),
+    freeSlotStarts: List<Long> = emptyList(),
+    onTaskClick: (TaskEntity) -> Unit = {},
     onDropTask: (task: TaskEntity, slotStartMillis: Long) -> Unit = { _, _ -> },
     onAcceptSuggestedSlot: () -> Unit = {},
     onDismissConflict: () -> Unit = {},
@@ -481,8 +499,8 @@ fun CalendarScreen(
 
     // Sprint 2-1b — the day's events split in two: all-day events are
     // labels (a chip row under the Connect & Sync card, never in the
-    // schedule), timed events are the schedule (UP NEXT count/list and
-    // the hour grid). Both lists share the same day filter.
+    // schedule), timed events are the schedule (the day list and the
+    // hour grid). Both lists share the same day filter.
     val (allDayEvents, displayEvents) = remember(events, selectedDayMillis) {
         val (startOfDay, endOfDay) = run {
             val cal = Calendar.getInstance().apply { timeInMillis = selectedDayMillis }
@@ -524,6 +542,82 @@ fun CalendarScreen(
             event.startEpochMillis < suggestedEnd && event.endEpochMillis > suggestedStart
         }
     }
+
+    // Design fix 5 — the drag callbacks are shared by the S2-2 strip
+    // cards and the Schedule card's dragchips: one state machine, one
+    // drop path (the ViewModel owns the busy-slot warn, Q3(a)).
+    // Verbatim the strip's handlers below, hoisted so both call sites
+    // stay identical.
+    val onCalendarDragStart: (TaskEntity, Offset, LayoutCoordinates?) -> Unit = { task, offsetInCard, cardCoords ->
+        // Sprint 2-4 — a drag drops the date-link highlight
+        // (the drag's own live highlight takes over).
+        linkHighlight = null
+        // Pointer in screen-viewport coordinates, evaluated
+        // fresh from the live coordinates (the Board's S1-4c
+        // fix: never a cached Offset).
+        val card = cardCoords
+        val box = boxCoordsState.value
+        val startViewport = if (card != null && box != null) {
+            card.localToRoot(offsetInCard) - box.localToRoot(Offset.Zero)
+        } else {
+            offsetInCard
+        }
+        val slot = computeSlotState.value(startViewport)
+        dragState.value = CalendarDrag(
+            task.id, startViewport, slot, slotBlockMinutes(task)
+        )
+        onDragPositionChanged?.invoke(startViewport)
+        onDragSlotChanged?.invoke(slot)
+    }
+    val onCalendarDragMove: (Offset, Long) -> Unit = { dragAmount, uptimeMillis ->
+        val current = dragState.value
+        if (current != null) {
+            val pointer = current.pointerViewport + dragAmount
+            val slot = computeSlotState.value(pointer)
+            dragState.value = current.copy(pointerViewport = pointer, slotStartMillis = slot)
+            onDragPositionChanged?.invoke(pointer)
+            onDragSlotChanged?.invoke(slot)
+            requestMoveScrollState.value(pointer, uptimeMillis)
+        }
+    }
+    val onCalendarDragEnd: (TaskEntity) -> Unit = { task ->
+        val info = dragState.value
+        dragState.value = null
+        if (info != null && info.taskId == task.id) {
+            // Recompute the slot from the FINAL pointer and the
+            // LIVE grid coordinates — the screen may have
+            // auto-scrolled under a dwelling pointer since the
+            // last move (the Board's S1-4g onDragEnd rule).
+            val slot = computeSlotState.value(info.pointerViewport)
+            if (slot != null) onDropTask(task, slot)
+        }
+    }
+    val onCalendarDragCancel: (TaskEntity) -> Unit = { task ->
+        if (dragState.value?.taskId == task.id) dragState.value = null
+    }
+
+    // Design fix 5 — the selected day's schedule (prototype
+    // scr-calendar #dayEvents): timed events + tasks in time order.
+    // A task's start is its planned start when placed, else its due
+    // time; Anytime tasks have no time and stay in the strip / chips.
+    val dayRows = remember(displayEvents, stripTasks, placedTasks, dayStartMillis) {
+        dayScheduleItems(
+            events = displayEvents,
+            stripTasks = stripTasks,
+            placedTasks = placedTasks,
+            dayStartMillis = dayStartMillis,
+            dayEndMillis = dayStartMillis + 24 * 60 * 60 * 1000L - 1
+        )
+    }
+    // Design fix 5 — the day title (prototype sec-title "Monday,
+    // Nov 16"), from the selected day.
+    val dayTitle = remember(selectedDayMillis) {
+        SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(selectedDayMillis)
+    }
+    // Design fix 5 — the Schedule card's tap-tap selection: the chip
+    // a tap picked, or null. Cleared when its slot is tapped (the
+    // drop either lands or warns via the conflict dialog).
+    var selectedScheduleTask by remember { mutableStateOf<TaskEntity?>(null) }
 
     // Sprint 2-2 — the outer Box is the viewport: its size (measured
     // here, outside the scroll) is what the auto-scroll edge zones
@@ -758,6 +852,71 @@ fun CalendarScreen(
             }
         }
 
+        // Design fix 5 — the "Week of …" card (prototype scr-calendar
+        // #weekView): Week mode only, right after the week strip — the
+        // prototype's place (the grid's place in Month mode). The
+        // week's items in time order; an event's title carries
+        // " (event)", a task's does not.
+        if (viewMode == CalendarViewMode.WEEK) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("calendar_week_card")
+            ) {
+                Text(
+                    text = weekTitle(daysList.firstOrNull()?.epochMillis ?: selectedDayMillis),
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NudgyCharcoal,
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = NudgyTokens.cardRadius,
+                    color = NudgyCard,
+                    border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
+                ) {
+                    Column(
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(0.dp)
+                    ) {
+                        if (weekItems.isEmpty()) {
+                            Text(
+                                text = "Nothing scheduled this week.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NudgyMuted,
+                                modifier = Modifier.padding(vertical = 10.dp)
+                            )
+                        } else {
+                            weekItems.forEachIndexed { index, item ->
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 8.dp)
+                                        .testTag("calendar_week_row_$index"),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        text = weekRowTime(item.startEpochMillis),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = NudgyMuted,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Text(
+                                        text = item.title + if (item.isEvent) " (event)" else "",
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        color = NudgyCharcoal,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Google Calendar Connect & Sync Card
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -882,52 +1041,26 @@ fun CalendarScreen(
             }
         }
 
-        // Sprint 7-2b (Calendar-2) — the day-event list (prototype
-        // scr-calendar #dayEvents): the header stays (established S2
-        // model), but the rows are prototype .task cards — pdot +
-        // title + meta (time + tagchip) — and they sit directly on
-        // the canvas, NOT inside the old wrapping card (the prototype
-        // has no card around #dayEvents).
+        // Design fix 5 — the day-event list (prototype scr-calendar
+        // #dayEvents): the sec-title is the selected day ("Monday,
+        // Nov 16") and the rows are prototype .task cards — pdot +
+        // title + meta (time + tagchip) — events AND tasks in time
+        // order, directly on the canvas (the prototype has no card
+        // around #dayEvents). The old "UP NEXT" + "Schedule · N
+        // items" header is gone: it is not in the prototype.
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "UP NEXT",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NudgyAccent
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "Schedule · ${displayEvents.size} items",
-                            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                            color = NudgyCharcoal
-                        )
-                    }
+                Text(
+                    text = dayTitle,
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NudgyCharcoal,
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(MaterialTheme.shapes.small)
-                            .border(1.dp, NudgyCardBorder, MaterialTheme.shapes.small),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.CalendarMonth,
-                            contentDescription = null,
-                            tint = NudgyCharcoal,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-
-                if (displayEvents.isEmpty()) {
+                if (dayRows.isEmpty()) {
                     Text(
                         text = "No items scheduled for this day.",
                         style = MaterialTheme.typography.bodyMedium,
@@ -935,28 +1068,34 @@ fun CalendarScreen(
                         modifier = Modifier.padding(vertical = 12.dp)
                     )
                 } else {
-                    // Prototype .task rows (Sprint 7-2b): pdot + title +
-                    // meta (time + tagchip), 10dp apart.
-                    displayEvents.forEach { event ->
-                        CalendarDayEventRow(
-                            event = event,
-                            groupName = event.groupId?.let { groupNames[it] },
-                            onEditClick = { eventPendingEdit = event },
-                            onDeleteClick = { eventPendingDelete = event }
-                        )
+                    // Prototype .task rows (Sprint 7-2b + design fix 5):
+                    // pdot + title + meta (time + tagchip), 10dp apart.
+                    dayRows.forEach { row ->
+                        when (row) {
+                            is DayScheduleItem.EventItem -> CalendarDayEventRow(
+                                event = row.event,
+                                groupName = row.event.groupId?.let { groupNames[it] },
+                                onEditClick = { eventPendingEdit = row.event },
+                                onDeleteClick = { eventPendingDelete = row.event }
+                            )
+                            is DayScheduleItem.TaskItem -> CalendarDayTaskRow(
+                                task = row.task,
+                                startMillis = row.startMillis,
+                                onTaskClick = { onTaskClick(row.task) }
+                            )
+                        }
                     }
                 }
             }
 
-        // Sprint 7-2b (Calendar-2) — "Schedule a task" (prototype
-        // scr-calendar): the suggestion section takes the prototype's
-        // card — a "Schedule a task" sec-title above it, the card
-        // itself at the prototype's 22dp radius. Copy and behavior
-        // are unchanged (the Block time button still blocks the
-        // suggested slot); the prototype's drag chips + slot buttons
-        // are NOT built — the drag strip already lives above the grid
-        // (S2-2) and the slot list is this single suggested slot
-        // (established model).
+        // Design fix 5 — "Schedule a task" (prototype scr-calendar):
+        // the card now holds the prototype's content — the drag intro,
+        // the dragchips (the S2-2 strip's tasks), the free-slot
+        // buttons (the first is the suggested slot) and the note —
+        // above the established suggested-focus row + Block time
+        // button, which stay exactly as they were. The slot border is
+        // a solid line here: the prototype's dashed border has no
+        // BorderStroke equivalent in Compose.
         if (suggestedSlot != null) {
         val suggestedStartStr = timeFormatter.format(suggestedStart)
         val suggestedEndStr = timeFormatter.format(suggestedEnd)
@@ -976,11 +1115,97 @@ fun CalendarScreen(
             color = NudgyCard,
             border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
         ) {
-            Row(
+            Column(
                 modifier = Modifier.padding(18.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                // The prototype's intro, verbatim: tap a task, then
+                // tap a slot — or drag the chip into the grid below.
+                Text(
+                    text = "Drag a task into a free slot — or tap a task, then tap a slot.",
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    color = NudgyMuted
+                )
+                // The dragchips: the S2-2 strip's tasks (due today
+                // with no slot yet, plus Anytime). A tap selects the
+                // chip for tap-tap scheduling; a long-press drags it
+                // into the grid through the shared drag callbacks.
+                if (stripTasks.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .testTag("schedule_chips"),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        stripTasks.forEach { task ->
+                            ScheduleDragChip(
+                                task = task,
+                                isSelected = selectedScheduleTask?.id == task.id,
+                                isDragging = drag?.taskId == task.id,
+                                onSelect = {
+                                    selectedScheduleTask =
+                                        if (selectedScheduleTask?.id == task.id) null else task
+                                },
+                                onDragStart = onCalendarDragStart,
+                                onDragMove = onCalendarDragMove,
+                                onDragEnd = onCalendarDragEnd,
+                                onDragCancel = onCalendarDragCancel
+                            )
+                        }
+                    }
+                }
+                // The free-slot buttons: the first is the suggested
+                // slot. A tap with a chip selected schedules that
+                // task there through the drop path (the ViewModel
+                // owns the busy-slot warn); with no chip selected
+                // the tap does nothing — the intro says how it works.
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.testTag("schedule_slots")
+                ) {
+                    freeSlotStarts.forEachIndexed { index, slotStart ->
+                        Button(
+                            onClick = {
+                                val selected = selectedScheduleTask
+                                if (selected != null) {
+                                    selectedScheduleTask = null
+                                    onDropTask(selected, slotStart)
+                                }
+                            },
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.5.dp, NudgyCardBorder),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFFFBFCFC),
+                                contentColor = NudgyMuted
+                            ),
+                            contentPadding = PaddingValues(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("schedule_slot_$index")
+                        ) {
+                            Row(modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    text = "${timeFormatter.format(slotStart)} — free slot",
+                                    fontSize = 13.5.sp
+                                )
+                            }
+                        }
+                    }
+                }
+                Text(
+                    text = "Free slots come from your calendar — busy times are never offered.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = NudgyMuted
+                )
+                // The established suggested-focus row + Block time
+                // button, unchanged (the suggested slot is the first
+                // free slot above).
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "SUGGESTED FOCUS TIME",
@@ -1025,6 +1250,7 @@ fun CalendarScreen(
                         )
                     )
                 }
+                }
             }
         }
         }
@@ -1033,56 +1259,15 @@ fun CalendarScreen(
         // Scaffold innerPadding + navigationBarsPadding handle the nav bar.)
 
         // Sprint 2-2 — drag-to-slot: the strip above the day grid.
+        // The drag callbacks are the shared hoisted ones (design
+        // fix 5) — the Schedule card's chips use the same four.
         CalendarTaskStrip(
             tasks = stripTasks,
             draggingTaskId = drag?.taskId,
-            onDragStart = { task, offsetInCard, cardCoords ->
-                // Sprint 2-4 — a drag drops the date-link highlight
-                // (the drag's own live highlight takes over).
-                linkHighlight = null
-                // Pointer in screen-viewport coordinates, evaluated
-                // fresh from the live coordinates (the Board's S1-4c
-                // fix: never a cached Offset).
-                val card = cardCoords
-                val box = boxCoordsState.value
-                val startViewport = if (card != null && box != null) {
-                    card.localToRoot(offsetInCard) - box.localToRoot(Offset.Zero)
-                } else {
-                    offsetInCard
-                }
-                val slot = computeSlotState.value(startViewport)
-                dragState.value = CalendarDrag(
-                    task.id, startViewport, slot, slotBlockMinutes(task)
-                )
-                onDragPositionChanged?.invoke(startViewport)
-                onDragSlotChanged?.invoke(slot)
-            },
-            onDragMove = { dragAmount, uptimeMillis ->
-                val current = dragState.value
-                if (current != null) {
-                    val pointer = current.pointerViewport + dragAmount
-                    val slot = computeSlotState.value(pointer)
-                    dragState.value = current.copy(pointerViewport = pointer, slotStartMillis = slot)
-                    onDragPositionChanged?.invoke(pointer)
-                    onDragSlotChanged?.invoke(slot)
-                    requestMoveScrollState.value(pointer, uptimeMillis)
-                }
-            },
-            onDragEnd = { task ->
-                val info = dragState.value
-                dragState.value = null
-                if (info != null && info.taskId == task.id) {
-                    // Recompute the slot from the FINAL pointer and the
-                    // LIVE grid coordinates — the screen may have
-                    // auto-scrolled under a dwelling pointer since the
-                    // last move (the Board's S1-4g onDragEnd rule).
-                    val slot = computeSlotState.value(info.pointerViewport)
-                    if (slot != null) onDropTask(task, slot)
-                }
-            },
-            onDragCancel = { task ->
-                if (dragState.value?.taskId == task.id) dragState.value = null
-            }
+            onDragStart = onCalendarDragStart,
+            onDragMove = onCalendarDragMove,
+            onDragEnd = onCalendarDragEnd,
+            onDragCancel = onCalendarDragCancel
         )
 
         // Sprint 2-2 — the day time-grid.
@@ -1728,6 +1913,197 @@ private fun MonthGridCard(
 }
 
 /**
+ * Design fix 5 — the priority dot color, byte-identical to
+ * TasksScreen's private priorityDotColor (HIGH coral, MEDIUM teal,
+ * LOW muted). A private copy here: the mapping is a @Composable
+ * (colorResource), and TasksScreen's copy is private to that file.
+ */
+@Composable
+private fun calendarPriorityDotColor(priority: Priority) = when (priority) {
+    Priority.HIGH -> colorResource(R.color.nudgy_coral)
+    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
+    Priority.LOW -> colorResource(R.color.nudgy_muted)
+}
+
+/**
+ * Design fix 5 — one day-task row in the prototype's .task shape
+ * (scr-calendar #dayEvents): a 9dp pdot in the task's priority color
+ * (the established priorityDotColor mapping — HIGH coral, MEDIUM
+ * teal, LOW muted), a 15.5sp/500 title, and a meta FlowRow (time
+ * range + "Task · N min" chip). The time range is the task's start
+ * to start + estimate; a task with NO estimate shows only its start
+ * time and the chip reads "Task" — no minutes are invented. The
+ * testTag lives ON the clickable Surface (a tag inside a clickable
+ * is invisible in the merged semantics tree); a tap opens the task
+ * detail through the Search open-task pattern (NavHost sets
+ * searchOpenTaskId and navigates to Tasks).
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun CalendarDayTaskRow(
+    task: TaskEntity,
+    startMillis: Long,
+    onTaskClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val endMillis = task.estimatedMinutes?.let { startMillis + it * 60_000L }
+    Surface(
+        onClick = onTaskClick,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("calendar_task_row_${task.id}"),
+        shape = MaterialTheme.shapes.medium,
+        color = NudgyCard,
+        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // pdot: priority color (TasksScreen's established mapping).
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(calendarPriorityDotColor(task.priority))
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = task.title,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = NudgyCharcoal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Text(
+                        text = if (endMillis != null) {
+                            "${timeFormatter.format(startMillis)} – ${timeFormatter.format(endMillis)}"
+                        } else {
+                            timeFormatter.format(startMillis)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = NudgyMuted
+                    )
+                    CalendarTagChip(
+                        text = task.estimatedMinutes?.let { "Task · $it min" } ?: "Task"
+                    )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Design fix 5 — the prototype's .dragchip (scr-calendar): a white
+ * 999dp pill with a line border, the task title at 13.5sp/500.
+ * A tap selects it for tap-tap scheduling (selected = teal-soft
+ * fill + teal border); a long-press drags it into the grid through
+ * the shared S2-2 callbacks. Tap and drag coexist in separate
+ * pointerInput blocks: the tap detector fires on a quick tap-up,
+ * the drag detector claims the stream after a long-press. While
+ * dragging the chip dims to 0.35 alpha, like the strip cards.
+ */
+@Composable
+private fun ScheduleDragChip(
+    task: TaskEntity,
+    isSelected: Boolean,
+    isDragging: Boolean,
+    onSelect: () -> Unit,
+    onDragStart: (task: TaskEntity, offsetInCard: Offset, cardCoords: LayoutCoordinates?) -> Unit,
+    onDragMove: (dragAmount: Offset, uptimeMillis: Long) -> Unit,
+    onDragEnd: (task: TaskEntity) -> Unit,
+    onDragCancel: (task: TaskEntity) -> Unit
+) {
+    var chipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    Surface(
+        modifier = Modifier
+            .graphicsLayer { alpha = if (isDragging) 0.35f else 1f }
+            .onGloballyPositioned { chipCoords = it }
+            .pointerInput(task.id) {
+                detectDragGesturesAfterLongPress(
+                    onDragStart = { offsetInCard ->
+                        onDragStart(task, offsetInCard, chipCoords)
+                    },
+                    onDrag = { change, dragAmount ->
+                        onDragMove(dragAmount, change.uptimeMillis)
+                    },
+                    onDragEnd = { onDragEnd(task) },
+                    onDragCancel = { onDragCancel(task) }
+                )
+            }
+            .pointerInput(task.id) {
+                detectTapGestures(onTap = { onSelect() })
+            }
+            .semantics {
+                // The tap's accessibility action: a real finger tap
+                // goes through detectTapGestures above; this action is
+                // the TalkBack / test path (performClick) for the same
+                // selection. The two paths never fire together — a
+                // touch tap never invokes a semantics action.
+                onClick(label = "Select ${task.title}") {
+                    onSelect()
+                    true
+                }
+            }
+            .testTag("schedule_chip_${task.id}"),
+        shape = RoundedCornerShape(999.dp),
+        color = if (isSelected) colorResource(R.color.nudgy_teal_soft) else NudgyCard,
+        border = androidx.compose.foundation.BorderStroke(
+            1.5.dp,
+            if (isSelected) colorResource(R.color.nudgy_teal) else NudgyCardBorder
+        )
+    ) {
+        Text(
+            text = task.title,
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = NudgyCharcoal,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
+        )
+    }
+}
+
+/**
+ * Design fix 5 — the "Week of …" title (prototype scr-calendar
+ * #weekView): same month → "Week of Nov 16 – 22"; cross-month →
+ * "Week of Nov 30 – Dec 6". The Monday is the strip week's first day.
+ */
+private fun weekTitle(weekMondayMillis: Long): String {
+    val startCal = Calendar.getInstance().apply { timeInMillis = weekMondayMillis }
+    val endCal = Calendar.getInstance().apply {
+        timeInMillis = weekMondayMillis
+        add(Calendar.DAY_OF_MONTH, 6)
+    }
+    val monthDay = SimpleDateFormat("MMM d", Locale.getDefault())
+    return if (startCal.get(Calendar.MONTH) == endCal.get(Calendar.MONTH)) {
+        "Week of ${monthDay.format(startCal.time)} – ${endCal.get(Calendar.DAY_OF_MONTH)}"
+    } else {
+        "Week of ${monthDay.format(startCal.time)} – ${monthDay.format(endCal.time)}"
+    }
+}
+
+/**
+ * Design fix 5 — one week-card row's time (prototype scr-calendar
+ * #weekView kv rows): "Mon 16 · 9:00 AM".
+ */
+private fun weekRowTime(startMillis: Long): String {
+    val day = SimpleDateFormat("EEE d", Locale.getDefault()).format(startMillis)
+    val time = SimpleDateFormat("h:mm a", Locale.getDefault()).format(startMillis)
+    return "$day · $time"
+}
+
+/**
  * Sprint 7-2b (Calendar-2) — one day-event row in the prototype's
  * .task shape (scr-calendar #dayEvents): a 9dp pdot, a 15.5sp/500
  * title, and a meta FlowRow (time range + tagchip + location when
@@ -1745,10 +2121,11 @@ private fun MonthGridCard(
  *   invented; the old purple "other" dot had no prototype
  *   equivalent and is gone with the peach/lavender card colors.
  * - The tagchip is "Google Calendar event" for Google events; a
- *   "Task · N min" chip has NO row to attach to here — tasks are
- *   never projected into the schedule (established S2 model: they
- *   live in the Tasks tab, and only placed tasks appear as blocks
- *   in the hour grid, which this task does not touch).
+ *   "Task · N min" chip lives on the day-task rows (design fix 5,
+ *   CalendarDayTaskRow) — tasks ARE projected into the day list
+ *   now, a deliberate change to the S2 model approved with the
+ *   fix-5 spec. Placed tasks still appear as blocks in the hour
+ *   grid, which this task does not touch.
  * - The group name is a cream grp tagchip in the meta row
  *   (prototype .tagchip.grp), not the separate badge below the
  *   meta it used to be.

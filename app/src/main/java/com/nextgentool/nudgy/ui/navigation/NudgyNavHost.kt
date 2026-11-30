@@ -559,6 +559,11 @@ fun NudgyNavHost(
         composable(NudgyRoute.Calendar.route) {
             val viewModel: CalendarViewModel = hiltViewModel()
             val uiState by viewModel.uiState.collectAsState()
+            // Design fix 5 — the week card's rows and the Schedule
+            // card's free slots live on separate flows (the uiState
+            // combine must stay at 5).
+            val weekItems by viewModel.weekItems.collectAsState()
+            val freeSlots by viewModel.freeSlots.collectAsState()
             val permissionLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.RequestMultiplePermissions()
             ) { grants ->
@@ -602,6 +607,16 @@ fun NudgyNavHost(
                 pendingConflict = uiState.pendingConflict,
                 // Sprint 7 — month-grid dots (daysWithItems).
                 daysWithItems = uiState.daysWithItems,
+                // Design fix 5 — the week card's rows, the Schedule
+                // card's free slots, and a task row's tap: the tap
+                // follows the Search pattern (searchOpenTaskId + the
+                // Tasks route opens the detail sheet for that id).
+                weekItems = weekItems,
+                freeSlotStarts = freeSlots,
+                onTaskClick = { task ->
+                    searchOpenTaskId = task.id
+                    navController.navigate(NudgyRoute.Tasks.route)
+                },
                 onDropTask = { task, slotStart -> viewModel.dropTaskAtSlot(task, slotStart) },
                 onAcceptSuggestedSlot = { viewModel.acceptSuggestedSlot() },
                 onDismissConflict = { viewModel.dismissConflict() },

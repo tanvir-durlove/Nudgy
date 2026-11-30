@@ -12,14 +12,18 @@ import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.FocusTimeSlot
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.domain.CalendarWeekItem
 import com.nextgentool.nudgy.domain.PendingDropConflict
 import com.nextgentool.nudgy.domain.dateStringOf
 import com.nextgentool.nudgy.domain.endOfDayMillis
+import com.nextgentool.nudgy.domain.firstFreeSlots
 import com.nextgentool.nudgy.domain.nextFreeSlot
 import com.nextgentool.nudgy.domain.placedTasksForDay
 import com.nextgentool.nudgy.domain.slotBlockMinutes
 import com.nextgentool.nudgy.domain.startOfDayMillis
+import com.nextgentool.nudgy.domain.startOfWeekMillis
 import com.nextgentool.nudgy.domain.stripTasksForDay
+import com.nextgentool.nudgy.domain.weekItemsForWeek
 import kotlinx.coroutines.flow.first
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -121,6 +125,15 @@ class CalendarViewModel @Inject constructor(
     // Sprint 7 — month-grid dots (see daysWithItems): a separate flow
     // so the outer combine stays at 5 flows (the 6-flow limit above).
     private val markedDays = MutableStateFlow<Set<Long>>(emptySet())
+    // Design fix 5 — the "Week of …" card's rows and the Schedule
+    // card's free-slot buttons: separate flows for the same reason
+    // (the outer combine must stay at 5). Both are computed in the
+    // init collect below, which already holds all events + tasks +
+    // the selected day.
+    private val _weekItems = MutableStateFlow<List<CalendarWeekItem>>(emptyList())
+    val weekItems: StateFlow<List<CalendarWeekItem>> = _weekItems
+    private val _freeSlots = MutableStateFlow<List<Long>>(emptyList())
+    val freeSlots: StateFlow<List<Long>> = _freeSlots
 
     // The day's events, switching flow whenever the selected day
     // changes — and whenever the user flips (Sprint 5 fix round 4).
@@ -201,7 +214,9 @@ class CalendarViewModel @Inject constructor(
         // day's events, or the tasks change (timed tasks are busy
         // intervals for slot-finding, even though they never render on
         // the schedule). The same collect feeds the month grid's dots:
-        // every day carrying an event or a placed task.
+        // every day carrying an event or a placed task — and, design
+        // fix 5, the week card's rows and the Schedule card's free
+        // slots (both need the same all-events + all-tasks view).
         viewModelScope.launch {
             userFlow.flatMapLatest { user ->
                 combine(
@@ -221,7 +236,10 @@ class CalendarViewModel @Inject constructor(
                         task.plannedStartEpochMillis?.let { add(startOfDayMillis(it)) }
                     }
                 }
-                refreshSuggestedSlot(day, tasks)
+                // Design fix 5 — the week card follows the selected
+                // day's week (Mon–Sun), not the current week.
+                _weekItems.value = weekItemsForWeek(events, tasks, startOfWeekMillis(day))
+                refreshSuggestedSlot(day, tasks, events)
             }
         }
         // Sign-in trigger (see the class KDoc): sync once on first open
@@ -419,7 +437,11 @@ class CalendarViewModel @Inject constructor(
         )
     }
 
-    private suspend fun refreshSuggestedSlot(dayMillis: Long, tasks: List<TaskEntity>) {
+    private suspend fun refreshSuggestedSlot(
+        dayMillis: Long,
+        tasks: List<TaskEntity>,
+        events: List<CalendarEventEntity>
+    ) {
         val dayStart = startOfDayMillis(dayMillis)
         val dayEnd = dayStart + 24 * 60 * 60 * 1000L - 1
         // Timed tasks are busy intervals (due + 30m), exactly as the
@@ -428,6 +450,24 @@ class CalendarViewModel @Inject constructor(
         val busyIntervals = tasks
             .filter { it.dueDateEpochMillis in dayStart..dayEnd && !it.isCompleted }
             .map { it.dueDateEpochMillis to it.dueDateEpochMillis + 30 * 60 * 1000L }
-        suggestedSlot.value = calendarRepository.findSuggestedFocusSlot(currentUserId, dayMillis, busyIntervals)
+        val slot = calendarRepository.findSuggestedFocusSlot(currentUserId, dayMillis, busyIntervals)
+        suggestedSlot.value = slot
+        // Design fix 5 — the Schedule card's free-slot buttons: the
+        // first three free starts for the suggested slot's duration,
+        // the first being the suggested slot itself. The busy timeline
+        // is the same one the suggestion used (timed events + the
+        // task intervals above); all-day events are labels, not blocks.
+        _freeSlots.value = slot?.let {
+            val busy = events
+                .filter { !it.isAllDay && it.startEpochMillis in dayStart..dayEnd }
+                .map { event -> event.startEpochMillis to event.endEpochMillis } + busyIntervals
+            firstFreeSlots(
+                candidateStart = it.startEpochMillis,
+                durationMinutes = it.durationMinutes,
+                busy = busy,
+                dayLimitMillis = dayStart + 24 * 60 * 60 * 1000L,
+                count = 3
+            )
+        } ?: emptyList()
     }
 }

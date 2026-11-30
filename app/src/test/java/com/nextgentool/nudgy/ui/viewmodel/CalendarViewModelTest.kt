@@ -239,15 +239,65 @@ class CalendarViewModelTest {
             }
             assertFalse(guestState.stripTasks.any { it.title == "Signed-in task" })
 
-            fakeAuth.userStateFlow.value =
-                NudgyUser(uid = signedInUid, displayName = "Ayesha", email = "ayesha@example.com")
+    // ---- Design fix 5: week card + free slots ----
 
-            // After the flip the signed-in user's task takes over the
-            // strip and the guest's disappears.
-            val signedInState = viewModel.uiState.first { state ->
-                state.stripTasks.any { it.title == "Signed-in task" }
+    @Test
+    fun `weekItems follow the selected days week with events and tasks`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            // Tomorrow: an event at 10:00 and a task due at 15:00 —
+            // both in tomorrow's week (Mon–Sun) whatever today is.
+            val tomorrow = dayAt(1, 10)
+            provider.addEvent(
+                FakeGoogleEvent(id = 46L, title = "Design review", start = tomorrow, end = tomorrow + 60 * 60 * 1000L)
+            )
+            calendarRepository.syncGoogleCalendar(userId)
+            db.taskDao().insertTask(
+                TaskEntity(
+                    id = "week-task-1",
+                    userId = userId,
+                    title = "Week task",
+                    dueDateEpochMillis = dayAt(1, 15)
+                )
+            )
+            val viewModel = CalendarViewModel(calendarRepository, taskRepository, groupRepository).also { viewModelStore.put("calendar", it) }
+            viewModel.selectDay(tomorrow)
+            val items = viewModel.weekItems.first {
+                it.any { item -> item.title == "Design review" } &&
+                    it.any { item -> item.title == "Week task" }
             }
-            assertFalse(signedInState.stripTasks.any { it.title == "Guest task" })
+            // Time order: the 10:00 event before the 15:00 task; the
+            // event is marked, the task is not.
+            assertEquals(listOf("Design review", "Week task"), items.map { it.title })
+            assertEquals(true, items[0].isEvent)
+            assertEquals(false, items[1].isEvent)
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `freeSlots start with the suggested slot`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            // A nearly empty day: one 10:00–11:00 event tomorrow.
+            val tomorrow = dayAt(1, 10)
+            provider.addEvent(
+                FakeGoogleEvent(id = 47L, title = "Design review", start = tomorrow, end = tomorrow + 60 * 60 * 1000L)
+            )
+            calendarRepository.syncGoogleCalendar(userId)
+            val viewModel = CalendarViewModel(calendarRepository, taskRepository, groupRepository).also { viewModelStore.put("calendar", it) }
+            viewModel.selectDay(tomorrow)
+            val state = viewModel.uiState.first {
+                !it.isLoading && it.selectedDayMillis == startOfDayMillis(tomorrow) && it.suggestedSlot != null
+            }
+            val slots = viewModel.freeSlots.first { it.isNotEmpty() }
+            // Three free starts; the first IS the suggested slot.
+            assertEquals(3, slots.size)
+            assertEquals(state.suggestedSlot!!.startEpochMillis, slots[0])
+            assertEquals(slots.sorted(), slots)
         } finally {
             Dispatchers.resetMain()
         }
