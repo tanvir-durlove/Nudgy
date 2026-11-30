@@ -196,8 +196,12 @@ class TodayScreenS7Test {
         composeRule.onNodeWithTag("my_day_view_mode_matrix").assertDoesNotExist()
         composeRule.onNodeWithTag("eisenhower_matrix").assertDoesNotExist()
         // Nudge shows while nothing is planned.
-        composeRule.onNodeWithTag("plan_nudge_card").assertExists()
-        composeRule.onNodeWithText("Plan your day?").assertExists()
+        // Below the fold on Robolectric's short viewport, the card's
+        // tag drops out of the merged tree (ci-1158: the node is in
+        // the unmerged tree only) — read it from the unmerged tree,
+        // same as the calendar dots (CalendarScreenTest, S6-3 lesson).
+        composeRule.onNodeWithTag("plan_nudge_card", useUnmergedTree = true).assertExists()
+        composeRule.onNodeWithText("Plan your day?", useUnmergedTree = true).assertExists()
     }
 
     @Test
