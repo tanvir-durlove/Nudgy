@@ -72,17 +72,29 @@ import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 /**
  * Brand logo mark — the approved logo, drawn in Compose (no cream
  * circle): one tilted coral bar + two upright teal bars. Geometry is
- * the launcher foreground vector (ic_launcher_foreground.xml) adapted
- * to Canvas: bars 52x96 with 14 radius, tilted 56° / 26° / 0° about
- * their bottom pivots, tops leaning right. Brand colors are the logo
- * hexes (coral #F97360, teal #0F766E) — NOT the darkened theme
- * primary (#CC3F27), so the mark matches the approved logo exactly.
+ * the launcher foreground vector (ic_launcher_foreground.xml): bars
+ * 52x96 with 14 radius, tilted 56° / 26° / 0° about their bottom
+ * pivots, tops leaning right. Brand colors are the logo hexes (coral
+ * #F97360, teal #0F766E) — NOT the darkened theme primary (#CC3F27),
+ * so the mark matches the approved logo exactly.
  *
- * The default 55x24 is the top-bar / sign-in size. The drawing is
- * vector-scaled (scale = size.width / 249.2f), so any size renders
- * crisp — the splash passes 220x96 for the big centred mark. The
- * size lives on the Canvas itself, so an outer size modifier would
- * NOT resize it: pass [width]/[height] instead.
+ * The default 55x24 is the top-bar / sign-in size. The splash passes
+ * 220x96 for the big centred mark. The size lives on the Canvas
+ * itself, so an outer size modifier would NOT resize it: pass
+ * [width]/[height] instead.
+ *
+ * Design fix (top-bar logo, 2026-11-30): the drawing used to nest
+ * translate -> scale -> rotate scopes, and the rendered mark landed
+ * ~14dp right and ~4dp down of its 55x24 box — measured on the
+ * TopBar Paparazzi golden AND on Tanvir's phone (ci-1151): the
+ * upright bar overran the box and covered the "N" of the "Nudgy"
+ * wordmark. The mapping below is plain arithmetic instead: vector
+ * coordinates are converted to canvas pixels directly, so the only
+ * remaining scope is one rotate per tilted bar about an explicit
+ * pixel pivot. Vector-space bounding box of the three rotated bars:
+ * x [-249.2, 0], y [106.9, 216] (W 249.2, H 109.1). Pixel-verified
+ * via the TopBarSnapshotTest golden (bars inside the box, 0 overlap
+ * with the wordmark, centres aligned).
  */
 @Composable
 fun NudgyLogoMark(
@@ -95,38 +107,39 @@ fun NudgyLogoMark(
             .size(width = width, height = height)
             .semantics { contentDescription = "Nudgy logo" }
     ) {
-        // Vector-space bounding box of the three rotated bars:
-        // x [-249.2, 0], y [106.9, 216] (W 249.2, H 109.1).
-        val scale = size.width / 249.2f
-        translate(left = 249.2f * scale, top = -106.9f * scale) {
-            scale(scale, scale) {
-                // Coral bar, tilted 56° about its bottom pivot.
-                rotate(degrees = 56f, pivot = Offset(-220.13f, 216f)) {
-                    drawRoundRect(
-                        color = Color(0xFFF97360),
-                        topLeft = Offset(-272.13f, 120f),
-                        size = Size(52f, 96f),
-                        cornerRadius = CornerRadius(14f, 14f)
-                    )
-                }
-                // First teal bar, tilted 26° about its bottom pivot.
-                rotate(degrees = 26f, pivot = Offset(-101.08f, 216f)) {
-                    drawRoundRect(
-                        color = Color(0xFF0F766E),
-                        topLeft = Offset(-153.08f, 120f),
-                        size = Size(52f, 96f),
-                        cornerRadius = CornerRadius(14f, 14f)
-                    )
-                }
-                // Second teal bar, upright.
-                drawRoundRect(
-                    color = Color(0xFF0F766E),
-                    topLeft = Offset(-52f, 120f),
-                    size = Size(52f, 96f),
-                    cornerRadius = CornerRadius(14f, 14f)
-                )
-            }
+        // Uniform scale from the width, so the design is undistorted
+        // (the box is 0.3% wider than the bbox — the drawing ends up
+        // 0.08dp over the bottom edge, below one physical pixel).
+        val s = size.width / 249.2f
+        // Vector -> canvas pixels (bbox left/top map to the box origin).
+        fun px(x: Float) = (x + 249.2f) * s
+        fun py(y: Float) = (y - 106.9f) * s
+
+        // Coral bar, tilted 56° about its bottom pivot.
+        rotate(degrees = 56f, pivot = Offset(px(-220.13f), py(216f))) {
+            drawRoundRect(
+                color = Color(0xFFF97360),
+                topLeft = Offset(px(-272.13f), py(120f)),
+                size = Size(52f * s, 96f * s),
+                cornerRadius = CornerRadius(14f * s, 14f * s)
+            )
         }
+        // First teal bar, tilted 26° about its bottom pivot.
+        rotate(degrees = 26f, pivot = Offset(px(-101.08f), py(216f))) {
+            drawRoundRect(
+                color = Color(0xFF0F766E),
+                topLeft = Offset(px(-153.08f), py(120f)),
+                size = Size(52f * s, 96f * s),
+                cornerRadius = CornerRadius(14f * s, 14f * s)
+            )
+        }
+        // Second teal bar, upright.
+        drawRoundRect(
+            color = Color(0xFF0F766E),
+            topLeft = Offset(px(-52f), py(120f)),
+            size = Size(52f * s, 96f * s),
+            cornerRadius = CornerRadius(14f * s, 14f * s)
+        )
     }
 }
 
