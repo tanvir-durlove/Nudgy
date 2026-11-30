@@ -328,6 +328,52 @@ class CalendarDragTest {
         assertEquals(slots.last(), drops[0].second)
     }
 
+    // TEMPORARY PROBE (fix 5 — REMOVE after diagnosis): run 1143 showed
+    // the grid semantics node has ZERO bounds (gridTop1=gridTop2=0.0,
+    // gridH=0.0), so no bounds-based target exists. This probe asks the
+    // SCREEN instead: descend the pointer in steps from the strip card
+    // and watch onDragSlotChanged. The first non-null slot proves
+    // computeSlot sees the grid (semantics-only breakage, H2); slots
+    // staying null to the bottom proves the screen itself sees no grid
+    // (H1). Stepped moves + advanceEventTime let the move-scroll fire
+    // (the pointer passes the bottom edge zone), which only helps: more
+    // grid passes under the pointer. The assert ALWAYS fails so the
+    // measured values land in the XML either way (this is a measuring
+    // instrument, not a pass/fail test).
+    @Test
+    fun `probe — slot appears as the pointer descends into the grid`() {
+        val t1 = task("t1", dayAt(15))
+        val slots = mutableListOf<Long?>()
+        val positions = mutableListOf<Offset>()
+        val scrollState = ScrollState(0)
+        setContent(
+            strip = listOf(t1),
+            onDropTask = { _, _ -> },
+            onDragPositionChanged = { positions.add(it) },
+            onDragSlotChanged = { slots.add(it) },
+            screenScrollState = scrollState,
+        )
+        composeRule.runOnIdle { }
+        val (cardCenter, _, _) = prepareDrag(scrollState)
+
+        composeRule.onNodeWithTag("strip_card_t1").performTouchInput {
+            down(center)
+            advanceEventTime(1000)
+            repeat(10) {
+                moveBy(Offset(0f, 120f))
+                advanceEventTime(100)
+            }
+            up()
+        }
+        composeRule.runOnIdle { }
+
+        val firstHit = slots.indexOfFirst { it != null }
+        assertTrue(
+            "PROBE firstNonNullIdx=$firstHit firstSlot=${slots.firstOrNull { it != null }} lastSlot=${slots.lastOrNull()} lastPosY=${positions.lastOrNull()?.y} positions=${positions.size} slots=${slots.size} scroll=${scrollState.value} cardY=${cardCenter.y}",
+            false,
+        )
+    }
+
     @Test
     fun `drag released above the grid drops nothing`() {
         val t1 = task("t1", dayAt(15))
