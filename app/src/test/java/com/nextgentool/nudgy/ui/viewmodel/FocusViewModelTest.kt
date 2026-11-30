@@ -13,6 +13,7 @@ import com.nextgentool.nudgy.data.model.FocusSessionKind
 import com.nextgentool.nudgy.data.repository.FocusHabitRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.startOfDayMillis
+import com.nextgentool.nudgy.domain.startOfWeekMillis
 import com.nextgentool.nudgy.focus.PomodoroAlarm
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -394,17 +395,28 @@ class FocusViewModelTest {
     @Test
     fun `a running session whose planned end passed is completed on reopen`() = vmTest {
         // A session that started 30 minutes ago (25-minute length):
-        // its end passed while the app was dead.
+        // its end passed while the app was dead. Pinned INSIDE today:
+        // just after midnight, "30 minutes ago" is yesterday, and
+        // getFocusMinutesForDay counts only today (it keys off the
+        // session START) — so the completed session would read as 0
+        // minutes (merge run 1132). Clamp the start to today and
+        // shorten the session so its planned end has already passed;
+        // the assertions below use the computed length. Residual
+        // window: the first minute after midnight cannot hold a
+        // session that both started today and already ended.
+        val now = System.currentTimeMillis()
+        val start = maxOf(now - 30 * 60_000L, startOfDayMillis(now))
+        val durationMinutes = minOf(25, ((now - start) / 60_000L).toInt() - 1).coerceAtLeast(1)
         focusRepository.startSession(
-            userId, null, 25, FocusSessionKind.FOCUS,
-            now = System.currentTimeMillis() - 30 * 60_000L
+            userId, null, durationMinutes, FocusSessionKind.FOCUS,
+            now = start
         )
         val viewModel = buildViewModel()
         val state = viewModel.uiState.first {
             it.justFinishedKind == FocusSessionKind.FOCUS
         }
         assertEquals(PomodoroPhase.IDLE, state.phase)
-        assertEquals(25, state.todaysFocusMinutes)
+        assertEquals(durationMinutes, state.todaysFocusMinutes)
         assertEquals(1, state.completedFocusToday)
         // Silent: no sound for a session that ended while the app was dead.
         assertEquals(0, fakeSound.playCount)
@@ -543,15 +555,27 @@ class FocusViewModelTest {
         )
 
         val viewModel = buildViewModel()
+        // D ("yesterday", todayStart − 14h) falls OUTSIDE the Mon–Sun
+        // week on Mondays, so the week numbers depend on the weekday:
+        // D in-week → 75 minutes (A+B+D) and 75% (3 completed ÷ 4
+        // ended, the cancelled one counts); D out-of-week → 50
+        // minutes (A+B only) and 66% (2 completed ÷ 3 ended). Compute
+        // from the real week boundary — a hard-coded 75 hangs the
+        // wait below every Monday (merge run 1132). Streak and recent
+        // sessions do NOT vary: the streak walk is not week-bounded,
+        // and the recent list is the newest 3 ended sessions overall.
+        val yesterdayInWeek =
+            startOfDayMillis(todayStart - 14 * 60 * 60 * 1000L) >= startOfWeekMillis(now)
+        val expectedWeekMinutes = if (yesterdayInWeek) 75 else 50
+        val expectedWeekCompletion = if (yesterdayInWeek) 75 else 66
         // Both fields land in the SAME refreshStats update, so one
         // wait pins the whole new state (no partial-state race).
         val state = viewModel.uiState.first {
-            it.weekFocusMinutes == 75 && it.recentSessions.size == 3
+            it.weekFocusMinutes == expectedWeekMinutes && it.recentSessions.size == 3
         }
 
-        assertEquals(75, state.weekFocusMinutes)
-        // 3 completed ÷ 4 ended this week (the cancelled one counts).
-        assertEquals(75, state.weekCompletionPercent)
+        assertEquals(expectedWeekMinutes, state.weekFocusMinutes)
+        assertEquals(expectedWeekCompletion, state.weekCompletionPercent)
         // Today + yesterday, both with a completed session.
         assertEquals(2, state.focusStreakDays)
         // Newest first: the stopped-early one, then the two completed.

@@ -10,6 +10,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.repository.FocusTimeSlot
+import com.nextgentool.nudgy.domain.dateStringOf
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.startOfWeekMillis
 import com.nextgentool.nudgy.intent.IncomingIntent
@@ -412,31 +413,64 @@ class CalendarScreenTest {
     }
 
     /**
-     * The tap target must stay inside the current Mon–Sun week.
-     * Weekend flake, proven by the micro-probe (PR #157): tapping
-     * today+2 crosses into next week only on Sat/Sun, and every
-     * cross-week tap stalled in Robolectric — merge run 1063
-     * attempts 1+2, PR #156's run 1064, probe runs 1065 and 1066
-     * (five failures, all Saturday 2026-11-28 UTC) — while same-week
-     * taps passed on runs 996, 1062 and 1067 (probe v3, 0.088 s).
-     * The product's cross-week jump (jumpToDay weekOffset/index) is
-     * correct on paper and is NOT assertable in CI, so it is verified
-     * on a real device instead (Phase 3 checklist). The assertion is
+     * The tap target must NOT sit in the grid's last row. Row-6
+     * diagnosis, proven by merge run 1132 (attempts 1+2): PR #157
+     * fixed this as "cross-week" — that was CONFOUNDED, every
+     * cross-week target was coincidentally a last-row (row 6)
+     * target. All 7 failures (Sat 28 Nov runs 1063×2, 1064, 1065,
+     * 1066 + Mon 30 Nov run 1132×2) had row-6 targets (Nov 30 /
+     * Dec 2); all passes were row ≤5 (Nov 27/28/29). Geometry: row 6
+     * sits ~434–478dp down a verticalScroll screen; Robolectric's
+     * default viewport is 320×470dp, so a click on a row-6 cell lands
+     * silently as a no-op (selectedDay stays on today; no exception).
+     * The target is therefore the last in-month day of the current
+     * Mon–Sun week that is NOT in the last row and NOT today (today
+     * would pass vacuously — LaunchedEffect fires onSelectDay(today)
+     * on composition). Degenerate week (the last-row week of a 6-row
+     * month, e.g. Mon 30 Nov 2026: the week's only in-month day IS
+     * row 6): fall back to the week's last day that isn't today — a
+     * trailing day in the SAME week, so still no week jump — and the
+     * tall viewport below makes the row-6 click land. The product's
+     * cross-week jump (jumpToDay weekOffset/index) is correct on
+     * paper and is NOT assertable in CI, so it is verified on a real
+     * device instead (Phase 3 checklist A-8). The assertion is
      * unchanged: the tapped day must be exactly the selected day.
      */
     @Test
+    @Config(qualifiers = "w360dp-h1000dp")
     fun `tapping a grid day selects it`() {
-        // Date-robust same-week target: today+2 while it stays in
-        // this week; on Sat/Sun it crosses into next week, so fall
-        // back to today-2 (Thu on Saturday, Fri on Sunday — still
-        // this week, and never today itself).
+        // Last in-month day of this week, skipping the last row and
+        // today itself; see the KDoc above for why.
         val today = Calendar.getInstance()
-        val plusTwo = Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, 2) }
-        val target = if (startOfWeekMillis(plusTwo.timeInMillis) == startOfWeekMillis(today.timeInMillis)) {
-            plusTwo
-        } else {
-            Calendar.getInstance().apply { add(Calendar.DAY_OF_MONTH, -2) }
+        val todayStart = startOfDayMillis(today.timeInMillis)
+        val cells = monthGridCells(today.timeInMillis)
+        val lastRow = cells.size / 7 - 1
+        val weekStart = startOfWeekMillis(today.timeInMillis)
+        var targetMillis: Long? = null
+        for (offset in 6 downTo 0) {
+            val day = startOfDayMillis(weekStart + offset * 24 * 60 * 60 * 1000L)
+            val index = cells.indexOfFirst { it.dayStartMillis == day }
+            if (index >= 0 && cells[index].isInMonth && day != todayStart &&
+                index / 7 < lastRow
+            ) {
+                targetMillis = day
+                break
+            }
         }
+        // Degenerate week: the week's only in-month day is row 6 (or
+        // today) — take the week's last day that isn't today. A
+        // trailing day is clickable (every grid cell is) and in the
+        // same week, so the tap still proves the selection moves.
+        if (targetMillis == null) {
+            for (offset in 6 downTo 0) {
+                val day = startOfDayMillis(weekStart + offset * 24 * 60 * 60 * 1000L)
+                if (day != todayStart) {
+                    targetMillis = day
+                    break
+                }
+            }
+        }
+        val target = Calendar.getInstance().apply { timeInMillis = targetMillis ?: todayStart }
         val targetStr = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault()).format(target.time)
         var selectedDay = -1L
         composeRule.setContent {
@@ -458,10 +492,33 @@ class CalendarScreenTest {
         // sync-pill and seg tests use on this screen. The selection
         // assertion below is unchanged.
         composeRule.onNodeWithTag("calendar_month_day_$targetStr").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000) {
-            selectedDay != -1L &&
-                startOfDayMillis(selectedDay) == startOfDayMillis(target.timeInMillis)
+        // Stuck-state failure message (restored — c4a57db removed the
+        // probe version once the cause was thought known; the cause
+        // turned out to be the last row, not cross-week, so the
+        // message earns its keep): selectedDay -1L = onSelectDay
+        // never fired at all; selectedDay == today = the effect fired
+        // on composition but the tap never changed the selection;
+        // selectedDay == the expected day = the comparison itself is
+        // wrong.
+        var reached = false
+        try {
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                selectedDay != -1L &&
+                    startOfDayMillis(selectedDay) == startOfDayMillis(target.timeInMillis)
+            }
+            reached = true
+        } catch (_: Throwable) {
+            // Timeout: fall through to the failure below.
+            // Throwable, not Exception: ComposeTimeoutException is an
+            // AssertionError (an Error), so `catch (_: Exception)` let
+            // it escape and the stuck-state message never appeared
+            // (run 1065).
         }
+        val stuckDay = if (selectedDay == -1L) "never-called" else dateStringOf(selectedDay)
+        assertTrue(
+            "Grid-day tap stuck: selectedDay=$stuckDay expected=$targetStr",
+            reached
+        )
     }
 
     // Month-grid math (pure — no Compose needed): the Monday-start
