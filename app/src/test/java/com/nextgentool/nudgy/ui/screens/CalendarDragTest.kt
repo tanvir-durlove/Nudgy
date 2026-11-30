@@ -132,7 +132,11 @@ class CalendarDragTest {
      * composables in both modes), so this switches the seg to Week
      * first, where the strip/grid sit at their proven positions.
      */
-    private fun prepareDrag(scrollState: ScrollState): Pair<Offset, Float> {
+    // Last re-measured grid height (px), set by prepareDrag for the
+    // DIAG messages — 0 means the grid node was never placed.
+    private var lastGridHeight = 0f
+
+    private fun prepareDrag(scrollState: ScrollState): Triple<Offset, Float, Float> {
         composeRule.onNodeWithTag("calendar_view_week").performClick()
         composeRule.runOnIdle { }
         val cardCenter = composeRule.onNodeWithTag("strip_card_t1")
@@ -151,7 +155,20 @@ class CalendarDragTest {
             "card centre y=${cardCenter.y} should be inside the viewport (height $viewportHeight)",
             cardCenter.y < viewportHeight,
         )
-        return cardCenter to gridTop
+        // DIAGNOSTIC (fix 5): run 1142 proved the first gridTop fetch
+        // reads 0.0 — targets 96/352 px, pointer above the grid, slot
+        // null, no drop (product innocent: the hoisted handlers are
+        // byte-identical to the strip's old ones). Re-fetch after the
+        // mode-switch settles: the Week strip must exist (proves Week
+        // mode landed) and the second grid fetch is the target anchor.
+        // Both tops ride in the failing tests' DIAG message.
+        composeRule.onNodeWithTag("calendar_week_strip").assertExists()
+        composeRule.runOnIdle { }
+        val gridNode2 = composeRule.onNodeWithTag("calendar_grid")
+            .fetchSemanticsNode()
+        val gridTop2 = gridNode2.boundsInRoot.top
+        lastGridHeight = gridNode2.boundsInRoot.height
+        return Triple(cardCenter, gridTop, gridTop2)
     }
 
     @Test
@@ -169,7 +186,7 @@ class CalendarDragTest {
             screenScrollState = scrollState,
         )
         composeRule.runOnIdle { }
-        val (cardCenter, gridTop) = prepareDrag(scrollState)
+        val (cardCenter, gridTop, gridTop2) = prepareDrag(scrollState)
         val hourPx = with(composeRule.density) { 64.dp.toPx() }
         // Strict form (round 26): drag to the 01:30 target and assert
         // the drop IS 01:30. The 01:30 (+30 min) and 03:00 (+15 min)
@@ -181,7 +198,10 @@ class CalendarDragTest {
         // diagnostic oracle form of this test (assertNotEquals on
         // every candidate slot) is gone — it failed precisely when
         // the drop was correct.
-        val targetY = gridTop + 1.5f * hourPx
+        // Target from the RE-MEASURED grid top (fix 5): the first
+        // fetch reads 0.0 in Robolectric (run 1142), which aimed the
+        // pointer above the grid and nulled the slot.
+        val targetY = gridTop2 + 1.5f * hourPx
         // The Board's proven gesture, exactly: down(center), hold past
         // the long-press timeout, one move, release. (Rounds 9–16 used
         // down(pressPos) + stepped moves; the isolation diagnostics
@@ -215,7 +235,7 @@ class CalendarDragTest {
         // grid on the last move, so onDragEnd would have dropped —
         // the gesture must have been cancelled instead.
         assertTrue(
-            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} targetY=$targetY",
+            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} gridTop1=$gridTop gridTop2=$gridTop2 gridH=$lastGridHeight targetY=$targetY",
             drops.isNotEmpty()
         )
         assertEquals(listOf(t1 to dayAt(1, 30)), drops)
@@ -246,9 +266,9 @@ class CalendarDragTest {
             screenScrollState = scrollState,
         )
         composeRule.runOnIdle { }
-        val (cardCenter, gridTop) = prepareDrag(scrollState)
+        val (cardCenter, _, gridTop2) = prepareDrag(scrollState)
         val hourPx = with(composeRule.density) { 64.dp.toPx() }
-        val targetY = gridTop + 5.5f * hourPx
+        val targetY = gridTop2 + 5.5f * hourPx
 
         composeRule.onNodeWithTag("strip_card_t1").performTouchInput {
             down(center)
@@ -286,9 +306,9 @@ class CalendarDragTest {
             screenScrollState = scrollState,
         )
         composeRule.runOnIdle { }
-        val (cardCenter, gridTop) = prepareDrag(scrollState)
+        val (cardCenter, gridTop, gridTop2) = prepareDrag(scrollState)
         val hourPx = with(composeRule.density) { 64.dp.toPx() }
-        val targetY = gridTop + 5.5f * hourPx
+        val targetY = gridTop2 + 5.5f * hourPx
 
         composeRule.onNodeWithTag("strip_card_t1").performTouchInput {
             down(center)
@@ -301,7 +321,7 @@ class CalendarDragTest {
         // DIAGNOSTIC (fix 5): same cancel-vs-end question as the main
         // test — see its message comment for how to read the values.
         assertTrue(
-            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} targetY=$targetY",
+            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} gridTop1=$gridTop gridTop2=$gridTop2 gridH=$lastGridHeight targetY=$targetY",
             drops.isNotEmpty()
         )
         assertTrue("the live highlight should have fired (slots is empty)", slots.isNotEmpty())
