@@ -1947,6 +1947,7 @@ private fun CalendarDayTaskRow(
     modifier: Modifier = Modifier
 ) {
     val endMillis = task.estimatedMinutes?.let { startMillis + it * 60_000L }
+    val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     Surface(
         onClick = onTaskClick,
         modifier = modifier
