@@ -375,6 +375,22 @@ class SettingsRowsTest {
         assertEquals(1, clicks)
     }
 
+    /** Design fix 7 — the Widget row opens the Widget screen. */
+    @Test
+    fun `widget row fires its callback`() {
+        var clicks = 0
+        composeRule.setContent {
+            NudgyTheme {
+                SettingsShell(onWidgetClick = { clicks++ })
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_row_widget").performScrollTo()
+        composeRule.onNodeWithText("Preview the agenda widget").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_row_widget").performClick()
+        assertEquals(1, clicks)
+    }
+
     @Test
     fun `language dialog opens and picking Bengali calls back`() {
         val codes = mutableListOf<String>()

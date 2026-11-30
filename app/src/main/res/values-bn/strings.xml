@@ -224,6 +224,19 @@
     <string name="widget_today_more">আরও +%1$dটি</string>
     <string name="widget_today_quick_add_hint">আজকের জন্য দ্রুত যোগ করুন…</string>
 
+    <!-- Widget in-app screen (design fix 7) -->
+    <string name="settings_section_widget">হোম-স্ক্রিন উইজেট</string>
+    <string name="settings_section_widget_sub">এজেন্ডা উইজেটের প্রিভিউ দেখুন</string>
+    <string name="widget_screen_intro">অ্যান্ড্রয়েড হোম স্ক্রিনে Nudgy দেখতে এমন — আজকের এজেন্ডা এক নজরে, আর অ্যাপ না খুলেই কুইক-অ্যাড।</string>
+    <string name="widget_add">যোগ করুন</string>
+    <string name="widget_sizes_title">উইজেটের আকার</string>
+    <string name="widget_size_medium">Medium 4×2</string>
+    <string name="widget_size_medium_desc">এজেন্ডা + কুইক-অ্যাড (উপরে দেখানো হয়েছে)</string>
+    <string name="widget_size_small">Small 2×2</string>
+    <string name="widget_size_small_desc">পরের কাজ + অগ্রগতি রিং</string>
+    <string name="widget_tap_behaviour">ট্যাপ করলে যা হয়</string>
+    <string name="widget_tap_behaviour_desc">এজেন্ডা Today খোলে; + Chat খোলে</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Nudgy আনলক করুন</string>
     <string name="app_lock_subtitle">অ্যাপটি খুলতে আপনার ফিঙ্গারপ্রিন্ট, মুখ অথবা ডিভাইসের PIN ব্যবহার করুন</string>

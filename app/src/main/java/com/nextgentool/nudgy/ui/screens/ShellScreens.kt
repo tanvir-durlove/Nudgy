@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VpnKey
+import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -177,6 +178,10 @@ private val SETTINGS_SECTIONS = listOf(
     // It opens the Stats screen (PR #141), wired via
     // onStatisticsClick below.
     SettingsSection("statistics", R.string.settings_section_statistics, R.string.settings_section_statistics_sub),
+    // Design fix 7 — Widget preview (prototype scr-settings, General
+    // group, after Statistics): opens the Widget screen, wired via
+    // onWidgetClick below.
+    SettingsSection("widget", R.string.settings_section_widget, R.string.settings_section_widget_sub),
     SettingsSection("notifications", R.string.settings_section_notifications, R.string.settings_section_notifications_sub),
     SettingsSection("appearance", R.string.settings_section_appearance, R.string.settings_section_appearance_sub),
     SettingsSection("language", R.string.settings_section_language, R.string.settings_section_language_sub),
@@ -260,6 +265,11 @@ fun SettingsShell(
     // group): opens the Stats screen (NudgyRoute.Stats, PR #141).
     // Defaults to no-op so older call sites keep compiling.
     onStatisticsClick: () -> Unit = {},
+    // Design fix 7 — the Widget row (prototype General group, after
+    // Statistics): opens the Widget preview screen
+    // (NudgyRoute.Widget). Defaults to no-op so older call sites
+    // keep compiling.
+    onWidgetClick: () -> Unit = {},
     // Sprint 6-1 — the wired rows (spec §4–§5). All defaulted so the
     // S6-0 shell test (no params) still renders one row per section:
     // with no user the profile/sign-in rows render the guest state.
@@ -379,6 +389,16 @@ fun SettingsShell(
                     subtitle = stringResource(R.string.settings_section_statistics_sub),
                     icon = Icons.Filled.BarChart,
                     onClick = onStatisticsClick
+                )
+                // Design fix 7 — Widget preview (new section): opens
+                // the Widget screen via onWidgetClick (NavHost wires
+                // it to NudgyRoute.Widget).
+                "widget" -> SettingsActionRow(
+                    slug = "widget",
+                    title = stringResource(R.string.settings_section_widget),
+                    subtitle = stringResource(R.string.settings_section_widget_sub),
+                    icon = Icons.Filled.Widgets,
+                    onClick = onWidgetClick
                 )
                 "notifications" -> SettingsNotificationsRow(
                     morningBriefEnabled = morningBriefEnabled,

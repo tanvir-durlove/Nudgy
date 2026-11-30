@@ -61,6 +61,12 @@ sealed class NudgyRoute(val route: String) {
      * top-bar magnifier, S6-4 step 2a; the magnifier itself is 2d). */
     data object Search : NudgyRoute("search")
 
+    /** Widget preview — NOT a bottom destination (reached from the
+     * Settings "Home-screen widget" row, design fix 7). The
+     * prototype's scr-widget: a preview mock of the Glance agenda
+     * widget + quick-add + the sizes card. */
+    data object Widget : NudgyRoute("widget")
+
     /** Privacy Policy — NOT a bottom destination (reached from the
      * Settings privacy row, step 5b; the row used to open the
      * hosted web page, now it opens this in-app screen). */
@@ -77,10 +83,11 @@ sealed class NudgyRoute(val route: String) {
         // NudgyRoute.getRoute:22). A get() evaluates after init completes.
         val startDestination: NudgyRoute get() = Today
 
-        // Tasks, Templates, Focus, Matrix, WeeklyReview, Stats, Search and
-        // PrivacyPolicy are in `all` (so fromRoute resolves and no
-        // bottom tab is highlighted there) but NOT in bottomNavEntries.
-        val all: List<NudgyRoute> get() = listOf(Today, Calendar, Chat, Groups, Settings, Tasks, Templates, Focus, Matrix, WeeklyReview, Stats, Search, PrivacyPolicy)
+        // Tasks, Templates, Focus, Matrix, WeeklyReview, Stats, Widget,
+        // Search and PrivacyPolicy are in `all` (so fromRoute resolves
+        // and no bottom tab is highlighted there) but NOT in
+        // bottomNavEntries.
+        val all: List<NudgyRoute> get() = listOf(Today, Calendar, Chat, Groups, Settings, Tasks, Templates, Focus, Matrix, WeeklyReview, Stats, Widget, Search, PrivacyPolicy)
 
         fun fromRoute(route: String?): NudgyRoute =
             all.firstOrNull { it.route == route } ?: Today

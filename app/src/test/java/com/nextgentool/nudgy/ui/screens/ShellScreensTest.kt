@@ -44,6 +44,8 @@ class ShellScreensTest {
             "sign_in",
             // Sprint 7 — the Statistics section (new).
             "statistics",
+            // Design fix 7 — the Widget section (new).
+            "widget",
             "notifications",
             "appearance",
             "language",
