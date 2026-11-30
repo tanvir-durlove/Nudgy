@@ -207,7 +207,17 @@ class CalendarDragTest {
         // so the pointer never reached the grid) vs a drop at the
         // wrong slot (the pointer or the slot math is off). The two
         // cases fail on different lines.
-        assertTrue("the drag should have dropped the task (drops is empty)", drops.isNotEmpty())
+        // DIAGNOSTIC (fix 5): cancel vs end-with-null-slot — the
+        // message carries the live seam values (the XML keeps them,
+        // the console log strips them). positions.size == 1 means the
+        // drag started but no move was ever processed; slots.last()
+        // non-null with drops empty means the pointer WAS over the
+        // grid on the last move, so onDragEnd would have dropped —
+        // the gesture must have been cancelled instead.
+        assertTrue(
+            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} targetY=$targetY",
+            drops.isNotEmpty()
+        )
         assertEquals(listOf(t1 to dayAt(1, 30)), drops)
     }
 
@@ -266,10 +276,12 @@ class CalendarDragTest {
         val t1 = task("t1", dayAt(15))
         val drops = mutableListOf<Pair<TaskEntity, Long>>()
         val slots = mutableListOf<Long?>()
+        val positions = mutableListOf<Offset>()
         val scrollState = ScrollState(0)
         setContent(
             strip = listOf(t1),
             onDropTask = { task, slot -> drops.add(task to slot) },
+            onDragPositionChanged = { positions.add(it) },
             onDragSlotChanged = { slots.add(it) },
             screenScrollState = scrollState,
         )
@@ -286,7 +298,12 @@ class CalendarDragTest {
         }
         composeRule.runOnIdle { }
 
-        assertTrue("the drag should have dropped the task (drops is empty)", drops.isNotEmpty())
+        // DIAGNOSTIC (fix 5): same cancel-vs-end question as the main
+        // test — see its message comment for how to read the values.
+        assertTrue(
+            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} targetY=$targetY",
+            drops.isNotEmpty()
+        )
         assertTrue("the live highlight should have fired (slots is empty)", slots.isNotEmpty())
         assertEquals(slots.last(), drops[0].second)
     }

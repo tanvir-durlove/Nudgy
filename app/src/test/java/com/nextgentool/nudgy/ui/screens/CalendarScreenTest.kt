@@ -1,8 +1,11 @@
 package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNode
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -725,8 +728,14 @@ class CalendarScreenTest {
         }
         composeRule.onNodeWithTag("calendar_task_row_call-tasnim").assertExists()
         // The chip reads bare "Task" and the meta only the start time.
+        // "5:00 PM" also appears on the strip card's due label, so a
+        // global text search matches two nodes — scope it to the row.
+        // The row is a merged clickable node (tag + texts merged in),
+        // so the tag and the meta text match the same node.
         composeRule.onNodeWithText("Task").assertExists()
-        composeRule.onNodeWithText("5:00 PM").assertExists()
+        composeRule.onNode(
+            hasTestTag("calendar_task_row_call-tasnim") and hasText("5:00 PM", substring = true)
+        ).assertExists()
         composeRule.onNodeWithText("Task · 30 min").assertDoesNotExist()
         composeRule.onNodeWithText("Task · 45 min").assertDoesNotExist()
     }
