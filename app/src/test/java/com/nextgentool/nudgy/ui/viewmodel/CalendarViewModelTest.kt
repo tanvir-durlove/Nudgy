@@ -239,6 +239,20 @@ class CalendarViewModelTest {
             }
             assertFalse(guestState.stripTasks.any { it.title == "Signed-in task" })
 
+            fakeAuth.userStateFlow.value =
+                NudgyUser(uid = signedInUid, displayName = "Ayesha", email = "ayesha@example.com")
+
+            // After the flip the signed-in user's task takes over the
+            // strip and the guest's disappears.
+            val signedInState = viewModel.uiState.first { state ->
+                state.stripTasks.any { it.title == "Signed-in task" }
+            }
+            assertFalse(signedInState.stripTasks.any { it.title == "Guest task" })
+        } finally {
+            Dispatchers.resetMain()
+        }
+    }
+
     // ---- Design fix 5: week card + free slots ----
 
     @Test
