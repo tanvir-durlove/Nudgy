@@ -2744,6 +2744,11 @@ private fun groupAvatarPalette(name: String): Pair<Color, Color> {
     return NudgyAvatarPalettes[index]
 }
 
+// Design fix 6 — the quick-add mode: which placeholder the field
+// shows and what Save does (task → create inline; schedule → open
+// the schedule sheet with the title prefilled).
+private enum class GroupQuickAddMode { TASK, SCHEDULE }
+
 /**
  * Sprint 7 — role tagchip (prototype scr-groups .tagchip.grp):
  * "You are admin" / "Member", cream fill, cream-dark border, ink
@@ -2751,11 +2756,6 @@ private fun groupAvatarPalette(name: String): Pair<Color, Color> {
  * prototype uses the same chip, so the change lands in both.
  */
 @Composable
-// Design fix 6 — the quick-add mode: which placeholder the field
-// shows and what Save does (task → create inline; schedule → open
-// the schedule sheet with the title prefilled).
-private enum class GroupQuickAddMode { TASK, SCHEDULE }
-
 private fun RolePill(isCreator: Boolean) {
     Box(
         modifier = Modifier
