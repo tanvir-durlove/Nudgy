@@ -656,10 +656,15 @@ class GroupsScreenTest {
 
         // The sheet opens with the typed title prefilled: its save
         // button is enabled (it is disabled for a blank title), and
-        // saving carries the typed title through.
+        // saving carries the typed title through. The button sits at
+        // the bottom of the sheet's scrollable column, below the
+        // default viewport's fold — scroll to it first (a bare
+        // performClick lands outside the window and does nothing,
+        // the calendar row-6 lesson; every other click in this file
+        // already scrolls first).
         composeRule.onNodeWithText("Add a group schedule").assertIsDisplayed()
         composeRule.onNodeWithText("Post to group").assertIsEnabled()
-        composeRule.onNodeWithText("Post to group").performClick()
+        composeRule.onNodeWithText("Post to group").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals("Friday meeting", savedTitle)
