@@ -25,10 +25,15 @@ object NudgyTokens {
     val screenPadding = 18.dp
 
     /**
-     * One soft shadow only — no heavy gradients, no decoration.
-     * Prototype --shadow is a soft two-layer shadow (0 1px 2px +
-     * 0 8px 24px); M3 has no two-layer shadow, so 4dp is the closest
-     * single-elevation approximation (was 2dp, too flat).
+     * Flat cards — no elevation shadow. Prototype --shadow is only
+     * 4%/6% alpha (0 1px 2px rgba(17,24,39,.04), 0 8px 24px
+     * rgba(17,24,39,.06)), so on the prototype the 1px #E5EAE8 border
+     * does the separation and the shadow is nearly invisible. M3's
+     * elevation shadow cannot be that faint — on a device even 2dp
+     * reads as a grey halo, and the 2→4dp raise in PR #167 ("4dp is
+     * the closest single-elevation approximation") proved wrong on
+     * Tanvir's phone: every card looked thick and ugly. So 0dp:
+     * flat white + border, prototype-exact.
      */
-    val cardElevation = 4.dp
+    val cardElevation = 0.dp
 }

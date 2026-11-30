@@ -66,7 +66,11 @@ class ThemeTokensTest {
     @Test
     fun `spacing tokens are the prototype values`() {
         assertEquals(18.dp, NudgyTokens.screenPadding)
-        assertEquals(4.dp, NudgyTokens.cardElevation)
+        // Design fix card-shadow: flat cards (0dp). The prototype's
+        // --shadow is only 4%/6% alpha, and M3 elevation renders a
+        // thick grey halo on a device — the 4dp value (PR #167) was
+        // wrong; the 1px border does the separation instead.
+        assertEquals(0.dp, NudgyTokens.cardElevation)
         assertEquals(RoundedCornerShape(22.dp), NudgyTokens.cardRadius)
         assertEquals(RoundedCornerShape(16.dp), NudgyTokens.fieldRadius)
     }
