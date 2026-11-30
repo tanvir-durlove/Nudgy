@@ -246,6 +246,19 @@
     <string name="widget_today_more">+%1$d more</string>
     <string name="widget_today_quick_add_hint">Quick add for today…</string>
 
+    <!-- Widget in-app screen (design fix 7) -->
+    <string name="settings_section_widget">Home-screen widget</string>
+    <string name="settings_section_widget_sub">Preview the agenda widget</string>
+    <string name="widget_screen_intro">This is how Nudgy looks on the Android home screen — today\'s agenda at a glance, with quick-add without opening the app.</string>
+    <string name="widget_add">Add</string>
+    <string name="widget_sizes_title">Widget sizes</string>
+    <string name="widget_size_medium">Medium 4×2</string>
+    <string name="widget_size_medium_desc">Agenda + quick-add (shown above)</string>
+    <string name="widget_size_small">Small 2×2</string>
+    <string name="widget_size_small_desc">Next task + progress ring</string>
+    <string name="widget_tap_behaviour">Tap behaviour</string>
+    <string name="widget_tap_behaviour_desc">Agenda opens Today; + opens Chat</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Unlock Nudgy</string>
     <string name="app_lock_subtitle">Use your fingerprint, face or device PIN to open the app</string>

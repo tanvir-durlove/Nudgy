@@ -92,6 +92,7 @@ import com.nextgentool.nudgy.ui.screens.TasksScreen
 import com.nextgentool.nudgy.ui.screens.TemplatesScreen
 import com.nextgentool.nudgy.ui.screens.TodayScreen
 import com.nextgentool.nudgy.ui.screens.WeeklyReviewScreen
+import com.nextgentool.nudgy.ui.screens.WidgetScreen
 import com.nextgentool.nudgy.ui.sheets.CreateTaskSheet
 import com.nextgentool.nudgy.ui.sheets.QuickChatSheet
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -466,6 +467,12 @@ fun NudgyNavHost(
         // the same way the review does.
         composable(NudgyRoute.Stats.route) {
             StatsScreen(onBackClick = { navController.popBackStack() })
+        }
+        // Design fix 7 — Widget preview screen. NOT a bottom
+        // destination either: reached from the Settings
+        // "Home-screen widget" row; Back pops to Settings.
+        composable(NudgyRoute.Widget.route) {
+            WidgetScreen(onBackClick = { navController.popBackStack() })
         }
         // Sprint 1-1 — Tasks list. NOT a bottom destination: no tab is
         // highlighted while it is open (see NudgyRoute.all).
@@ -933,6 +940,9 @@ fun NudgyNavHost(
                 // Sprint 7 — the Statistics row opens the Stats
                 // screen (PR #141).
                 onStatisticsClick = { navController.navigate(NudgyRoute.Stats.route) },
+                // Design fix 7 — the Widget row opens the Widget
+                // preview screen.
+                onWidgetClick = { navController.navigate(NudgyRoute.Widget.route) },
                 user = user,
                 memories = memories,
                 byokKey = byokKey,
