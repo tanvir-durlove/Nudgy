@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.domain
 
+import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import kotlin.math.roundToInt
@@ -125,3 +126,119 @@ data class PendingDropConflict(
     val suggestedStartMillis: Long?,
     val conflictingTitle: String?
 )
+
+/**
+ * Design fix 5 — one row of the selected day's schedule (prototype
+ * scr-calendar #dayEvents): a timed event, or a task. A task's start
+ * is its planned start when placed, else its due time — a placed task
+ * never also shows at its due time, and a task due today but placed
+ * another day belongs to that day's schedule, not today's.
+ */
+sealed interface DayScheduleItem {
+    data class EventItem(val event: CalendarEventEntity) : DayScheduleItem
+    data class TaskItem(val task: TaskEntity, val startMillis: Long) : DayScheduleItem
+}
+
+/**
+ * Design fix 5 — the selected day's schedule, timed events + tasks
+ * merged in time order. [events] is the day's timed list
+ * (displayEvents); [stripTasks] the day's strip (due today, no slot
+ * yet, plus Anytime) and [placedTasks] the day's placed tasks
+ * (plannedStart today). Anytime tasks have no time to show and are
+ * left out — they live in the drag strip / Schedule card chips.
+ * A task in both lists (defensive only — the two sources are
+ * disjoint by construction) shows once, at its planned start.
+ */
+fun dayScheduleItems(
+    events: List<CalendarEventEntity>,
+    stripTasks: List<TaskEntity>,
+    placedTasks: List<TaskEntity>,
+    dayStartMillis: Long,
+    dayEndMillis: Long
+): List<DayScheduleItem> {
+    val eventItems = events
+        .filter { !it.isAllDay }
+        .map { DayScheduleItem.EventItem(it) }
+    val taskItems = (placedTasks + stripTasks)
+        .filter { !it.isCompleted && it.parentTaskId == null }
+        .mapNotNull { task ->
+            val start = task.plannedStartEpochMillis?.takeIf { it in dayStartMillis..dayEndMillis }
+                ?: task.dueDateEpochMillis.takeIf {
+                    task.plannedStartEpochMillis == null &&
+                        it != TaskRepository.NO_DUE_DATE &&
+                        it in dayStartMillis..dayEndMillis
+                }
+            start?.let { task to it }
+        }
+        .distinctBy { (task, _) -> task.id }
+        .map { (task, start) -> DayScheduleItem.TaskItem(task, start) }
+    return (eventItems + taskItems).sortedBy {
+        when (it) {
+            is DayScheduleItem.EventItem -> it.event.startEpochMillis
+            is DayScheduleItem.TaskItem -> it.startMillis
+        }
+    }
+}
+
+/**
+ * Design fix 5 — one row of the week card (prototype scr-calendar
+ * #weekView kv rows): a timed event or a task, with its start time.
+ */
+data class CalendarWeekItem(
+    val startEpochMillis: Long,
+    val title: String,
+    val isEvent: Boolean
+)
+
+/**
+ * Design fix 5 — the Mon–Sun week's items (events + tasks) in time
+ * order, for the "Week of …" card. Same task rule as
+ * [dayScheduleItems]: a placed task shows at its planned start, an
+ * unplaced one at its due time; completed tasks, subtasks and no-date
+ * tasks are left out.
+ */
+fun weekItemsForWeek(
+    events: List<CalendarEventEntity>,
+    tasks: List<TaskEntity>,
+    weekStartMillis: Long
+): List<CalendarWeekItem> {
+    val weekEndMillis = weekStartMillis + 7 * 24 * 60 * 60 * 1000L - 1
+    val eventItems = events
+        .filter { !it.isAllDay && it.startEpochMillis in weekStartMillis..weekEndMillis }
+        .map { CalendarWeekItem(it.startEpochMillis, it.title, isEvent = true) }
+    val taskItems = tasks
+        .filter { !it.isCompleted && it.parentTaskId == null }
+        .mapNotNull { task ->
+            val start = task.plannedStartEpochMillis?.takeIf { it in weekStartMillis..weekEndMillis }
+                ?: task.dueDateEpochMillis.takeIf {
+                    task.plannedStartEpochMillis == null &&
+                        it != TaskRepository.NO_DUE_DATE &&
+                        it in weekStartMillis..weekEndMillis
+                }
+            start?.let { CalendarWeekItem(it, task.title, isEvent = false) }
+        }
+    return (eventItems + taskItems).sortedBy { it.startEpochMillis }
+}
+
+/**
+ * Design fix 5 — the first [count] free slots at or after
+ * [candidateStart] for a block of [durationMinutes], stepping
+ * [nextFreeSlot] forward past each found slot. The first entry is
+ * the suggested slot itself when the candidate is its start.
+ */
+fun firstFreeSlots(
+    candidateStart: Long,
+    durationMinutes: Int,
+    busy: List<Pair<Long, Long>>,
+    dayLimitMillis: Long,
+    count: Int
+): List<Long> {
+    val starts = mutableListOf<Long>()
+    var candidate = candidateStart
+    while (starts.size < count) {
+        val start = nextFreeSlot(candidate, durationMinutes, busy, dayLimitMillis) ?: break
+        starts.add(start)
+        candidate = start + durationMinutes * 60_000L
+    }
+    return starts
+}

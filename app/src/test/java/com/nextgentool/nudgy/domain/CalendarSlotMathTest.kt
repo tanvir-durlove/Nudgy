@@ -1,8 +1,10 @@
 package com.nextgentool.nudgy.domain
 
+import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Calendar
 
@@ -195,5 +197,162 @@ class CalendarSlotMathTest {
     fun `nextFreeSlot returns null when nothing fits before midnight`() {
         val busy = listOf(dayStart to dayStart + 24 * 60 * 60_000L)
         assertNull(nextFreeSlot(todayAt(23, 0), 30, busy, dayStart + 24 * 60 * 60_000L))
+    }
+
+    // --- dayScheduleItems (design fix 5) ---
+
+    private fun event(
+        id: String,
+        start: Long,
+        end: Long,
+        allDay: Boolean = false,
+    ) = CalendarEventEntity(
+        id = id,
+        userId = "test-user-1",
+        title = id,
+        startEpochMillis = start,
+        endEpochMillis = end,
+        isAllDay = allDay,
+    )
+
+    @Test
+    fun `dayScheduleItems merges events and tasks in time order`() {
+        val rows = dayScheduleItems(
+            events = listOf(event("standup", todayAt(9, 0), todayAt(9, 30))),
+            stripTasks = listOf(task("groceries", due = todayAt(10, 30), estimate = 45)),
+            placedTasks = emptyList(),
+            dayStartMillis = dayStart,
+            dayEndMillis = dayEnd,
+        )
+        assertEquals(2, rows.size)
+        assertTrue(rows[0] is DayScheduleItem.EventItem)
+        assertTrue(rows[1] is DayScheduleItem.TaskItem)
+        assertEquals(todayAt(9, 0), (rows[0] as DayScheduleItem.EventItem).event.startEpochMillis)
+        assertEquals(todayAt(10, 30), (rows[1] as DayScheduleItem.TaskItem).startMillis)
+    }
+
+    @Test
+    fun `dayScheduleItems prefers the planned start over the due time`() {
+        // Due today at 08:00 but placed at 14:00: the row starts at 14:00.
+        val rows = dayScheduleItems(
+            events = emptyList(),
+            stripTasks = emptyList(),
+            placedTasks = listOf(
+                task("placed", due = todayAt(8, 0), plannedStart = todayAt(14, 0), plannedDate = "today"),
+            ),
+            dayStartMillis = dayStart,
+            dayEndMillis = dayEnd,
+        )
+        assertEquals(
+            listOf(todayAt(14, 0)),
+            rows.map {
+                when (it) {
+                    is DayScheduleItem.EventItem -> it.event.startEpochMillis
+                    is DayScheduleItem.TaskItem -> it.startMillis
+                }
+            },
+        )
+    }
+
+    @Test
+    fun `dayScheduleItems never shows a task twice`() {
+        // The same task in both lists (planned AND due today): one row,
+        // at the planned start.
+        val same = task("same", due = todayAt(8, 0), plannedStart = todayAt(14, 0), plannedDate = "today")
+        val rows = dayScheduleItems(
+            events = emptyList(),
+            stripTasks = listOf(same),
+            placedTasks = listOf(same),
+            dayStartMillis = dayStart,
+            dayEndMillis = dayEnd,
+        )
+        assertEquals(1, rows.size)
+        assertEquals(
+            todayAt(14, 0),
+            when (val row = rows[0]) {
+                is DayScheduleItem.EventItem -> row.event.startEpochMillis
+                is DayScheduleItem.TaskItem -> row.startMillis
+            },
+        )
+    }
+
+    @Test
+    fun `dayScheduleItems excludes Anytime completed and subtask rows`() {
+        val rows = dayScheduleItems(
+            events = emptyList(),
+            stripTasks = listOf(
+                task("anytime", due = 0L),
+                task("done", due = todayAt(12, 0), completed = true),
+                task("sub", due = todayAt(12, 0), parentId = "anytime"),
+            ),
+            placedTasks = emptyList(),
+            dayStartMillis = dayStart,
+            dayEndMillis = dayEnd,
+        )
+        assertTrue(rows.isEmpty())
+    }
+
+    @Test
+    fun `dayScheduleItems excludes a task due today but placed another day`() {
+        val rows = dayScheduleItems(
+            events = emptyList(),
+            stripTasks = listOf(
+                task("placed-elsewhere", due = todayAt(10, 0), plannedStart = todayAt(10, 0) + 24 * 60 * 60_000L, plannedDate = "2099-01-01"),
+            ),
+            placedTasks = emptyList(),
+            dayStartMillis = dayStart,
+            dayEndMillis = dayEnd,
+        )
+        assertTrue(rows.isEmpty())
+    }
+
+    // --- weekItemsForWeek (design fix 5) ---
+
+    @Test
+    fun `weekItemsForWeek covers Monday to Sunday in time order`() {
+        val monday = dayStart - ((Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7) * 24 * 60 * 60_000L
+        val items = weekItemsForWeek(
+            events = listOf(event("wed-event", monday + 2 * 24 * 60 * 60_000L + 9 * 60 * 60_000L, monday + 2 * 24 * 60 * 60_000L + 9 * 60 * 60_000L + 30 * 60_000L)),
+            tasks = listOf(task("mon-task", due = monday + 10 * 60 * 60_000L)),
+            weekStartMillis = monday,
+        )
+        // The Monday task first, the Wednesday event second.
+        assertEquals(listOf("mon-task", "wed-event"), items.map { it.title })
+        assertEquals(items.sortedBy { it.startEpochMillis }, items)
+    }
+
+    @Test
+    fun `weekItemsForWeek marks events and not tasks`() {
+        val monday = dayStart - ((Calendar.getInstance().get(Calendar.DAY_OF_WEEK) + 5) % 7) * 24 * 60 * 60_000L
+        val items = weekItemsForWeek(
+            events = listOf(event("ev", todayAt(9, 0), todayAt(9, 30))),
+            tasks = listOf(task("tk", due = todayAt(10, 0))),
+            weekStartMillis = monday,
+        )
+        val byTitle = items.associateBy { it.title }
+        // Both items are in this week only when today is Monday..Sunday
+        // of the same week — today always is, by construction of monday.
+        assertEquals(true, byTitle["ev"]?.isEvent)
+        assertEquals(false, byTitle["tk"]?.isEvent)
+    }
+
+    // --- firstFreeSlots (design fix 5) ---
+
+    @Test
+    fun `firstFreeSlots returns the requested slot first then later ones`() {
+        val busy = listOf(todayAt(10, 0) to todayAt(11, 0))
+        val slots = firstFreeSlots(
+            todayAt(9, 0), 30, busy, dayStart + 24 * 60 * 60_000L, 3,
+        )
+        assertEquals(listOf(todayAt(9, 0), todayAt(9, 30), todayAt(11, 0)), slots)
+    }
+
+    @Test
+    fun `firstFreeSlots stops at the day limit`() {
+        val busy = listOf(todayAt(22, 0) to dayStart + 24 * 60 * 60_000L)
+        val slots = firstFreeSlots(
+            todayAt(21, 0), 30, busy, dayStart + 24 * 60 * 60_000L, 3,
+        )
+        assertEquals(listOf(todayAt(21, 0), todayAt(21, 30)), slots)
     }
 }

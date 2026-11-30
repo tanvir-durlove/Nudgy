@@ -39,17 +39,28 @@ import java.util.Calendar
  *
  * The main test asserts the drop IS the dragged-to target (01:30):
  * the target Y is computed from MEASURED geometry (the grid's
- * boundsInRoot top from the fresh first layout, the card's centre),
- * so the test stays deterministic whatever the test viewport height
- * is. Never read semantics mid-gesture (it hangs the test worker);
- * the live slot is read from the onDragSlotChanged callback.
+ * boundsInRoot top from the fresh first layout, the card's centre).
+ * Never read semantics mid-gesture (it hangs the test worker); the live
+ * slot is read from the onDragSlotChanged callback.
+ *
+ * Design fix 5 — the grid top is measurable ONLY while the grid is in
+ * view: with the old 1000 dp viewport the grid top (~1050 dp after
+ * fix 5) fell below the fold and boundsInRoot read zero (top 0,
+ * height 0 — runs 1142–1144), which aimed the pointer above the grid
+ * and nulled the slot. The 1600 dp viewport keeps the grid in view,
+ * so the measurement reads true again. A live-slot loop was tried
+ * (run 1145) and cannot work here: the drag callbacks are delivered
+ * only when the rule idles, so a mid-gesture read of the live slot
+ * never sees the wanted value.
  */
 @RunWith(RobolectricTestRunner::class)
-// The viewport is 1000 dp tall (w360dp-h1000dp) so the strip and the
-// grid top are in view from the first layout — no scrolling is needed
-// to press the card, and no scroll mechanism in Robolectric reliably
-// brings it into a pressable state (see prepareDrag).
-@Config(sdk = [36], qualifiers = "w360dp-h1000dp")
+// The viewport is 1600 dp tall (w360dp-h1600dp) for two reasons:
+// the grid top (~1050 dp since fix 5) must be IN VIEW for boundsInRoot
+// to read true in Robolectric (below the fold it reads zero — runs
+// 1142–1144), and the 05:30 drag target must clear the auto-scroll
+// edge zone (viewport − 56 dp) so no move-scroll shifts the drop slot.
+// No scrolling happens during these drags now.
+@Config(sdk = [36], qualifiers = "w360dp-h1600dp")
 class CalendarDragTest {
 
     @get:Rule
@@ -131,6 +142,13 @@ class CalendarDragTest {
      * wiring is mode-independent (the strip + grid are the same
      * composables in both modes), so this switches the seg to Week
      * first, where the strip/grid sit at their proven positions.
+     *
+     * Design fix 5 — the grid top is measured here again (single fetch,
+     * as before): with the 1600 dp viewport the grid is in view, so
+     * boundsInRoot reads true. With the old 1000 dp viewport the grid
+     * top (~1050 dp) fell below the fold and the fetch read zero (runs
+     * 1142–1144) — that, not the product, broke the drops. Both the
+     * card centre and the grid top are returned.
      */
     private fun prepareDrag(scrollState: ScrollState): Pair<Offset, Float> {
         composeRule.onNodeWithTag("calendar_view_week").performClick()
@@ -142,7 +160,7 @@ class CalendarDragTest {
         val viewportHeight = composeRule.onRoot()
             .fetchSemanticsNode().boundsInRoot.height
         // Directional checks: the card and the grid top must be in
-        // view (the viewport is 1000 dp tall, so they should be).
+        // view (the viewport is 1600 dp tall, so they should be).
         assertTrue(
             "card centre y=${cardCenter.y} should be below the top edge",
             cardCenter.y > 0f,
@@ -207,7 +225,17 @@ class CalendarDragTest {
         // so the pointer never reached the grid) vs a drop at the
         // wrong slot (the pointer or the slot math is off). The two
         // cases fail on different lines.
-        assertTrue("the drag should have dropped the task (drops is empty)", drops.isNotEmpty())
+        // DIAGNOSTIC (fix 5): cancel vs end-with-null-slot — the
+        // message carries the live seam values (the XML keeps them,
+        // the console log strips them). positions.size == 1 means the
+        // drag started but no move was ever processed; slots.last()
+        // non-null with drops empty means the pointer WAS over the
+        // grid on the last move, so onDragEnd would have dropped —
+        // the gesture must have been cancelled instead.
+        assertTrue(
+            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} gridTop=$gridTop targetY=$targetY",
+            drops.isNotEmpty()
+        )
         assertEquals(listOf(t1 to dayAt(1, 30)), drops)
     }
 
@@ -221,11 +249,11 @@ class CalendarDragTest {
         // wrong; if it FAILS, the pointer itself is wrong in the
         // harness. Same 05:30 target as the main test (clear of the
         // bottom edge zone), so the drop is exact there and only the
-        // pointer is under test. One assert, 1 px tolerance (~0.5 dp):
-        // absorbs float rounding only — the offsets under investigation
-        // are +32 dp / +16 dp, so a real pointer error fails this by a
-        // wide margin. (The CI log strips values, so the verdict is
-        // pass/fail only; that is the point of this test.)
+        // pointer is under test. One assert, 1 px tolerance (~0.5 dp): absorbs float rounding
+        // only — the offsets under investigation are +32 dp / +16 dp,
+        // so a real pointer error fails this by a wide margin. (The CI
+        // log strips values, so the verdict is pass/fail only; that is
+        // the point of this test.)
         val t1 = task("t1", dayAt(15))
         val positions = mutableListOf<Offset>()
         val scrollState = ScrollState(0)
@@ -266,10 +294,12 @@ class CalendarDragTest {
         val t1 = task("t1", dayAt(15))
         val drops = mutableListOf<Pair<TaskEntity, Long>>()
         val slots = mutableListOf<Long?>()
+        val positions = mutableListOf<Offset>()
         val scrollState = ScrollState(0)
         setContent(
             strip = listOf(t1),
             onDropTask = { task, slot -> drops.add(task to slot) },
+            onDragPositionChanged = { positions.add(it) },
             onDragSlotChanged = { slots.add(it) },
             screenScrollState = scrollState,
         )
@@ -286,7 +316,12 @@ class CalendarDragTest {
         }
         composeRule.runOnIdle { }
 
-        assertTrue("the drag should have dropped the task (drops is empty)", drops.isNotEmpty())
+        // DIAGNOSTIC (fix 5): same cancel-vs-end question as the main
+        // test — see its message comment for how to read the values.
+        assertTrue(
+            "DIAG drops=${drops.size} positions=${positions.size} lastPosY=${positions.lastOrNull()?.y} slots=${slots.size} lastSlot=${slots.lastOrNull()} gridTop=$gridTop targetY=$targetY",
+            drops.isNotEmpty()
+        )
         assertTrue("the live highlight should have fired (slots is empty)", slots.isNotEmpty())
         assertEquals(slots.last(), drops[0].second)
     }

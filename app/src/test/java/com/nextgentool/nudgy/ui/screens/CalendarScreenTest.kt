@@ -1,6 +1,8 @@
 package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -8,8 +10,12 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
+import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.FocusTimeSlot
+import com.nextgentool.nudgy.domain.CalendarWeekItem
 import com.nextgentool.nudgy.domain.dateStringOf
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.startOfWeekMillis
@@ -252,8 +258,12 @@ class CalendarScreenTest {
         composeRule.onNodeWithTag("all_day_row").assertExists()
         composeRule.onNodeWithTag("all_day_label_e2").assertExists()
         composeRule.onNodeWithText("Thanksgiving").assertExists()
-        // The schedule counts timed events only: 1 item, not 2.
-        composeRule.onNodeWithText("Schedule · 1 items").assertExists()
+        // Design fix 5 — the "Schedule · N items" count is gone with
+        // the UP NEXT header; the day title is the selected day.
+        composeRule.onNodeWithText("Schedule · 1 items").assertDoesNotExist()
+        composeRule.onNodeWithText("UP NEXT").assertDoesNotExist()
+        val dayTitle = SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date())
+        composeRule.onNodeWithText(dayTitle).assertExists()
         // The timed event is still listed; the all-day one never is.
         composeRule.onNodeWithTag("schedule_event_e1").assertExists()
         composeRule.onNodeWithTag("schedule_event_e2").assertDoesNotExist()
@@ -650,5 +660,184 @@ class CalendarScreenTest {
         composeRule.onNodeWithText("Schedule a task").assertExists()
         composeRule.onNodeWithText("SUGGESTED FOCUS TIME").assertExists()
         composeRule.onNodeWithText("Block time").assertExists()
+    }
+
+    // ------------------------------------------------------ Design fix 5
+
+    private fun sampleTask(
+        id: String,
+        dueHour: Int,
+        dueMinute: Int = 0,
+        estimate: Int? = 45,
+    ) = TaskEntity(
+        id = id,
+        userId = "test-user-1",
+        title = id,
+        dueDateEpochMillis = todayAt(dueHour, dueMinute),
+        estimatedMinutes = estimate,
+    )
+
+    private fun dayTitleOf(millis: Long): String =
+        SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(Date(millis))
+
+    @Test
+    fun `day title is the selected day not UP NEXT`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(sampleEvent()),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithText(dayTitleOf(System.currentTimeMillis())).assertExists()
+        composeRule.onNodeWithText("UP NEXT").assertDoesNotExist()
+        composeRule.onNodeWithText("Schedule · 1 items").assertDoesNotExist()
+    }
+
+    @Test
+    fun `day task rows show the estimate chip and the time range`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(sampleEvent()),
+                stripTasks = listOf(sampleTask("groceries", 10, 30, 45)),
+                placedTasks = emptyList(),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        // The row keeps its tag; the chip carries the estimate, the
+        // meta the due time to due + estimate. The strip task renders
+        // in no hour-grid block, so the range appears exactly once.
+        composeRule.onNodeWithTag("calendar_task_row_groceries").assertExists()
+        composeRule.onNodeWithText("Task · 45 min").assertExists()
+        composeRule.onNodeWithText("10:30 AM – 11:15 AM").assertExists()
+        // The event row still renders alongside, in time order.
+        composeRule.onNodeWithTag("schedule_event_e1").assertExists()
+    }
+
+    @Test
+    fun `day task row without an estimate invents no minutes`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                stripTasks = listOf(sampleTask("call-tasnim", 17, 0, null)),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithTag("calendar_task_row_call-tasnim").assertExists()
+        // The chip reads bare "Task" and the meta only the start time.
+        // "5:00 PM" also appears on the strip card's due label, so a
+        // global text search matches two nodes — scope it to the row.
+        // The row is a merged clickable node (tag + texts merged in),
+        // so the tag and the meta text match the same node.
+        composeRule.onNodeWithText("Task").assertExists()
+        composeRule.onNode(
+            hasTestTag("calendar_task_row_call-tasnim") and hasText("5:00 PM", substring = true)
+        ).assertExists()
+        composeRule.onNodeWithText("Task · 30 min").assertDoesNotExist()
+        composeRule.onNodeWithText("Task · 45 min").assertDoesNotExist()
+    }
+
+    @Test
+    fun `tapping a day task row opens its detail`() {
+        var opened: String? = null
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                stripTasks = listOf(sampleTask("groceries", 10, 30, 45)),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true,
+                onTaskClick = { opened = it.id }
+            )
+        }
+        composeRule.onNodeWithTag("calendar_task_row_groceries").performScrollTo()
+        composeRule.onNodeWithTag("calendar_task_row_groceries").performClick()
+        assertEquals("groceries", opened)
+    }
+
+    @Test
+    fun `week card shows in Week mode only with event suffix`() {
+        val monday = startOfWeekMillis(System.currentTimeMillis())
+        val weekItems = listOf(
+            CalendarWeekItem(monday + 9 * 60 * 60_000L, "Team standup", isEvent = true),
+            CalendarWeekItem(monday + 2 * 24 * 60 * 60_000L + 10 * 60 * 60_000L + 30 * 60_000L, "Buy groceries", isEvent = false),
+        )
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                weekItems = weekItems,
+                isCalendarConnected = true
+            )
+        }
+        composeRule.waitForIdle()
+        // Month mode: no card at all.
+        composeRule.onNodeWithTag("calendar_week_card").assertDoesNotExist()
+        composeRule.onNodeWithTag("calendar_view_week").performClick()
+        composeRule.waitForIdle()
+        // Week mode: the card, its title, the event with its
+        // " (event)" suffix and the task without one.
+        composeRule.onNodeWithTag("calendar_week_card").assertExists()
+        composeRule.onNodeWithText("Week of", substring = true).assertExists()
+        composeRule.onNodeWithText("Team standup (event)").assertExists()
+        composeRule.onNodeWithText("Buy groceries").assertExists()
+        composeRule.onNodeWithText("Buy groceries (event)").assertDoesNotExist()
+    }
+
+    @Test
+    fun `schedule card shows chips slots and note`() {
+        val slot0 = todayAt(14)
+        val slot1 = todayAt(15)
+        val slot2 = todayAt(16)
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                stripTasks = listOf(sampleTask("bill", 12, 0, 30), sampleTask("ticket", 13, 0, 30)),
+                suggestedSlot = sampleSlot(),
+                freeSlotStarts = listOf(slot0, slot1, slot2),
+                isCalendarConnected = true
+            )
+        }
+        // The prototype's intro and note, verbatim.
+        composeRule.onNodeWithText("Drag a task into a free slot — or tap a task, then tap a slot.").assertExists()
+        composeRule.onNodeWithText("Free slots come from your calendar — busy times are never offered.").assertExists()
+        // The dragchips (strip tasks) and the three slot buttons.
+        composeRule.onNodeWithTag("schedule_chip_bill").assertExists()
+        composeRule.onNodeWithTag("schedule_chip_ticket").assertExists()
+        composeRule.onNodeWithText("2:00 PM — free slot").assertExists()
+        composeRule.onNodeWithText("3:00 PM — free slot").assertExists()
+        composeRule.onNodeWithText("4:00 PM — free slot").assertExists()
+        // The established suggested row + Block time stay.
+        composeRule.onNodeWithText("SUGGESTED FOCUS TIME").assertExists()
+        composeRule.onNodeWithText("Block time").assertExists()
+    }
+
+    @Test
+    fun `tap-tap schedules the selected chip at the tapped slot`() {
+        val slot0 = todayAt(14)
+        val slot1 = todayAt(15)
+        val slot2 = todayAt(16)
+        val bill = sampleTask("bill", 12, 0, 30)
+        val drops = mutableListOf<Pair<TaskEntity, Long>>()
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                stripTasks = listOf(bill, sampleTask("ticket", 13, 0, 30)),
+                suggestedSlot = sampleSlot(),
+                freeSlotStarts = listOf(slot0, slot1, slot2),
+                isCalendarConnected = true,
+                onDropTask = { task, slot -> drops.add(task to slot) }
+            )
+        }
+        // No chip selected: a slot tap schedules nothing.
+        composeRule.onNodeWithTag("schedule_slot_0").performSemanticsAction(SemanticsActions.OnClick)
+        assertTrue(drops.isEmpty())
+        // Chip tap selects, slot tap schedules through the drop path.
+        // Semantics actions, not performClick: the card sits below the
+        // fold and the chip is inside a horizontalScroll row, where
+        // performScrollTo leaves the bounds stale (the S12 lesson).
+        composeRule.onNodeWithTag("schedule_chip_bill").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("schedule_slot_0").performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(listOf(bill to slot0), drops)
     }
 }
