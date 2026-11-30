@@ -203,6 +203,13 @@
     <string name="search_group_meta">Group</string>
     <!-- Design fix 3 — prototype group meta with honest counts. -->
     <string name="search_group_meta_counts">Group · %1$d members · %2$d open tasks</string>
+    <!-- Design fix 6 — group quick-add (prototype scr-group-detail). -->
+    <string name="group_quickadd_task_hint">Task for the whole group…</string>
+    <string name="group_quickadd_schedule_hint">Schedule for the whole group, e.g. Friday meeting 4 PM…</string>
+    <string name="group_quickadd_save">Save</string>
+    <string name="group_quickadd_type_first">Type it first — then tap Save.</string>
+    <string name="group_quickadd_saved_task">Saved — “%1$s” was added to %2$s at the top of the list above.</string>
+    <string name="group_quickadd_saved_schedule">Saved — “%1$s” is now a group schedule in every member\'s calendar.</string>
     <string name="tasks_completed">Completed (%1$d)</string>
     <string name="tasks_filter_all">All</string>
     <string name="tasks_filter_group">Group</string>

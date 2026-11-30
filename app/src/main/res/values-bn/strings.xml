@@ -191,6 +191,13 @@
     <string name="search_group_meta">গ্রুপ</string>
     <!-- Design fix 3 — prototype group meta with honest counts. -->
     <string name="search_group_meta_counts">গ্রুপ · %1$d জন · %2$dটি খোলা টাস্ক</string>
+    <!-- Design fix 6 — group quick-add (prototype scr-group-detail). -->
+    <string name="group_quickadd_task_hint">সবার জন্য টাস্ক…</string>
+    <string name="group_quickadd_schedule_hint">সবার জন্য শিডিউল, যেমন: শুক্রবার মিটিং বিকেল ৪টা…</string>
+    <string name="group_quickadd_save">সেভ করুন</string>
+    <string name="group_quickadd_type_first">আগে লিখুন — তারপর সেভ করুন।</string>
+    <string name="group_quickadd_saved_task">সংরক্ষিত — “%1$s” %2$s-এর তালিকার ওপরে যোগ হয়েছে।</string>
+    <string name="group_quickadd_saved_schedule">সংরক্ষিত — “%1$s” এখন %2$s-এর সবার ক্যালেন্ডারে একটি গ্রুপ শিডিউল।</string>
     <string name="tasks_completed">শেষ হয়েছে (%1$d)</string>
     <string name="tasks_filter_all">সব</string>
     <string name="tasks_filter_group">গ্রুপ</string>

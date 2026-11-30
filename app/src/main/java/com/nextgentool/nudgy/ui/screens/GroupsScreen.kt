@@ -25,6 +25,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -62,15 +64,19 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,8 +103,8 @@ import com.nextgentool.nudgy.data.repository.MAX_NOTICE_TEXT_LENGTH
 import com.nextgentool.nudgy.data.repository.activityDisplayText
 import com.nextgentool.nudgy.data.repository.effectiveCompletion
 import com.nextgentool.nudgy.data.repository.formatCompletionCount
+import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
-import com.nextgentool.nudgy.ui.sheets.CreateTaskSheet
 import com.nextgentool.nudgy.ui.sheets.EditTaskSheet
 import com.nextgentool.nudgy.ui.sheets.GroupScheduleSheet
 import com.nextgentool.nudgy.ui.sheets.GroupTaskDetailSheet
@@ -328,8 +334,18 @@ fun GroupsScreen(
             onPrefillJoinCodeConsumed()
         }
     }
-    var showCreateTask by remember { mutableStateOf(false) }
     var showCreateSchedule by remember { mutableStateOf(false) }
+    // Design fix 6 — group quick-add (prototype scr-group-detail):
+    // the seg pills switch mode now (they no longer open the sheets);
+    // the field + Save below them do the creating. quickAddHint holds
+    // the type-first / saved message, or null for the default hint.
+    // quickAddScheduleTitle carries the typed title into the schedule
+    // sheet when schedule mode's Save opens it.
+    var quickAddMode by remember { mutableStateOf(GroupQuickAddMode.TASK) }
+    var quickAddText by remember { mutableStateOf("") }
+    var quickAddHint by remember { mutableStateOf<String?>(null) }
+    var quickAddScheduleTitle by remember { mutableStateOf("") }
+    val quickAddFocusRequester = remember { FocusRequester() }
     var editTask by remember { mutableStateOf<TaskEntity?>(null) }
     var detailTask by remember { mutableStateOf<TaskEntity?>(null) }
     // Sprint 5-2 — the task whose "who completed" list is open.
@@ -1209,13 +1225,43 @@ fun GroupsScreen(
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
             )
-            // Sprint 7 — creation entry as the prototype's two-pill seg
-            // (scr-group-detail): each pill opens the same sheet as the
-            // old buttons — the sheets carry the full create forms, so
-            // there is no inline quick-add field (see the PR report).
-            // The task pill reads "on" (teal fill); the schedule pill
-            // opens its sheet.
+            // Design fix 6 — creation entry as the prototype's card
+            // (scr-group-detail): the two-pill seg switches the
+            // quick-add mode, the inline field + Save below it do the
+            // creating, and the hint sits under them. Task mode's Save
+            // creates the task (due today, MEDIUM — the prototype's
+            // defaults); schedule mode's Save opens the schedule sheet
+            // with the typed title prefilled (a schedule needs a
+            // start/end, so it cannot be created inline). The full
+            // task form is gone from here — details are edited from
+            // the created row's detail sheet (creator-only, Sprint 5 Q3).
             if (groupTasksEnabled && isCreator) {
+                // The Save handler needs the formatted hint strings;
+                // the placeholders read here (composition) and the
+                // dynamic hints format via context.getString at tap
+                // time (stringResource cannot run inside onClick).
+                val quickAddTaskHint = stringResource(R.string.group_quickadd_task_hint)
+                val quickAddScheduleHint = stringResource(R.string.group_quickadd_schedule_hint)
+                val saveQuickAdd: () -> Unit = {
+                    val title = quickAddText.trim()
+                    if (title.isBlank()) {
+                        quickAddHint = context.getString(R.string.group_quickadd_type_first)
+                        quickAddFocusRequester.requestFocus()
+                    } else if (quickAddMode == GroupQuickAddMode.TASK) {
+                        onCreateGroupTask(
+                            group.groupId, title, null,
+                            startOfDayMillis(System.currentTimeMillis()),
+                            Priority.MEDIUM, TaskCategory.WORK, false
+                        )
+                        quickAddText = ""
+                        quickAddHint = context.getString(
+                            R.string.group_quickadd_saved_task, title, group.name
+                        )
+                    } else {
+                        quickAddScheduleTitle = title
+                        showCreateSchedule = true
+                    }
+                }
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
@@ -1236,8 +1282,11 @@ fun GroupsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(100.dp))
-                                    .background(teal)
-                                    .clickable { showCreateTask = true }
+                                    .background(
+                                        if (quickAddMode == GroupQuickAddMode.TASK) teal
+                                        else Color.Transparent
+                                    )
+                                    .clickable { quickAddMode = GroupQuickAddMode.TASK }
                                     .padding(vertical = 8.dp)
                             ) {
                                 Text(
@@ -1245,7 +1294,8 @@ fun GroupsScreen(
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 13.sp, fontWeight = FontWeight.Bold
                                     ),
-                                    color = Color.White
+                                    color = if (quickAddMode == GroupQuickAddMode.TASK) Color.White
+                                    else NudgyCharcoal
                                 )
                             }
                             Box(
@@ -1253,7 +1303,11 @@ fun GroupsScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(RoundedCornerShape(100.dp))
-                                    .clickable { showCreateSchedule = true }
+                                    .background(
+                                        if (quickAddMode == GroupQuickAddMode.SCHEDULE) teal
+                                        else Color.Transparent
+                                    )
+                                    .clickable { quickAddMode = GroupQuickAddMode.SCHEDULE }
                                     .padding(vertical = 8.dp)
                             ) {
                                 Text(
@@ -1261,16 +1315,66 @@ fun GroupsScreen(
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 13.sp, fontWeight = FontWeight.Bold
                                     ),
-                                    color = NudgyCharcoal
+                                    color = if (quickAddMode == GroupQuickAddMode.SCHEDULE) Color.White
+                                    else NudgyCharcoal
+                                )
+                            }
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            OutlinedTextField(
+                                value = quickAddText,
+                                onValueChange = { quickAddText = it },
+                                placeholder = {
+                                    Text(
+                                        if (quickAddMode == GroupQuickAddMode.TASK) quickAddTaskHint
+                                        else quickAddScheduleHint
+                                    )
+                                },
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = { saveQuickAdd() }),
+                                shape = NudgyTokens.fieldRadius,
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedBorderColor = NudgyPrimary,
+                                    unfocusedBorderColor = NudgyFieldBorder
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .focusRequester(quickAddFocusRequester)
+                                    .testTag("group_quickadd_field")
+                            )
+                            Button(
+                                onClick = saveQuickAdd,
+                                colors = ButtonDefaults.buttonColors(containerColor = teal),
+                                shape = RoundedCornerShape(100.dp),
+                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                modifier = Modifier
+                                    .height(56.dp)
+                                    .testTag("group_quickadd_save")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.group_quickadd_save),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = Color.White
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "A group task lands in every member's list. A group schedule lands in every member's calendar.",
+                            text = quickAddHint
+                                ?: "A group task lands in every member's list. A group schedule lands in every member's calendar.",
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyMuted,
-                            modifier = Modifier.padding(start = 2.dp)
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .testTag("group_quickadd_hint")
                         )
                     }
                 }
@@ -2240,28 +2344,20 @@ fun GroupsScreen(
     // are gated above); the group delete/leave dialogs live behind
     // groupWorkEnabled (S5-4, ON in the NavHost).
     if (groupTasksEnabled) {
-    if (showCreateTask && activeGroup != null) {
-        CreateTaskSheet(
-            onDismiss = { showCreateTask = false },
-            headerTitle = "Post a group task",
-            headerSubtitle = "This task will appear for every member. " +
-                "Each person tracks their own completion.",
-            saveButtonText = "Post task",
-            onSaveTask = { title, description, due, priority, category, reminderSet ->
-                onCreateGroupTask(
-                    activeGroup.groupId, title, description, due,
-                    priority, category, reminderSet
-                )
-                showCreateTask = false
-            }
-        )
-    }
     if (showCreateSchedule && activeGroup != null) {
         GroupScheduleSheet(
             onDismiss = { showCreateSchedule = false },
+            // Design fix 6 — the quick-add field's typed title arrives
+            // prefilled; on save the field clears and the hint reports
+            // the schedule (the prototype's saved-schedule message).
+            initialTitle = quickAddScheduleTitle,
             onSaveSchedule = { title, start, end, location, type ->
                 onCreateGroupSchedule(activeGroup.groupId, title, start, end, location, type)
                 showCreateSchedule = false
+                quickAddText = ""
+                quickAddHint = context.getString(
+                    R.string.group_quickadd_saved_schedule, title, activeGroup.name
+                )
             }
         )
     }
@@ -2655,6 +2751,11 @@ private fun groupAvatarPalette(name: String): Pair<Color, Color> {
  * prototype uses the same chip, so the change lands in both.
  */
 @Composable
+// Design fix 6 — the quick-add mode: which placeholder the field
+// shows and what Save does (task → create inline; schedule → open
+// the schedule sheet with the title prefilled).
+private enum class GroupQuickAddMode { TASK, SCHEDULE }
+
 private fun RolePill(isCreator: Boolean) {
     Box(
         modifier = Modifier
