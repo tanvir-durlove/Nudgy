@@ -108,13 +108,15 @@ class TemplatesScreenTest {
         // 1187's distinguishing assert showed the STATE is full
         // while the card is still absent from the tree. The Flow
         // delivers; the recomposition/layout lags behind it. So
-        // poll the OBSERVABLE end state instead: the first card
-        // actually displayed. Each iteration pumps the scheduler
-        // (waitForIdle) and gives the UI real time (sleep).
-        // Production code is untouched — harness sync only.
+        // poll the OBSERVABLE end state instead — the first card
+        // present in the semantics tree — with a pump waitUntil
+        // does not do: each iteration idles the UI (waitForIdle)
+        // and gives it real time (sleep). Production code is
+        // untouched — harness sync only.
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline &&
-            !composeRule.onNodeWithText("কাজ").isDisplayed()) {
+            composeRule.onAllNodesWithText("কাজ")
+                .fetchSemanticsNodes().isEmpty()) {
             composeRule.waitForIdle()
             Thread.sleep(50)
         }

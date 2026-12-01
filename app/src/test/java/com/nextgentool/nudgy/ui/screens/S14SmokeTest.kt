@@ -154,13 +154,14 @@ class S14SmokeTest {
         // Design fix 15 — same render race as TemplatesScreenTest
         // (runs 1184-1187): the Flow delivers but the
         // recomposition/layout lags, so poll the OBSERVABLE end
-        // state — the first card actually displayed — instead of
-        // the ViewModel state or a waitUntil on the tree. Each
-        // iteration pumps the scheduler (waitForIdle) and gives
-        // the UI real time (sleep). Harness sync only.
+        // state — the first card present in the semantics tree —
+        // with a pump waitUntil does not do: each iteration idles
+        // the UI (waitForIdle) and gives it real time (sleep).
+        // Harness sync only.
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline &&
-            !composeRule.onNodeWithText("কাজ").isDisplayed()) {
+            composeRule.onAllNodesWithText("কাজ")
+                .fetchSemanticsNodes().isEmpty()) {
             composeRule.waitForIdle()
             Thread.sleep(50)
         }
