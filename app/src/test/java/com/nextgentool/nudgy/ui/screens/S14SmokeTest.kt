@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -29,11 +30,13 @@ import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -103,6 +106,28 @@ class S14SmokeTest {
 
     private val userId get() = repository.currentUserId()
 
+    /**
+     * Drive the paused Main looper until [condition] holds (the
+     * PlanScreenTest pattern). The ViewModel's Room Flow resumes on
+     * Dispatchers.Main after its IO hops, and a waitUntil whose
+     * condition never touches the Compose tree does not pump the
+     * looper, so the coroutine stalls until the timeout. Idling
+     * the looper between short sleeps drives it to completion.
+     */
+    private fun pumpMainLooperUntil(
+        timeoutMillis: Long = 10_000,
+        condition: () -> Boolean
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(50)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(condition())
+    }
+
     @Test
     fun `Board toggle renders the Kanban with three columns`() {
         runBlocking {
@@ -152,18 +177,15 @@ class S14SmokeTest {
         // LazyColumn uncomposes items that leave the viewport, so check
         // each card's contents before scrolling past it).
         // Design fix 15 — same render race as TemplatesScreenTest
-        // (runs 1184-1187): the Flow delivers but the
-        // recomposition/layout lags, so poll the OBSERVABLE end
-        // state — the first card present in the semantics tree —
-        // with a pump waitUntil does not do: each iteration idles
-        // the UI (waitForIdle) and gives it real time (sleep).
+        // (runs 1184-1189): the ViewModel's Room Flow resumes on
+        // Dispatchers.Main after its IO hops, and neither waitUntil
+        // nor waitForIdle pumps the paused Main looper. Use
+        // PlanScreenTest's pumpMainLooperUntil — idle the looper
+        // between short sleeps until the tree shows the card.
         // Harness sync only.
-        val deadline = System.currentTimeMillis() + 10_000
-        while (System.currentTimeMillis() < deadline &&
+        pumpMainLooperUntil {
             composeRule.onAllNodesWithText("কাজ")
-                .fetchSemanticsNodes().isEmpty()) {
-            composeRule.waitForIdle()
-            Thread.sleep(50)
+                .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("কাজ").assertIsDisplayed()
         composeRule.onNodeWithTag("templates_list").performScrollToIndex(1)
