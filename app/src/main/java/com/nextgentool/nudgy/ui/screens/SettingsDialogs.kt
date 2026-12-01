@@ -51,8 +51,9 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
  * Sprint 6-1 — the Settings dialogs (spec §4–§5, v1 texts verbatim).
  *
  * These are the YourNudgySheet dialogs (origin/main) moved into the
- * Settings tab: the BYOK dialog, the Memories dialog and the delete
- * confirm dialog. The sheet itself stays as-is (zero callers) — the
+ * Settings tab: the Memories dialog and the delete confirm dialog.
+ * (The BYOK dialog is gone — design fix 11 made the Gemini key an
+ * inline field, SE-8.) The sheet itself stays as-is (zero callers) — the
  * texts and behaviour are carried, not the sheet.
  *
  * HARD RULE (spec §2 Q11): the Memories empty state is the honest
@@ -66,66 +67,6 @@ const val PRIVACY_POLICY_URL = "https://tanvir-durlove.github.io/nudgy/privacy-p
 
 /** The Help & feedback address (PR #52's idea, built from scratch in S6-1). */
 const val HELP_FEEDBACK_EMAIL = "nextgentoolbd@gmail.com"
-
-/**
- * The Gemini API Key (BYOK) dialog (v1 YourNudgySheet).
- * Save with a blank field removes the key ("Using Nudgy's built-in
- * AI"); Reset removes it too.
- */
-@Composable
-fun ByokKeyDialog(
-    initialKey: String,
-    onSave: (String) -> Unit,
-    onReset: () -> Unit,
-    onDismiss: () -> Unit
-) {
-    var input by remember { mutableStateOf(initialKey) }
-    AlertDialog(
-        modifier = Modifier.testTag("settings_byok_dialog"),
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.settings_byok_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal)
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_byok_body),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NudgyMuted
-                )
-                OutlinedTextField(
-                    shape = NudgyTokens.fieldRadius,
-                    value = input,
-                    onValueChange = { input = it },
-                    placeholder = { Text("AIzaSy...", color = NudgyMuted) },
-                    label = { Text(stringResource(R.string.settings_byok_label)) },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("settings_byok_input"),
-                    singleLine = true
-                )
-            }
-        },
-        confirmButton = {
-            Button(
-                onClick = { onSave(input.trim()) },
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(stringResource(R.string.settings_byok_save), color = Color.White)
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onReset) {
-                Text(stringResource(R.string.settings_byok_reset))
-            }
-        }
-    )
-}
 
 /**
  * The Memories dialog (v1 "Nudgy Memories & Knowledge").

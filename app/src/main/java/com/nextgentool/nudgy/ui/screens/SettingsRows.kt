@@ -15,7 +15,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessTime
 import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.CalendarMonth
 import androidx.compose.material.icons.filled.Download
@@ -24,6 +26,7 @@ import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.VolumeUp
@@ -33,10 +36,15 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,6 +55,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
@@ -204,45 +213,51 @@ fun SettingsProfileRow(
     }
 }
 
-/** Sign-in row: guest → "Sign in with Google"; signed-in → "Sign out". */
+/**
+ * Sign-in row: guest → "Sign in with Google" only.
+ *
+ * Design fix 11 (SE-13) — the signed-in "Sign out" row is gone:
+ * sign-out is a full-width ghost button at the bottom of the screen
+ * (SettingsShell), and a signed-in user has no sign_in section at
+ * all (the shell skips it, header included).
+ */
 @Composable
 fun SettingsSignInRow(
     isGuest: Boolean,
-    onSignInClick: () -> Unit,
-    onSignOutClick: () -> Unit
+    onSignInClick: () -> Unit
 ) {
-    if (isGuest) {
-        Surface(
+    if (!isGuest) return
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_row_sign_in"),
+        shape = NudgyTokens.cardRadius,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = NudgyTokens.cardElevation
+    ) {
+        Button(
+            onClick = onSignInClick,
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("settings_row_sign_in"),
-            shape = NudgyTokens.cardRadius,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation
+                .padding(16.dp)
+                .testTag("settings_sign_in_button"),
+            colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
         ) {
-            Button(
-                onClick = onSignInClick,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .testTag("settings_sign_in_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(stringResource(R.string.settings_sign_in_button), color = Color.White)
-            }
-        }
-    } else {
-        SettingsRowCard(slug = "sign_in", onClick = onSignOutClick) {
-            SettingsRowTexts(
-                title = stringResource(R.string.settings_sign_out),
-                subtitle = stringResource(R.string.settings_sign_out_sub)
-            )
-            SettingsRowChevron()
+            Text(stringResource(R.string.settings_sign_in_button), color = Color.White)
         }
     }
 }
 
-/** Calendar row: v1's connect card texts ("Calendar synced" / "Bring your calendar in"). */
+/**
+ * Design fix 11 (SE-7) — the prototype's Calendar row: title
+ * "Google Calendar", subtitle "Two-way sync is on", value
+ * "Connected" (teal-dark, 600) — no buttons. The row itself is the
+ * sync trigger (tap → onSyncClick), so the manual "Sync now"
+ * function survives with no extra UI; while syncing the value reads
+ * "Syncing…". Disconnected has no prototype state: title +
+ * "Connect" value (teal-dark), tap → onConnectClick (the permission
+ * flow the old Connect button ran).
+ */
 @Composable
 fun SettingsCalendarRow(
     connected: Boolean,
@@ -250,46 +265,33 @@ fun SettingsCalendarRow(
     onConnectClick: () -> Unit,
     onSyncClick: () -> Unit
 ) {
-    SettingsRowCard(slug = "calendar") {
+    SettingsRowCard(
+        slug = "calendar",
+        onClick = {
+            if (connected) {
+                if (!isSyncing) onSyncClick()
+            } else {
+                onConnectClick()
+            }
+        }
+    ) {
         SettingsRowIcon(Icons.Filled.CalendarMonth)
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = if (connected) stringResource(R.string.settings_calendar_synced)
-                else stringResource(R.string.settings_calendar_connect),
-                fontSize = 15.5.sp,
-                fontWeight = FontWeight.Medium,
-                color = NudgyCharcoal
-            )
-            Text(
-                text = if (connected) stringResource(R.string.settings_calendar_synced_sub)
-                else stringResource(R.string.settings_calendar_connect_sub),
-                fontSize = 12.5.sp,
-                color = NudgyMuted
-            )
-        }
-        Spacer(modifier = Modifier.width(12.dp))
-        if (connected) {
-            Button(
-                onClick = onSyncClick,
-                enabled = !isSyncing,
-                modifier = Modifier.testTag("settings_calendar_sync_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(
-                    if (isSyncing) stringResource(R.string.settings_calendar_syncing)
-                    else stringResource(R.string.settings_calendar_sync_now),
-                    color = Color.White
-                )
-            }
-        } else {
-            Button(
-                onClick = onConnectClick,
-                modifier = Modifier.testTag("settings_calendar_connect_button"),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(stringResource(R.string.settings_calendar_connect_button), color = Color.White)
-            }
-        }
+        SettingsRowTexts(
+            title = stringResource(R.string.settings_calendar_title),
+            subtitle = if (connected) stringResource(R.string.settings_calendar_connected_sub)
+            else stringResource(R.string.settings_calendar_connect_sub)
+        )
+        Text(
+            text = if (connected) {
+                if (isSyncing) stringResource(R.string.settings_calendar_syncing)
+                else stringResource(R.string.settings_calendar_connected_value)
+            } else {
+                stringResource(R.string.settings_calendar_connect_value)
+            },
+            fontSize = 13.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = colorResource(R.color.nudgy_teal_dark)
+        )
     }
 }
 
@@ -311,19 +313,28 @@ fun SettingsActionRow(
 }
 
 /**
- * Sprint 6-2 — the notifications row (spec §2 Q8=(a), §8).
+ * Design fix 11 (SE-5) — the notifications card, prototype order:
+ * Task reminders, Repeat until done, Morning plan nudge, then
+ * Sound & Haptics (kept as the 4th row — the prototype has no
+ * sound row, but removing it would silently turn sound back on for
+ * users who switched it off; behaviour wins over design here).
  *
- * The two v1 toggles, now PERSISTED (v1's were `remember` only and
- * reset to ON every time the sheet opened): Morning Brief (the 8:00
- * AM daily summary — MorningBriefWorker) and Sound & Haptics (the
- * reminder notification channel — ReminderNotification). Same
- * `settings_row_notifications` testTag as the S6-0 stub, so the
- * shell contract holds; the "Soon" text is gone.
+ * Morning plan nudge IS the old Morning Brief toggle, renamed:
+ * same preference, same 8:00 AM worker. Its subtitle says "opens
+ * Today" — the brief notification opens MainActivity → Today,
+ * not Plan (verified). Same `settings_row_notifications` testTag
+ * as the S6-0 stub, so the shell contract holds; the old
+ * `settings_morning_brief_switch` tag is renamed
+ * `settings_morning_plan_switch` with the label.
  */
 @Composable
 fun SettingsNotificationsRow(
+    taskRemindersEnabled: Boolean = true,
+    repeatUntilDoneEnabled: Boolean = true,
     morningBriefEnabled: Boolean,
     soundEnabled: Boolean,
+    onTaskRemindersChange: (Boolean) -> Unit = {},
+    onRepeatUntilDoneChange: (Boolean) -> Unit = {},
     onMorningBriefChange: (Boolean) -> Unit,
     onSoundChange: (Boolean) -> Unit
 ) {
@@ -336,30 +347,142 @@ fun SettingsNotificationsRow(
         shadowElevation = NudgyTokens.cardElevation
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsRowIcon(Icons.Filled.WbSunny)
-                SettingsRowTexts(
-                    title = stringResource(R.string.settings_morning_brief_title),
-                    subtitle = stringResource(R.string.settings_morning_brief_sub)
-                )
-                Switch(
-                    checked = morningBriefEnabled,
-                    onCheckedChange = onMorningBriefChange,
-                    modifier = Modifier.testTag("settings_morning_brief_switch")
-                )
-            }
+            NotificationToggleRow(
+                icon = Icons.Filled.Notifications,
+                title = stringResource(R.string.settings_task_reminders_title),
+                subtitle = stringResource(R.string.settings_task_reminders_sub),
+                checked = taskRemindersEnabled,
+                onCheckedChange = onTaskRemindersChange,
+                testTag = "settings_task_reminders_switch"
+            )
             Spacer(modifier = Modifier.height(12.dp))
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                SettingsRowIcon(Icons.Filled.VolumeUp)
-                SettingsRowTexts(
-                    title = stringResource(R.string.settings_sound_title),
-                    subtitle = stringResource(R.string.settings_sound_sub)
+            NotificationToggleRow(
+                icon = Icons.Filled.AccessTime,
+                title = stringResource(R.string.settings_repeat_until_done_title),
+                subtitle = stringResource(R.string.settings_repeat_until_done_sub),
+                checked = repeatUntilDoneEnabled,
+                onCheckedChange = onRepeatUntilDoneChange,
+                testTag = "settings_repeat_until_done_switch"
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            NotificationToggleRow(
+                icon = Icons.Filled.WbSunny,
+                title = stringResource(R.string.settings_morning_plan_title),
+                subtitle = stringResource(R.string.settings_morning_plan_sub),
+                checked = morningBriefEnabled,
+                onCheckedChange = onMorningBriefChange,
+                testTag = "settings_morning_plan_switch"
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            NotificationToggleRow(
+                icon = Icons.Filled.VolumeUp,
+                title = stringResource(R.string.settings_sound_title),
+                subtitle = stringResource(R.string.settings_sound_sub),
+                checked = soundEnabled,
+                onCheckedChange = onSoundChange,
+                testTag = "settings_sound_switch"
+            )
+        }
+    }
+}
+
+/** One toggle row inside the notifications card (icon + texts + Switch). */
+@Composable
+private fun NotificationToggleRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    testTag: String
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        SettingsRowIcon(icon)
+        SettingsRowTexts(title = title, subtitle = subtitle)
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            modifier = Modifier.testTag(testTag)
+        )
+    }
+}
+
+/**
+ * Design fix 11 (SE-8) — the Gemini key inline (prototype
+ * Connected & AI group): title + explainer + a password field +
+ * a soft Save button. No dialog any more. The field shows the
+ * saved key masked (that IS the status — the old "Custom key
+ * saved" / "Using Nudgy's built-in AI" subtitle is gone); Save
+ * with a blank field removes the key (the dialog's Reset
+ * behaviour, via onResetByokKey). The field follows the incoming
+ * key when it changes, so a save elsewhere re-seeds it.
+ */
+@Composable
+fun SettingsGeminiKeyRow(
+    byokKey: String,
+    onSaveByokKey: (String) -> Unit,
+    onResetByokKey: () -> Unit
+) {
+    var input by remember(byokKey) { mutableStateOf(byokKey) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("settings_row_gemini_key"),
+        shape = NudgyTokens.cardRadius,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = NudgyTokens.cardElevation
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.settings_gemini_key_title),
+                fontSize = 15.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = NudgyCharcoal
+            )
+            Text(
+                text = stringResource(R.string.settings_gemini_key_body),
+                fontSize = 12.5.sp,
+                color = NudgyMuted
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = input,
+                    onValueChange = { input = it },
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.settings_gemini_key_hint),
+                            color = NudgyMuted
+                        )
+                    },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    shape = NudgyTokens.fieldRadius,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("settings_gemini_key_input")
                 )
-                Switch(
-                    checked = soundEnabled,
-                    onCheckedChange = onSoundChange,
-                    modifier = Modifier.testTag("settings_sound_switch")
-                )
+                Button(
+                    onClick = {
+                        val trimmed = input.trim()
+                        if (trimmed.isBlank()) onResetByokKey() else onSaveByokKey(trimmed)
+                    },
+                    modifier = Modifier.testTag("settings_gemini_key_save"),
+                    shape = RoundedCornerShape(100.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorResource(R.color.nudgy_teal_soft),
+                        contentColor = colorResource(R.color.nudgy_teal_dark)
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_byok_save),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }

@@ -115,10 +115,17 @@ class SettingsRowsTest {
         composeRule.onNodeWithText("Sign in with Google to sync your data").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sign_in_button").performScrollTo().performClick()
         assertEquals(1, signInClicks)
+        // Guests never see the sign-out button (design fix 11, SE-13).
+        composeRule.onNodeWithTag("settings_sign_out_button").assertDoesNotExist()
     }
 
+    /**
+     * Design fix 11 (SE-13) — the sign-out row is gone: a signed-in
+     * user has no sign_in section at all, and sign-out is the
+     * full-width ghost button at the bottom of the screen.
+     */
     @Test
-    fun `signed-in profile shows name and email and sign-out fires`() {
+    fun `signed-in profile shows name and email, no sign-in section, ghost sign-out fires`() {
         var signOutClicks = 0
         composeRule.setContent {
             NudgyTheme {
@@ -132,7 +139,9 @@ class SettingsRowsTest {
 
         composeRule.onNodeWithText("Tanvir Ahmed").assertIsDisplayed()
         composeRule.onNodeWithText("tanvir@example.com").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_row_sign_in").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_section_sign_in").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_row_sign_in").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_sign_out_button").performScrollTo().performClick()
         assertEquals(1, signOutClicks)
     }
 
@@ -196,8 +205,13 @@ class SettingsRowsTest {
         assertEquals(listOf("mem-1"), deleted)
     }
 
+    /**
+     * Design fix 11 (SE-8) — the Gemini key is an inline field now:
+     * typing + Save calls back, a blank Save resets, and the dialog
+     * never opens. The saved key seeds the field (masked).
+     */
     @Test
-    fun `byok dialog save and reset call back`() {
+    fun `gemini inline field saves, blank save resets, and no dialog opens`() {
         val saved = mutableListOf<String>()
         var resets = 0
         composeRule.setContent {
@@ -210,20 +224,32 @@ class SettingsRowsTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_row_gemini_key").performScrollTo()
-        composeRule.onNodeWithText("Using Nudgy's built-in AI").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_row_gemini_key").performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("settings_byok_dialog").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_byok_input").performTextInput("AIzaSy-test")
-        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithText("Your Gemini API key (optional)").assertIsDisplayed()
+        composeRule.onNodeWithText("Chat works offline without a key. A key is only used for hard requests, and stays on this device.").assertIsDisplayed()
+        composeRule.onNodeWithText("Using Nudgy's built-in AI").assertDoesNotExist()
+        composeRule.onNodeWithText("Custom key saved").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_gemini_key_input").performTextInput("AIzaSy-test")
+        composeRule.onNodeWithTag("settings_gemini_key_save").performClick()
         assertEquals(listOf("AIzaSy-test"), saved)
 
-        // Reopen and reset.
-        composeRule.onNodeWithTag("settings_row_gemini_key").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("Reset").performClick()
+        // The dialog is gone: no dialog anywhere, and the row never opens one.
+        composeRule.onNodeWithTag("settings_byok_dialog").assertDoesNotExist()
+
+        // Blank save resets (the dialog's Reset behaviour).
+        composeRule.onNodeWithTag("settings_gemini_key_input").performTextClearance()
+        composeRule.onNodeWithTag("settings_gemini_key_save").performClick()
         assertEquals(1, resets)
+    }
+
+    @Test
+    fun `gemini inline field seeds from the saved key`() {
+        composeRule.setContent {
+            NudgyTheme {
+                SettingsShell(byokKey = "AIzaSy-saved")
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("settings_gemini_key_input").performScrollTo().assertExists()
     }
 
     @Test
@@ -263,18 +289,26 @@ class SettingsRowsTest {
         assertEquals(1, helpClicks)
     }
 
+    /**
+     * Design fix 11 (SE-7) — the Calendar row is a single tappable
+     * row: disconnected it shows Connect, connected it shows
+     * Connected with no button, and a tap syncs (Syncing… while it
+     * runs, and no double-sync).
+     */
     @Test
-    fun `calendar row offers connect when disconnected and sync when connected`() {
+    fun `calendar row shows Connect when disconnected and Connected when connected, tap syncs`() {
         var connects = 0
         var syncs = 0
         // One setContent per test (the rule throws on a second call —
         // PlanScreenTest): the connected state flips through a
         // mutableState instead.
         var connected by mutableStateOf(false)
+        var syncing by mutableStateOf(false)
         composeRule.setContent {
             NudgyTheme {
                 SettingsShell(
                     calendarConnected = connected,
+                    isCalendarSyncing = syncing,
                     onCalendarConnectClick = { connects++ },
                     onCalendarSyncClick = { syncs++ }
                 )
@@ -282,16 +316,27 @@ class SettingsRowsTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_row_calendar").performScrollTo()
-        composeRule.onNodeWithText("Bring your calendar in").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_calendar_connect_button").performClick()
+        composeRule.onNodeWithText("Google Calendar").assertIsDisplayed()
+        composeRule.onNodeWithText("Connect your Google Calendar to sync events").assertIsDisplayed()
+        composeRule.onNodeWithText("Connect").assertIsDisplayed()
+        composeRule.onNodeWithText("Bring your calendar in").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_row_calendar").performClick()
         assertEquals(1, connects)
 
         composeRule.runOnIdle { connected = true }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_row_calendar").performScrollTo()
-        composeRule.onNodeWithText("Calendar synced").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_calendar_sync_button").performClick()
+        composeRule.onNodeWithText("Two-way sync is on").assertIsDisplayed()
+        composeRule.onNodeWithText("Connected").assertIsDisplayed()
+        composeRule.onNodeWithText("Calendar synced").assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_row_calendar").performClick()
         assertEquals(1, syncs)
+
+        composeRule.runOnIdle { syncing = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Syncing…").assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_row_calendar").performClick()
+        assertEquals(1, syncs) // no double-sync while syncing
     }
 
     @Test
@@ -309,26 +354,40 @@ class SettingsRowsTest {
                 composeRule.onAllNodesWithTag("settings_row_$slug").fetchSemanticsNodes().size
             )
         }
+        // Design fix 11 (SE-5) — the prototype's four notification
+        // rows: Task reminders, Repeat until done, Morning plan nudge,
+        // Sound & Haptics. The old "Morning Brief Alert" label is gone.
         composeRule.onNodeWithTag("settings_row_notifications").performScrollTo()
-        composeRule.onNodeWithText("Morning Brief Alert").assertIsDisplayed()
+        composeRule.onNodeWithText("Task reminders").assertIsDisplayed()
+        composeRule.onNodeWithText("Repeat until done").assertIsDisplayed()
+        composeRule.onNodeWithText("Morning plan nudge").assertIsDisplayed()
         composeRule.onNodeWithText("Sound & Haptics").assertIsDisplayed()
+        composeRule.onNodeWithText("Morning Brief Alert").assertDoesNotExist()
     }
 
     @Test
     fun `notification toggles fire their callbacks with the flipped value`() {
+        val taskChanges = mutableListOf<Boolean>()
+        val repeatChanges = mutableListOf<Boolean>()
         val briefChanges = mutableListOf<Boolean>()
         val soundChanges = mutableListOf<Boolean>()
         composeRule.setContent {
             NudgyTheme {
                 SettingsShell(
+                    onTaskRemindersChange = { taskChanges += it },
+                    onRepeatUntilDoneChange = { repeatChanges += it },
                     onMorningBriefChange = { briefChanges += it },
                     onSoundChange = { soundChanges += it }
                 )
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_morning_brief_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_task_reminders_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_repeat_until_done_switch").performScrollTo().performClick()
+        composeRule.onNodeWithTag("settings_morning_plan_switch").performScrollTo().performClick()
         composeRule.onNodeWithTag("settings_sound_switch").performScrollTo().performClick()
+        assertEquals(listOf(false), taskChanges)
+        assertEquals(listOf(false), repeatChanges)
         assertEquals(listOf(false), briefChanges)
         assertEquals(listOf(false), soundChanges)
     }
@@ -507,6 +566,9 @@ class SettingsRowsTest {
             .performScrollTo().fetchSemanticsNode()
             .config[SemanticsProperties.Text].toString()
         assertTrue(languageText.contains("ভাষা"))
-        composeRule.onNodeWithText("সকালের সারাংশ").performScrollTo().assertIsDisplayed()
+        // Design fix 11 (SE-5) — the Morning Brief toggle is now the
+        // "Morning plan nudge" row ("সকালের পরিকল্পনা রিমাইন্ডার").
+        composeRule.onNodeWithText("সকালের পরিকল্পনা রিমাইন্ডার").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("সকালের সারাংশ").assertDoesNotExist()
     }
 }

@@ -5,6 +5,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -15,6 +16,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -25,9 +27,10 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Help
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VpnKey
 import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -52,6 +55,7 @@ import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
 import kotlinx.coroutines.flow.SharedFlow
 import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -293,11 +297,16 @@ fun SettingsShell(
     onDeleteMemory: (String) -> Unit = {},
     // Sprint 6-2 — the notifications / appearance / language state
     // (spec §2 Q8/Q9/Q10). Defaults keep the S6-0 shell test (no
-    // params) rendering: both toggles ON, system theme, English.
+    // params) rendering: all toggles ON, system theme, English.
+    // Design fix 11 (SE-5) — the two new notification toggles.
+    taskRemindersEnabled: Boolean = true,
+    repeatUntilDoneEnabled: Boolean = true,
     morningBriefEnabled: Boolean = true,
     soundEnabled: Boolean = true,
     themeMode: String = SettingsPreferences.THEME_SYSTEM,
     language: String = SettingsPreferences.LANGUAGE_ENGLISH,
+    onTaskRemindersChange: (Boolean) -> Unit = {},
+    onRepeatUntilDoneChange: (Boolean) -> Unit = {},
     onMorningBriefChange: (Boolean) -> Unit = {},
     onSoundChange: (Boolean) -> Unit = {},
     onThemeModeChange: (String) -> Unit = {},
@@ -323,7 +332,8 @@ fun SettingsShell(
 ) {
     // Sprint 6-1 — dialog state lives in the shell; the dialogs
     // themselves are in SettingsDialogs.kt (v1 texts verbatim).
-    var showByokDialog by remember { mutableStateOf(false) }
+    // (No BYOK dialog any more — design fix 11 made the Gemini key
+    // an inline field, SE-8.)
     var showMemoriesDialog by remember { mutableStateOf(false) }
     var showDeleteDialog by remember { mutableStateOf(false) }
     // Step 2-2 — the Profile Edit dialog.
@@ -365,6 +375,10 @@ fun SettingsShell(
             modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
         )
         for (section in SETTINGS_SECTIONS) {
+            // Design fix 11 (SE-13) — a signed-in user has no sign_in
+            // section at all (header included): sign-out lives in the
+            // ghost button at the bottom instead.
+            if (section.slug == "sign_in" && !isGuest) continue
             SettingsSectionHeader(title = stringResource(section.titleRes), slug = section.slug)
             // Sprint 6-1 — the wired sections replace their stub row
             // with the real row (same `settings_row_<slug>` testTag).
@@ -377,8 +391,7 @@ fun SettingsShell(
                 )
                 "sign_in" -> SettingsSignInRow(
                     isGuest = isGuest,
-                    onSignInClick = onSignInClick,
-                    onSignOutClick = onSignOutClick
+                    onSignInClick = onSignInClick
                 )
                 // Sprint 7 — Statistics (new section): opens the Stats
                 // screen via onStatisticsClick (NavHost wires it to
@@ -401,8 +414,12 @@ fun SettingsShell(
                     onClick = onWidgetClick
                 )
                 "notifications" -> SettingsNotificationsRow(
+                    taskRemindersEnabled = taskRemindersEnabled,
+                    repeatUntilDoneEnabled = repeatUntilDoneEnabled,
                     morningBriefEnabled = morningBriefEnabled,
                     soundEnabled = soundEnabled,
+                    onTaskRemindersChange = onTaskRemindersChange,
+                    onRepeatUntilDoneChange = onRepeatUntilDoneChange,
                     onMorningBriefChange = onMorningBriefChange,
                     onSoundChange = onSoundChange
                 )
@@ -429,13 +446,12 @@ fun SettingsShell(
                     onConnectClick = onCalendarConnectClick,
                     onSyncClick = onCalendarSyncClick
                 )
-                "gemini_key" -> SettingsActionRow(
-                    slug = "gemini_key",
-                    title = stringResource(R.string.settings_section_gemini_key),
-                    subtitle = if (byokKey.isNotBlank()) stringResource(R.string.settings_gemini_custom_key)
-                    else stringResource(R.string.settings_gemini_builtin),
-                    icon = Icons.Filled.VpnKey,
-                    onClick = { showByokDialog = true }
+                // Design fix 11 (SE-8) — the Gemini key is an inline
+                // field now (no dialog): the row carries the key.
+                "gemini_key" -> SettingsGeminiKeyRow(
+                    byokKey = byokKey,
+                    onSaveByokKey = onSaveByokKey,
+                    onResetByokKey = onResetByokKey
                 )
                 "privacy" -> SettingsActionRow(
                     slug = "privacy",
@@ -474,6 +490,31 @@ fun SettingsShell(
                     onClick = { showDeleteDialog = true }
                 )
                 else -> SettingsStubRow(section = section)
+            }
+            // Design fix 11 (SE-13) — the full-width ghost Sign out
+            // button: after Memories, before Delete account (the
+            // prototype's order). Signed-in only; guests never see it.
+            if (section.slug == "memories" && !isGuest) {
+                Spacer(modifier = Modifier.height(14.dp))
+                OutlinedButton(
+                    onClick = onSignOutClick,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
+                        .testTag("settings_sign_out_button"),
+                    shape = RoundedCornerShape(100.dp),
+                    border = BorderStroke(1.dp, NudgyCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = NudgyCharcoal
+                    )
+                ) {
+                    Text(
+                        text = stringResource(R.string.settings_sign_out),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
         SettingsSectionHeader(title = stringResource(R.string.settings_section_weekly_review), slug = "weekly_review")
@@ -514,20 +555,6 @@ fun SettingsShell(
         Spacer(modifier = Modifier.height(16.dp))
     }
     // Sprint 6-1 — the dialogs (v1 texts verbatim, SettingsDialogs.kt).
-    if (showByokDialog) {
-        ByokKeyDialog(
-            initialKey = byokKey,
-            onSave = { key ->
-                onSaveByokKey(key)
-                showByokDialog = false
-            },
-            onReset = {
-                onResetByokKey()
-                showByokDialog = false
-            },
-            onDismiss = { showByokDialog = false }
-        )
-    }
     if (showMemoriesDialog) {
         MemoriesDialog(
             memories = memories,

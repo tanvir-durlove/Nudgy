@@ -34,12 +34,19 @@ class ReminderReceiver : BroadcastReceiver() {
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
                         if (isTaskVisibleToActiveUser(context, taskId)) {
-                            showActionableNotification(context, notificationManager, taskId, taskTitle)
-                            // Repeat (Feature 6): keep firing every N minutes
-                            // until the task is completed. Completing cancels
-                            // the alarm (toggleTaskCompletion), and a fresh
-                            // read here stops the chain the moment it is done.
-                            scheduleNextRepeat(context, taskId, taskTitle)
+                            // Design fix 11 (SE-5) — the "Task reminders"
+                            // toggle: OFF posts nothing and schedules no
+                            // repeat (the fired alarm is already consumed,
+                            // so nothing lingers). Pomodoro end signals
+                            // never reach this branch.
+                            if (SettingsPreferences.isTaskRemindersEnabled(context)) {
+                                showActionableNotification(context, notificationManager, taskId, taskTitle)
+                                // Repeat (Feature 6): keep firing every N minutes
+                                // until the task is completed. Completing cancels
+                                // the alarm (toggleTaskCompletion), and a fresh
+                                // read here stops the chain the moment it is done.
+                                scheduleNextRepeat(context, taskId, taskTitle)
+                            }
                         } else {
                             // Signed out or a different account is active:
                             // never surface another account's reminder, and
@@ -185,6 +192,10 @@ class ReminderReceiver : BroadcastReceiver() {
      * just-fired alarm; completing cancels it outright.
      */
     private suspend fun scheduleNextRepeat(context: Context, taskId: String, taskTitle: String) {
+        // Design fix 11 (SE-5) — the "Repeat until done" toggle: OFF
+        // schedules no next fire, even when the task carries a repeat
+        // interval. ON keeps the long-standing behaviour verbatim.
+        if (!SettingsPreferences.isRepeatUntilDoneEnabled(context)) return
         try {
             val repository = com.nextgentool.nudgy.data.repository.TaskRepository(context)
             val task = repository.getTaskById(taskId) ?: return

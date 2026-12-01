@@ -866,6 +866,9 @@ fun NudgyNavHost(
             // language (spec §2 Q8/Q9/Q10), live from the store.
             val morningBriefEnabled by viewModel.morningBriefEnabled.collectAsState()
             val soundEnabled by viewModel.soundEnabled.collectAsState()
+            // Design fix 11 (SE-5) — the two new notification toggles.
+            val taskRemindersEnabled by viewModel.taskRemindersEnabled.collectAsState()
+            val repeatUntilDoneEnabled by viewModel.repeatUntilDoneEnabled.collectAsState()
             val settingsThemeMode by viewModel.themeMode.collectAsState()
             val settingsLanguage by viewModel.language.collectAsState()
             // Sprint 6-6 (step 4d) — the app lock state (spec §2 Q6),
@@ -984,10 +987,14 @@ fun NudgyNavHost(
                 onAddMemory = { content -> viewModel.addMemory(content) },
                 onDeleteMemory = { memoryId -> viewModel.deleteMemory(memoryId) },
                 // Sprint 6-2 — notifications / appearance / language.
+                taskRemindersEnabled = taskRemindersEnabled,
+                repeatUntilDoneEnabled = repeatUntilDoneEnabled,
                 morningBriefEnabled = morningBriefEnabled,
                 soundEnabled = soundEnabled,
                 themeMode = settingsThemeMode,
                 language = settingsLanguage,
+                onTaskRemindersChange = { enabled -> viewModel.setTaskRemindersEnabled(enabled) },
+                onRepeatUntilDoneChange = { enabled -> viewModel.setRepeatUntilDoneEnabled(enabled) },
                 onMorningBriefChange = { enabled -> viewModel.setMorningBriefEnabled(enabled) },
                 onSoundChange = { enabled -> viewModel.setSoundEnabled(enabled) },
                 onThemeModeChange = { mode -> viewModel.setThemeMode(mode) },
