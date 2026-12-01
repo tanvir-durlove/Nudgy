@@ -22,7 +22,7 @@
     <string name="settings_section_statistics">Statistics</string>
     <string name="settings_section_statistics_sub">Completed, streaks, focus time</string>
     <string name="settings_section_notifications">Notifications</string>
-    <string name="settings_section_notifications_sub">Morning brief, sound and haptics</string>
+    <string name="settings_section_notifications_sub">Morning plan nudge, sound and haptics</string>
     <string name="settings_section_appearance">Appearance</string>
     <string name="settings_section_appearance_sub">System, light or dark theme</string>
     <string name="settings_section_language">Language</string>
@@ -104,26 +104,29 @@
     <string name="settings_guest_subtitle">Sign in with Google to sync your data</string>
     <string name="settings_sign_in_button">Sign in with Google</string>
     <string name="settings_sign_out">Sign out</string>
-    <string name="settings_sign_out_sub">Switch to guest mode on this device</string>
-    <string name="settings_calendar_synced">Calendar synced</string>
-    <string name="settings_calendar_synced_sub">Events from your device calendar stay in sync.</string>
-    <string name="settings_calendar_connect">Bring your calendar in</string>
-    <string name="settings_calendar_connect_sub">Allow calendar access to spot conflicts and find open time.</string>
-    <string name="settings_calendar_sync_now">Sync now</string>
+    <string name="settings_calendar_title">Google Calendar</string>
+    <string name="settings_calendar_connected_sub">Two-way sync is on</string>
+    <string name="settings_calendar_connected_value">Connected</string>
+    <string name="settings_calendar_connect_sub">Connect your Google Calendar to sync events</string>
+    <string name="settings_calendar_connect_value">Connect</string>
     <string name="settings_calendar_syncing">Syncing…</string>
-    <string name="settings_calendar_connect_button">Connect</string>
     <string name="calendar_sync_connected">Google Calendar · 2-way sync</string>
     <string name="calendar_sync_not_connected">Google Calendar · not connected</string>
     <string name="calendar_grid_note">Weeks run Monday–Sunday. Dots mark days with tasks or events.</string>
-    <string name="settings_gemini_custom_key">Custom key saved</string>
-    <string name="settings_gemini_builtin">Using Nudgy\'s built-in AI</string>
+    <string name="settings_gemini_key_title">Your Gemini API key (optional)</string>
+    <string name="settings_gemini_key_body">Chat works offline without a key. A key is only used for hard requests, and stays on this device.</string>
+    <string name="settings_gemini_key_hint">Paste your own API key…</string>
     <string name="settings_memories_empty">Nothing remembered yet</string>
     <string name="settings_memories_facts">%1$d facts</string>
     <string name="settings_weekly_review_sub">This week\'s finished, focus minutes and streaks</string>
 
-    <!-- Sprint 6-2 — notifications row (v1 texts) -->
-    <string name="settings_morning_brief_title">Morning Brief Alert</string>
-    <string name="settings_morning_brief_sub">Receive schedule summary at 8:00 AM</string>
+    <!-- Design fix 11 (SE-5) — notifications: prototype's three toggles + Sound & Haptics kept -->
+    <string name="settings_task_reminders_title">Task reminders</string>
+    <string name="settings_task_reminders_sub">Default: 2 hours before due</string>
+    <string name="settings_repeat_until_done_title">Repeat until done</string>
+    <string name="settings_repeat_until_done_sub">Keep nudging about overdue tasks</string>
+    <string name="settings_morning_plan_title">Morning plan nudge</string>
+    <string name="settings_morning_plan_sub">8:00 AM, opens Today</string>
     <string name="settings_sound_title">Sound &amp; Haptics</string>
     <string name="settings_sound_sub">Play sound when a reminder triggers</string>
 
@@ -138,12 +141,8 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_bengali">বাংলা</string>
 
-    <!-- BYOK dialog (v1 texts) -->
-    <string name="settings_byok_title">Gemini API Key (BYOK)</string>
-    <string name="settings_byok_body">Bring Your Own Key: Enter your personal Gemini API key from Google AI Studio. Stored privately on this device to protect developer quota.</string>
-    <string name="settings_byok_label">API Key</string>
+    <!-- BYOK save is shared with the Profile Edit dialog (SettingsDialogs.kt). -->
     <string name="settings_byok_save">Save</string>
-    <string name="settings_byok_reset">Reset</string>
 
     <!-- Memories dialog (v1 texts) -->
     <string name="settings_memories_title">Nudgy Memories &amp; Knowledge</string>

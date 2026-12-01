@@ -113,6 +113,36 @@ class SettingsPreferencesTest {
         assertTrue(SettingsPreferences(prefs).soundEnabled.value)
     }
 
+    // ---- Design fix 11 (SE-5) — the two new notification toggles ----
+
+    @Test
+    fun `task reminders and repeat toggles default ON`() {
+        assertTrue(store.taskRemindersEnabled.value)
+        assertTrue(store.repeatUntilDoneEnabled.value)
+    }
+
+    @Test
+    fun `setTaskRemindersEnabled persists and a rebuilt store reads it back`() {
+        store.setTaskRemindersEnabled(false)
+        assertFalse(store.taskRemindersEnabled.value)
+        assertFalse(prefs.getBoolean("task_reminders_enabled", true))
+        assertFalse(SettingsPreferences(prefs).taskRemindersEnabled.value)
+
+        store.setTaskRemindersEnabled(true)
+        assertTrue(SettingsPreferences(prefs).taskRemindersEnabled.value)
+    }
+
+    @Test
+    fun `setRepeatUntilDoneEnabled persists and a rebuilt store reads it back`() {
+        store.setRepeatUntilDoneEnabled(false)
+        assertFalse(store.repeatUntilDoneEnabled.value)
+        assertFalse(prefs.getBoolean("repeat_until_done_enabled", true))
+        assertFalse(SettingsPreferences(prefs).repeatUntilDoneEnabled.value)
+
+        store.setRepeatUntilDoneEnabled(true)
+        assertTrue(SettingsPreferences(prefs).repeatUntilDoneEnabled.value)
+    }
+
     // ---- Sprint 6-6 (step 4a) — the app lock (spec §2 Q6=(a)) ----
 
     @Test
@@ -158,15 +188,23 @@ class SettingsPreferencesTest {
         )
         assertTrue(SettingsPreferences.isMorningBriefEnabled(context))
         assertTrue(SettingsPreferences.isSoundEnabled(context))
+        assertTrue(SettingsPreferences.isTaskRemindersEnabled(context))
+        assertTrue(SettingsPreferences.isRepeatUntilDoneEnabled(context))
         realPrefs.edit()
             .putBoolean("morning_brief_enabled", false)
             .putBoolean("sound_enabled", false)
+            .putBoolean("task_reminders_enabled", false)
+            .putBoolean("repeat_until_done_enabled", false)
             .commit()
         assertFalse(SettingsPreferences.isMorningBriefEnabled(context))
         assertFalse(SettingsPreferences.isSoundEnabled(context))
+        assertFalse(SettingsPreferences.isTaskRemindersEnabled(context))
+        assertFalse(SettingsPreferences.isRepeatUntilDoneEnabled(context))
         realPrefs.edit()
             .putBoolean("morning_brief_enabled", true)
             .putBoolean("sound_enabled", true)
+            .putBoolean("task_reminders_enabled", true)
+            .putBoolean("repeat_until_done_enabled", true)
             .commit()
     }
 }

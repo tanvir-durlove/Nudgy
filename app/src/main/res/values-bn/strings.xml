@@ -21,7 +21,7 @@
     <string name="settings_section_statistics">পরিসংখ্যান</string>
     <string name="settings_section_statistics_sub">সম্পন্ন, স্ট্রিক, ফোকাস সময়</string>
     <string name="settings_section_notifications">নোটিফিকেশন</string>
-    <string name="settings_section_notifications_sub">সকালের সারাংশ, শব্দ আর ভাইব্রেশন</string>
+    <string name="settings_section_notifications_sub">সকালের পরিকল্পনা রিমাইন্ডার, শব্দ আর ভাইব্রেশন</string>
     <string name="settings_section_appearance">থিম</string>
     <string name="settings_section_appearance_sub">সিস্টেম, লাইট বা ডার্ক থিম</string>
     <string name="settings_section_language">ভাষা</string>
@@ -94,26 +94,29 @@
     <string name="settings_guest_subtitle">ডেটা সিঙ্ক করতে Google দিয়ে সাইন ইন করো</string>
     <string name="settings_sign_in_button">Google দিয়ে সাইন ইন</string>
     <string name="settings_sign_out">সাইন আউট</string>
-    <string name="settings_sign_out_sub">এই ডিভাইসে গেস্ট মোডে যাও</string>
-    <string name="settings_calendar_synced">ক্যালেন্ডার সিঙ্ক হয়েছে</string>
-    <string name="settings_calendar_synced_sub">ডিভাইস ক্যালেন্ডারের ইভেন্ট সিঙ্ক থাকে।</string>
-    <string name="settings_calendar_connect">ক্যালেন্ডারটা নিয়ে এসো</string>
-    <string name="settings_calendar_connect_sub">ক্যালেন্ডারের অনুমতি দিলে কনফ্লিক্ট ধরা যায় আর ফাঁকা সময় পাওয়া যায়।</string>
-    <string name="settings_calendar_sync_now">এখনই সিঙ্ক করো</string>
+    <string name="settings_calendar_title">Google ক্যালেন্ডার</string>
+    <string name="settings_calendar_connected_sub">দ্বিমুখী সিঙ্ক চালু আছে</string>
+    <string name="settings_calendar_connected_value">সংযুক্ত</string>
+    <string name="settings_calendar_connect_sub">Google ক্যালেন্ডার সংযুক্ত করে ইভেন্ট সিঙ্ক করো</string>
+    <string name="settings_calendar_connect_value">সংযুক্ত করো</string>
     <string name="settings_calendar_syncing">সিঙ্ক হচ্ছে…</string>
-    <string name="settings_calendar_connect_button">যুক্ত করো</string>
     <string name="calendar_sync_connected">Google Calendar · দ্বিমুখী সিঙ্ক</string>
     <string name="calendar_sync_not_connected">Google Calendar · সংযুক্ত নয়</string>
     <string name="calendar_grid_note">সপ্তাহ সোমবার থেকে রবিবার চলে। টাস্ক বা ইভেন্ট আছে এমন দিনের নিচে ডট থাকে।</string>
-    <string name="settings_gemini_custom_key">নিজের key সংরক্ষিত</string>
-    <string name="settings_gemini_builtin">Nudgy-র বিল্ট-ইন AI ব্যবহার হচ্ছে</string>
+    <string name="settings_gemini_key_title">তোমার Gemini API key (ঐচ্ছিক)</string>
+    <string name="settings_gemini_key_body">key ছাড়াই চ্যাট অফলাইনে চলে। key শুধু কঠিন অনুরোধে লাগে, আর এই ডিভাইসেই থাকে।</string>
+    <string name="settings_gemini_key_hint">নিজের API key এখানে বসাও…</string>
     <string name="settings_memories_empty">এখনো কিছু মনে রাখা হয়নি</string>
     <string name="settings_memories_facts">%1$dটি তথ্য</string>
     <string name="settings_weekly_review_sub">এই সপ্তাহে কী শেষ হলো, ফোকাস মিনিট আর streak</string>
 
-    <!-- Sprint 6-2 — notifications row (v1 texts) -->
-    <string name="settings_morning_brief_title">সকালের সারাংশ</string>
-    <string name="settings_morning_brief_sub">সকাল ৮টায় দিনের সারাংশ পাও</string>
+    <!-- Design fix 11 (SE-5) — notifications: prototype's three toggles + Sound & Haptics kept -->
+    <string name="settings_task_reminders_title">টাস্ক রিমাইন্ডার</string>
+    <string name="settings_task_reminders_sub">ডিফল্ট: শেষ সময়ের ২ ঘণ্টা আগে</string>
+    <string name="settings_repeat_until_done_title">শেষ না হওয়া পর্যন্ত আবার জানাও</string>
+    <string name="settings_repeat_until_done_sub">দেরি হওয়া টাস্ক নিয়ে আবার জানাতে থাকো</string>
+    <string name="settings_morning_plan_title">সকালের পরিকল্পনা রিমাইন্ডার</string>
+    <string name="settings_morning_plan_sub">সকাল ৮:০০, Today খোলে</string>
     <string name="settings_sound_title">শব্দ ও ভাইব্রেশন</string>
     <string name="settings_sound_sub">রিমাইন্ডার বাজলে শব্দ হবে</string>
 
@@ -128,12 +131,8 @@
     <string name="settings_language_english">English</string>
     <string name="settings_language_bengali">বাংলা</string>
 
-    <!-- BYOK dialog (v1 texts) -->
-    <string name="settings_byok_title">Gemini API Key (BYOK)</string>
-    <string name="settings_byok_body">নিজের key নিয়ে এসো: Google AI Studio থেকে তোমার Gemini API key দাও। ডেভেলপারের কোটা বাঁচাতে এই ডিভাইসেই ব্যক্তিগতভাবে সংরক্ষিত থাকে।</string>
-    <string name="settings_byok_label">API Key</string>
+    <!-- BYOK save is shared with the Profile Edit dialog (SettingsDialogs.kt). -->
     <string name="settings_byok_save">সংরক্ষণ করো</string>
-    <string name="settings_byok_reset">মুছে ফেলো</string>
 
     <!-- Memories dialog (v1 texts) -->
     <string name="settings_memories_title">Nudgy-র স্মৃতি ও জ্ঞান</string>

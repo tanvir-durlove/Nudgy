@@ -72,6 +72,31 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
     /** Sprint 6-2 — reminder sound + vibration. Default ON (v1's initial state). */
     val soundEnabled: StateFlow<Boolean> = _soundEnabled.asStateFlow()
 
+    private val _taskRemindersEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_TASK_REMINDERS, true)
+    )
+
+    /**
+     * Design fix 11 (SE-5) — the "Task reminders" toggle. Default ON
+     * (the app has always reminded 2h before due); OFF suppresses
+     * due-reminder posts in ReminderReceiver (the repeat chain stops
+     * with them — no fire, no next fire). Pomodoro end signals are
+     * untouched: they are focus sessions, not task reminders.
+     */
+    val taskRemindersEnabled: StateFlow<Boolean> = _taskRemindersEnabled.asStateFlow()
+
+    private val _repeatUntilDoneEnabled = MutableStateFlow(
+        prefs.getBoolean(KEY_REPEAT_UNTIL_DONE, true)
+    )
+
+    /**
+     * Design fix 11 (SE-5) — the "Repeat until done" toggle. Default
+     * ON (the per-task repeat interval has always re-fired until the
+     * task is done); OFF stops ReminderReceiver scheduling the next
+     * repeat fire, even when a task carries a repeat interval.
+     */
+    val repeatUntilDoneEnabled: StateFlow<Boolean> = _repeatUntilDoneEnabled.asStateFlow()
+
     private val _appLockEnabled = MutableStateFlow(
         prefs.getBoolean(KEY_APP_LOCK_ENABLED, false)
     )
@@ -95,6 +120,18 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         if (enabled == _soundEnabled.value) return
         _soundEnabled.value = enabled
         prefs.edit().putBoolean(KEY_SOUND_ENABLED, enabled).apply()
+    }
+
+    fun setTaskRemindersEnabled(enabled: Boolean) {
+        if (enabled == _taskRemindersEnabled.value) return
+        _taskRemindersEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_TASK_REMINDERS, enabled).apply()
+    }
+
+    fun setRepeatUntilDoneEnabled(enabled: Boolean) {
+        if (enabled == _repeatUntilDoneEnabled.value) return
+        _repeatUntilDoneEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_REPEAT_UNTIL_DONE, enabled).apply()
     }
 
     fun setAppLockEnabled(enabled: Boolean) {
@@ -135,6 +172,8 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
         const val KEY_MORNING_BRIEF = "morning_brief_enabled"
         const val KEY_SOUND_ENABLED = "sound_enabled"
+        const val KEY_TASK_REMINDERS = "task_reminders_enabled"
+        const val KEY_REPEAT_UNTIL_DONE = "repeat_until_done_enabled"
         const val KEY_APP_LOCK_ENABLED = "app_lock_enabled"
 
         /**
@@ -149,6 +188,14 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         fun isSoundEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getBoolean(KEY_SOUND_ENABLED, true)
+
+        fun isTaskRemindersEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_TASK_REMINDERS, true)
+
+        fun isRepeatUntilDoneEnabled(context: Context): Boolean =
+            context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getBoolean(KEY_REPEAT_UNTIL_DONE, true)
 
         fun isAppLockEnabled(context: Context): Boolean =
             context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)

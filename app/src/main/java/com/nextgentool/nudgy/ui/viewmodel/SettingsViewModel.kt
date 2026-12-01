@@ -313,6 +313,18 @@ class SettingsViewModel @Inject constructor(
     val soundEnabled: StateFlow<Boolean> =
         settingsPreferences?.soundEnabled ?: MutableStateFlow(true)
 
+    /**
+     * Design fix 11 (SE-5) — the "Task reminders" toggle (default ON,
+     * same fallback as the other notification toggles when no store
+     * is injected).
+     */
+    val taskRemindersEnabled: StateFlow<Boolean> =
+        settingsPreferences?.taskRemindersEnabled ?: MutableStateFlow(true)
+
+    /** Design fix 11 (SE-5) — the "Repeat until done" toggle (default ON). */
+    val repeatUntilDoneEnabled: StateFlow<Boolean> =
+        settingsPreferences?.repeatUntilDoneEnabled ?: MutableStateFlow(true)
+
     /** The theme mode ("system" | "light" | "dark") — MainActivity collects it live. */
     val themeMode: StateFlow<String> =
         settingsPreferences?.themeMode ?: MutableStateFlow(SettingsPreferences.THEME_SYSTEM)
@@ -380,6 +392,16 @@ class SettingsViewModel @Inject constructor(
     /** Sound & Haptics ON/OFF — the reminder channel follows it on the next fire. */
     fun setSoundEnabled(enabled: Boolean) {
         settingsPreferences?.setSoundEnabled(enabled)
+    }
+
+    /** Task reminders ON/OFF — the receiver posts nothing while OFF. */
+    fun setTaskRemindersEnabled(enabled: Boolean) {
+        settingsPreferences?.setTaskRemindersEnabled(enabled)
+    }
+
+    /** Repeat until done ON/OFF — the receiver schedules no next fire while OFF. */
+    fun setRepeatUntilDoneEnabled(enabled: Boolean) {
+        settingsPreferences?.setRepeatUntilDoneEnabled(enabled)
     }
 
     /** Writes theme_mode — the app recomposes with no restart (MainActivity flow). */
