@@ -273,6 +273,17 @@
     <string name="stats_focus_minutes_this_week">Focus minutes this week</string>
     <string name="stats_completion_rate">Completion rate</string>
 
+    <!-- Sign-in single column (design fix 10) -->
+    <string name="signin_title">Welcome to Nudgy</string>
+    <string name="signin_subtitle">Sign in to sync your tasks across devices,\nor start as a guest — everything works offline.</string>
+    <string name="signin_continue_google">Continue with Google</string>
+    <string name="signin_continue_guest">Continue as guest</string>
+    <string name="signin_guest_note">Guest data stays on this device. You can connect Google later in Settings.</string>
+    <string name="signin_terms_prefix">By continuing you agree to the</string>
+    <string name="signin_privacy_policy">Privacy Policy</string>
+    <string name="signin_terms_suffix">.</string>
+    <string name="signin_signing_in">Signing in...</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Unlock Nudgy</string>
     <string name="app_lock_subtitle">Use your fingerprint, face or device PIN to open the app</string>
