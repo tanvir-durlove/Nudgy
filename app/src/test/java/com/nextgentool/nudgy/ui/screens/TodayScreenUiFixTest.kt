@@ -138,7 +138,7 @@ class TodayScreenUiFixTest {
         }
         // Wait for the first Flow emission (quick-add field appears).
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Add task")
+            composeRule.onAllNodesWithText("Add a task for today…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -207,7 +207,7 @@ class TodayScreenUiFixTest {
         setTodayContent()
         // Wait for the load to finish: the empty-day text only replaces
         // the loading skeleton after the first Flow emission, and the
-        // "Add task" wait in setTodayContent does not cover that (the
+        // “Add a task for today…” wait in setTodayContent does not cover that (the
         // field renders while loading). Without this wait the test is a
         // coin flip on emission timing (CI #363).
         composeRule.waitUntil(timeoutMillis = 10_000) {

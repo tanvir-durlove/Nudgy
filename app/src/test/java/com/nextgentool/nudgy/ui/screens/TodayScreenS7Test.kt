@@ -133,7 +133,7 @@ class TodayScreenS7Test {
             )
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Add task")
+            composeRule.onAllNodesWithText("Add a task for today…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -202,6 +202,12 @@ class TodayScreenS7Test {
         // same as the calendar dots (CalendarScreenTest, S6-3 lesson).
         composeRule.onNodeWithTag("plan_nudge_card", useUnmergedTree = true).assertExists()
         composeRule.onNodeWithText("Plan your day?", useUnmergedTree = true).assertExists()
+        // Design fix 12 (T-5): the nudge body is the full prototype
+        // copy, draft clause included.
+        composeRule.onNodeWithText(
+            "Two minutes now saves the evening scramble. Your draft is ready.",
+            useUnmergedTree = true
+        ).assertExists()
     }
 
     @Test

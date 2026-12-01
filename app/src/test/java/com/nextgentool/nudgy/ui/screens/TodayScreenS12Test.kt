@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -20,6 +21,7 @@ import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.domain.usecase.AddSubtaskUseCase
 import com.nextgentool.nudgy.domain.usecase.CarryOverUseCase
 import com.nextgentool.nudgy.domain.usecase.CreateTaskUseCase
@@ -94,6 +96,21 @@ class TodayScreenS12Test {
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
 
+    // Design fix 12 (T-6) — the Upcoming day header, built the way
+    // production does (dayLabel + offset, never a hardcoded date).
+    private fun upcomingLabel(dayOffset: Int): String {
+        val label = dayLabel(at(dayOffset, 0))
+        return when (dayOffset) {
+            0 -> "Today · $label"
+            1 -> "Tomorrow · $label"
+            else -> label
+        }
+    }
+
+    // Design fix 12 (T-6) — the prototype's empty-day card text.
+    private val emptyDayText =
+        "Nothing scheduled yet. A clear day — or a good day to plan ahead."
+
     @Before
     fun setUp() {
         val context = ApplicationProvider.getApplicationContext<Context>()
@@ -153,7 +170,7 @@ class TodayScreenS12Test {
             )
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Add task")
+            composeRule.onAllNodesWithText("Add a task for today…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
@@ -334,18 +351,23 @@ class TodayScreenS12Test {
         createTask("No-date task", TaskRepository.NO_DUE_DATE)
         setTodayContent()
         composeRule.onNodeWithTag("tab_upcoming").performScrollTo().performClick()
+        // Design fix 12 (T-6): day headers carry the date.
+        val tomorrowLabel = upcomingLabel(1)
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Tomorrow")
+            composeRule.onAllNodesWithText(tomorrowLabel)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("Tomorrow").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText(tomorrowLabel).performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("Tomorrow task").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("No date").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("No-date task").performScrollTo().assertIsDisplayed()
         // Rule B: unpicked today-due tasks are ALSO listed in Upcoming
-        // under "Today" — they never vanish from the app. "Today" is
-        // two nodes (the Today tab + the day-group header), so count.
-        composeRule.onAllNodesWithText("Today").assertCountEquals(2)
+        // under "Today · <date>" — they never vanish from the app.
+        // The bare word "Today" now matches only the tab (the group
+        // header carries the date), so the count is 1, and the dated
+        // header itself must exist.
+        composeRule.onAllNodesWithText("Today").assertCountEquals(1)
+        composeRule.onNodeWithText(upcomingLabel(0)).performScrollTo().assertIsDisplayed()
         // S7-2a: the weekly review card no longer renders on Today, so
         // even once its due time (11:00) passes, "Today task" cannot
         // repeat here — a bare count is exact. (No scroll-to-row check:
@@ -355,6 +377,47 @@ class TodayScreenS12Test {
             1,
             composeRule.onAllNodesWithText("Today task").fetchSemanticsNodes().size
         )
+    }
+
+    @Test
+    fun `empty days in Upcoming show the empty-day card and Plan ahead opens Plan`() {
+        // Tasks on offsets 1..5 only — offset 6 is the single empty day.
+        (1..5).forEach { offset ->
+            createTask("Day $offset task", at(offset, 11))
+        }
+        var planClicked = false
+        setTodayContent(onPlanClick = { planClicked = true })
+        composeRule.onNodeWithTag("tab_upcoming").performScrollTo().performClick()
+        // Design fix 12 (T-6): exactly one empty-day card, and the
+        // old "Nothing coming up" line is gone. The card sits below
+        // the fold — read it from the unmerged tree (S7 nudge lesson).
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
+            .assertCountEquals(1)
+        composeRule.onNodeWithText("Nothing coming up").assertDoesNotExist()
+        composeRule.onNodeWithText("Plan ahead").performScrollTo().performClick()
+        assertTrue(planClicked)
+    }
+
+    @Test
+    fun `fully empty week shows an empty-day card for each of the next six days`() {
+        setTodayContent()
+        composeRule.onNodeWithTag("tab_upcoming").performScrollTo().performClick()
+        // Design fix 12 (T-6): offsets 1..6 each render the
+        // prototype's empty-day card; "Today" has no group (its work
+        // lives on the Today tab) and the old line is gone.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
+            .assertCountEquals(6)
+        composeRule.onAllNodesWithTag("upcoming_empty_day", useUnmergedTree = true)
+            .assertCountEquals(6)
+        composeRule.onNodeWithText("Nothing coming up").assertDoesNotExist()
     }
 
     @Test

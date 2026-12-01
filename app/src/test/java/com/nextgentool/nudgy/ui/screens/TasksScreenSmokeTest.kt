@@ -131,6 +131,9 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithTag("tasks_list").performScrollToIndex(5)
         composeRule.onNodeWithTag("quick_add_field").assertIsDisplayed()
         composeRule.onNodeWithTag("quick_add_save_button").assertIsDisplayed()
+        // Design fix 12 (T-1): Today got the prototype's placeholder,
+        // but the Tasks screen keeps "Add task" (K-4 is separate).
+        composeRule.onNodeWithText("Add task").assertIsDisplayed()
     }
 
     // ---- Sprint 7 — the prototype rebuild (scr-tasks) ----

@@ -330,7 +330,10 @@ fun TodayScreen(
                     onDismissLastCreated = { tasksViewModel.clearLastCreated() },
                     autofocus = focusQuickAdd,
                     onAutofocusConsumed = onFocusQuickAddConsumed,
-                    showSaveButton = true
+                    showSaveButton = true,
+                    // Design fix 12 (T-1) — the prototype's placeholder,
+                    // Today only (the Tasks screen keeps "Add task").
+                    placeholder = stringResource(R.string.today_quick_add_placeholder)
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
@@ -550,8 +553,13 @@ fun TodayScreen(
             }
             // Plan nudge (Q7): a light card, never auto-open. Shown
             // only while nothing is planned for today yet. Prototype
-            // copy, English-first — the draft clause is dropped: a
-            // draft only exists once Plan has been opened.
+            // copy, English-first — including the draft clause:
+            // the draft is auto-seeded from the repository
+            // (PlanViewModel seeds it from carry-over + due-today),
+            // so "Your draft is ready." is true before Plan is ever
+            // opened. (Design fix 12, T-5 — the old comment claimed
+            // a draft only exists once Plan has been opened; that was
+            // the in-memory object, not the user's reality.)
             if (!uiState.isLoading && !uiState.hasPlannedToday) {
                 Spacer(modifier = Modifier.height(20.dp))
                 Surface(
@@ -585,7 +593,7 @@ fun TodayScreen(
                                 color = NudgyCharcoal
                             )
                             Text(
-                                text = "Two minutes now saves the evening scramble.",
+                                text = stringResource(R.string.plan_nudge_body),
                                 fontSize = 13.sp,
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(top = 2.dp)
@@ -803,15 +811,12 @@ fun TodayScreen(
             }
         } else {
             // Upcoming — next 7 days (today first) + "No date".
+            // Design fix 12 (T-6): offsets 1..6 always render, so a
+            // fully empty week shows six empty-day cards — the old
+            // "Nothing coming up" branch is unreachable now and is
+            // removed (it was the only use of that line).
             if (uiState.isLoading) {
                 NudgySkeletonRow()
-            } else if (uiState.upcomingDays.isEmpty() && uiState.noDateItems.isEmpty()) {
-                Text(
-                    text = "Nothing coming up",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
                     uiState.upcomingDays.forEach { day ->
@@ -821,13 +826,42 @@ fun TodayScreen(
                                 style = MaterialTheme.typography.titleMedium,
                                 color = NudgyCharcoal
                             )
-                            day.items.forEach { item ->
-                                TodayTaskRow(
-                                    item = item,
-                                    timeLabel = upcomingTimeLabel(item, stringResource(R.string.today_anytime)),
-                                    onToggle = { todayViewModel.toggleTask(item.task) },
-                                    onDeleteSample = { tasksViewModel.deleteTask(it) }
-                                )
+                            if (day.items.isEmpty()) {
+                                // Empty day (offsets 1..6 only — the
+                                // "Today" group renders only when it
+                                // has items): the prototype's Thursday
+                                // card + "Plan ahead" (opens Plan).
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("upcoming_empty_day"),
+                                    shape = NudgyTokens.cardRadius,
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shadowElevation = NudgyTokens.cardElevation,
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                                ) {
+                                    Column(modifier = Modifier.padding(14.dp)) {
+                                        Text(
+                                            text = stringResource(R.string.upcoming_empty_day),
+                                            fontSize = 13.sp,
+                                            color = NudgyMuted
+                                        )
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        SoftButton(
+                                            text = stringResource(R.string.upcoming_plan_ahead),
+                                            onClick = onPlanClick
+                                        )
+                                    }
+                                }
+                            } else {
+                                day.items.forEach { item ->
+                                    TodayTaskRow(
+                                        item = item,
+                                        timeLabel = upcomingTimeLabel(item, stringResource(R.string.today_anytime)),
+                                        onToggle = { todayViewModel.toggleTask(item.task) },
+                                        onDeleteSample = { tasksViewModel.deleteTask(it) }
+                                    )
+                                }
                             }
                         }
                     }

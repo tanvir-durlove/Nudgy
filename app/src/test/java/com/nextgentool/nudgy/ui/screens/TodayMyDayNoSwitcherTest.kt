@@ -121,14 +121,14 @@ class TodayMyDayNoSwitcherTest {
             )
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Add task")
+            composeRule.onAllNodesWithText("Add a task for today…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }
 
     /**
      * Sprint 7 Habits fix round — the Room Flow re-emission of the
-     * seeded planned task can lag behind setTodayContent()'s "Add task"
+     * seeded planned task can lag behind setTodayContent()'s “Add a task for today…”
      * wait, so a my_day_section fetch right after it can return an
      * empty subtree and the title assertion fails on a race (PR #139
      * run 1014: two failures on the same bare assertTrue). Wait for the
