@@ -161,13 +161,19 @@ class S14SmokeTest {
     fun `Templates screen renders the 3 seeded built-ins, read-only`() {
         runBlocking { repository.seedBuiltInTemplates(userId) }
         // Warm the Room Flow path in real time before building the
-        // ViewModel (the TemplatesScreenTest pattern, run 1192): a
-        // fresh Flow collection is slow the first time; once the
-        // rows have been observed, the ViewModel's initial
+        // ViewModel (the TemplatesScreenTest pattern, run 1192):
+        // repeated real-time collections, not a single .first()
+        // (which returns at once because the rows are already there
+        // and warms nothing). Each iteration runs a fresh Flow
+        // collection and sleeps, giving the IO threads real time to
+        // settle before the ViewModel subscribes — then its initial
         // collection lands during setContent.
-        runBlocking {
-            repository.observeTemplates(userId)
-                .first { list -> list.any { it.name == "কাজ" } }
+        repeat(6) {
+            runBlocking {
+                repository.observeTemplates(userId)
+                    .first { list -> list.any { it.name == "কাজ" } }
+            }
+            Thread.sleep(50)
         }
         // S4-1 round 9 — this ViewModel MUST be owned by the store:
         // its init launches a never-ending observeTemplates Flow

@@ -69,6 +69,7 @@ class TemplatesScreenTest {
 
     private lateinit var db: NudgyDatabase
     private lateinit var repository: TaskRepository
+    private lateinit var viewModel: TemplatesViewModel
     // Owns the ViewModels so tearDown can cancel their scopes before
     // the DB closes (same leak as DarkThemeTest, 2026-11-21).
     private val viewModelStore = ViewModelStore()
@@ -83,11 +84,13 @@ class TemplatesScreenTest {
             .build()
         repository = TaskRepository(context, db)
         runBlocking { repository.seedBuiltInTemplates(userId) }
-        // No ViewModel is built here: renderTemplates builds a fresh
-        // one per test (run 1192), and the createTemplate test builds
-        // its own. One live ViewModel per test keeps only one
-        // never-ending Room Flow collection on the shared IO pool —
-        // two (setUp + fresh) stalled the last tests of the class.
+        // The setUp ViewModel's live Flow collection keeps the Room
+        // query path hot — run 1193 proved removing it (one live
+        // ViewModel per test) makes the first render stall far more
+        // often (9 fails vs 4 in run 1192). renderTemplates still
+        // renders a fresh ViewModel; this one is only the warmer.
+        viewModel = TemplatesViewModel(repository)
+        viewModelStore.put("templates", viewModel)
     }
 
     @After
@@ -102,17 +105,22 @@ class TemplatesScreenTest {
 
     private fun renderTemplates() {
         // The built-ins arrive via the Flow — warm the Room Flow
-        // path in real time first, then render a FRESH ViewModel
-        // (the createTemplate test's proven pattern: it passes in
-        // every run, while the setUp ViewModel's first render
-        // stalls in most tests). A fresh Flow collection is slow
-        // the first time; once the rows have been observed, the
-        // fresh ViewModel's initial collection lands during
-        // setContent. The pump after setContent is only a safety
-        // net. Production code is untouched — harness sync only.
-        runBlocking {
-            repository.observeTemplates(userId)
-                .first { list -> list.any { it.name == "কাজ" } }
+        // path the way the createTemplate test does: repeated
+        // real-time collections, not a single .first() (which
+        // returns at once because the rows are already there and
+        // warms nothing). Each iteration runs a fresh Flow
+        // collection and sleeps, giving the IO threads and the
+        // setUp ViewModel's live collection real time to settle
+        // before the fresh ViewModel below subscribes — then its
+        // initial collection lands during setContent. The pump
+        // after setContent is only a safety net. Production code
+        // is untouched — harness sync only.
+        repeat(6) {
+            runBlocking {
+                repository.observeTemplates(userId)
+                    .first { list -> list.any { it.name == "কাজ" } }
+            }
+            Thread.sleep(50)
         }
         val freshViewModel = TemplatesViewModel(repository)
         viewModelStore.put("templates-fresh", freshViewModel)
@@ -260,10 +268,6 @@ class TemplatesScreenTest {
     // device test — not a product defect.
     @Test
     fun `createTemplate through the ViewModel inserts the template`() {
-        // Own ViewModel for this test (setUp builds none since run
-        // 1192 — one live ViewModel per test).
-        val viewModel = TemplatesViewModel(repository)
-            .also { viewModelStore.put("templates", it) }
         viewModel.createTemplate(
             "Direct call",
             listOf(TemplateDraft(title = "Do a thing"))
