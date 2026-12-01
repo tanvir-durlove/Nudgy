@@ -164,6 +164,11 @@
     <string name="today_view_board">বোর্ড</string>
     <string name="today_view_matrix">ম্যাট্রিক্স</string>
     <string name="today_nothing_planned">আজকের জন্য এখনো কিছু প্ল্যান করা হয়নি</string>
+    <!-- Design fix 12 — Today small items (T-1, T-5, T-6). -->
+    <string name="today_quick_add_placeholder">আজকের জন্য একটি টাস্ক যোগ করো…</string>
+    <string name="plan_nudge_body">এখন দুই মিনিট দিলে সন্ধ্যার তাড়াহুড়ো বাঁচবে। তোমার খসড়া তৈরি আছে।</string>
+    <string name="upcoming_empty_day">এখনো কিছু নির্ধারিত হয়নি। ফাঁকা দিন — আগাম পরিকল্পনার জন্য ভালো দিন।</string>
+    <string name="upcoming_plan_ahead">আগাম পরিকল্পনা করো</string>
     <string name="today_all_tasks">সব টাস্ক</string>
     <string name="today_tasks_count">%1$dটি টাস্ক</string>
     <string name="today_time_label">আজ</string>

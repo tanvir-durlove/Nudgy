@@ -110,7 +110,7 @@ class WeeklyReviewEntriesTest {
             )
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Add task")
+            composeRule.onAllNodesWithText("Add a task for today…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
 

@@ -273,6 +273,12 @@ class TodayViewModel @Inject constructor(
 
         // Upcoming: the next 7 days (today first) + "No date".
         // Forward-looking: completed tasks are left out.
+        // Design fix 12 (T-6): offsets 1..6 always render — an empty
+        // day gets the prototype's empty-day card in the UI. Offset 0
+        // ("Today") still renders only with items: today's work
+        // already lives on the Today tab (S1-2). Labels carry the
+        // date ("Today · Mon, Nov 16") in the app's short dayLabel
+        // shape — the prototype itself mixes short and long forms.
         val upcomingDays = (0..6).mapNotNull { offset ->
             val dayStart = startOfDayMillis(offset)
             val dayEnd = dayStart + 24 * 60 * 60 * 1000L
@@ -280,10 +286,10 @@ class TodayViewModel @Inject constructor(
                 .filter { !it.isCompleted && it.dueDateEpochMillis in dayStart until dayEnd }
                 .map(::toItem)
                 .sortedBy { it.task.dueDateEpochMillis }
-            if (items.isEmpty()) null else UpcomingDay(
+            if (items.isEmpty() && offset == 0) null else UpcomingDay(
                 label = when (offset) {
-                    0 -> "Today"
-                    1 -> "Tomorrow"
+                    0 -> "Today · ${dayLabel(dayStart)}"
+                    1 -> "Tomorrow · ${dayLabel(dayStart)}"
                     else -> dayLabel(dayStart)
                 },
                 items = items

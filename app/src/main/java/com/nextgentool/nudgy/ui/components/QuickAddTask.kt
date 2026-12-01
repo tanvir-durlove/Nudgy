@@ -81,6 +81,11 @@ import java.util.Locale
  * teal Save button (prototype); `showSaveButton` turns that on and
  * hides the trailing "+" icon. Defaults keep every existing call
  * site unchanged — only Today passes it.
+ *
+ * Design fix 12 (T-1) — the placeholder is a parameter: Today shows
+ * the prototype's "Add a task for today…" while the Tasks screen
+ * keeps the default "Add task" (its own prototype placeholder,
+ * "Task title…", is a separate item, K-4).
  */
 @Composable
 fun QuickAddTask(
@@ -93,6 +98,7 @@ fun QuickAddTask(
     autofocus: Boolean = false,
     onAutofocusConsumed: () -> Unit = {},
     showSaveButton: Boolean = false,
+    placeholder: String = "Add task",
     modifier: Modifier = Modifier
 ) {
     var text by remember { mutableStateOf("") }
@@ -131,7 +137,7 @@ fun QuickAddTask(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = { Text("Add task", color = NudgyDim) },
+                placeholder = { Text(placeholder, color = NudgyDim) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
