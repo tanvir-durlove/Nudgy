@@ -4,14 +4,16 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.fetchTextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
@@ -161,9 +163,18 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithText("Completed (1)").assertDoesNotExist()
         composeRule.onNodeWithText("Done task").assertExists()
         // The completed title is still distinguishable: strikethrough.
-        val decoration = composeRule.onNodeWithText("Done task", useUnmergedTree = true)
-            .fetchTextLayoutResult().layoutInput.style.textDecoration
-        assertEquals(TextDecoration.LineThrough, decoration)
+        // The decoration is a text style, not a semantics property —
+        // fetch it through the node's GetTextLayoutResult semantics
+        // action (the same pattern Compose's own selection tests use).
+        val textLayoutResults = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Done task", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                it(textLayoutResults)
+            }
+        assertEquals(
+            TextDecoration.LineThrough,
+            textLayoutResults.first().layoutInput.style.textDecoration
+        )
     }
 
     // ---- Sprint 7 — the prototype rebuild (scr-tasks) ----
