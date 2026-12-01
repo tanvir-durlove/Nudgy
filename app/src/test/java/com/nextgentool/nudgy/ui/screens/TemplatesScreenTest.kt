@@ -129,7 +129,11 @@ class TemplatesScreenTest {
      * Dispatchers.Main after its IO hops, and a waitUntil whose
      * condition never touches the Compose tree does not pump the
      * looper, so the coroutine stalls until the timeout. Idling
-     * the looper between short sleeps drives it to completion.
+     * the looper between short sleeps drives it to completion —
+     * and waitForIdle after each idle runs the recomposition the
+     * state update scheduled (the looper alone updates the state
+     * but does not advance the recomposer, so the node still does
+     * not appear — runs 1184-1190).
      */
     private fun pumpMainLooperUntil(
         timeoutMillis: Long = 10_000,
@@ -138,10 +142,12 @@ class TemplatesScreenTest {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
+            composeRule.waitForIdle()
             if (condition()) return
             Thread.sleep(50)
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
         assertTrue(condition())
     }
 
@@ -331,10 +337,13 @@ class TemplatesScreenTest {
         composeRule.onNodeWithText("5 tasks · 1h 50m").assertDoesNotExist()
         // Rows: one priority dot per draft — 5 in this card. The count
         // is a lower bound: the next card's first row may also be
-        // composed at the bottom of the viewport.
-        val dots = composeRule.onAllNodesWithTag("template_priority_dot")
-            .fetchSemanticsNodes().size
-        assertTrue(dots >= 5)
+        // composed at the bottom of the viewport. Pump until the
+        // second card's rows are composed — counting right after the
+        // scroll races the LazyColumn layout (run 1190: dots < 5).
+        pumpMainLooperUntil {
+            composeRule.onAllNodesWithTag("template_priority_dot")
+                .fetchSemanticsNodes().size >= 5
+        }
         // Subtask line + estimate; the "•" bullet prefix is gone.
         composeRule.onNodeWithText("Subtasks: Drink water · Freshen up")
             .assertExists()

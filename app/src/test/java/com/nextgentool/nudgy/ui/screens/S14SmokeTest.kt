@@ -112,7 +112,11 @@ class S14SmokeTest {
      * Dispatchers.Main after its IO hops, and a waitUntil whose
      * condition never touches the Compose tree does not pump the
      * looper, so the coroutine stalls until the timeout. Idling
-     * the looper between short sleeps drives it to completion.
+     * the looper between short sleeps drives it to completion —
+     * and waitForIdle after each idle runs the recomposition the
+     * state update scheduled (the looper alone updates the state
+     * but does not advance the recomposer, so the node still does
+     * not appear — runs 1184-1190).
      */
     private fun pumpMainLooperUntil(
         timeoutMillis: Long = 10_000,
@@ -121,10 +125,12 @@ class S14SmokeTest {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
+            composeRule.waitForIdle()
             if (condition()) return
             Thread.sleep(50)
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
+        composeRule.waitForIdle()
         assertTrue(condition())
     }
 
