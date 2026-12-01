@@ -280,4 +280,16 @@
 
     <!-- Privacy Policy in-app screen (step 5b) -->
     <string name="privacy_policy_view_on_web">ওয়েবে দেখুন</string>
+
+    <!-- Templates screen (design fix 15) -->
+    <string name="templates_total_chip">মোট %1$s</string>
+    <string name="templates_subtasks">সাবটাস্ক: %1$s</string>
+    <string name="templates_no_estimate">এস্টিমেট নেই</string>
+    <string name="templates_use_title">“%1$s” ব্যবহার করো</string>
+    <string name="templates_use_sub">%1$dটি টাস্ক কপি হবে (%2$s মোট)। কোন দিনে বসবে?</string>
+    <string name="templates_use_today">আজ</string>
+    <string name="templates_use_tomorrow">আগামীকাল</string>
+    <string name="templates_use_pick_date">তারিখ বেছে নাও</string>
+    <string name="templates_use_due">তারিখ: %1$s</string>
+    <string name="templates_use_add">টাস্ক যোগ করো</string>
 </resources>

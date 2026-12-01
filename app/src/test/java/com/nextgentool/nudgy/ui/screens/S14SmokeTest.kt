@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -27,13 +28,16 @@ import com.nextgentool.nudgy.ui.components.TaskDetailSheet
 import com.nextgentool.nudgy.ui.viewmodel.TaskDetailState
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -103,6 +107,31 @@ class S14SmokeTest {
 
     private val userId get() = repository.currentUserId()
 
+    /**
+     * Drive the paused Main looper until [condition] holds (the
+     * PlanScreenTest pattern). The ViewModel's Room Flow resumes on
+     * Dispatchers.Main after its IO hops, and a waitUntil whose
+     * condition never touches the Compose tree does not pump the
+     * looper, so the coroutine stalls until the timeout. Idling
+     * the looper between short sleeps drives it to completion.
+     * (Do NOT add waitForIdle here — run 1191 proved each call
+     * blocks long enough to starve the loop of looper idles and
+     * made the failures worse, 6 -> 9.)
+     */
+    private fun pumpMainLooperUntil(
+        timeoutMillis: Long = 10_000,
+        condition: () -> Boolean
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(50)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(condition())
+    }
+
     @Test
     fun `Board toggle renders the Kanban with three columns`() {
         runBlocking {
@@ -131,6 +160,21 @@ class S14SmokeTest {
     @Test
     fun `Templates screen renders the 3 seeded built-ins, read-only`() {
         runBlocking { repository.seedBuiltInTemplates(userId) }
+        // Warm the Room Flow path in real time before building the
+        // ViewModel (the TemplatesScreenTest pattern, run 1192):
+        // repeated real-time collections, not a single .first()
+        // (which returns at once because the rows are already there
+        // and warms nothing). Each iteration runs a fresh Flow
+        // collection and sleeps, giving the IO threads real time to
+        // settle before the ViewModel subscribes — then its initial
+        // collection lands during setContent.
+        repeat(6) {
+            runBlocking {
+                repository.observeTemplates(userId)
+                    .first { list -> list.any { it.name == "কাজ" } }
+            }
+            Thread.sleep(50)
+        }
         // S4-1 round 9 — this ViewModel MUST be owned by the store:
         // its init launches a never-ending observeTemplates Flow
         // collection in viewModelScope. Constructed bare, its scope was
@@ -151,7 +195,14 @@ class S14SmokeTest {
         // physics (a swipe's start position decides what scrolls, and
         // LazyColumn uncomposes items that leave the viewport, so check
         // each card's contents before scrolling past it).
-        composeRule.waitUntil(timeoutMillis = 10_000) {
+        // Design fix 15 — same render race as TemplatesScreenTest
+        // (runs 1184-1189): the ViewModel's Room Flow resumes on
+        // Dispatchers.Main after its IO hops, and neither waitUntil
+        // nor waitForIdle pumps the paused Main looper. Use
+        // PlanScreenTest's pumpMainLooperUntil — idle the looper
+        // between short sleeps until the tree shows the card.
+        // Harness sync only.
+        pumpMainLooperUntil {
             composeRule.onAllNodesWithText("কাজ")
                 .fetchSemanticsNodes().isNotEmpty()
         }

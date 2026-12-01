@@ -242,13 +242,22 @@
 
     <!-- Sprint 7 — Templates rebuilt to the prototype (scr-templates). -->
     <string name="templates_intro">Ready-made task sets for days that repeat. Using a template copies its tasks — you pick the date.</string>
-    <string name="templates_empty">No templates yet. Create one below.</string>
     <string name="templates_create_button">Create custom template</string>
     <string name="templates_create_title">New custom template</string>
     <string name="templates_create_name_hint">Template name, e.g. Weekend reset</string>
     <string name="templates_create_task_hint">First task, e.g. Tidy the desk · 15 min</string>
     <string name="templates_create_save">Save template</string>
-    <string name="templates_cancel">Cancel</string>
+    <!-- Design fix 15 (M-1/M-3) — prototype card + use sheet. -->
+    <string name="templates_total_chip">Total %1$s</string>
+    <string name="templates_subtasks">Subtasks: %1$s</string>
+    <string name="templates_no_estimate">No estimate</string>
+    <string name="templates_use_title">Use “%1$s”</string>
+    <string name="templates_use_sub">Copies %1$d tasks (%2$s total). Which day should they land on?</string>
+    <string name="templates_use_today">Today</string>
+    <string name="templates_use_tomorrow">Tomorrow</string>
+    <string name="templates_use_pick_date">Pick a date</string>
+    <string name="templates_use_due">Due: %1$s</string>
+    <string name="templates_use_add">Add tasks</string>
 
     <!-- Today widget (S6-5, step 3a) -->
     <string name="widget_today_title">Today</string>
