@@ -171,4 +171,33 @@ class DayDatesTest {
             weekDateStrings(millisOf(2026, Calendar.NOVEMBER, 23, 15)).first()
         )
     }
+
+    // ------------------------------------------------- Design fix 16 (C7)
+
+    private fun millisAt(hour: Int, minute: Int = 0): Long =
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    @Test
+    fun `formatTimeRange shows the meridiem once on the end`() {
+        assertEquals("9:00 – 9:30 AM", formatTimeRange(millisAt(9, 0), millisAt(9, 30)))
+        assertEquals("1:00 – 2:00 PM", formatTimeRange(millisAt(13, 0), millisAt(14, 0)))
+        assertEquals("10:30 – 11:15 AM", formatTimeRange(millisAt(10, 30), millisAt(11, 15)))
+    }
+
+    @Test
+    fun `formatTimeRange keeps both meridiems when they differ`() {
+        assertEquals("11:30 AM – 12:30 PM", formatTimeRange(millisAt(11, 30), millisAt(12, 30)))
+        assertEquals("11:00 PM – 12:00 AM", formatTimeRange(millisAt(23, 0), millisAt(0, 0)))
+    }
+
+    @Test
+    fun `formatTimeRange hour-minute overload matches the millis overload`() {
+        assertEquals("9:00 – 9:30 AM", formatTimeRange(9, 0, 9, 30))
+        assertEquals("11:30 AM – 12:30 PM", formatTimeRange(11, 30, 12, 30))
+    }
 }

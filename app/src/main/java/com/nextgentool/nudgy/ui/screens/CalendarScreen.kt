@@ -43,7 +43,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -72,7 +71,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -95,6 +93,7 @@ import com.nextgentool.nudgy.domain.DayScheduleItem
 import com.nextgentool.nudgy.domain.PendingDropConflict
 import com.nextgentool.nudgy.domain.dayIndexInWeek
 import com.nextgentool.nudgy.domain.dayScheduleItems
+import com.nextgentool.nudgy.domain.formatTimeRange
 import com.nextgentool.nudgy.domain.minutesOfTime
 import com.nextgentool.nudgy.domain.parseStrictDate
 import com.nextgentool.nudgy.domain.slotBlockMinutes
@@ -111,11 +110,9 @@ import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
-import com.nextgentool.nudgy.ui.theme.NudgyGreen
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
-import com.nextgentool.nudgy.ui.theme.NudgySage
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -691,7 +688,8 @@ fun CalendarScreen(
                         .size(48.dp)
                         .clip(MaterialTheme.shapes.medium)
                         .background(MaterialTheme.colorScheme.inverseSurface)
-                        .clickable { showAddEventDialog = true },
+                        .clickable { showAddEventDialog = true }
+                        .testTag("calendar_add_event_button"),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
@@ -716,8 +714,14 @@ fun CalendarScreen(
                             colorResource(R.color.nudgy_track)
                         }
                     )
+                    // Design fix 16 (C9-1) — the sync card is gone, so the
+                    // pill is the only sync entry point; it keeps the
+                    // card button's !isSyncing guard (syncNow() itself
+                    // is also double-sync safe at the ViewModel level).
                     .clickable {
-                        if (isCalendarConnected) onSyncNow() else onConnectGoogleCalendar()
+                        if (isCalendarConnected) {
+                            if (!isSyncing) onSyncNow()
+                        } else onConnectGoogleCalendar()
                     }
                     .padding(horizontal = 10.dp, vertical = 6.dp)
                     .testTag("calendar_sync_pill"),
@@ -881,14 +885,10 @@ fun CalendarScreen(
                         modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(0.dp)
                     ) {
-                        if (weekItems.isEmpty()) {
-                            Text(
-                                text = "Nothing scheduled this week.",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NudgyMuted,
-                                modifier = Modifier.padding(vertical = 10.dp)
-                            )
-                        } else {
+                        // Design fix 16 (C8) — the prototype's Week view
+                        // defines no empty-state text, so an empty week
+                        // shows no line at all (same rule as the day).
+                        if (weekItems.isNotEmpty()) {
                             weekItems.forEachIndexed { index, item ->
                                 Row(
                                     modifier = Modifier
@@ -918,90 +918,9 @@ fun CalendarScreen(
             }
         }
 
-        // Google Calendar Connect & Sync Card
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = if (isCalendarConnected) NudgySage else NudgyCard,
-            border = androidx.compose.foundation.BorderStroke(1.dp, if (isCalendarConnected) Color(0xFFA5D6A7) else NudgyCardBorder)
-        ) {
-            Row(
-                modifier = Modifier.padding(16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .border(1.dp, if (isCalendarConnected) Color(0xFFA5D6A7) else NudgyCardBorder, MaterialTheme.shapes.medium)
-                        .background(if (isCalendarConnected) NudgyCard else Color.Transparent),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_google_logo),
-                        contentDescription = "Google Calendar",
-                        tint = Color.Unspecified,
-                        modifier = Modifier.size(24.dp)
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(14.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = if (isCalendarConnected) "Calendar synced" else "Bring your calendar in",
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = NudgyCharcoal
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (isCalendarConnected) "Events from your device calendar stay in sync." else "Allow calendar access to spot conflicts and find open time.",
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                        color = NudgyMuted
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                if (isCalendarConnected) {
-                    OutlinedButton(
-                        onClick = onSyncNow,
-                        enabled = !isSyncing,
-                        shape = CircleShape,
-                        modifier = Modifier.height(48.dp),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = NudgyGreen),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyGreen)
-                    ) {
-                        Text(
-                            text = if (isSyncing) "Syncing…" else "Sync now",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        )
-                    }
-                } else {
-                    Button(
-                        onClick = onConnectGoogleCalendar,
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
-                        modifier = Modifier.height(48.dp)
-                    ) {
-                        Text(
-                            text = "Allow access",
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        )
-                    }
-                }
-            }
-        }
-
         // Sprint 2-1b — all-day events are labels: one read-only chip
-        // per event, directly under the Connect & Sync card. Only shown
+        // per event, directly under the week card (the Connect & Sync
+        // card was removed by design fix 16, C9-1). Only shown
         // when the day has all-day events; tapping a chip does nothing
         // in v1 (the label is information, not a schedule item).
         if (allDayEvents.isNotEmpty()) {
@@ -1061,14 +980,10 @@ fun CalendarScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                if (dayRows.isEmpty()) {
-                    Text(
-                        text = "No items scheduled for this day.",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NudgyMuted,
-                        modifier = Modifier.padding(vertical = 12.dp)
-                    )
-                } else {
+                // Design fix 16 (C8) — the prototype defines no
+                // empty-state text for a day, so an empty day shows
+                // only its title, nothing below it.
+                if (dayRows.isNotEmpty()) {
                     // Prototype .task rows (Sprint 7-2b + design fix 5):
                     // pdot + title + meta (time + tagchip), 10dp apart.
                     dayRows.forEach { row ->
@@ -1098,8 +1013,10 @@ fun CalendarScreen(
         // a solid line here: the prototype's dashed border has no
         // BorderStroke equivalent in Compose.
         if (suggestedSlot != null) {
-        val suggestedStartStr = timeFormatter.format(suggestedStart)
-        val suggestedEndStr = timeFormatter.format(suggestedEnd)
+        // Design fix 16 (C7) — one shared range format: meridiem once,
+        // on the end ("2:00 – 2:45 PM"); the two strings are no longer
+        // built separately.
+        val suggestedRange = formatTimeRange(suggestedStart, suggestedEnd)
 
         Text(
             text = "Schedule a task",
@@ -1215,7 +1132,7 @@ fun CalendarScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (hasBlockedSuggestedTime) "Blocked: $suggestedStartStr – $suggestedEndStr" else "$suggestedStartStr – $suggestedEndStr",
+                        text = if (hasBlockedSuggestedTime) "Blocked: $suggestedRange" else suggestedRange,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = NudgyCharcoal
                     )
@@ -1282,16 +1199,9 @@ fun CalendarScreen(
                 modifier = Modifier.padding(18.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                Text(
-                    text = "TIME GRID",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = NudgyAccent
-                )
-                Text(
-                    text = "Your day, hour by hour",
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
-                    color = NudgyCharcoal
-                )
+                // Design fix 16 (C9-2) — the "TIME GRID" / "Your day,
+                // hour by hour" headings are not in the prototype; the
+                // grid itself stays (drag-to-slot target, Sprint 2-2).
                 CalendarHourGrid(
                     dayStartMillis = dayStartMillis,
                     events = displayEvents,
@@ -1440,7 +1350,7 @@ fun CalendarScreen(
         val totalEndMins = selectedHour * 60 + selectedMinute + selectedDurationMinutes
         val endHour = (totalEndMins / 60) % 24
         val endMinute = totalEndMins % 60
-        val scheduleSummary = "${formatTimeStr(selectedHour, selectedMinute)} – ${formatTimeStr(endHour, endMinute)} ($selectedDurationMinutes min)"
+        val scheduleSummary = "${formatTimeRange(selectedHour, selectedMinute, endHour, endMinute)} ($selectedDurationMinutes min)"
 
         AlertDialog(
             onDismissRequest = { showAddEventDialog = false; eventPendingEdit = null; eventPendingInsert = null },
@@ -1988,7 +1898,7 @@ private fun CalendarDayTaskRow(
                 ) {
                     Text(
                         text = if (endMillis != null) {
-                            "${timeFormatter.format(startMillis)} – ${timeFormatter.format(endMillis)}"
+                            formatTimeRange(startMillis, endMillis)
                         } else {
                             timeFormatter.format(startMillis)
                         },
@@ -2147,9 +2057,8 @@ private fun CalendarDayEventRow(
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
-    val startTimeStr = timeFormatter.format(event.startEpochMillis)
-    val endTimeStr = timeFormatter.format(event.endEpochMillis)
+    // Design fix 16 (C7) — the range is formatted by the shared helper
+    // (meridiem once, on the end); no separate start/end strings.
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -2203,7 +2112,7 @@ private fun CalendarDayEventRow(
                     verticalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Text(
-                        text = "$startTimeStr – $endTimeStr",
+                        text = formatTimeRange(event.startEpochMillis, event.endEpochMillis),
                         fontSize = 12.5.sp,
                         color = NudgyMuted
                     )
