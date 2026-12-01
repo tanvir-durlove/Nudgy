@@ -2,7 +2,10 @@ package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -10,13 +13,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
@@ -26,6 +33,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -34,6 +42,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -44,6 +53,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -54,11 +66,14 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.model.Priority
+import com.nextgentool.nudgy.domain.dayLabel
+import com.nextgentool.nudgy.domain.model.BuiltInTemplates
 import com.nextgentool.nudgy.domain.model.TaskTemplate
 import com.nextgentool.nudgy.domain.model.TemplateDraft
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -86,10 +101,20 @@ import java.time.ZoneId
  * same editor form, validation and ViewModel call as the dialog did;
  * the dialog stays for EDITING only. Design-only: the ViewModel, the
  * 3 built-ins, create/update/delete, the due-date flow and the
- * snackbar messages are untouched. Disclosed deviations: the inline
- * card carries a "Cancel" TextButton (the static prototype card has
- * no dismiss, but a real card needs one); the ghost button toggles
- * the card, and hiding it discards what was typed.
+ * snackbar messages are untouched.
+ *
+ * Design fix 15 (M-1…M-4) — the card is prototype-exact (19sp Bold
+ * name + English sub + "Total X" chip, priority dots, subtask lines,
+ * bold estimates, dividers); the inline create card has NO Cancel —
+ * the ghost button toggles it, which discards what was typed, so no
+ * dismiss is lost; "Use template" opens a bottom sheet (prototype
+ * sheet-template) instead of a dialog; the empty-state line is gone —
+ * the list is never empty in practice (the built-ins seed eagerly in
+ * init and cannot be deleted), and the prototype has no such copy.
+ * Disclosed deviations: Edit/Delete + the "Built-in" label stay (the
+ * static mock has no custom templates — editing/deleting your own
+ * and the read-only marker are established Sprint 1-4 behaviour),
+ * so the Total chip is not the last element in the header row.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -101,7 +126,6 @@ fun TemplatesScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var pendingTemplate by remember { mutableStateOf<TaskTemplate?>(null) }
-    var showDatePicker by remember { mutableStateOf(false) }
     var editorTemplate by remember { mutableStateOf<TaskTemplate?>(null) }
     var showEditor by remember { mutableStateOf(false) }
     // Sprint 7 — the inline create card (prototype): its state is
@@ -160,15 +184,11 @@ fun TemplatesScreen(
                     .padding(horizontal = 16.dp)
                     .testTag("templates_list")
             ) {
-                if (templates.isEmpty()) {
-                    item {
-                        Text(
-                            text = stringResource(R.string.templates_empty),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NudgyMuted
-                        )
-                    }
-                }
+                // Design fix 15 (M-4) — no empty-state line: the
+                // prototype has none, and the list is never empty in
+                // practice (the built-ins seed eagerly in init and
+                // cannot be deleted). While the seed is still loading
+                // the list is simply empty for a frame.
                 items(templates, key = { it.id }) { template ->
                     TemplateCard(
                         template = template,
@@ -256,15 +276,11 @@ fun TemplatesScreen(
                                 ) {
                                     Text(stringResource(R.string.templates_create_save))
                                 }
-                                TextButton(
-                                    onClick = {
-                                        createState = TemplateEditorState(null)
-                                        showCreateCard = false
-                                    },
-                                    modifier = Modifier.fillMaxWidth()
-                                ) {
-                                    Text(stringResource(R.string.templates_cancel))
-                                }
+                                // Design fix 15 (M-2) — no Cancel: the
+                                // ghost button above toggles this card
+                                // closed and discards what was typed,
+                                // so the prototype's dismiss-less card
+                                // loses no behaviour.
                             }
                         }
                     }
@@ -273,82 +289,30 @@ fun TemplatesScreen(
         }
     }
 
+    // Design fix 15 (M-3) — "Use template" opens the prototype's
+    // bottom sheet (sheet-template), not a dialog. The sheet owns
+    // the day choice; creating + the snackbar still happen here.
     pendingTemplate?.let { template ->
-        AlertDialog(
-            onDismissRequest = { pendingTemplate = null },
-            title = { Text("Due date for ${template.name}") },
-            text = {
-                Column {
-                    Text("All ${template.drafts.size} tasks will share this due date.")
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.createTasksFromTemplate(
-                                template,
-                                viewModel.dueEpochMillisFor(LocalDate.now())
-                            )
-                            pendingTemplate = null
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    "${template.drafts.size} tasks added to Today"
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Today") }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = {
-                            viewModel.createTasksFromTemplate(
-                                template,
-                                viewModel.dueEpochMillisFor(LocalDate.now().plusDays(1))
-                            )
-                            pendingTemplate = null
-                            scope.launch {
-                                snackbarHostState.showSnackbar(
-                                    "${template.drafts.size} tasks added to Tomorrow"
-                                )
-                            }
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Tomorrow") }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    OutlinedButton(
-                        onClick = { showDatePicker = true },
-                        modifier = Modifier.fillMaxWidth()
-                    ) { Text("Pick a date") }
-                }
-            },
-            confirmButton = {},
-            dismissButton = {
-                TextButton(onClick = { pendingTemplate = null }) { Text("Cancel") }
-            },
-            modifier = Modifier.testTag("template_due_dialog")
-        )
-    }
-
-    if (showDatePicker && pendingTemplate != null) {
-        NudgyDatePickerDialog(
-            initialDateMillis = System.currentTimeMillis(),
-            onDateSelected = { millis ->
-                val date = Instant.ofEpochMilli(millis)
-                    .atZone(ZoneId.systemDefault()).toLocalDate()
-                val template = pendingTemplate
-                if (template != null) {
-                    viewModel.createTasksFromTemplate(
-                        template,
-                        viewModel.dueEpochMillisFor(date)
-                    )
-                    scope.launch {
-                        snackbarHostState.showSnackbar(
-                            "${template.drafts.size} tasks added"
-                        )
-                    }
-                }
-                showDatePicker = false
+        TemplateUseSheet(
+            template = template,
+            onDismiss = { pendingTemplate = null },
+            onAdd = { date ->
+                viewModel.createTasksFromTemplate(
+                    template,
+                    viewModel.dueEpochMillisFor(date)
+                )
                 pendingTemplate = null
-            },
-            onDismiss = { showDatePicker = false }
+                scope.launch {
+                    val today = LocalDate.now()
+                    val message = when (date) {
+                        today -> "${template.drafts.size} tasks added to Today"
+                        today.plusDays(1) ->
+                            "${template.drafts.size} tasks added to Tomorrow"
+                        else -> "${template.drafts.size} tasks added"
+                    }
+                    snackbarHostState.showSnackbar(message)
+                }
+            }
         )
     }
 
@@ -369,6 +333,197 @@ fun TemplatesScreen(
     }
 }
 
+/**
+ * Design fix 15 (M-3) — the "Use template" bottom sheet (prototype
+ * sheet-template): title + sub + Today / Tomorrow / Pick a date seg
+ * + teal "Add tasks". The sheet owns the day choice (and the date
+ * picker for Pick); [onAdd] creates the tasks on the chosen day.
+ * Picking a date but dismissing the picker without choosing falls
+ * back to Today, so "Add tasks" always has a date.
+ */
+private enum class UseDay { TODAY, TOMORROW, PICK }
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun TemplateUseSheet(
+    template: TaskTemplate,
+    onDismiss: () -> Unit,
+    onAdd: (LocalDate) -> Unit
+) {
+    var selectedDay by remember { mutableStateOf(UseDay.TODAY) }
+    var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
+    var showDatePicker by remember { mutableStateOf(false) }
+    val displayName = builtInEnglishName(template) ?: template.name
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        modifier = Modifier.testTag("template_use_sheet")
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.templates_use_title, displayName),
+                    style = MaterialTheme.typography.titleLarge.copy(
+                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+                    ),
+                    color = NudgyCharcoal,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = "Close",
+                        tint = NudgyCharcoal
+                    )
+                }
+            }
+            Text(
+                text = stringResource(
+                    R.string.templates_use_sub,
+                    template.drafts.size,
+                    formatTotalMinutes(template.totalEstimatedMinutes)
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+                color = NudgyMuted
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            // Prototype .seg: pill container, selected = white + ink
+            // + shadow, unselected = transparent + muted.
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(999.dp))
+                    .background(Color(0xFFE7ECEA))
+                    .padding(4.dp)
+            ) {
+                UseDay.entries.forEach { day ->
+                    val selected = selectedDay == day
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                        .shadow(1.dp, RoundedCornerShape(999.dp))
+                                        .background(
+                                            MaterialTheme.colorScheme.surface,
+                                            RoundedCornerShape(999.dp)
+                                        )
+                                } else {
+                                    Modifier
+                                }
+                            )
+                            .clickable {
+                                if (day == UseDay.PICK) {
+                                    selectedDay = UseDay.PICK
+                                    showDatePicker = true
+                                } else {
+                                    selectedDay = day
+                                    pickedDate = null
+                                }
+                            }
+                    ) {
+                        Text(
+                            text = stringResource(
+                                when (day) {
+                                    UseDay.TODAY -> R.string.templates_use_today
+                                    UseDay.TOMORROW -> R.string.templates_use_tomorrow
+                                    UseDay.PICK -> R.string.templates_use_pick_date
+                                }
+                            ),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (selected) NudgyCharcoal else NudgyMuted
+                        )
+                    }
+                }
+            }
+            val chosenDate = pickedDate
+            if (selectedDay == UseDay.PICK && chosenDate != null) {
+                Spacer(modifier = Modifier.height(12.dp))
+                Text(
+                    text = stringResource(
+                        R.string.templates_use_due,
+                        dayLabel(
+                            chosenDate.atStartOfDay(ZoneId.systemDefault())
+                                .toInstant().toEpochMilli()
+                        )
+                    ),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NudgyMuted
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Button(
+                onClick = {
+                    val date = when (selectedDay) {
+                        UseDay.TODAY -> LocalDate.now()
+                        UseDay.TOMORROW -> LocalDate.now().plusDays(1)
+                        UseDay.PICK -> pickedDate ?: LocalDate.now()
+                    }
+                    onAdd(date)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("template_use_add")
+            ) { Text(stringResource(R.string.templates_use_add)) }
+        }
+    }
+
+    if (showDatePicker) {
+        NudgyDatePickerDialog(
+            initialDateMillis = System.currentTimeMillis(),
+            onDateSelected = { millis ->
+                pickedDate = Instant.ofEpochMilli(millis)
+                    .atZone(ZoneId.systemDefault()).toLocalDate()
+                selectedDay = UseDay.PICK
+                showDatePicker = false
+            },
+            onDismiss = {
+                showDatePicker = false
+                // No date chosen: fall back to Today so "Add tasks"
+                // always has a date.
+                if (pickedDate == null) selectedDay = UseDay.TODAY
+            }
+        )
+    }
+}
+
+/**
+ * Design fix 15 (M-1) — the prototype's English name for the 3
+ * built-ins (prototype `en`, verbatim). Custom templates have no
+ * English name in the model, so they get none — never invented.
+ */
+private fun builtInEnglishName(template: TaskTemplate): String? = when (template.id) {
+    BuiltInTemplates.DAILY_ROUTINE_ID -> "Daily Routine"
+    BuiltInTemplates.STUDY_ID -> "Study"
+    BuiltInTemplates.WORK_ID -> "Work"
+    else -> null
+}
+
+/**
+ * Design fix 15 (M-1) — the prototype's .pdot: high coral, medium
+ * teal, low muted — the same mapping as Plan fix 13 (high coral is
+ * allowed by the design law: priority dots only).
+ */
+@Composable
+private fun templatePriorityDotColor(priority: Priority) = when (priority) {
+    Priority.HIGH -> colorResource(R.color.nudgy_coral)
+    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
+    Priority.LOW -> colorResource(R.color.nudgy_muted)
+}
+
 @Composable
 private fun TemplateCard(
     template: TaskTemplate,
@@ -385,21 +540,47 @@ private fun TemplateCard(
             .testTag("template_card_${template.id}")
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
-            Row {
+            // Design fix 15 (M-1) — prototype header: 19sp Bold name
+            // + English sub + "Total X" chip. The "N tasks ·" meta is
+            // gone (the prototype has no count — the rows show it).
+            // Edit/Delete + "Built-in" stay after the chip (established
+            // Sprint 1-4 behaviour), so the chip is not last — disclosed.
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = template.name,
-                        style = MaterialTheme.typography.titleMedium,
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.Bold,
                         color = NudgyCharcoal
                     )
+                    builtInEnglishName(template)?.let { enName ->
+                        Text(
+                            text = enName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NudgyMuted
+                        )
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(999.dp))
+                        .background(NudgyCanvas)
+                        .border(1.dp, NudgyCardBorder, RoundedCornerShape(999.dp))
+                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                        .testTag("template_total_chip")
+                ) {
                     Text(
-                        text = "${template.drafts.size} tasks · " +
-                            formatTotalMinutes(template.totalEstimatedMinutes),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = stringResource(
+                            R.string.templates_total_chip,
+                            formatTotalMinutes(template.totalEstimatedMinutes)
+                        ),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
                         color = NudgyMuted
                     )
                 }
                 if (template.isBuiltIn) {
+                    Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = "Built-in",
                         style = MaterialTheme.typography.bodySmall,
@@ -415,21 +596,58 @@ private fun TemplateCard(
                 }
             }
             Spacer(modifier = Modifier.height(8.dp))
-            template.drafts.forEach { draft ->
-                Row(modifier = Modifier.fillMaxWidth()) {
-                    Text(
-                        text = "• ${draft.title}",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NudgyCharcoal,
-                        modifier = Modifier.weight(1f)
+            // Design fix 15 (M-1) — prototype task rows: priority dot
+            // + title + "Subtasks: a · b" line + bold est on the right,
+            // 1px divider between rows (never before the first).
+            // The "•" prefix is gone — the dot is the bullet.
+            template.drafts.forEachIndexed { index, draft ->
+                if (index > 0) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(NudgyCardBorder)
                     )
-                    draft.estimatedMinutes?.let {
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 9.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(templatePriorityDotColor(draft.priority))
+                            .testTag("template_priority_dot")
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = formatTotalMinutes(it),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NudgyMuted
+                            text = draft.title,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NudgyCharcoal
                         )
+                        if (draft.subtaskTitles.isNotEmpty()) {
+                            Text(
+                                text = stringResource(
+                                    R.string.templates_subtasks,
+                                    draft.subtaskTitles.joinToString(" · ")
+                                ),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NudgyMuted
+                            )
+                        }
                     }
+                    Text(
+                        text = draft.estimatedMinutes?.let { formatTotalMinutes(it) }
+                            ?: stringResource(R.string.templates_no_estimate),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = NudgyMuted
+                    )
                 }
             }
             Spacer(modifier = Modifier.height(12.dp))

@@ -5,6 +5,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -50,12 +51,12 @@ import org.robolectric.annotation.Config
  *
  * The built-ins are seeded in setUp (the S14 pattern), so every test
  * starts with the 3 built-ins (DAO order is name ASC: কাজ, দৈনিক
- * রুটিন, পড়াশোনা — card indices 0, 1, 2). The empty state therefore
- * cannot be rendered deterministically here — the ViewModel seeds
- * the built-ins eagerly in init, so the list is never empty in
- * practice; the empty-state COPY is verified against the string
- * resource instead, and the branch is proven to hide once templates
- * load (assertDoesNotExist below).
+ * রুটিন, পড়াশোনা — card indices 0, 1, 2).
+ *
+ * Design fix 15 (M-4) — there is no empty state at all now: the
+ * prototype has no empty-state copy, and the list is never empty in
+ * practice (the built-ins seed eagerly in init and cannot be
+ * deleted), so the branch and its string were removed.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -276,8 +277,59 @@ class TemplatesScreenTest {
         assertEquals("My template", fieldText)
     }
 
+    // Design fix 15 (M-1) — the card is prototype-exact: 19sp Bold
+    // name + English sub + "Total X" chip, priority dots, subtask
+    // lines, bold estimates. (19sp/Bold is verified by code review —
+    // a text assertion cannot see font size, and there is no
+    // Paparazzi golden for this screen.)
     @Test
-    fun `Use template still asks for a due date`() {
+    fun `template card matches the prototype - total chip, English name, dots, subtasks`() {
+        renderTemplates()
+        // দৈনিক রুটিন is card index 1 (DAO order is name ASC).
+        composeRule.onNodeWithTag("templates_list").performScrollToIndex(1)
+        // Header: English name + Total chip; the old "N tasks ·" meta
+        // is gone.
+        composeRule.onNodeWithText("Daily Routine").assertExists()
+        composeRule.onNodeWithText("Total 1h 50m").assertExists()
+        composeRule.onNodeWithText("5 tasks · 1h 50m").assertDoesNotExist()
+        // Rows: one priority dot per draft — 5 in this card. The count
+        // is a lower bound: the next card's first row may also be
+        // composed at the bottom of the viewport.
+        val dots = composeRule.onAllNodesWithTag("template_priority_dot")
+            .fetchSemanticsNodes().size
+        assertTrue(dots >= 5)
+        // Subtask line + estimate; the "•" bullet prefix is gone.
+        composeRule.onNodeWithText("Subtasks: Drink water · Freshen up")
+            .assertExists()
+        assertTrue(
+            composeRule.onAllNodesWithText("30 min")
+                .fetchSemanticsNodes().isNotEmpty()
+        )
+        composeRule.onNodeWithText("• Morning routine").assertDoesNotExist()
+    }
+
+    // Design fix 15 (M-2) — the create card has no Cancel; the ghost
+    // button toggles it closed again (the dismiss path).
+    @Test
+    fun `create card has no Cancel, ghost button toggles it closed`() {
+        renderTemplates()
+        composeRule.onNodeWithTag("templates_list").performScrollToIndex(3)
+        composeRule.onNodeWithTag("new_template_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("templates_list").performScrollToIndex(4)
+        composeRule.onNodeWithTag("create_template_card").assertExists()
+        composeRule.onNodeWithText("Cancel").assertDoesNotExist()
+        composeRule.onNodeWithTag("create_template_save").assertExists()
+        composeRule.onNodeWithTag("templates_list").performScrollToIndex(3)
+        composeRule.onNodeWithTag("new_template_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("create_template_card").assertDoesNotExist()
+    }
+
+    // Design fix 15 (M-3) — "Use template" opens the bottom sheet
+    // (prototype sheet-template), and "Add tasks" creates the tasks.
+    @Test
+    fun `Use template opens the bottom sheet and Add tasks creates the tasks`() {
         renderTemplates()
         // দৈনিক রুটিন is card index 1 (DAO order is name ASC).
         composeRule.onNodeWithTag("templates_list").performScrollToIndex(1)
@@ -286,27 +338,59 @@ class TemplatesScreenTest {
         composeRule.onNodeWithTag(
             "use_template_${BuiltInTemplates.DAILY_ROUTINE_ID}"
         ).performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithText("Due date for দৈনিক রুটিন").assertExists()
+        composeRule.onNodeWithTag("template_use_sheet").assertExists()
+        composeRule.onNodeWithText("Use “Daily Routine”").assertExists()
+        composeRule.onNodeWithText(
+            "Copies 5 tasks (1h 50m total). Which day should they land on?"
+        ).assertExists()
         composeRule.onNodeWithText("Today").assertExists()
         composeRule.onNodeWithText("Tomorrow").assertExists()
         composeRule.onNodeWithText("Pick a date").assertExists()
+        // The old dialog is gone.
+        composeRule.onNodeWithText("Due date for দৈনিক রুটিন").assertDoesNotExist()
+        composeRule.onNodeWithTag("template_due_dialog").assertDoesNotExist()
+        // "Add tasks" with Today selected (the default) creates the
+        // 5 tasks — proven against the repository (the S14 pattern:
+        // poll in real time, the insert runs on a real IO thread).
+        composeRule.onNodeWithTag("template_use_add")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        val titles = listOf(
+            "Morning routine", "Exercise / walk", "Plan the day",
+            "Family time", "Prepare tomorrow's list"
+        )
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            runBlocking {
+                repository.observeAllTasks(userId).first()
+                    .count { it.title in titles } == 5
+            }
+        }
+        // Adding closes the sheet.
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("template_use_sheet").assertDoesNotExist()
     }
 
+    // Design fix 15 (M-3) — Pick a date opens the date picker.
     @Test
-    fun `empty state hides once templates load and its copy is the new text`() {
+    fun `Pick a date in the use sheet opens the date picker`() {
+        renderTemplates()
+        composeRule.onNodeWithTag("templates_list").performScrollToIndex(1)
+        composeRule.onNodeWithTag(
+            "use_template_${BuiltInTemplates.DAILY_ROUTINE_ID}"
+        ).performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("Pick a date").performClick()
+        // The date picker dialog opens (its OK button is the tell).
+        composeRule.onNodeWithText("OK").assertExists()
+    }
+
+    // Design fix 15 (M-4) — there is no empty-state line: the
+    // prototype has none, and the list is never empty in practice.
+    @Test
+    fun `intro copy is prototype-verbatim and there is no empty state`() {
         renderTemplates()
         composeRule.onNodeWithText("No templates yet. Create one below.")
             .assertDoesNotExist()
-        // The empty state cannot be rendered deterministically (the
-        // ViewModel seeds the built-ins eagerly in init — see the
-        // class KDoc), so the copy itself is verified against the
-        // string resource.
+        // The intro is prototype-verbatim.
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertEquals(
-            "No templates yet. Create one below.",
-            context.getString(R.string.templates_empty)
-        )
-        // The same resource check for the intro (prototype-verbatim).
         assertEquals(
             "Ready-made task sets for days that repeat. Using a " +
                 "template copies its tasks — you pick the date.",
