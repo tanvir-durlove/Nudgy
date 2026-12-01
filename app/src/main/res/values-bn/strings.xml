@@ -169,6 +169,12 @@
     <string name="plan_nudge_body">এখন দুই মিনিট দিলে সন্ধ্যার তাড়াহুড়ো বাঁচবে। তোমার খসড়া তৈরি আছে।</string>
     <string name="upcoming_empty_day">এখনো কিছু নির্ধারিত হয়নি। ফাঁকা দিন — আগাম পরিকল্পনার জন্য ভালো দিন।</string>
     <string name="upcoming_plan_ahead">আগাম পরিকল্পনা করো</string>
+    <!-- Design fix 13 — Plan small items (P-1, P-2). -->
+    <string name="plan_draft_empty">খসড়া খালি। সব সরিয়ে ফেলা হয়েছে — তুমি এখনো দিন শুরু করতে পারো, আর Today থেকে টাস্ক যোগ করতে পারো।</string>
+    <string name="plan_no_estimate">এস্টিমেট নেই — টাইমলাইনে একটি পয়েন্ট</string>
+    <string name="plan_no_time">সময় ঠিক করা হয়নি</string>
+    <string name="plan_remove">সরাও</string>
+    <string name="plan_carried_over">গতকালের বাকি</string>
     <string name="today_all_tasks">সব টাস্ক</string>
     <string name="today_tasks_count">%1$dটি টাস্ক</string>
     <string name="today_time_label">আজ</string>

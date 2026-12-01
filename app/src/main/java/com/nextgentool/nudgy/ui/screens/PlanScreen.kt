@@ -2,9 +2,12 @@ package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -15,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -31,6 +35,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -43,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -53,12 +60,13 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.SampleChip
-import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -156,7 +164,9 @@ fun PlanScreen(
             Spacer(modifier = Modifier.height(12.dp))
             if (uiState.pickedRows.isEmpty()) {
                 Text(
-                    text = "Nothing picked yet — pick tasks below",
+                    // Design fix 13 (P-2) — the prototype's empty-draft
+                    // copy, verbatim, as a string resource.
+                    text = stringResource(R.string.plan_draft_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted,
                     modifier = Modifier.padding(vertical = 8.dp)
@@ -334,7 +344,15 @@ private fun PlanTimeBudgetCard(totalMinutes: Int) {
     }
 }
 
-/** A picked row: checkbox + title + times + up/down reorder controls. */
+/**
+ * A picked row: priority dot + title + times + up/down reorder
+ * controls + a "Remove" ghost button. Design fix 13 (P-1): the
+ * prototype's row has a priority dot, a "Carried over" chip and a
+ * "Remove" button — and no checkbox; the button calls the same
+ * onUnpick the checkbox used to, so the behaviour is unchanged.
+ * The up/down arrows stay (reorder is approved Sprint 1-2
+ * behaviour; the static prototype mock has no reorder UI at all).
+ */
 @Composable
 private fun PlanPickedRow(
     row: PlanRow,
@@ -360,13 +378,14 @@ private fun PlanPickedRow(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
-            Checkbox(
-                checked = true,
-                onCheckedChange = { onUnpick() },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colorResource(R.color.nudgy_teal)
-                )
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(planPriorityDotColor(task.priority))
+                    .testTag("plan_priority_dot")
             )
+            Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.title,
@@ -380,11 +399,7 @@ private fun PlanPickedRow(
                 )
                 if (row.isCarryOver) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Carried over",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyAccent
-                    )
+                    PlanCarriedOverChip()
                 }
                 // Sprint 6-3 — the sample chip (Plan is a picker, so
                 // the chip only: the one-tap delete lives on the
@@ -417,12 +432,34 @@ private fun PlanPickedRow(
                         }
                     )
                 }
+                // Design fix 13 (P-1) — the prototype's small ghost
+                // "Remove" button (aria-label verbatim). Same onUnpick
+                // the checkbox called — behaviour unchanged.
+                OutlinedButton(
+                    onClick = onUnpick,
+                    modifier = Modifier.semantics {
+                        contentDescription = "Remove ${task.title} from draft"
+                    },
+                    shape = RoundedCornerShape(100.dp),
+                    border = BorderStroke(1.dp, NudgyCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = NudgyCharcoal
+                    ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.plan_remove),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
             }
         }
     }
 }
 
-/** An unpicked candidate row: checkbox + title + times. */
+/** An unpicked candidate row: checkbox + priority dot + title + times. */
 @Composable
 private fun PlanUnpickedRow(
     row: PlanRow,
@@ -451,6 +488,16 @@ private fun PlanUnpickedRow(
                     checkedColor = colorResource(R.color.nudgy_teal)
                 )
             )
+            // Design fix 13 (P-1) — the prototype's priority dot,
+            // right before the title like TodayScreen's task rows.
+            Box(
+                modifier = Modifier
+                    .size(9.dp)
+                    .clip(CircleShape)
+                    .background(planPriorityDotColor(task.priority))
+                    .testTag("plan_priority_dot")
+            )
+            Spacer(modifier = Modifier.width(8.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.title,
@@ -458,17 +505,21 @@ private fun PlanUnpickedRow(
                     color = NudgyCharcoal
                 )
                 Text(
-                    text = planRowDetail(task, null),
+                    // Design fix 13 (P-1) — unpicked rows show their
+                    // due time (when they have one); picked rows show
+                    // the planned start instead.
+                    text = planRowDetail(
+                        task,
+                        task.dueDateEpochMillis.takeIf {
+                            it != 0L && it != startOfTodayMillis()
+                        }
+                    ),
                     style = MaterialTheme.typography.bodySmall,
                     color = NudgyMuted
                 )
                 if (row.isCarryOver) {
                     Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = "Carried over",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyAccent
-                    )
+                    PlanCarriedOverChip()
                 }
                 // Sprint 6-3 — the sample chip (see PlanPickedRow).
                 if (task.isSample) {
@@ -481,15 +532,59 @@ private fun PlanUnpickedRow(
 }
 
 /**
- * "Starts 9:00 AM · Due 3:00 PM · 60 min" — the parts that exist.
- * Unpicked rows show no start time (they have none until picked).
+ * Design fix 13 (P-1) — the prototype's two-part meta: "{time} ·
+ * {estimate}" or "{time} · No estimate — timeline point". The time is
+ * the planned start for picked rows, the due time for unpicked rows
+ * (null when there is none); no "Starts"/"Due" labels — the prototype
+ * shows just the time, and the old format duplicated it ("Starts
+ * 5:00 PM · Due 5:00 PM"). No time at all: just the estimate if
+ * there is one, else "No time set".
  */
-private fun planRowDetail(task: TaskEntity, startMillis: Long?): String {
-    val parts = mutableListOf<String>()
-    if (startMillis != null) parts.add("Starts ${timeLabel(startMillis)}")
-    if (task.dueDateEpochMillis != 0L && task.dueDateEpochMillis != startOfTodayMillis()) {
-        parts.add("Due ${timeLabel(task.dueDateEpochMillis)}")
+@Composable
+private fun planRowDetail(task: TaskEntity, timeMillis: Long?): String {
+    val estimateMinutes = task.estimatedMinutes
+    val estimateText = estimateMinutes?.let { formatMinutes(it) }
+        ?: stringResource(R.string.plan_no_estimate)
+    return when {
+        timeMillis != null -> "${timeLabel(timeMillis)} · $estimateText"
+        estimateMinutes != null -> formatMinutes(estimateMinutes)
+        else -> stringResource(R.string.plan_no_time)
     }
-    if (task.estimatedMinutes != null) parts.add(formatMinutes(task.estimatedMinutes))
-    return if (parts.isEmpty()) "No time set" else parts.joinToString(" · ")
+}
+
+/**
+ * Design fix 13 (P-1) — the prototype's "Carried over" tagchip
+ * (cream bg, #FBE3D3 border, ink text), SampleChip's pattern.
+ */
+@Composable
+private fun PlanCarriedOverChip(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .clip(CircleShape)
+            .background(colorResource(R.color.nudgy_cream))
+            .border(
+                BorderStroke(1.dp, colorResource(R.color.nudgy_cream_dark)),
+                CircleShape
+            )
+            .padding(horizontal = 8.dp, vertical = 2.dp)
+            .testTag("plan_carried_chip")
+    ) {
+        Text(
+            text = stringResource(R.string.plan_carried_over),
+            style = MaterialTheme.typography.bodySmall,
+            color = NudgyCharcoal
+        )
+    }
+}
+
+/**
+ * Design fix 13 (P-1) — the prototype's .pdot: high coral, medium
+ * teal, low muted — the same mapping as TodayScreen's task rows
+ * (high coral is allowed by the design law: priority dots only).
+ */
+@Composable
+private fun planPriorityDotColor(priority: Priority) = when (priority) {
+    Priority.HIGH -> colorResource(R.color.nudgy_coral)
+    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
+    Priority.LOW -> colorResource(R.color.nudgy_muted)
 }

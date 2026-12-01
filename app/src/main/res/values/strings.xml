@@ -100,6 +100,13 @@
     <string name="plan_draft_title">Draft — in order</string>
     <string name="plan_start_note">Start my day confirms these tasks into My Day on Today.</string>
 
+    <!-- Design fix 13 — Plan small items (P-1, P-2). -->
+    <string name="plan_draft_empty">The draft is empty. Everything was removed — you can still start the day and add tasks from Today.</string>
+    <string name="plan_no_estimate">No estimate — timeline point</string>
+    <string name="plan_no_time">No time set</string>
+    <string name="plan_remove">Remove</string>
+    <string name="plan_carried_over">Carried over</string>
+
     <string name="settings_guest_user">Guest User</string>
     <string name="settings_guest_subtitle">Sign in with Google to sync your data</string>
     <string name="settings_sign_in_button">Sign in with Google</string>

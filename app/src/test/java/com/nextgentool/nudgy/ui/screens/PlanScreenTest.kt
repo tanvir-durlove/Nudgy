@@ -6,8 +6,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertDoesNotExist
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -21,6 +24,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.dayLabel
+import com.nextgentool.nudgy.domain.formatMinutes
+import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.domain.todayDateString
 import com.nextgentool.nudgy.domain.usecase.CarryOverUseCase
 import com.nextgentool.nudgy.domain.usecase.PlanDayUseCase
@@ -476,5 +481,141 @@ class PlanScreenTest {
         composeRule.onNodeWithText(
             "Start my day confirms these tasks into My Day on Today."
         ).assertExists()
+    }
+
+    /**
+     * Design fix 13 (P-1) — the prototype's two-part meta: "{time} ·
+     * {estimate}" or "{time} · No estimate — timeline point". The
+     * expected times come from production itself: the ViewModel's
+     * startTimes (assignStartTimes) for picked rows, the seeded due
+     * time for the unpicked row — the No-est slot is wall-clock
+     * dependent, so it is never hardcoded. Substring matches: the
+     * unpicked row's clickable merges its title and meta into one
+     * semantics node.
+     */
+    @Test
+    fun `picked rows show the prototype two-part meta`() {
+        seedPlanData()
+        setPlanContent()
+        waitForFullDraft()
+        pumpMainLooperUntil { viewModel.uiState.value.pickedRows.size == 3 }
+        val state = viewModel.uiState.value
+        val tasks = runBlocking {
+            repository.getAllTasksOnce(repository.currentUserId())
+        }
+        val dentistId = tasks.first { it.title == "Dentist" }.id
+        val noEstId = tasks.first { it.title == "No-est task" }.id
+        val dentistMeta =
+            "${timeLabel(state.startTimes[dentistId]!!)} · ${formatMinutes(60)}"
+        val noEstMeta =
+            "${timeLabel(state.startTimes[noEstId]!!)} · No estimate — timeline point"
+        composeRule.onNodeWithText(dentistMeta, substring = true).assertExists()
+        composeRule.onNodeWithText(noEstMeta, substring = true).assertExists()
+        // The over-budget task sits in "Not planned" with its due time.
+        val bigProjectMeta =
+            "${timeLabel(at(0, 10))} · ${formatMinutes(500)}"
+        composeRule.onNodeWithText(bigProjectMeta, substring = true).assertExists()
+        // The old "Starts … · Due …" format is gone.
+        composeRule.onNodeWithText("Starts ", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("Due ", substring = true).assertDoesNotExist()
+    }
+
+    /**
+     * Design fix 13 (P-1) — the carried-over row wears the
+     * prototype's cream chip. Exactly one seeded row is carried over
+     * (Old report); the banner's sub-line also says "Carried over",
+     * so the chip is pinned by testTag, never by bare text.
+     */
+    @Test
+    fun `carried-over rows show the prototype chip`() {
+        seedPlanData()
+        setPlanContent()
+        waitForFullDraft()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("plan_carried_chip", useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 1
+        }
+        composeRule.onNodeWithTag("plan_carried_chip").assertExists()
+    }
+
+    /**
+     * Design fix 13 (P-1) — every row shows the prototype's 9dp
+     * priority dot: 3 picked + 1 unpicked rows in the seed. The
+     * unmerged tree is read because the unpicked row's clickable
+     * merges its descendants in the merged tree.
+     */
+    @Test
+    fun `every row shows a priority dot`() {
+        seedPlanData()
+        setPlanContent()
+        waitForFullDraft()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("plan_priority_dot", useUnmergedTree = true)
+                .fetchSemanticsNodes().size == 4
+        }
+    }
+
+    /**
+     * Design fix 13 (P-1) — picked rows offer a "Remove" ghost
+     * button instead of a checkbox; tapping it moves the row to
+     * "Not planned", same as the old checkbox did. Removing the
+     * No-est task proves the no-time fallback: its due is midnight
+     * and it has no estimate, so its unpicked meta is "No time set".
+     */
+    @Test
+    fun `picked rows offer Remove and unpicking moves the row`() {
+        seedPlanData()
+        setPlanContent()
+        waitForFullDraft()
+        composeRule.onNodeWithContentDescription("Remove Old report from draft")
+            .assertExists()
+        composeRule.onNodeWithContentDescription("Remove Dentist from draft")
+            .assertExists()
+        composeRule.onNodeWithContentDescription("Remove Old report from draft")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        pumpMainLooperUntil {
+            viewModel.uiState.value.unpickedRows.any { it.task.title == "Old report" }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithContentDescription("Remove Old report from draft")
+                .fetchSemanticsNodes().isEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Remove Old report from draft")
+            .assertDoesNotExist()
+        composeRule.onNodeWithContentDescription("Remove Dentist from draft")
+            .assertExists()
+        composeRule.onNodeWithText("Not planned").assertExists()
+        composeRule.onNodeWithContentDescription("Remove No-est task from draft")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        pumpMainLooperUntil {
+            viewModel.uiState.value.unpickedRows.any { it.task.title == "No-est task" }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("No time set", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("No time set", substring = true).assertExists()
+    }
+
+    /**
+     * Design fix 13 (P-2) — the empty draft shows the prototype's
+     * copy verbatim. A no-due task is never a Plan candidate, so the
+     * draft is empty and there is no "Not planned" section either.
+     */
+    @Test
+    fun `empty draft shows the prototype copy`() {
+        createTask("Someday task", 0L, estimatedMinutes = null)
+        setPlanContent()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("The draft is empty", substring = true)
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText(
+            "The draft is empty. Everything was removed — you can still " +
+                "start the day and add tasks from Today."
+        ).assertExists()
+        composeRule.onNodeWithText("Nothing picked yet — pick tasks below")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("Not planned").assertDoesNotExist()
     }
 }
