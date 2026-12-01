@@ -25,7 +25,6 @@ import com.nextgentool.nudgy.domain.model.TemplateDraft
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -102,26 +101,30 @@ class TemplatesScreenTest {
             TemplatesScreen(onBack = {}, viewModel = viewModel)
         }
         // The built-ins arrive via the Flow — wait for the first
-        // card to compose before asserting anything. Do NOT wait
-        // on the semantics tree with waitUntil here: runs 1184
-        // (attempts 1-2) and 1185 timed out 7-8 of 10 tests at
-        // that exact wait, while a waitForIdle + state dump
-        // (DIAG-15, run 1185) proved the same render delivers
-        // the full list in 0.5s. The Room Flow's first emission
-        // reaches the ViewModel on Dispatchers.Main (Robolectric's
-        // paused looper), which waitUntil does not pump — so sync
-        // the way the passing tests do: the repository rows on a
-        // real thread first (the createTemplate test's proven
-        // pattern), then idle the UI and assert the node. The
-        // production code is untouched — this is harness sync
-        // only, and the assert below still fails fast if the
-        // card genuinely never renders.
-        runBlocking {
-            withTimeout(10_000) {
-                repository.observeTemplates(userId)
-                    .first { list -> list.any { it.name == "কাজ" } }
-            }
+        // card to compose before asserting anything. Runs 1184-1186
+        // proved the naive syncs racy in this harness: waitUntil
+        // on the tree timed out 7-8 of 10 tests, and a single
+        // waitForIdle after a repository read did not always deliver
+        // the emission either (8 fast assertExists failures in
+        // 1186). Poll the ViewModel state in real time instead:
+        // each waitForIdle advances the test scheduler (letting the
+        // Main-dispatcher collect run) and each sleep gives the
+        // Room query real IO time. Production code is untouched —
+        // harness sync only. The assert below names which layer
+        // stuck, instead of a bare 10s timeout: an empty state
+        // means the Flow never delivered; a full state with no
+        // node means the card never composed.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline &&
+            viewModel.templates.value.none { it.name == "কাজ" }) {
+            composeRule.waitForIdle()
+            Thread.sleep(50)
         }
+        assertTrue(
+            "templates Flow never delivered (state=" +
+                viewModel.templates.value.map { it.name } + ")",
+            viewModel.templates.value.any { it.name == "কাজ" }
+        )
         composeRule.waitForIdle()
         composeRule.onNodeWithText("কাজ").assertExists()
     }

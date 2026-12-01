@@ -151,9 +151,17 @@ class S14SmokeTest {
         // physics (a swipe's start position decides what scrolls, and
         // LazyColumn uncomposes items that leave the viewport, so check
         // each card's contents before scrolling past it).
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("কাজ")
-                .fetchSemanticsNodes().isNotEmpty()
+        // Design fix 15 — same render race as TemplatesScreenTest
+        // (runs 1184-1186): waitUntil on the tree timed out while
+        // the list demonstrably renders in 0.5s. Poll the ViewModel
+        // state in real time instead — each waitForIdle advances the
+        // test scheduler and each sleep gives the Room query real
+        // IO time. Harness sync only.
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline &&
+            templatesViewModel.templates.value.none { it.name == "কাজ" }) {
+            composeRule.waitForIdle()
+            Thread.sleep(50)
         }
         composeRule.onNodeWithText("কাজ").assertIsDisplayed()
         composeRule.onNodeWithTag("templates_list").performScrollToIndex(1)
