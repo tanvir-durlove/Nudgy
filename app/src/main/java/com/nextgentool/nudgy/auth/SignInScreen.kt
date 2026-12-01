@@ -202,7 +202,7 @@ fun SignInScreen(
                     Row(
                         modifier = Modifier.fillMaxSize(),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        horizontalArrangement = Arrangement.Center
                     ) {
                         if (isLoading) {
                             CircularProgressIndicator(
