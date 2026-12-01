@@ -25,6 +25,7 @@ import com.nextgentool.nudgy.domain.model.TemplateDraft
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -101,32 +102,28 @@ class TemplatesScreenTest {
             TemplatesScreen(onBack = {}, viewModel = viewModel)
         }
         // The built-ins arrive via the Flow — wait for the first
-        // card to compose before asserting anything.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("কাজ")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-    }
-
-    // TEMPORARY DIAGNOSTIC for the run-1184 render timeouts (8 of 10
-    // tests timing out in renderTemplates' waitUntil, while the same
-    // harness passes on the base branch). Dumps the three layers so
-    // the next run shows WHERE it sticks: the ViewModel state, the
-    // semantics tree, and the repository itself. REMOVE once the
-    // cause is known — it is not a product test.
-    @Test
-    fun `diagnostic dump templates state after render`() {
-        composeRule.setContent {
-            TemplatesScreen(onBack = {}, viewModel = viewModel)
+        // card to compose before asserting anything. Do NOT wait
+        // on the semantics tree with waitUntil here: runs 1184
+        // (attempts 1-2) and 1185 timed out 7-8 of 10 tests at
+        // that exact wait, while a waitForIdle + state dump
+        // (DIAG-15, run 1185) proved the same render delivers
+        // the full list in 0.5s. The Room Flow's first emission
+        // reaches the ViewModel on Dispatchers.Main (Robolectric's
+        // paused looper), which waitUntil does not pump — so sync
+        // the way the passing tests do: the repository rows on a
+        // real thread first (the createTemplate test's proven
+        // pattern), then idle the UI and assert the node. The
+        // production code is untouched — this is harness sync
+        // only, and the assert below still fails fast if the
+        // card genuinely never renders.
+        runBlocking {
+            withTimeout(10_000) {
+                repository.observeTemplates(userId)
+                    .first { list -> list.any { it.name == "কাজ" } }
+            }
         }
         composeRule.waitForIdle()
-        println("DIAG-15 state=" + viewModel.templates.value.map { it.name })
-        println(
-            "DIAG-15 nodes=" +
-                composeRule.onAllNodesWithText("কাজ").fetchSemanticsNodes().size
-        )
-        val inRepo = runBlocking { repository.observeTemplates(userId).first() }
-        println("DIAG-15 repo=" + inRepo.map { it.name })
+        composeRule.onNodeWithText("কাজ").assertExists()
     }
 
     @Test
