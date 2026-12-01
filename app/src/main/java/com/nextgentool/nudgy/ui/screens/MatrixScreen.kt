@@ -43,9 +43,10 @@ import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
  * ORPHANED since Sprint 7 Q3(a) removed the List/Board/Matrix switcher
  * from Today — TodayScreen's KDoc said "Matrix gets its own screen
  * later in the sprint". This screen is that host: backbar + the
- * prototype-verbatim intro + the existing component full-width. The
- * component, the use case and the ViewModel are untouched (design-only
- * apart from this wrapper + the nav route).
+ * prototype-verbatim intro + the existing component full-width.
+ * Design fix 8 changed the quad headers (prototype labels, no
+ * caption or count) and the quadrant enum's labels — design-only;
+ * the drag/move/toggle behaviour and the ViewModel are untouched.
  *
  * Item scope — ALL tasks (TasksViewModel.uiState.items, default empty
  * filter), NOT My Day only. The My Day scope was an artifact of the
@@ -63,17 +64,7 @@ import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
  * "the detail sheet lives on the Tasks screen" — that reasoning
  * still holds, so the sheet is NOT duplicated here.
  *
- * Disclosed deviations from the prototype (forced by the no-touch
- * rule on the component):
- * - Quad headers keep the component's established labels ("Do first"
- *   / "Schedule" / "Delegate" / "Eliminate" with captions "Urgent ·
- *   Important" etc.) instead of the prototype's "URGENT + IMPORTANT"
- *   wording — the urgency/importance information is present in the
- *   captions, and changing the labels would mean touching
- *   EisenhowerMatrix.kt / the use case.
- * - No "Good candidates to drop or delegate." line under the NEITHER
- *   quad — the component renders "No tasks here" when a quad is
- *   empty; adding the line would also mean touching the component.
+ * Disclosed deviations from the prototype:
  * - The screen scrolls (Focus pattern): backbar + intro + the 560dp
  *   matrix exceed short viewports. The matrix drag is long-press
  *   based and resolves targets from localToRoot / boundsInRoot, which

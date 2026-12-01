@@ -237,6 +237,13 @@
     <string name="widget_tap_behaviour">ট্যাপ করলে যা হয়</string>
     <string name="widget_tap_behaviour_desc">এজেন্ডা Today খোলে; + Chat খোলে</string>
 
+    <!-- Matrix quad headers (design fix 8) -->
+    <string name="matrix_quadrant_q1">জরুরি + গুরুত্বপূর্ণ</string>
+    <string name="matrix_quadrant_q2">গুরুত্বপূর্ণ, জরুরি নয়</string>
+    <string name="matrix_quadrant_q3">জরুরি, গুরুত্বপূর্ণ নয়</string>
+    <string name="matrix_quadrant_q4">কোনোটিই নয়</string>
+    <string name="matrix_neither_note">বাদ দেওয়া বা অন্য কাউকে দেওয়ার ভালো প্রার্থী।</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Nudgy আনলক করুন</string>
     <string name="app_lock_subtitle">অ্যাপটি খুলতে আপনার ফিঙ্গারপ্রিন্ট, মুখ অথবা ডিভাইসের PIN ব্যবহার করুন</string>

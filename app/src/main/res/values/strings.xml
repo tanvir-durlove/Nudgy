@@ -259,6 +259,13 @@
     <string name="widget_tap_behaviour">Tap behaviour</string>
     <string name="widget_tap_behaviour_desc">Agenda opens Today; + opens Chat</string>
 
+    <!-- Matrix quad headers (design fix 8) -->
+    <string name="matrix_quadrant_q1">URGENT + IMPORTANT</string>
+    <string name="matrix_quadrant_q2">IMPORTANT, NOT URGENT</string>
+    <string name="matrix_quadrant_q3">URGENT, NOT IMPORTANT</string>
+    <string name="matrix_quadrant_q4">NEITHER</string>
+    <string name="matrix_neither_note">Good candidates to drop or delegate.</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Unlock Nudgy</string>
     <string name="app_lock_subtitle">Use your fingerprint, face or device PIN to open the app</string>

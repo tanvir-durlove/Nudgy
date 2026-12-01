@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -99,18 +98,29 @@ class EisenhowerMatrixTest {
     }
 
     @Test
-    fun `each task renders in its quadrant with the right count`() {
+    fun `each task renders in its quadrant under the prototype headers`() {
         setMatrixContent()
 
         composeRule.onNodeWithTag("eisenhower_matrix").assertExists()
-        composeRule.onNodeWithText("Do first").assertExists()
-        composeRule.onNodeWithText("Schedule").assertExists()
-        composeRule.onNodeWithText("Delegate").assertExists()
-        composeRule.onNodeWithText("Eliminate").assertExists()
-        composeRule.onNodeWithTag("matrix_count_Q1").assertTextEquals("1")
-        composeRule.onNodeWithTag("matrix_count_Q2").assertTextEquals("1")
-        composeRule.onNodeWithTag("matrix_count_Q3").assertTextEquals("1")
-        composeRule.onNodeWithTag("matrix_count_Q4").assertTextEquals("1")
+        composeRule.onNodeWithText("URGENT + IMPORTANT").assertExists()
+        composeRule.onNodeWithText("IMPORTANT, NOT URGENT").assertExists()
+        composeRule.onNodeWithText("URGENT, NOT IMPORTANT").assertExists()
+        composeRule.onNodeWithText("NEITHER").assertExists()
+        // The old labels, captions and counts are gone (design fix 8).
+        composeRule.onNodeWithText("Do first").assertDoesNotExist()
+        composeRule.onNodeWithText("Schedule").assertDoesNotExist()
+        composeRule.onNodeWithText("Delegate").assertDoesNotExist()
+        composeRule.onNodeWithText("Eliminate").assertDoesNotExist()
+        composeRule.onNodeWithText("Urgent · Important").assertDoesNotExist()
+        composeRule.onNodeWithText("Not urgent · Important").assertDoesNotExist()
+        composeRule.onNodeWithText("Urgent · Not important").assertDoesNotExist()
+        composeRule.onNodeWithText("Not urgent · Not important").assertDoesNotExist()
+        composeRule.onNodeWithTag("matrix_count_Q1").assertDoesNotExist()
+        composeRule.onNodeWithTag("matrix_count_Q2").assertDoesNotExist()
+        composeRule.onNodeWithTag("matrix_count_Q3").assertDoesNotExist()
+        composeRule.onNodeWithTag("matrix_count_Q4").assertDoesNotExist()
+        // The NEITHER quad's prototype line shows with items present.
+        composeRule.onNodeWithText("Good candidates to drop or delegate.").assertExists()
         composeRule.onNodeWithTag("matrix_card_a").assertExists()
         composeRule.onNodeWithTag("matrix_card_b").assertExists()
         composeRule.onNodeWithTag("matrix_card_c").assertExists()
@@ -118,7 +128,7 @@ class EisenhowerMatrixTest {
     }
 
     @Test
-    fun `an empty matrix shows four empty quadrants`() {
+    fun `an empty matrix shows four empty quadrants with the neither note`() {
         composeRule.setContent {
             Box(modifier = Modifier.fillMaxSize()) {
                 EisenhowerMatrix(
@@ -130,8 +140,13 @@ class EisenhowerMatrixTest {
             }
         }
 
-        composeRule.onNodeWithTag("matrix_count_Q1").assertTextEquals("0")
-        composeRule.onNodeWithTag("matrix_count_Q4").assertTextEquals("0")
+        composeRule.onNodeWithText("URGENT + IMPORTANT").assertExists()
+        composeRule.onNodeWithText("NEITHER").assertExists()
+        composeRule.onNodeWithTag("matrix_count_Q1").assertDoesNotExist()
+        composeRule.onNodeWithTag("matrix_count_Q4").assertDoesNotExist()
+        // The NEITHER line is a description of the quad, so it shows
+        // on an empty quad too.
+        composeRule.onNodeWithText("Good candidates to drop or delegate.").assertExists()
         composeRule.onAllNodesWithText("No tasks here").fetchSemanticsNodes().let {
             assertEquals(4, it.size)
         }
