@@ -99,23 +99,28 @@ class TemplatesScreenTest {
     }
 
     private fun renderTemplates() {
-        composeRule.setContent {
-            TemplatesScreen(onBack = {}, viewModel = viewModel)
+        // The built-ins arrive via the Flow — warm the Room Flow
+        // path in real time first, then render a FRESH ViewModel
+        // (the createTemplate test's proven pattern: it passes in
+        // every run, while the setUp ViewModel's first render
+        // stalls in most tests). A fresh Flow collection is slow
+        // the first time; once the rows have been observed, the
+        // fresh ViewModel's initial collection lands during
+        // setContent. The setUp ViewModel stays owned by the store
+        // (tearDown cancels it); no test touches it after this
+        // render — every interaction goes through the UI, which
+        // uses the fresh ViewModel below. The pump after setContent
+        // is only a safety net. Production code is untouched —
+        // harness sync only.
+        runBlocking {
+            repository.observeTemplates(userId)
+                .first { list -> list.any { it.name == "কাজ" } }
         }
-        // The built-ins arrive via the Flow — wait for the first
-        // card to compose before asserting anything. Runs 1184-1189
-        // proved every compose-clock sync racy here: waitUntil on
-        // the tree timed out, a single waitForIdle fast-failed,
-        // polling the ViewModel state fast-failed (run 1187 showed
-        // the state full while the card was still absent), and a
-        // waitForIdle + sleep loop spun the full 10s without the
-        // node ever appearing. The cause is the paused Main looper:
-        // the ViewModel's collect resumes on Dispatchers.Main after
-        // its Room IO hops, and neither waitUntil nor waitForIdle
-        // pumps that looper. The established fix is PlanScreenTest's
-        // pumpMainLooperUntil — idle the looper between short
-        // sleeps until the tree shows the card. Production code is
-        // untouched — harness sync only.
+        val freshViewModel = TemplatesViewModel(repository)
+        viewModelStore.put("templates-fresh", freshViewModel)
+        composeRule.setContent {
+            TemplatesScreen(onBack = {}, viewModel = freshViewModel)
+        }
         pumpMainLooperUntil {
             composeRule.onAllNodesWithText("কাজ")
                 .fetchSemanticsNodes().isNotEmpty()
@@ -129,11 +134,10 @@ class TemplatesScreenTest {
      * Dispatchers.Main after its IO hops, and a waitUntil whose
      * condition never touches the Compose tree does not pump the
      * looper, so the coroutine stalls until the timeout. Idling
-     * the looper between short sleeps drives it to completion —
-     * and waitForIdle after each idle runs the recomposition the
-     * state update scheduled (the looper alone updates the state
-     * but does not advance the recomposer, so the node still does
-     * not appear — runs 1184-1190).
+     * the looper between short sleeps drives it to completion.
+     * (Do NOT add waitForIdle here — run 1191 proved each call
+     * blocks long enough to starve the loop of looper idles and
+     * made the failures worse, 6 -> 9.)
      */
     private fun pumpMainLooperUntil(
         timeoutMillis: Long = 10_000,
@@ -142,12 +146,10 @@ class TemplatesScreenTest {
         val deadline = System.currentTimeMillis() + timeoutMillis
         while (System.currentTimeMillis() < deadline) {
             Shadows.shadowOf(Looper.getMainLooper()).idle()
-            composeRule.waitForIdle()
             if (condition()) return
             Thread.sleep(50)
         }
         Shadows.shadowOf(Looper.getMainLooper()).idle()
-        composeRule.waitForIdle()
         assertTrue(condition())
     }
 
