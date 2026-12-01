@@ -69,7 +69,6 @@ class TemplatesScreenTest {
 
     private lateinit var db: NudgyDatabase
     private lateinit var repository: TaskRepository
-    private lateinit var viewModel: TemplatesViewModel
     // Owns the ViewModels so tearDown can cancel their scopes before
     // the DB closes (same leak as DarkThemeTest, 2026-11-21).
     private val viewModelStore = ViewModelStore()
@@ -84,8 +83,11 @@ class TemplatesScreenTest {
             .build()
         repository = TaskRepository(context, db)
         runBlocking { repository.seedBuiltInTemplates(userId) }
-        viewModel = TemplatesViewModel(repository)
-        viewModelStore.put("templates", viewModel)
+        // No ViewModel is built here: renderTemplates builds a fresh
+        // one per test (run 1192), and the createTemplate test builds
+        // its own. One live ViewModel per test keeps only one
+        // never-ending Room Flow collection on the shared IO pool —
+        // two (setUp + fresh) stalled the last tests of the class.
     }
 
     @After
@@ -106,12 +108,8 @@ class TemplatesScreenTest {
         // stalls in most tests). A fresh Flow collection is slow
         // the first time; once the rows have been observed, the
         // fresh ViewModel's initial collection lands during
-        // setContent. The setUp ViewModel stays owned by the store
-        // (tearDown cancels it); no test touches it after this
-        // render — every interaction goes through the UI, which
-        // uses the fresh ViewModel below. The pump after setContent
-        // is only a safety net. Production code is untouched —
-        // harness sync only.
+        // setContent. The pump after setContent is only a safety
+        // net. Production code is untouched — harness sync only.
         runBlocking {
             repository.observeTemplates(userId)
                 .first { list -> list.any { it.name == "কাজ" } }
@@ -262,6 +260,10 @@ class TemplatesScreenTest {
     // device test — not a product defect.
     @Test
     fun `createTemplate through the ViewModel inserts the template`() {
+        // Own ViewModel for this test (setUp builds none since run
+        // 1192 — one live ViewModel per test).
+        val viewModel = TemplatesViewModel(repository)
+            .also { viewModelStore.put("templates", it) }
         viewModel.createTemplate(
             "Direct call",
             listOf(TemplateDraft(title = "Do a thing"))
@@ -347,10 +349,12 @@ class TemplatesScreenTest {
                 .fetchSemanticsNodes().size >= 5
         }
         // Subtask line + estimate; the "•" bullet prefix is gone.
+        // The row estimate uses the shared formatter ("30m", not
+        // "30 min" — the same "1h 50m" format as the Total chip).
         composeRule.onNodeWithText("Subtasks: Drink water · Freshen up")
             .assertExists()
         assertTrue(
-            composeRule.onAllNodesWithText("30 min")
+            composeRule.onAllNodesWithText("30m")
                 .fetchSemanticsNodes().isNotEmpty()
         )
         composeRule.onNodeWithText("• Morning routine").assertDoesNotExist()

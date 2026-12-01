@@ -28,6 +28,7 @@ import com.nextgentool.nudgy.ui.components.TaskDetailSheet
 import com.nextgentool.nudgy.ui.viewmodel.TaskDetailState
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -159,6 +160,15 @@ class S14SmokeTest {
     @Test
     fun `Templates screen renders the 3 seeded built-ins, read-only`() {
         runBlocking { repository.seedBuiltInTemplates(userId) }
+        // Warm the Room Flow path in real time before building the
+        // ViewModel (the TemplatesScreenTest pattern, run 1192): a
+        // fresh Flow collection is slow the first time; once the
+        // rows have been observed, the ViewModel's initial
+        // collection lands during setContent.
+        runBlocking {
+            repository.observeTemplates(userId)
+                .first { list -> list.any { it.name == "কাজ" } }
+        }
         // S4-1 round 9 — this ViewModel MUST be owned by the store:
         // its init launches a never-ending observeTemplates Flow
         // collection in viewModelScope. Constructed bare, its scope was
