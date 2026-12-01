@@ -46,11 +46,15 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
@@ -280,24 +284,15 @@ private fun MatrixQuadrant(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = quadrant.label,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NudgyCharcoal,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = "${items.size}",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted,
-                    modifier = Modifier.testTag("matrix_count_${quadrant.name}")
-                )
-            }
+            // Design fix 8 — prototype h4: 12.5sp Bold, .02em tracking,
+            // no caption, no count.
             Text(
-                text = quadrant.caption,
-                style = MaterialTheme.typography.bodySmall,
-                color = NudgyMuted
+                text = stringResource(quadrant.labelRes),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 0.02.em,
+                color = NudgyCharcoal,
+                modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(8.dp))
             Column(
@@ -328,6 +323,17 @@ private fun MatrixQuadrant(
                         )
                     }
                 }
+            }
+            // Design fix 8 — the NEITHER quad's prototype line, always
+            // shown: a description of the quad, items or no items.
+            if (quadrant == EisenhowerQuadrant.Q4) {
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.matrix_neither_note),
+                    fontSize = 12.sp,
+                    color = NudgyMuted,
+                    modifier = Modifier.testTag("matrix_neither_note")
+                )
             }
         }
     }

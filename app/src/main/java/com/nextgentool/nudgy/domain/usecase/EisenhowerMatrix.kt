@@ -1,5 +1,7 @@
 package com.nextgentool.nudgy.domain.usecase
 
+import androidx.annotation.StringRes
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.TaskRepository
@@ -23,11 +25,12 @@ import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
  *
  * Everything here is pure — unit-tested without Compose or Room.
  */
-enum class EisenhowerQuadrant(val label: String, val caption: String) {
-    Q1("Do first", "Urgent · Important"),
-    Q2("Schedule", "Not urgent · Important"),
-    Q3("Delegate", "Urgent · Not important"),
-    Q4("Eliminate", "Not urgent · Not important")
+/** Quadrant headers — the prototype's wording (design fix 8). */
+enum class EisenhowerQuadrant(@StringRes val labelRes: Int) {
+    Q1(R.string.matrix_quadrant_q1),
+    Q2(R.string.matrix_quadrant_q2),
+    Q3(R.string.matrix_quadrant_q3),
+    Q4(R.string.matrix_quadrant_q4)
 }
 
 /** The priority + due date a quadrant move writes (spec §6). */
