@@ -21,6 +21,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.usecase.AddSubtaskUseCase
 import com.nextgentool.nudgy.domain.usecase.CreateTaskUseCase
@@ -151,7 +152,12 @@ class TasksScreenSmokeTest {
         val doneId = seedTask("Done task")
         runBlocking {
             val done = repository.getAllTasksOnce(userId).first { it.id == doneId }
-            repository.updateTask(done.copy(isCompleted = true))
+            // The repository invariant (TaskRepository.updateTask):
+            // status and isCompleted are derived from each other —
+            // isCompleted alone is resolved back to false. The status
+            // must go to DONE too (the same pattern GroupRepositoryTest
+            // uses when it seeds a completed task).
+            repository.updateTask(done.copy(isCompleted = true, status = TaskStatus.DONE))
         }
         renderTasks()
         composeRule.onNodeWithText("Active task").assertExists()
