@@ -1276,7 +1276,13 @@ private fun Modifier.dashedBorder(color: Color, cornerRadius: Dp, strokeWidth: D
 @Composable
 fun WeeklyReviewCard(
     review: com.nextgentool.nudgy.domain.usecase.WeeklyReview,
-    stats: com.nextgentool.nudgy.domain.usecase.WeeklyReviewStats? = null
+    stats: com.nextgentool.nudgy.domain.usecase.WeeklyReviewStats? = null,
+    // Design fix 9 — the Stats screen has its own "Weekly review"
+    // sec-title above this card, so it hides the card's header row
+    // (showHeader = false) instead of showing the heading twice.
+    // The Weekly Review screen keeps the default: its title lives
+    // in this card.
+    showHeader: Boolean = true
 ) {
     Surface(
         modifier = Modifier
@@ -1290,18 +1296,20 @@ fun WeeklyReviewCard(
             modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = "Weekly review",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NudgyCharcoal,
-                    modifier = Modifier.weight(1f)
-                )
-                Text(
-                    text = review.weekLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted
-                )
+            if (showHeader) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "Weekly review",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = NudgyCharcoal,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = review.weekLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NudgyMuted
+                    )
+                }
             }
             Text(
                 text = "What finished, what was missed, what slipped this week.",

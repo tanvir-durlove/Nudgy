@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.ui.screens
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import com.nextgentool.nudgy.data.local.entity.HabitEntity
@@ -143,11 +144,37 @@ class StatsScreenTest {
 
         composeRule.onNodeWithTag("stats_backbar").assertExists()
         composeRule.onNodeWithText("Statistics").assertExists()
-        // 4 finished, 1 missed, 2 carried; rate 4 / (4 + 1) = 80%.
-        assertValue("stats_done_value", "4")
-        assertValue("stats_missed_value", "1")
-        assertValue("stats_carried_value", "2")
+        // Prototype statgrid (design fix 9): 4 finished, best streak
+        // 12 days (Read 20 minutes), 380 focus minutes = 6h 20m;
+        // rate 4 / (4 + 1) = 80%.
+        assertValue("stats_completed_value", "4")
+        composeRule.onNodeWithText("Completed this week").assertExists()
+        assertValue("stats_streak_value", "12 days")
+        composeRule.onNodeWithText("Best streak · Read 20 minutes").assertExists()
+        assertValue("stats_focus_value", "6h 20m")
+        composeRule.onNodeWithText("Focus minutes this week").assertExists()
         assertValue("stats_rate_value", "80%")
+        composeRule.onNodeWithText("Completion rate").assertExists()
+        // The old This-week labels and tags are gone. "Missed"
+        // survives only as the review card's section title.
+        composeRule.onNodeWithText("Done this week").assertDoesNotExist()
+        composeRule.onNodeWithText("Carried over").assertDoesNotExist()
+        composeRule.onNodeWithTag("stats_done").assertDoesNotExist()
+        composeRule.onNodeWithTag("stats_missed").assertDoesNotExist()
+        composeRule.onNodeWithTag("stats_carried").assertDoesNotExist()
+        assertEquals(1, composeRule.onAllNodesWithText("Missed").fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun `weekly review heading appears exactly once`() {
+        setStatsContent()
+
+        // Design fix 9 — the screen's sec-title is the only heading;
+        // the card's own header row is hidden (showHeader = false).
+        assertEquals(
+            1,
+            composeRule.onAllNodesWithText("Weekly review").fetchSemanticsNodes().size
+        )
     }
 
     @Test

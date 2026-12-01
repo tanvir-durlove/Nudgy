@@ -244,6 +244,13 @@
     <string name="matrix_quadrant_q4">কোনোটিই নয়</string>
     <string name="matrix_neither_note">বাদ দেওয়া বা অন্য কাউকে দেওয়ার ভালো প্রার্থী।</string>
 
+    <!-- Stats statboxes (design fix 9) -->
+    <string name="stats_completed_this_week">এই সপ্তাহে সম্পন্ন</string>
+    <string name="stats_best_streak">সেরা স্ট্রিক</string>
+    <string name="stats_best_streak_habit">সেরা স্ট্রিক · %1$s</string>
+    <string name="stats_focus_minutes_this_week">এই সপ্তাহের ফোকাস মিনিট</string>
+    <string name="stats_completion_rate">সম্পন্নের হার</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Nudgy আনলক করুন</string>
     <string name="app_lock_subtitle">অ্যাপটি খুলতে আপনার ফিঙ্গারপ্রিন্ট, মুখ অথবা ডিভাইসের PIN ব্যবহার করুন</string>
