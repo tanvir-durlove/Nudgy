@@ -29,12 +29,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.domain.usecase.WeeklyReview
 import com.nextgentool.nudgy.domain.usecase.WeeklyReviewStats
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
@@ -62,13 +64,15 @@ import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
  * the prototype; the Weekly Review screen itself is still reachable
  * from the Settings "Weekly review" row.
  *
- * Statboxes — Today's This-week numbers, per the brief (done /
- * missed / carried over / completion rate, the same arithmetic as
- * TodayScreen: finished over finished + missed). The prototype's
- * statgrid instead showed "Best streak · Reading" and "Focus minutes
- * this week" — those values are NOT lost: they live in the Weekly
- * review card (focus minutes, best streaks) and the Streaks card
- * below.
+ * Statboxes — the prototype's statgrid (design fix 9): completed
+ * this week, the best streak (with its habit's name), focus
+ * minutes this week, and the completion rate. The Sprint 7 KDoc
+ * used to keep Today's This-week numbers here (done / missed /
+ * carried over) and argued the streak/focus values "live in the
+ * Weekly review card and the Streaks card" — fix 9 supersedes
+ * that: the statgrid shows the prototype's four. The values are
+ * all real data: the best-streak habit is the maxBy currentStreak
+ * of `stats.habits` (a pure derivation, no new data source).
  *
  * Bar chart — built from existing data only: [completedPerDay] groups
  * the review's finished tasks by weekday from completedAtEpochMillis
@@ -78,7 +82,9 @@ import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
  *
  * Weekly review card — [WeeklyReviewCard] reused as-is (the same card
  * the Weekly Review screen shows), so the two screens can never
- * disagree.
+ * disagree. Design fix 9 passes showHeader = false: the screen's
+ * own sec-title above is the one "Weekly review" heading — the
+ * card's header row would double it.
  *
  * The wrapper owns the ViewModel; [StatsScreenContent] is pure state
  * so the screen test renders it without Hilt or Room (Focus pattern).
@@ -146,34 +152,45 @@ fun StatsScreenContent(
             )
         } else {
             Spacer(modifier = Modifier.height(8.dp))
-            // 4 statboxes — Today's This-week numbers (see KDoc).
+            // 4 statboxes — the prototype's statgrid (design fix 9):
+            // completed this week, best streak (with its habit),
+            // focus minutes this week, completion rate.
             val total = review.finished.size + review.missed.size
             val rate = if (total == 0) 0 else review.finished.size * 100 / total
+            val bestStreakHabit = stats?.habits?.maxByOrNull { it.currentStreak }
+            val bestStreakLabel = if (bestStreakHabit == null) {
+                stringResource(R.string.stats_best_streak)
+            } else {
+                stringResource(
+                    R.string.stats_best_streak_habit,
+                    bestStreakHabit.habit.title
+                )
+            }
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatsBox(
                         value = "${review.finished.size}",
-                        label = "Done this week",
-                        testTag = "stats_done",
+                        label = stringResource(R.string.stats_completed_this_week),
+                        testTag = "stats_completed",
                         modifier = Modifier.weight(1f)
                     )
                     StatsBox(
-                        value = "${review.missed.size}",
-                        label = "Missed",
-                        testTag = "stats_missed",
+                        value = streakDaysLabel(bestStreakHabit?.currentStreak ?: 0),
+                        label = bestStreakLabel,
+                        testTag = "stats_streak",
                         modifier = Modifier.weight(1f)
                     )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatsBox(
-                        value = "${review.slipped.size}",
-                        label = "Carried over",
-                        testTag = "stats_carried",
+                        value = formatMinutes(stats?.focusMinutesThisWeek ?: 0),
+                        label = stringResource(R.string.stats_focus_minutes_this_week),
+                        testTag = "stats_focus",
                         modifier = Modifier.weight(1f)
                     )
                     StatsBox(
                         value = "$rate%",
-                        label = "Completion rate",
+                        label = stringResource(R.string.stats_completion_rate),
                         testTag = "stats_rate",
                         modifier = Modifier.weight(1f)
                     )
@@ -190,7 +207,7 @@ fun StatsScreenContent(
                     color = NudgyCharcoal
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                WeeklyReviewCard(review = review, stats = stats)
+                WeeklyReviewCard(review = review, stats = stats, showHeader = false)
             }
             Spacer(modifier = Modifier.height(16.dp))
             StreaksCard(stats = stats)
@@ -216,7 +233,7 @@ private fun StatsBox(
         Column(modifier = Modifier.padding(13.dp)) {
             Text(
                 text = value,
-                fontSize = 22.sp,
+                fontSize = 26.sp,
                 fontWeight = FontWeight.Black,
                 color = NudgyCharcoal,
                 modifier = Modifier.testTag("${testTag}_value")

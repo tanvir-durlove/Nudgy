@@ -266,6 +266,13 @@
     <string name="matrix_quadrant_q4">NEITHER</string>
     <string name="matrix_neither_note">Good candidates to drop or delegate.</string>
 
+    <!-- Stats statboxes (design fix 9) -->
+    <string name="stats_completed_this_week">Completed this week</string>
+    <string name="stats_best_streak">Best streak</string>
+    <string name="stats_best_streak_habit">Best streak · %1$s</string>
+    <string name="stats_focus_minutes_this_week">Focus minutes this week</string>
+    <string name="stats_completion_rate">Completion rate</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Unlock Nudgy</string>
     <string name="app_lock_subtitle">Use your fingerprint, face or device PIN to open the app</string>
