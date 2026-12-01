@@ -108,6 +108,27 @@ class TemplatesScreenTest {
         }
     }
 
+    // TEMPORARY DIAGNOSTIC for the run-1184 render timeouts (8 of 10
+    // tests timing out in renderTemplates' waitUntil, while the same
+    // harness passes on the base branch). Dumps the three layers so
+    // the next run shows WHERE it sticks: the ViewModel state, the
+    // semantics tree, and the repository itself. REMOVE once the
+    // cause is known — it is not a product test.
+    @Test
+    fun `diagnostic dump templates state after render`() {
+        composeRule.setContent {
+            TemplatesScreen(onBack = {}, viewModel = viewModel)
+        }
+        composeRule.waitForIdle()
+        println("DIAG-15 state=" + viewModel.templates.value.map { it.name })
+        println(
+            "DIAG-15 nodes=" +
+                composeRule.onAllNodesWithText("কাজ").fetchSemanticsNodes().size
+        )
+        val inRepo = runBlocking { repository.observeTemplates(userId).first() }
+        println("DIAG-15 repo=" + inRepo.map { it.name })
+    }
+
     @Test
     fun `backbar intro and ghost button render, no FAB`() {
         renderTemplates()
