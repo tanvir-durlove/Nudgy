@@ -284,6 +284,10 @@ fun SignInScreen(
 
                 // Terms line: only "Privacy Policy" is a link (teal,
                 // opens the in-app Privacy screen overlay above).
+                // The gap between the prefix and the link is an
+                // explicit Spacer: a trailing space inside a string
+                // resource is stripped by aapt, so the copy must not
+                // rely on one (the same holds for the bn prefix).
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -296,6 +300,7 @@ fun SignInScreen(
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                         color = NudgyMuted
                     )
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = stringResource(R.string.signin_privacy_policy),
                         style = MaterialTheme.typography.bodySmall.copy(

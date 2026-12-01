@@ -257,7 +257,7 @@
     <string name="signin_continue_google">Google দিয়ে চালিয়ে যাও</string>
     <string name="signin_continue_guest">গেস্ট হিসেবে চালিয়ে যাও</string>
     <string name="signin_guest_note">গেস্টের ডেটা এই ডিভাইসেই থাকে। পরে Settings থেকে Google যুক্ত করতে পারবে।</string>
-    <string name="signin_terms_prefix">চালিয়ে যাওয়ার মানে তুমি আমাদের </string>
+    <string name="signin_terms_prefix">চালিয়ে যাওয়ার মানে তুমি আমাদের</string>
     <string name="signin_privacy_policy">Privacy Policy</string>
     <string name="signin_terms_suffix">-তে সম্মত হচ্ছ।</string>
     <string name="signin_signing_in">সাইন ইন হচ্ছে…</string>

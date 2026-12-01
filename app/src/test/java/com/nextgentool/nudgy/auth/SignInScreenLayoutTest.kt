@@ -63,13 +63,15 @@ class SignInScreenLayoutTest {
         composeRule.onNodeWithText(
             "Guest data stays on this device. You can connect Google later in Settings."
         ).assertExists()
-        composeRule.onNodeWithText("By continuing you agree to the ").assertExists()
+        composeRule.onNodeWithText("By continuing you agree to the").assertExists()
         composeRule.onNodeWithText("Privacy Policy").assertExists()
         // Old copy is gone: the old button label, the divider, the
         // "Terms &" line and the old footnote.
         composeRule.onNodeWithText("Sign in with Google").assertDoesNotExist()
         composeRule.onNodeWithText("Continue as Guest").assertDoesNotExist()
-        composeRule.onNodeWithText("or").assertDoesNotExist()
+        // Exact match: the sub-copy contains "or" as a word, so a
+        // substring search would match the live text, not the divider.
+        composeRule.onNodeWithText("or", substring = false).assertDoesNotExist()
         composeRule.onNodeWithText("Terms & Privacy Policy").assertDoesNotExist()
         composeRule.onNodeWithText(
             "No sign-in needed — your data stays on this device"

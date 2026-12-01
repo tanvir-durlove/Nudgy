@@ -279,7 +279,7 @@
     <string name="signin_continue_google">Continue with Google</string>
     <string name="signin_continue_guest">Continue as guest</string>
     <string name="signin_guest_note">Guest data stays on this device. You can connect Google later in Settings.</string>
-    <string name="signin_terms_prefix">By continuing you agree to the </string>
+    <string name="signin_terms_prefix">By continuing you agree to the</string>
     <string name="signin_privacy_policy">Privacy Policy</string>
     <string name="signin_terms_suffix">.</string>
     <string name="signin_signing_in">Signing in...</string>
