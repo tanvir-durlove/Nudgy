@@ -119,7 +119,7 @@ class TasksScreenDeepLinkTest {
      * longer proves the list loaded). */
     private fun waitForListLoaded() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Search tasks")
+            composeRule.onAllNodesWithText("Search tasks…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }

@@ -195,7 +195,7 @@ class SampleTaskRowTest {
         // search field (the Sprint 7 "list loaded" signal) before
         // scrolling, or the scroll lands on an empty list.
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Search tasks")
+            composeRule.onAllNodesWithText("Search tasks…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("tasks_list").performScrollToIndex(5)

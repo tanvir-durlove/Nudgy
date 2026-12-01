@@ -5,12 +5,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.fetchTextLayoutResult
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
@@ -53,7 +55,7 @@ import org.robolectric.annotation.Config
  * chip labels, a two-pill List | Board seg, and the NEW TASK card as
  * the LAST list item. The quick-add field is therefore composed only
  * after scrolling — the "list loaded" wait uses the search field
- * ("Search tasks", top item), never "Add task". Below-fold assertions
+ * ("Search tasks…", top item), never "Add task". Below-fold assertions
  * use assertExists, and the bottom card is reached with
  * performScrollToIndex (the S14-proven LazyColumn pattern) — never
  * performScrollTo, which hangs this harness on non-lazy scrollables.
@@ -131,9 +133,37 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithTag("tasks_list").performScrollToIndex(5)
         composeRule.onNodeWithTag("quick_add_field").assertIsDisplayed()
         composeRule.onNodeWithTag("quick_add_save_button").assertIsDisplayed()
-        // Design fix 12 (T-1): Today got the prototype's placeholder,
-        // but the Tasks screen keeps "Add task" (K-4 is separate).
-        composeRule.onNodeWithText("Add task").assertIsDisplayed()
+        // Design fix 14 (K-4): the Tasks screen now has the
+        // prototype's placeholder "Task title…" (Today keeps
+        // "Add a task for today…" from fix 12).
+        composeRule.onNodeWithText("Task title…").assertIsDisplayed()
+    }
+
+    @Test
+    fun `completed tasks render inline with no Completed header`() {
+        // Design fix 14 (K-5): the prototype's task list is flat —
+        // done rows sit right after the active ones with no
+        // "Completed (N)" header, still recognisable by the checked
+        // checkbox + strikethrough title.
+        seedTask("Active task")
+        val doneId = seedTask("Done task")
+        runBlocking {
+            val done = repository.getAllTasksOnce(userId).first { it.id == doneId }
+            repository.updateTask(done.copy(isCompleted = true))
+        }
+        renderTasks()
+        composeRule.onNodeWithText("Active task").assertExists()
+        // The done row is the last row (index 5: search, saved views,
+        // filters, seg, active row, done row) — scroll it into view.
+        // The header, if it still existed, would sit at this same
+        // index, so its absence here is meaningful, not below-fold.
+        composeRule.onNodeWithTag("tasks_list").performScrollToIndex(5)
+        composeRule.onNodeWithText("Completed (1)").assertDoesNotExist()
+        composeRule.onNodeWithText("Done task").assertExists()
+        // The completed title is still distinguishable: strikethrough.
+        val decoration = composeRule.onNodeWithText("Done task", useUnmergedTree = true)
+            .fetchTextLayoutResult().layoutInput.style.textDecoration
+        assertEquals(TextDecoration.LineThrough, decoration)
     }
 
     // ---- Sprint 7 — the prototype rebuild (scr-tasks) ----
@@ -143,7 +173,7 @@ class TasksScreenSmokeTest {
     /** The list has loaded (the search field is up). */
     private fun waitForListLoaded() {
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Search tasks")
+            composeRule.onAllNodesWithText("Search tasks…")
                 .fetchSemanticsNodes().isNotEmpty()
         }
     }

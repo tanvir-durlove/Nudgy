@@ -439,14 +439,10 @@ fun TasksScreen(
                     )
                 }
                 if (doneItems.isNotEmpty()) {
-                    item(key = "completed_header") {
-                        Text(
-                            text = stringResource(R.string.tasks_completed, doneItems.size),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = NudgyMuted,
-                            modifier = Modifier.padding(top = 8.dp, start = 4.dp)
-                        )
-                    }
+                    // Design fix 14 (K-5) — the prototype's task list is
+                    // flat: no "Completed (N)" header. Done rows render
+                    // right after the active ones, still recognisable
+                    // by the checked checkbox + strikethrough title.
                     items(doneItems, key = { it.task.id }) { item ->
                         TaskRow(
                             item = item,
@@ -488,6 +484,9 @@ fun TasksScreen(
                             onLastCreatedDue = { viewModel.setLastCreatedDue(it) },
                             onLastCreatedPriority = { viewModel.setLastCreatedPriority(it) },
                             onDismissLastCreated = { viewModel.clearLastCreated() },
+                            // Design fix 14 (K-4) — the prototype's
+                            // NEW TASK placeholder ("Task title…").
+                            placeholder = stringResource(R.string.tasks_new_task_placeholder),
                             showSaveButton = true
                         )
                         Spacer(modifier = Modifier.height(8.dp))
