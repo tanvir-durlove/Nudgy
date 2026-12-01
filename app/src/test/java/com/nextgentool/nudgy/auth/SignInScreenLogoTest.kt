@@ -89,7 +89,7 @@ class SignInScreenLogoTest {
         }
         composeRule.onNodeWithText("Welcome to Nudgy").assertExists()
         composeRule.onNodeWithText(
-            "Sign in to sync your tasks across devices, or start as a guest — everything works offline."
+            "Sign in to sync your tasks across devices,\nor start as a guest — everything works offline."
         ).assertExists()
         // The old mascot hero is gone entirely: headline and chips.
         // (The mascot itself is a bare Canvas with no semantics, so

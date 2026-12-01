@@ -251,6 +251,17 @@
     <string name="stats_focus_minutes_this_week">এই সপ্তাহের ফোকাস মিনিট</string>
     <string name="stats_completion_rate">সম্পন্নের হার</string>
 
+    <!-- Sign-in single column (design fix 10) -->
+    <string name="signin_title">Nudgy-তে স্বাগতম</string>
+    <string name="signin_subtitle">ডিভাইস জুড়ে তোমার টাস্ক সিঙ্ক করতে সাইন ইন করো,\nঅথবা গেস্ট হিসেবে শুরু করো — অফলাইনে সবকিছু চলে।</string>
+    <string name="signin_continue_google">Google দিয়ে চালিয়ে যাও</string>
+    <string name="signin_continue_guest">গেস্ট হিসেবে চালিয়ে যাও</string>
+    <string name="signin_guest_note">গেস্টের ডেটা এই ডিভাইসেই থাকে। পরে Settings থেকে Google যুক্ত করতে পারবে।</string>
+    <string name="signin_terms_prefix">চালিয়ে যাওয়ার মানে তুমি আমাদের </string>
+    <string name="signin_privacy_policy">Privacy Policy</string>
+    <string name="signin_terms_suffix">-তে সম্মত হচ্ছ।</string>
+    <string name="signin_signing_in">সাইন ইন হচ্ছে…</string>
+
     <!-- App lock (S6-6, step 4a) -->
     <string name="app_lock_title">Nudgy আনলক করুন</string>
     <string name="app_lock_subtitle">অ্যাপটি খুলতে আপনার ফিঙ্গারপ্রিন্ট, মুখ অথবা ডিভাইসের PIN ব্যবহার করুন</string>

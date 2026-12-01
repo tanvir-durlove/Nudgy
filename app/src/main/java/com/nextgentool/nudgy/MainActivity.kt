@@ -56,6 +56,37 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /**
+ * Design fix 10 (SI-8) — the first-run launch order, as a pure
+ * decision so it is unit-testable without launching the Activity.
+ * The prototype order is Onboarding → Sign in (scr-onboarding comes
+ * before scr-signin in the prototype file): a fresh install sees
+ * the tutorial first, and only then the sign-in screen. A signed-out
+ * returning user (onboarding already seen) goes straight to Sign in.
+ * Splash and the app lock sit above both gates, unchanged.
+ */
+internal enum class LaunchGate {
+    SPLASH,
+    APP_LOCK,
+    ONBOARDING,
+    SIGN_IN,
+    APP
+}
+
+internal fun resolveLaunchGate(
+    showSplash: Boolean,
+    appLockEnabled: Boolean,
+    unlocked: Boolean,
+    userSignedIn: Boolean,
+    hasSeenOnboarding: Boolean
+): LaunchGate = when {
+    showSplash -> LaunchGate.SPLASH
+    appLockEnabled && !unlocked -> LaunchGate.APP_LOCK
+    !hasSeenOnboarding -> LaunchGate.ONBOARDING
+    !userSignedIn -> LaunchGate.SIGN_IN
+    else -> LaunchGate.APP
+}
+
+/**
  * Sprint 1-0 — the app root is now NudgyApp() (NavHost + bottom nav).
  *
  * The old 1,494-line MainActivity (DI, chat handling, ads, sheets,
@@ -250,13 +281,15 @@ class MainActivity : FragmentActivity() {
             // Sprint 6-1 — the first-run sign-in gate (v1 MainActivity
             // pattern, spec §5): no auth info yet means the carried
             // SignInScreen full-screen — "Warm Welcome", Google button
-            // + a plain "Continue as Guest" button. A returning user
+            // + a plain "Continue as guest" button. A returning user
             // never sees it: AuthManager seeds userState synchronously
             // from the cached Firebase user or the guest flag, so the
             // gate only opens on a truly fresh install (or after a
             // sign-out, when the state goes null again). Signing in or
             // continuing as guest flips the flow and the gate opens
-            // the app with no restart.
+            // the app with no restart. Design fix 10 (SI-8): the
+            // sign-in gate runs AFTER the onboarding gate — see
+            // resolveLaunchGate.
             val user by groupAuth.userState.collectAsState()
             // Sprint 6-3 — the onboarding flag, live from the store
             // (same pattern as themeMode above: a value frozen at
@@ -276,49 +309,66 @@ class MainActivity : FragmentActivity() {
             // The lock prompt is held until the splash finishes
             // (see maybePromptForAppLock), so after ~950ms the
             // lock overlay / sign-in / tutorial / app follows.
-            if (showSplash) {
-                NudgySplashScreen(
-                    onFinished = {
-                        showSplash = false
-                        maybePromptForAppLock()
-                    }
+            // Design fix 10 (SI-8) — the gate order is decided by
+            // resolveLaunchGate: Onboarding BEFORE Sign in.
+            when (
+                resolveLaunchGate(
+                    showSplash = showSplash,
+                    appLockEnabled = appLockEnabled,
+                    unlocked = unlocked,
+                    userSignedIn = user != null,
+                    hasSeenOnboarding = hasSeenOnboarding
                 )
-            } else if (appLockEnabled && !unlocked) {
-                AppLockScreen(onUnlockClick = { promptForAppLock() })
-            } else if (user == null) {
-                val isLoading by authManager.isLoading.collectAsState()
-                val errorMessage by authManager.errorMessage.collectAsState()
-                SignInScreen(
-                    authManager = authManager,
-                    scope = lifecycleScope,
-                    isLoading = isLoading,
-                    errorMessage = errorMessage,
-                    onSignInSuccess = {}
-                )
-            } else if (!hasSeenOnboarding) {
-                // Sprint 6-3 — the first-run tutorial (spec §6): it
-                // shows AFTER the sign-in gate (a guest who continues
-                // as guest sees it too), and only once — finishing or
-                // skipping sets has_seen_onboarding, so the next
-                // launch goes straight to NudgyApp. A returning user
-                // never sees it.
-                val onboardingViewModel: OnboardingViewModel = hiltViewModel()
-                OnboardingScreen(
-                    isReView = false,
-                    onFinish = { includeSamples ->
-                        onboardingViewModel.finish(includeSamples)
-                    }
-                )
-            } else {
-                NudgyApp(
-                    themeMode = themeMode,
-                    openGroupId = openGroupId,
-                    onOpenGroupIdConsumed = { openGroupId = null },
-                    openQuickAdd = openQuickAdd,
-                    onOpenQuickAddConsumed = { openQuickAdd = false },
-                    openTaskId = openTaskId,
-                    onOpenTaskIdConsumed = { openTaskId = null }
-                )
+            ) {
+                LaunchGate.SPLASH -> {
+                    NudgySplashScreen(
+                        onFinished = {
+                            showSplash = false
+                            maybePromptForAppLock()
+                        }
+                    )
+                }
+                LaunchGate.APP_LOCK -> {
+                    AppLockScreen(onUnlockClick = { promptForAppLock() })
+                }
+                LaunchGate.SIGN_IN -> {
+                    val isLoading by authManager.isLoading.collectAsState()
+                    val errorMessage by authManager.errorMessage.collectAsState()
+                    SignInScreen(
+                        authManager = authManager,
+                        scope = lifecycleScope,
+                        isLoading = isLoading,
+                        errorMessage = errorMessage,
+                        onSignInSuccess = {}
+                    )
+                }
+                LaunchGate.ONBOARDING -> {
+                    // Sprint 6-3 — the first-run tutorial (spec §6):
+                    // it shows BEFORE the sign-in gate (design fix 10)
+                    // and only once — finishing or skipping sets
+                    // has_seen_onboarding, so the next launch moves
+                    // on to Sign in (fresh install) or straight to
+                    // NudgyApp (signed-in user). A returning user
+                    // never sees it.
+                    val onboardingViewModel: OnboardingViewModel = hiltViewModel()
+                    OnboardingScreen(
+                        isReView = false,
+                        onFinish = { includeSamples ->
+                            onboardingViewModel.finish(includeSamples)
+                        }
+                    )
+                }
+                LaunchGate.APP -> {
+                    NudgyApp(
+                        themeMode = themeMode,
+                        openGroupId = openGroupId,
+                        onOpenGroupIdConsumed = { openGroupId = null },
+                        openQuickAdd = openQuickAdd,
+                        onOpenQuickAddConsumed = { openQuickAdd = false },
+                        openTaskId = openTaskId,
+                        onOpenTaskIdConsumed = { openTaskId = null }
+                    )
+                }
             }
         }
     }
