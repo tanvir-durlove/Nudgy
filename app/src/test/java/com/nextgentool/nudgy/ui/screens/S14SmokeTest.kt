@@ -152,14 +152,15 @@ class S14SmokeTest {
         // LazyColumn uncomposes items that leave the viewport, so check
         // each card's contents before scrolling past it).
         // Design fix 15 — same render race as TemplatesScreenTest
-        // (runs 1184-1186): waitUntil on the tree timed out while
-        // the list demonstrably renders in 0.5s. Poll the ViewModel
-        // state in real time instead — each waitForIdle advances the
-        // test scheduler and each sleep gives the Room query real
-        // IO time. Harness sync only.
+        // (runs 1184-1187): the Flow delivers but the
+        // recomposition/layout lags, so poll the OBSERVABLE end
+        // state — the first card actually displayed — instead of
+        // the ViewModel state or a waitUntil on the tree. Each
+        // iteration pumps the scheduler (waitForIdle) and gives
+        // the UI real time (sleep). Harness sync only.
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline &&
-            templatesViewModel.templates.value.none { it.name == "কাজ" }) {
+            !composeRule.onNodeWithText("কাজ").isDisplayed()) {
             composeRule.waitForIdle()
             Thread.sleep(50)
         }

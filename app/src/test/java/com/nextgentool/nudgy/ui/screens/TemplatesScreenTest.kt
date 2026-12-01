@@ -101,32 +101,24 @@ class TemplatesScreenTest {
             TemplatesScreen(onBack = {}, viewModel = viewModel)
         }
         // The built-ins arrive via the Flow — wait for the first
-        // card to compose before asserting anything. Runs 1184-1186
+        // card to compose before asserting anything. Runs 1184-1187
         // proved the naive syncs racy in this harness: waitUntil
-        // on the tree timed out 7-8 of 10 tests, and a single
-        // waitForIdle after a repository read did not always deliver
-        // the emission either (8 fast assertExists failures in
-        // 1186). Poll the ViewModel state in real time instead:
-        // each waitForIdle advances the test scheduler (letting the
-        // Main-dispatcher collect run) and each sleep gives the
-        // Room query real IO time. Production code is untouched —
-        // harness sync only. The assert below names which layer
-        // stuck, instead of a bare 10s timeout: an empty state
-        // means the Flow never delivered; a full state with no
-        // node means the card never composed.
+        // on the tree timed out, a single waitForIdle fast-failed,
+        // and polling the ViewModel state also fast-failed — run
+        // 1187's distinguishing assert showed the STATE is full
+        // while the card is still absent from the tree. The Flow
+        // delivers; the recomposition/layout lags behind it. So
+        // poll the OBSERVABLE end state instead: the first card
+        // actually displayed. Each iteration pumps the scheduler
+        // (waitForIdle) and gives the UI real time (sleep).
+        // Production code is untouched — harness sync only.
         val deadline = System.currentTimeMillis() + 10_000
         while (System.currentTimeMillis() < deadline &&
-            viewModel.templates.value.none { it.name == "কাজ" }) {
+            !composeRule.onNodeWithText("কাজ").isDisplayed()) {
             composeRule.waitForIdle()
             Thread.sleep(50)
         }
-        assertTrue(
-            "templates Flow never delivered (state=" +
-                viewModel.templates.value.map { it.name } + ")",
-            viewModel.templates.value.any { it.name == "কাজ" }
-        )
-        composeRule.waitForIdle()
-        composeRule.onNodeWithText("কাজ").assertExists()
+        composeRule.onNodeWithText("কাজ").assertIsDisplayed()
     }
 
     @Test
