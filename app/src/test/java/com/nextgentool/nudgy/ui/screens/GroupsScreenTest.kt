@@ -370,9 +370,15 @@ class GroupsScreenTest {
         }
 
         composeRule.onNodeWithText("Ayesha").assertIsDisplayed()
-        composeRule.onNodeWithText("Tanvir").assertIsDisplayed()
+        // Design fix 20 (GD-4) — the 44dp avatar made each member row
+        // 4dp taller, so the second row (Tanvir) now sits on the fold
+        // edge of the harness viewport: assertExists, like the
+        // below-fold placeholder below — the row renders, its
+        // visibility is scroll-position, and the avatar size itself is
+        // locked in by the bounds test below.
+        composeRule.onNodeWithText("Tanvir").assertExists()
         composeRule.onNodeWithText("Creator").assertIsDisplayed()
-        composeRule.onNodeWithText("You").assertIsDisplayed()
+        composeRule.onNodeWithText("You").assertExists()
         // The placeholder sits at the bottom of the scrollable detail,
         // below the fold in the harness viewport — assertExists, not
         // assertIsDisplayed (the below-fold lesson from the board tests).
@@ -1602,16 +1608,18 @@ class GroupsScreenTest {
         // The meta node is exactly the formatted date — no "Due" prefix.
         composeRule.onNodeWithText(expectedMeta).assertExists()
         composeRule.onNodeWithText("Due", substring = true).assertDoesNotExist()
-        // The assignee is its own Text node, after the meta in
-        // traversal order — not folded into the meta line.
-        val texts = traversalTexts()
-        val metaIndex = texts.indexOfFirst { it.contains(expectedMeta) }
-        val assigneeIndex = texts.indexOfFirst { it.contains("Assigned to Tanvir") }
-        assertTrue("meta should render", metaIndex >= 0)
-        assertTrue("assignee should render", assigneeIndex >= 0)
+        // The assignee is a separate Text, not folded into the meta
+        // string — but the row merges its descendants into one semantics
+        // node, so a traversal-index proof cannot separate them (both
+        // read at the same index). Instead read that node's Text list:
+        // merging concatenates the children's lists, so the two Texts
+        // stay separate elements.
+        val metaNode = composeRule.onNodeWithText(expectedMeta).fetchSemanticsNode()
+        val nodeTexts = metaNode.config[SemanticsProperties.Text].map { it.text }
+        assertTrue("meta should be its own text element", nodeTexts.contains(expectedMeta))
         assertTrue(
-            "assignee ($assigneeIndex) should be a separate node after the meta ($metaIndex)",
-            assigneeIndex > metaIndex
+            "assignee should be its own text element",
+            nodeTexts.contains("Assigned to Tanvir")
         )
     }
 
