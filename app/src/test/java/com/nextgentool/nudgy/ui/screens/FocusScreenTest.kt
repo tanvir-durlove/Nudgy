@@ -94,6 +94,11 @@ class FocusScreenTest {
 
         composeRule.onNodeWithText("25:00").assertIsDisplayed()
         composeRule.onNodeWithTag("focus_start").assertIsDisplayed()
+        // Design fix 22 (F-1) — lock in the literal button label and
+        // that no "Finish" button exists; (F-3) the progress bar stays.
+        composeRule.onNodeWithText("Start focus (25 min)").assertIsDisplayed()
+        composeRule.onNodeWithText("Finish").assertDoesNotExist()
+        composeRule.onNodeWithTag("focus_progress").assertExists()
         composeRule.onNodeWithText("Focus statistics").assertExists()
         composeRule.onNodeWithTag("focus_today_minutes").assertExists()
         composeRule.onNodeWithText("50 min").assertExists()
@@ -177,6 +182,11 @@ class FocusScreenTest {
         composeRule.onNodeWithText("Focusing on: Call mom").assertExists()
         composeRule.onNodeWithTag("focus_pause").assertIsDisplayed()
         composeRule.onNodeWithTag("focus_cancel").assertIsDisplayed()
+        // Design fix 22 (F-1) — lock in the literal labels and that no
+        // "Finish" button exists while running.
+        composeRule.onNodeWithText("Pause").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel session").assertIsDisplayed()
+        composeRule.onNodeWithText("Finish").assertDoesNotExist()
         composeRule.onNodeWithTag("focus_start").assertDoesNotExist()
     }
 
