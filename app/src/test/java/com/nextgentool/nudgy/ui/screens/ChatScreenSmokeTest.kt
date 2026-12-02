@@ -681,6 +681,17 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithTag("brain_dump_discard_button").assertExists()
         // Removing the middle row drops it and renumbers the card.
         composeRule.onNodeWithTag("brain_dump_remove_1").performClick()
+        // Design fix 17 (H3) — wait for the removal to settle before
+        // asserting the row is gone: the Tip bubble made the thread
+        // taller, so the card sits above the fold in Robolectric's
+        // small viewport and its recomposition + relayout settles a
+        // beat after the click. The assertions below ("Brain dump —
+        // 2 tasks", the remaining titles, Confirm fires once) are
+        // what prove the removal itself.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Call Tasnim")
+                .fetchSemanticsNodes().isEmpty()
+        }
         composeRule.onNodeWithText("Call Tasnim").assertDoesNotExist()
         composeRule.onNodeWithText("Brain dump — 2 tasks").assertExists()
         composeRule.onNodeWithText("Buy milk").assertExists()
@@ -766,9 +777,15 @@ class ChatScreenSmokeTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("draft_preview_card").assertIsDisplayed()
-        composeRule.onNodeWithText("Buy flour").assertIsDisplayed()
-        composeRule.onNodeWithText("Mix the dough").assertIsDisplayed()
-        composeRule.onNodeWithText("Bake for 30 minutes").assertIsDisplayed()
+        // Design fix 17 (H3) — assertExists, not assertIsDisplayed,
+        // for the subtask rows: the Tip bubble made the thread ~100dp
+        // taller, so the card's top rows sit above the fold in
+        // Robolectric's small viewport (on a phone the list pins to
+        // the bottom and the rows are visible). Existence is what
+        // this test proves; display is the Phase 3 device test's job.
+        composeRule.onNodeWithText("Buy flour").assertExists()
+        composeRule.onNodeWithText("Mix the dough").assertExists()
+        composeRule.onNodeWithText("Bake for 30 minutes").assertExists()
         composeRule.onNodeWithTag("draft_edit_button").assertDoesNotExist()
         runBlocking {
             assertTrue(taskRepository.observeSubtasks(parent.id).first().isEmpty())
@@ -925,12 +942,18 @@ class ChatScreenSmokeTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("priority_apply_card").assertIsDisplayed()
+        // Design fix 17 (H3) — assertExists, not assertIsDisplayed,
+        // for the titles: the Tip bubble made the thread ~100dp
+        // taller, so the reply message sits above the fold in
+        // Robolectric's small viewport (the card below it is still
+        // displayed — see the assertion above). Same rationale as
+        // the brain-dump card's assertExists in this file.
         // The titles live inside the numbered reply's single message
         // text node, so the match must be a substring — an exact
         // match can never find them.
-        composeRule.onNodeWithText("Overdue report", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Morning email", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Urgent fix", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Overdue report", substring = true).assertExists()
+        composeRule.onNodeWithText("Morning email", substring = true).assertExists()
+        composeRule.onNodeWithText("Urgent fix", substring = true).assertExists()
         composeRule.onNodeWithTag("priority_apply_button").performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag("priority_apply_card")

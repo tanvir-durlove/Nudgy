@@ -13,7 +13,7 @@
     <string name="nav_settings">সেটিংস</string>
 
     <!-- Chat screen (design fix 17) -->
-    <string name="chat_tip">টিপ: মাইক ধরে বাংলায় বলো — "কাল সকালে বাজার করতে হবে"-ও চলবে। সহজ অনুরোধ ডিভাইসেই, অফলাইনে সামলানো হয়।</string>
+    <string name="chat_tip">টিপ: মাইক ধরে বাংলায় বলো — \"কাল সকালে বাজার করতে হবে\"-ও চলবে। সহজ অনুরোধ ডিভাইসেই, অফলাইনে সামলানো হয়।</string>
 
     <!-- Settings screen -->
     <string name="settings_title">সেটিংস</string>
