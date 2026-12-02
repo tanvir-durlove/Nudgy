@@ -46,7 +46,8 @@ import org.robolectric.annotation.Config
  * Sprint 5-1 — Groups tab over the v1 screen (spec §4).
  *
  * Renders the pure [GroupsScreen] with hand-built state (no Hilt, no
- * ViewModel): the list, the empty state, the guest prompt, the detail
+ * ViewModel): the list (no empty-state card since design fix 19 —
+ * the Join card and Create button are the guidance), the guest prompt, the detail
  * (members + placeholder, no group-work UI), the create/join inline
  * cards (Sprint 7 — the sheets are gone), and the deep-link prefill. Compose 1.7 member rules apply:
  * assertExists/assertDoesNotExist are members, never top-level imports.
@@ -223,10 +224,10 @@ class GroupsScreenTest {
             "Tasks and schedules shared with your group — anything added here appears in every member's own list, with a group badge so you know where it came from."
         ).assertIsDisplayed()
         composeRule.onNodeWithText("DIU 41").assertIsDisplayed()
-        // No tasks seeded: the prototype meta is "N members · M open
-        // tasks", but member counts are not loaded for the list, so the
-        // meta is task-only for now.
-        composeRule.onNodeWithText("0 open tasks").assertIsDisplayed()
+        // Design fix 19 (G-1) — the prototype meta is "N members ·
+        // M open tasks"; the render's default membersOverride is 2
+        // members, so the meta now carries the count.
+        composeRule.onNodeWithText("2 members · 0 open tasks").assertIsDisplayed()
         // user-2 is a member of user-1's group, not the creator.
         composeRule.onNodeWithText("Member").assertIsDisplayed()
         composeRule.onNodeWithText(
@@ -260,11 +261,42 @@ class GroupsScreenTest {
         composeRule.onNodeWithTag("group_detail_backbar").assertIsDisplayed()
     }
 
+    // Design fix 19 (G-3) — the prototype has no empty-state card:
+    // with no groups the screen is just the title + intro + the Join
+    // card and the Create button (they are the guidance). The old
+    // "No groups yet" card is gone.
     @Test
-    fun `empty list shows the no-groups state`() {
+    fun `empty list shows join and create controls, no no-groups card`() {
         render(groups = emptyList())
 
-        composeRule.onNodeWithText("No groups yet").assertIsDisplayed()
+        composeRule.onNodeWithText("Groups").assertIsDisplayed()
+        composeRule.onNodeWithText(
+            "Tasks and schedules shared with your group — anything added here appears in every member's own list, with a group badge so you know where it came from."
+        ).assertIsDisplayed()
+        // Below the fold in the default viewport — assertExists, not
+        // assertIsDisplayed (the detail-test pattern in this file).
+        composeRule.onNodeWithText("Join a group").assertExists()
+        composeRule.onNodeWithText("Create a group").assertExists()
+        composeRule.onNodeWithText("No groups yet").assertDoesNotExist()
+    }
+
+    // Design fix 19 (G-1) — no cached members means "not loaded yet":
+    // the meta stays task-only; "0 members" would be a lie (a group
+    // always has its creator).
+    @Test
+    fun `row with no cached members shows task-only meta`() {
+        render(membersOverride = emptyList())
+
+        composeRule.onNodeWithText("0 open tasks").assertIsDisplayed()
+        composeRule.onNodeWithText("members", substring = true).assertDoesNotExist()
+    }
+
+    // Design fix 19 (G-1) — one open task + the default 2 members.
+    @Test
+    fun `row with members and an open task shows the full meta`() {
+        render(allTasks = listOf(groupTask()))
+
+        composeRule.onNodeWithText("2 members · 1 open tasks").assertIsDisplayed()
     }
 
     @Test

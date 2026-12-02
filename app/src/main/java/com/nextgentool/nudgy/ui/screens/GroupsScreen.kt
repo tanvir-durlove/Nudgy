@@ -35,7 +35,6 @@ import androidx.compose.material.icons.filled.Campaign
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Group
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.PersonAdd
@@ -623,149 +622,121 @@ fun GroupsScreen(
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(14.dp))
-            if (groups.isEmpty()) {
-                Surface(
-                    shape = NudgyTokens.cardRadius,
-                    color = NudgyCard,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Group,
-                            contentDescription = null,
-                            tint = NudgyMuted,
-                            modifier = Modifier.size(32.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = "No groups yet",
-                            style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = NudgyCharcoal
-                        )
-                        Text(
-                            text = "Create one and share the code, or join with a code " +
-                                "from the group owner.",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                            color = NudgyMuted
-                        )
-                    }
+            // Design fix 19 (G-3) — the prototype has no empty-state
+            // card: with no groups the screen is just the title + intro
+            // + the Join card and Create button below (they are the
+            // guidance — the card only repeated them).
+            groups.sortedBy { it.name.lowercase() }.forEach { item ->
+                val itemTaskCount = allTasks.count {
+                    it.groupId == item.groupId && !it.isCompleted
                 }
-            } else {
-                groups.sortedBy { it.name.lowercase() }.forEach { item ->
-                    val itemTaskCount = allTasks.count {
-                        it.groupId == item.groupId && !it.isCompleted
-                    }
-                    // Sprint 7 — prototype avatar (.avatar): a 44dp
-                    // circle with the group's first letter; teal-soft
-                    // by default, cream for the hashed variant (the
-                    // prototype's .coralbg).
-                    val isCreamAvatar = (item.name.hashCode() and Int.MAX_VALUE) % 2 == 1
-                    val isCreator = item.creatorUid == user.uid
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = NudgyCard,
-                        shadowElevation = 2.dp,
-                        onClick = { selectedGroup = item },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 10.dp)
-                            .testTag("group_row_${item.groupId}")
+                // Sprint 7 — prototype avatar (.avatar): a 44dp
+                // circle with the group's first letter; teal-soft
+                // by default, cream for the hashed variant (the
+                // prototype's .coralbg).
+                val isCreamAvatar = (item.name.hashCode() and Int.MAX_VALUE) % 2 == 1
+                val isCreator = item.creatorUid == user.uid
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = NudgyCard,
+                    shadowElevation = 2.dp,
+                    onClick = { selectedGroup = item },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp)
+                        .testTag("group_row_${item.groupId}")
+                ) {
+                    Row(
+                        modifier = Modifier.padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(
-                            modifier = Modifier.padding(14.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(44.dp)
+                                .clip(CircleShape)
+                                .background(if (isCreamAvatar) cream else tealSoft)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isCreamAvatar) cream else tealSoft)
+                            Text(
+                                text = item.name.firstOrNull { it.isLetter() }?.uppercase() ?: "G",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold, fontSize = 16.sp
+                                ),
+                                color = if (isCreamAvatar) NudgyCharcoal else tealDark
+                            )
+                        }
+                        Spacer(modifier = Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = NudgyCharcoal,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
-                                Text(
-                                    text = item.name.firstOrNull { it.isLetter() }?.uppercase() ?: "G",
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold, fontSize = 16.sp
-                                    ),
-                                    color = if (isCreamAvatar) NudgyCharcoal else tealDark
+                                // Design fix 19 (G-1) — the prototype
+                                // meta is "N members · M open tasks":
+                                // the member count comes from the Room
+                                // cache via onObserveMembers (the
+                                // detail's observe pattern, per row).
+                                // With no cached members yet the meta
+                                // stays task-only — "0 members" would be
+                                // a lie (a group always has its
+                                // creator). The join code is gone from
+                                // the row (the prototype has none) — it
+                                // still lives in the detail's invite
+                                // card.
+                                GroupRowMeta(
+                                    groupId = item.groupId,
+                                    taskCount = itemTaskCount,
+                                    onObserveMembers = onObserveMembers
                                 )
-                            }
-                            Spacer(modifier = Modifier.width(12.dp))
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = item.name,
-                                    style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.Bold
-                                    ),
-                                    color = NudgyCharcoal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Spacer(modifier = Modifier.height(4.dp))
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    // Sprint 7 — the prototype meta is
-                                    // "N members · M open tasks", but
-                                    // member counts are not loaded for
-                                    // the list (members are observed only
-                                    // for the selected group); the count
-                                    // stays task-only until that data
-                                    // lands. The join code is gone from
-                                    // the row (the prototype has none) —
-                                    // it still lives in the detail's
-                                    // invite card.
-                                    Text(
-                                        text = "$itemTaskCount open tasks",
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                        color = NudgyMuted
-                                    )
-                                    RolePill(isCreator = isCreator)
-                                    // Sprint 7 — the prototype shows the
-                                    // teal "+ Add task" chip on every
-                                    // row, but the admin-only rule
-                                    // (Sprint 5 Q3, Tanvir's correction)
-                                    // forbids a member from creating a
-                                    // group task: the chip renders for
-                                    // creators only and opens the detail,
-                                    // where Add task lives at the top of
-                                    // the task list (the prototype's own
-                                    // note says creation happens there).
-                                    // Never a dead button for members.
-                                    if (isCreator) {
-                                        Box(
-                                            contentAlignment = Alignment.Center,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(100.dp))
-                                                .background(teal)
-                                                .clickable { selectedGroup = item }
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                                .testTag("group_add_task_${item.groupId}")
-                                        ) {
-                                            Text(
-                                                text = "+ Add task",
-                                                style = MaterialTheme.typography.bodyMedium.copy(
-                                                    fontSize = 11.5.sp, fontWeight = FontWeight.Bold
-                                                ),
-                                                color = Color.White
-                                            )
-                                        }
+                                RolePill(isCreator = isCreator)
+                                // Sprint 7 — the prototype shows the
+                                // teal "+ Add task" chip on every
+                                // row, but the admin-only rule
+                                // (Sprint 5 Q3, Tanvir's correction)
+                                // forbids a member from creating a
+                                // group task: the chip renders for
+                                // creators only and opens the detail,
+                                // where Add task lives at the top of
+                                // the task list (the prototype's own
+                                // note says creation happens there).
+                                // Never a dead button for members.
+                                if (isCreator) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(teal)
+                                            .clickable { selectedGroup = item }
+                                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            .testTag("group_add_task_${item.groupId}")
+                                    ) {
+                                        Text(
+                                            text = "+ Add task",
+                                            style = MaterialTheme.typography.bodyMedium.copy(
+                                                fontSize = 11.5.sp, fontWeight = FontWeight.Bold
+                                            ),
+                                            color = Color.White
+                                        )
                                     }
                                 }
                             }
-                            Icon(
-                                imageVector = Icons.Default.KeyboardArrowRight,
-                                contentDescription = null,
-                                tint = NudgyMuted,
-                                modifier = Modifier.size(20.dp)
-                            )
                         }
+                        Icon(
+                            imageVector = Icons.Default.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = NudgyMuted,
+                            modifier = Modifier.size(20.dp)
+                        )
                     }
                 }
             }
@@ -2775,6 +2746,37 @@ private fun RolePill(isCreator: Boolean) {
             color = NudgyCharcoal
         )
     }
+}
+
+/**
+ * Design fix 19 (G-1) — the group-list row meta ("N members ·
+ * M open tasks", prototype scr-groups). The member count is observed
+ * per row from the Room cache via [onObserveMembers] (the detail's
+ * remember + collectAsState pattern — each row owns its own flow, so
+ * remember never runs inside the list's forEach). Tri-state like the
+ * detail: null / empty emission means "not loaded yet", so the meta
+ * stays task-only — "0 members" would be a lie (a group always has
+ * its creator as a member). No extra network refresh here; the cache
+ * warms when the detail opens.
+ */
+@Composable
+private fun GroupRowMeta(
+    groupId: String,
+    taskCount: Int,
+    onObserveMembers: (String) -> Flow<List<GroupMember>>
+) {
+    val membersFlow = remember(groupId) { onObserveMembers(groupId) }
+    val members by membersFlow.collectAsState(initial = null)
+    val text = if (members != null && members!!.isNotEmpty()) {
+        "${members!!.size} members · $taskCount open tasks"
+    } else {
+        "$taskCount open tasks"
+    }
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+        color = NudgyMuted
+    )
 }
 
 /**
