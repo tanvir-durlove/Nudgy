@@ -63,6 +63,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -71,6 +72,9 @@ import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ai.ChatDraft
 import com.nextgentool.nudgy.ai.DraftKind
+import com.nextgentool.nudgy.domain.formatReminderLead
+import com.nextgentool.nudgy.domain.relativeDayLabel
+import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
 import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.localDateParts
@@ -113,9 +117,10 @@ data class ChatMessage(
     val quickSuggestions: List<String> = emptyList(),
     // Sprint 7 — the WHO label on the user's bubble: voice messages
     // show "YOU · VOICE", typed ones "YOU". Display-only, defaulted
-    // false: the voice path does not stamp it yet (that is a
-    // ViewModel change, out of this design-only task's scope), so
-    // every user bubble shows "YOU" today.
+    // false: the typed sendMessage path passes nothing, so typed
+    // bubbles show "YOU"; the voice path (brain-dump session) stamps
+    // it — ChatViewModel.processBrainDump passes isVoice = true, and
+    // Room v14 persists the flag.
     val isVoice: Boolean = false
 )
 
@@ -319,6 +324,40 @@ fun ChatScreen(
             ) {
                 item(key = "trailing_spacer") {
                     Spacer(modifier = Modifier.height(12.dp))
+                }
+
+                // Design fix 17 (H3) — the prototype's closing Tip
+                // bubble (scr-chat): a static hint at the bottom of
+                // the thread, above the input bar. AI-bubble style
+                // but with NO "NUDGY" label — the prototype's Tip
+                // has no who-span, the text itself starts with
+                // "Tip:". Always shown; no dismiss. The quick-prompt
+                // pills stay in the hero item above — the Tip adds,
+                // it does not replace them.
+                item(key = "tip_bubble") {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Start,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Surface(
+                            shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
+                            color = Color.White,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f)),
+                            modifier = Modifier
+                                .widthIn(max = maxBubbleWidth)
+                                .testTag("chat_tip_bubble")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chat_tip),
+                                style = MaterialTheme.typography.bodyLarge.copy(
+                                    color = ink,
+                                    fontSize = 14.5.sp
+                                ),
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                            )
+                        }
+                    }
                 }
 
                 if (isThinking) {
@@ -671,7 +710,25 @@ fun ChatScreen(
                                                 } else {
                                                 Text(
                                                     text = when (draft.kind) {
-                                                        DraftKind.TASK -> "Due: ${draftDateTimeFormat.format(draft.startEpochMillis)} • Priority: ${draft.priority.name.lowercase().replaceFirstChar { it.uppercase() }}"
+                                                        // Design fix 17 (H2) — prototype
+                                                        // scr-chat meta: "{Today, |Tomorrow, }
+                                                        // EEE, MMM d · h:mm a · Priority: High
+                                                        // [· Reminder 2h before]". No "Due:"
+                                                        // prefix, middle-dot separators, and
+                                                        // the reminder lead when the draft
+                                                        // carries one (lead 0 = at due time;
+                                                        // null = no segment, never a made-up
+                                                        // number).
+                                                        DraftKind.TASK -> buildString {
+                                                            append(relativeDayLabel(draft.startEpochMillis))
+                                                            append(" · ")
+                                                            append(timeLabel(draft.startEpochMillis))
+                                                            append(" · Priority: ${draft.priority.name.lowercase().replaceFirstChar { it.uppercase() }}")
+                                                            val lead = draft.reminderEpochMillis?.let { draft.startEpochMillis - it }
+                                                            if (lead != null && lead >= 0) {
+                                                                append(" · ${formatReminderLead(lead)}")
+                                                            }
+                                                        }
                                                         DraftKind.REMINDER -> "Reminder: ${draftDateTimeFormat.format(draft.startEpochMillis)}"
                                                         DraftKind.SCHEDULE -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} • ${draft.scheduleLocation ?: "Google Meet"}"
                                                         DraftKind.FOCUS_EVENT -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} • ${draft.focusDurationMinutes} min"

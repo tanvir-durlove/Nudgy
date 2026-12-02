@@ -200,4 +200,23 @@ class DayDatesTest {
         assertEquals("9:00 – 9:30 AM", formatTimeRange(9, 0, 9, 30))
         assertEquals("11:30 AM – 12:30 PM", formatTimeRange(11, 30, 12, 30))
     }
+
+    // ------------------------------------------------------- Design fix 17 (H2)
+
+    @Test
+    fun `relativeDayLabel prefixes today and tomorrow with the date`() {
+        // Monday 16 Nov 2026, noon — pinned clock, so the labels are exact.
+        val now = millisOf(2026, Calendar.NOVEMBER, 16, 12)
+        assertEquals("Today, Mon, Nov 16", relativeDayLabel(millisOf(2026, Calendar.NOVEMBER, 16, 20), now))
+        assertEquals("Tomorrow, Tue, Nov 17", relativeDayLabel(millisOf(2026, Calendar.NOVEMBER, 17, 17), now))
+        assertEquals("Fri, Nov 20", relativeDayLabel(millisOf(2026, Calendar.NOVEMBER, 20, 10), now))
+    }
+
+    @Test
+    fun `formatReminderLead spells the lead`() {
+        assertEquals("Reminder at due time", formatReminderLead(0L))
+        assertEquals("Reminder 2h before", formatReminderLead(2 * 60 * 60 * 1000L))
+        assertEquals("Reminder 30m before", formatReminderLead(30 * 60 * 1000L))
+        assertEquals("Reminder 90m before", formatReminderLead(90 * 60 * 1000L))
+    }
 }
