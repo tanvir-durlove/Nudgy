@@ -163,6 +163,37 @@ fun dayIndexInWeek(dayMillis: Long): Int {
 fun timeLabel(epochMillis: Long): String =
     SimpleDateFormat("h:mm a", Locale.getDefault()).format(epochMillis)
 
+/**
+ * Design fix 16 (C7) — "9:00 – 9:30 AM" style time range: the meridiem
+ * (AM/PM) appears once, on the end — the prototype's scr-calendar rule.
+ * When the two ends fall in different halves of the day both meridiems
+ * are kept ("11:30 AM – 12:30 PM"); dropping the first would leave the
+ * start ambiguous.
+ */
+fun formatTimeRange(startMillis: Long, endMillis: Long): String {
+    val start = timeLabel(startMillis)
+    val end = timeLabel(endMillis)
+    val startMeridiem = start.substringAfterLast(' ')
+    val endMeridiem = end.substringAfterLast(' ')
+    return if (startMeridiem == endMeridiem) {
+        "${start.substringBeforeLast(' ')} – $end"
+    } else {
+        "$start – $end"
+    }
+}
+
+/** Hour/minute overload of [formatTimeRange] for the event dialog's schedule summary. */
+fun formatTimeRange(startHour: Int, startMinute: Int, endHour: Int, endMinute: Int): String {
+    fun toMillis(hour: Int, minute: Int): Long =
+        Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+    return formatTimeRange(toMillis(startHour, startMinute), toMillis(endHour, endMinute))
+}
+
 /** "45 min" / "1h 30m" style duration label. */
 fun formatMinutes(minutes: Int): String =
     if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m"

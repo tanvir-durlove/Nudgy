@@ -95,7 +95,9 @@ class CalendarScreenTest {
         // same event title as a block, so onNodeWithText would match twice.
         composeRule.onNodeWithTag("schedule_event_e1").assertExists()
         composeRule.onNodeWithText("SUGGESTED FOCUS TIME").assertExists()
-        composeRule.onNodeWithText("Sync now").assertExists()
+        // Design fix 16 (C9-1) — the Connect & Sync card is gone; the
+        // sync pill is the only sync entry point on this screen.
+        composeRule.onNodeWithTag("calendar_sync_pill").assertExists()
     }
 
     @Test
@@ -140,7 +142,7 @@ class CalendarScreenTest {
     }
 
     @Test
-    fun `connect card offers access when disconnected`() {
+    fun `disconnected state shows the not-connected pill, no connect card`() {
         composeRule.setContent {
             CalendarScreen(
                 events = emptyList(),
@@ -148,26 +150,32 @@ class CalendarScreenTest {
                 isCalendarConnected = false
             )
         }
-        // Sprint 7 — the month grid card above pushes the sync card
-        // below the fold on the test surface, so assertIsDisplayed
-        // fails for a composed-but-not-visible node; assertExists
-        // still fails if the card is genuinely missing.
-        composeRule.onNodeWithText("Allow access").assertExists()
+        // Design fix 16 (C9-1) — the Connect & Sync card is gone; the
+        // disconnected state is only the sync pill ("Google Calendar ·
+        // not connected"). Sprint 7's below-the-fold note still applies
+        // to the pill, so assertExists, not assertIsDisplayed.
+        composeRule.onNodeWithText("Google Calendar · not connected").assertExists()
+        composeRule.onNodeWithText("Allow access").assertDoesNotExist()
     }
 
     @Test
-    fun `connect card shows a syncing state while syncing`() {
+    fun `pill tap while syncing does not re-trigger sync`() {
+        var syncCalls = 0
         composeRule.setContent {
             CalendarScreen(
                 events = emptyList(),
                 suggestedSlot = null,
                 isCalendarConnected = true,
-                isSyncing = true
+                isSyncing = true,
+                onSyncNow = { syncCalls++ }
             )
         }
-        // Sprint 7 — same below-the-fold reason as the test above:
-        // the grid pushes the sync card out of the test viewport.
-        composeRule.onNodeWithText("Syncing…").assertExists()
+        // Design fix 16 (C9-1) — the card's "Syncing…" button is gone,
+        // so the pill keeps its !isSyncing guard: a tap mid-sync must
+        // not call onSyncNow again.
+        composeRule.onNodeWithTag("calendar_sync_pill").performScrollTo()
+        composeRule.onNodeWithTag("calendar_sync_pill").performClick()
+        assertEquals(0, syncCalls)
     }
 
     // ------------------------------------------------------ Sprint 2-4
@@ -198,7 +206,7 @@ class CalendarScreenTest {
             selectedDay != -1L &&
                 startOfDayMillis(selectedDay) == startOfDayMillis(target.timeInMillis)
         }
-        composeRule.onNodeWithText("3:00 PM – 3:30 PM").assertExists()
+        composeRule.onNodeWithText("3:00 – 3:30 PM").assertExists()
     }
 
     @Test
@@ -225,7 +233,7 @@ class CalendarScreenTest {
             selectedDay != -1L &&
                 startOfDayMillis(selectedDay) == startOfDayMillis(target.timeInMillis)
         }
-        composeRule.onNodeWithText("3:00 PM – 3:30 PM").assertDoesNotExist()
+        composeRule.onNodeWithText("3:00 – 3:30 PM").assertDoesNotExist()
     }
 
     // ------------------------------------------------------ Sprint 2-1b
@@ -611,7 +619,7 @@ class CalendarScreenTest {
         // lost its time.
         assertEquals(
             2,
-            composeRule.onAllNodesWithText("10:00 AM – 11:00 AM")
+            composeRule.onAllNodesWithText("10:00 – 11:00 AM")
                 .fetchSemanticsNodes().size
         )
     }
@@ -710,7 +718,7 @@ class CalendarScreenTest {
         // in no hour-grid block, so the range appears exactly once.
         composeRule.onNodeWithTag("calendar_task_row_groceries").assertExists()
         composeRule.onNodeWithText("Task · 45 min").assertExists()
-        composeRule.onNodeWithText("10:30 AM – 11:15 AM").assertExists()
+        composeRule.onNodeWithText("10:30 – 11:15 AM").assertExists()
         // The event row still renders alongside, in time order.
         composeRule.onNodeWithTag("schedule_event_e1").assertExists()
     }
@@ -754,6 +762,179 @@ class CalendarScreenTest {
         composeRule.onNodeWithTag("calendar_task_row_groceries").performScrollTo()
         composeRule.onNodeWithTag("calendar_task_row_groceries").performClick()
         assertEquals("groceries", opened)
+    }
+
+    // ------------------------------------------------- Design fix 16 (C7/C8/C9)
+
+    @Test
+    fun `cross-meridiem range keeps both meridiems in row and grid`() {
+        val start = todayAt(11, 30)
+        val event = CalendarEventEntity(
+            id = "e2",
+            userId = "test-user-1",
+            title = "Cross noon",
+            startEpochMillis = start,
+            endEpochMillis = start + 60 * 60 * 1000L,
+            eventType = "MEETING"
+        )
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(event),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        // Row AND grid block, same string — one would mean a site
+        // still formats the range the old way.
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("11:30 AM – 12:30 PM")
+                .fetchSemanticsNodes().size
+        )
+    }
+
+    @Test
+    fun `suggested focus row shows the range with one meridiem`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(sampleEvent()),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithText("2:00 – 2:45 PM").assertExists()
+    }
+
+    @Test
+    fun `blocked suggested focus row keeps the Blocked prefix`() {
+        val start = todayAt(14, 15)
+        val blocking = CalendarEventEntity(
+            id = "e4",
+            userId = "test-user-1",
+            title = "Overlapping call",
+            startEpochMillis = start,
+            endEpochMillis = start + 45 * 60 * 1000L,
+            eventType = "MEETING"
+        )
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(sampleEvent(), blocking),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithText("Blocked: 2:00 – 2:45 PM").assertExists()
+    }
+
+    @Test
+    fun `edit dialog schedule summary uses the one-meridiem range`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(sampleEvent()),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithTag("schedule_event_e1").performScrollTo()
+        composeRule.onNodeWithTag("schedule_event_e1").performClick()
+        // Edit prefills 10:00 for 60 min — deterministic, unlike the
+        // add dialog's now+1 default.
+        composeRule.onNodeWithText("Slot: 10:00 – 11:00 AM (60 min)").assertExists()
+    }
+
+    @Test
+    fun `empty day and empty week show no empty-state line`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                suggestedSlot = null,
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithText(dayTitleOf(System.currentTimeMillis())).assertExists()
+        composeRule.onNodeWithText("No items scheduled for this day.").assertDoesNotExist()
+        // The week card only renders in Week mode — switch to it so
+        // the absence is a real assertion, not a trivial one.
+        composeRule.onNodeWithTag("calendar_view_week").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Nothing scheduled this week.").assertDoesNotExist()
+    }
+
+    @Test
+    fun `connect and sync card is gone when connected`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                suggestedSlot = null,
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithText("Calendar synced").assertDoesNotExist()
+        composeRule.onNodeWithText("Sync now").assertDoesNotExist()
+    }
+
+    @Test
+    fun `connect and sync card is gone when disconnected`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                suggestedSlot = null,
+                isCalendarConnected = false
+            )
+        }
+        composeRule.onNodeWithText("Bring your calendar in").assertDoesNotExist()
+        composeRule.onNodeWithText("Allow access").assertDoesNotExist()
+    }
+
+    @Test
+    fun `time grid headings are gone but the grid still renders`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(sampleEvent()),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithText("TIME GRID").assertDoesNotExist()
+        composeRule.onNodeWithText("Your day, hour by hour").assertDoesNotExist()
+        composeRule.onNodeWithTag("grid_event_e1").assertExists()
+    }
+
+    @Test
+    fun `header add button opens the schedule event dialog`() {
+        composeRule.setContent {
+            CalendarScreen(
+                events = listOf(sampleEvent()),
+                suggestedSlot = sampleSlot(),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithContentDescription("Add event").assertExists()
+        composeRule.onNodeWithTag("calendar_add_event_button").performClick()
+        composeRule.onNodeWithText("Schedule Event").assertIsDisplayed()
+    }
+
+    @Test
+    fun `single times still carry their meridiem`() {
+        val monday = startOfWeekMillis(System.currentTimeMillis())
+        val mondayNine = monday + 9 * 60 * 60_000L
+        val expectedKv = SimpleDateFormat("EEE d", Locale.getDefault())
+            .format(Date(mondayNine)) + " · 9:00 AM"
+        composeRule.setContent {
+            CalendarScreen(
+                events = emptyList(),
+                suggestedSlot = sampleSlot(),
+                freeSlotStarts = listOf(todayAt(15)),
+                weekItems = listOf(
+                    CalendarWeekItem(mondayNine, "Team standup", isEvent = true)
+                ),
+                isCalendarConnected = true
+            )
+        }
+        composeRule.onNodeWithText("3:00 PM — free slot").assertExists()
+        composeRule.onNodeWithTag("calendar_view_week").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(expectedKv).assertExists()
     }
 
     @Test

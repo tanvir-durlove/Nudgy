@@ -43,6 +43,7 @@ import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.PendingDropConflict
+import com.nextgentool.nudgy.domain.formatTimeRange
 import com.nextgentool.nudgy.domain.slotBlockMinutes
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -314,7 +315,7 @@ fun CalendarHourGrid(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${timeLabel(event.startEpochMillis)} – ${timeLabel(event.endEpochMillis)}",
+                            text = formatTimeRange(event.startEpochMillis, event.endEpochMillis),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = NudgyMuted,
                             maxLines = 1
@@ -350,7 +351,7 @@ fun CalendarHourGrid(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = "${timeLabel(blockStart)} – ${timeLabel(blockStart + minutes * 60_000L)}",
+                            text = formatTimeRange(blockStart, blockStart + minutes * 60_000L),
                             style = MaterialTheme.typography.bodySmall.copy(fontSize = 11.sp),
                             color = NudgyMuted,
                             maxLines = 1
@@ -374,7 +375,7 @@ fun CalendarHourGrid(
                         .testTag("grid_slot_highlight")
                 ) {
                     Text(
-                        text = "${timeLabel(slotStart)} – ${timeLabel(slotStart + durationMinutes * 60_000L)}",
+                        text = formatTimeRange(slotStart, slotStart + durationMinutes * 60_000L),
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontWeight = FontWeight.Bold,
                             fontSize = 11.sp
@@ -401,7 +402,7 @@ fun CalendarBusySlotDialog(
     onDismiss: () -> Unit
 ) {
     val suggestedText = pending.suggestedStartMillis?.let {
-        "${timeLabel(it)} – ${timeLabel(it + slotBlockMinutes(pending.task) * 60_000L)}"
+        formatTimeRange(it, it + slotBlockMinutes(pending.task) * 60_000L)
     }
     AlertDialog(
         onDismissRequest = onDismiss,
