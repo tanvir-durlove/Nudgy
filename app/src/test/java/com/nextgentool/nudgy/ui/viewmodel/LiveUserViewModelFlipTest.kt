@@ -90,10 +90,12 @@ class LiveUserViewModelFlipTest {
     @After
     fun tearDown() {
         // PR #86 rule: cancel the ViewModel scopes before the database
-        // closes, then drain in-flight Room IO (S4-1 round 7), then
-        // clear the auth prefs so no test leaks a uid.
+        // closes, then clear the auth prefs so no test leaks a uid.
+        // The store is already cleared inside vmTest's finally (before
+        // resetMain); this is the idempotent safety net, and the
+        // real-IO drain lives there too (test-fix PR: the drain used
+        // to live here, after resetMain — too late to protect it).
         store.clear()
-        Thread.sleep(500)
         db.close()
         context.getSharedPreferences("nudgy_auth_prefs", Context.MODE_PRIVATE)
             .edit().clear().apply()
@@ -115,6 +117,21 @@ class LiveUserViewModelFlipTest {
         try {
             block()
         } finally {
+            // Test-fix PR (merge run 1204) — PR #128 pattern: resetMain()
+            // must be the LAST step, not the first. The ViewModel is
+            // still alive here, and its init coroutines dispatch Room
+            // work to real Dispatchers.IO threads, which resume back
+            // onto Main from those threads. resetMain() while such a
+            // resume is in flight throws "Dispatchers.Main is used
+            // concurrently with setting it" — the two merge-run
+            // failures on this head (templates + tasks flip tests).
+            // Cancel the ViewModel first, then drain the real IO the
+            // same way tearDown used to (S4-1 round 7: an init query
+            // can still be in flight when the test body returns), and
+            // only then reset Main. The drain used to live in
+            // tearDown, after resetMain — too late to protect it.
+            store.clear()
+            Thread.sleep(500)
             Dispatchers.resetMain()
         }
     }
