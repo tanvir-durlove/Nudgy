@@ -206,7 +206,7 @@ class CalendarScreenTest {
             selectedDay != -1L &&
                 startOfDayMillis(selectedDay) == startOfDayMillis(target.timeInMillis)
         }
-        composeRule.onNodeWithText("3:00 PM – 3:30 PM").assertExists()
+        composeRule.onNodeWithText("3:00 – 3:30 PM").assertExists()
     }
 
     @Test
@@ -233,7 +233,7 @@ class CalendarScreenTest {
             selectedDay != -1L &&
                 startOfDayMillis(selectedDay) == startOfDayMillis(target.timeInMillis)
         }
-        composeRule.onNodeWithText("3:00 PM – 3:30 PM").assertDoesNotExist()
+        composeRule.onNodeWithText("3:00 – 3:30 PM").assertDoesNotExist()
     }
 
     // ------------------------------------------------------ Sprint 2-1b
@@ -861,7 +861,7 @@ class CalendarScreenTest {
     }
 
     @Test
-    fun `connect and sync card is gone in both states`() {
+    fun `connect and sync card is gone when connected`() {
         composeRule.setContent {
             CalendarScreen(
                 events = emptyList(),
@@ -871,6 +871,10 @@ class CalendarScreenTest {
         }
         composeRule.onNodeWithText("Calendar synced").assertDoesNotExist()
         composeRule.onNodeWithText("Sync now").assertDoesNotExist()
+    }
+
+    @Test
+    fun `connect and sync card is gone when disconnected`() {
         composeRule.setContent {
             CalendarScreen(
                 events = emptyList(),
