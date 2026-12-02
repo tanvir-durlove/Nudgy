@@ -217,6 +217,8 @@
     <string name="search_group_meta">Group</string>
     <!-- Design fix 3 — prototype group meta with honest counts. -->
     <string name="search_group_meta_counts">Group · %1$d members · %2$d open tasks</string>
+    <!-- Design fix 18 — prototype note row title (curly quotes live in the format string). -->
+    <string name="search_note_title">Note on “%1$s”</string>
     <!-- Design fix 6 — group quick-add (prototype scr-group-detail). -->
     <string name="group_quickadd_task_hint">Task for the whole group…</string>
     <string name="group_quickadd_schedule_hint">Schedule for the whole group, e.g. Friday meeting 4 PM…</string>

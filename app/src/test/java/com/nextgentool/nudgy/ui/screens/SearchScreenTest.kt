@@ -24,6 +24,7 @@ import com.nextgentool.nudgy.ui.viewmodel.SearchViewModel
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -254,6 +255,122 @@ class SearchScreenTest {
         )
     }
 
+    // ---- Design fix 18: task meta "Project:" (S3) ----
+
+    /**
+     * Design fix 18 (S3) — a due task in a project shows the
+     * prototype's meta verbatim: "Today · 10:30 AM · Project: Home".
+     * The row renders first with the bare due meta; the project name
+     * streams in from the ViewModel (the group-meta waitUntil
+     * pattern), so the assertion waits for the segment.
+     */
+    @Test
+    fun `task result row shows the project segment with a due date`() {
+        val task = runBlocking {
+            val project = repository.createProject(
+                repository.currentUserId(),
+                "Home",
+                "#0F766E"
+            )
+            repository.createTask(
+                userId = repository.currentUserId(),
+                title = "Buy groceries",
+                description = "Weekly shop at the market",
+                projectId = project.id
+            )
+        }
+        setSearchContent()
+
+        composeRule.onNodeWithTag("search_field").performTextInput("buy")
+        waitForRow("search_result_task_${task.id}")
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            nodeText("search_result_task_${task.id}").contains("Project: Home")
+        }
+
+        assertTrue(
+            "task row meta should name the project, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Project: Home")
+        )
+        assertTrue(
+            "task row meta should keep the due shape, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Today ·")
+        )
+    }
+
+    /**
+     * Design fix 18 (S3) — a task with no due date but a project
+     * shows just the "Project: Home" segment (the project wins over
+     * the description fallback).
+     */
+    @Test
+    fun `task result row shows only the project segment without a due date`() {
+        val task = runBlocking {
+            val project = repository.createProject(
+                repository.currentUserId(),
+                "Home",
+                "#0F766E"
+            )
+            repository.createTask(
+                userId = repository.currentUserId(),
+                title = "Buy groceries",
+                description = "Weekly shop at the market",
+                dueEpochMillis = TaskRepository.NO_DUE_DATE,
+                projectId = project.id
+            )
+        }
+        setSearchContent()
+
+        composeRule.onNodeWithTag("search_field").performTextInput("buy")
+        waitForRow("search_result_task_${task.id}")
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            nodeText("search_result_task_${task.id}").contains("Project: Home")
+        }
+
+        assertTrue(
+            "task row meta should be the project segment, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Project: Home")
+        )
+        assertFalse(
+            "task row meta should not fall back to the description, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Weekly shop")
+        )
+    }
+
+    /**
+     * Design fix 18 (S3) — a task whose projectId names no project
+     * shows no "Project:" segment at all (never an invented name).
+     */
+    @Test
+    fun `task result row shows no project segment for an orphaned project id`() {
+        val task = runBlocking {
+            repository.createTask(
+                userId = repository.currentUserId(),
+                title = "Buy groceries",
+                description = "Weekly shop at the market",
+                projectId = "no-such-project"
+            )
+        }
+        setSearchContent()
+
+        composeRule.onNodeWithTag("search_field").performTextInput("buy")
+        waitForRow("search_result_task_${task.id}")
+
+        assertFalse(
+            "orphaned project id should show no Project segment, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Project:")
+        )
+        assertTrue(
+            "task row meta should keep the due shape, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Today")
+        )
+    }
+
     @Test
     fun `search route resolves from its string`() {
         assertEquals(NudgyRoute.Search, NudgyRoute.fromRoute("search"))
@@ -287,8 +404,48 @@ class SearchScreenTest {
                 nodeText("search_result_schedule_event-1"),
             nodeText("search_result_schedule_event-1").contains("Dentist appointment")
         )
+        // Design fix 18 (S6 lock-in) — the location is in the meta,
+        // not just stored on the entity.
+        assertTrue(
+            "schedule row meta should show the location, was: " +
+                nodeText("search_result_schedule_event-1"),
+            nodeText("search_result_schedule_event-1").contains("City Dental Clinic")
+        )
         // A real result replaces the Schedules empty state.
         composeRule.onNodeWithTag("search_empty_schedules").assertDoesNotExist()
+    }
+
+    /**
+     * Design fix 18 (S6 lock-in) — a Google event with no location
+     * shows "Google Calendar" in the meta (the searchScheduleMeta
+     * fallback, verified — not a new production change).
+     */
+    @Test
+    fun `google event without a location shows Google Calendar in the meta`() {
+        runBlocking {
+            db.calendarDao().insertEvent(
+                CalendarEventEntity(
+                    id = "event-google",
+                    userId = repository.currentUserId(),
+                    title = "Team standup",
+                    startEpochMillis = 1_700_000_000_000,
+                    endEpochMillis = 1_700_000_600_000,
+                    locationOrLink = null,
+                    isFromGoogleCalendar = true
+                )
+            )
+        }
+        setWiredSearchContent()
+
+        composeRule.onNodeWithTag("search_field").performTextInput("standup")
+        waitForRow("search_result_schedule_event-google")
+
+        composeRule.onNodeWithTag("search_result_schedule_event-google").assertExists()
+        assertTrue(
+            "google event meta should name Google Calendar, was: " +
+                nodeText("search_result_schedule_event-google"),
+            nodeText("search_result_schedule_event-google").contains("Google Calendar")
+        )
     }
 
     @Test
@@ -312,6 +469,20 @@ class SearchScreenTest {
             "note row should show the matching description, was: " +
                 nodeText("search_result_note_${task.id}"),
             nodeText("search_result_note_${task.id}").contains("Weekly shop at the market")
+        )
+        // Design fix 18 (S4) — the prototype's note row: the title
+        // is `Note on “<task title>”` and the meta is the description
+        // in curly quotes (the old bare-description assertion above
+        // still holds — the quotes wrap it, they don't replace it).
+        assertTrue(
+            "note row title should name the task, was: " +
+                nodeText("search_result_note_${task.id}"),
+            nodeText("search_result_note_${task.id}").contains("Note on “Buy groceries”")
+        )
+        assertTrue(
+            "note row meta should quote the description, was: " +
+                nodeText("search_result_note_${task.id}"),
+            nodeText("search_result_note_${task.id}").contains("“Weekly shop at the market”")
         )
         composeRule.onNodeWithTag("search_result_task_${task.id}").assertExists()
         composeRule.onNodeWithTag("search_empty_notes").assertDoesNotExist()

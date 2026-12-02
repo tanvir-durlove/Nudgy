@@ -208,6 +208,22 @@ class SearchViewModel @Inject constructor(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
+    /**
+     * Design fix 18 — project names for the task meta ("Project:
+     * Home"): TaskEntity carries only projectId, so the names are
+     * resolved here from [TaskRepository.observeProjects] (the
+     * groupMeta pattern) — the screen falls back to the bare
+     * due/description meta when a task has no entry (no project, or
+     * an orphaned projectId — never an invented name).
+     */
+    val projectNames: StateFlow<Map<String, String>> =
+        userFlow.flatMapLatest { user ->
+            repository.observeProjects(user.uid).map { projects ->
+                projects.associate { it.id to it.name }
+            }
+        }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
+
     init {
         groupAuth?.let { auth ->
             viewModelScope.launch {

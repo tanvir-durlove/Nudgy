@@ -124,13 +124,15 @@ import java.util.Locale
  *
  * Meta honesty (no invented data): the task meta is the due label
  * ("Today · 10:30 AM" shape) when the task has a due date, else the
- * description when there is one, else no meta line — the prototype's
- * "Project: Home" segment is NOT shown because the project NAME is
- * not on TaskEntity (only projectId) and resolving it needs a data
- * task. The schedule meta is day · time · location (or "Google
- * Calendar" when the event came from Google and has no location);
- * all-day events show "All day" instead of a time. The group meta
- * is "Group · N members · M open tasks" (design fix 3, the
+ * description when there is one, else no meta line — plus the
+ * prototype's "Project: Home" segment when the task belongs to a
+ * known project (design fix 18: the name is resolved in the
+ * ViewModel's [projectNames] from the projects table, TaskEntity
+ * carries only projectId; an orphaned projectId shows no segment,
+ * never an invented name). The schedule meta is day · time · location
+ * (or "Google Calendar" when the event came from Google and has no
+ * location); all-day events show "All day" instead of a time. The
+ * group meta is "Group · N members · M open tasks" (design fix 3, the
  * prototype's format verbatim): the counts come from the ViewModel's
  * [GroupSearchMeta] — members from the Room member cache, open tasks
  * from the TaskEntity rows with this groupId that are not completed.
@@ -165,6 +167,9 @@ fun SearchScreen(
     val noteResults by viewModel.noteResults.collectAsState()
     val groupResults by viewModel.groupResults.collectAsState()
     val groupMeta by viewModel.groupMeta.collectAsState()
+    // Design fix 18 — project names for the task meta ("Project:
+    // Home"); a task with no entry falls back to the bare meta.
+    val projectNames by viewModel.projectNames.collectAsState()
     // Sprint 7 — the prototype's single empty sentence, shown only
     // when a non-blank query matches nothing anywhere.
     val nothingMatches = query.isNotBlank() &&
@@ -246,6 +251,7 @@ fun SearchScreen(
             SearchTaskSection(
                 tasks = taskResults,
                 emptyText = emptyText,
+                projectNames = projectNames,
                 onTaskClick = onTaskClick
             )
             Spacer(modifier = Modifier.height(20.dp))
@@ -370,17 +376,25 @@ private fun searchDayLabel(millis: Long): String {
 }
 
 /**
- * Task meta (prototype: "Today · 10:30 AM · Project: Home"): the due
- * label when the task has a due date, else the description when
- * there is one, else no meta line. No "Project:" segment — the
- * project name is not on TaskEntity (see the file KDoc).
+ * Task meta (prototype: "Today · 10:30 AM · Project: Home"): the
+ * due label + the "Project: <name>" segment when the task belongs
+ * to a known project (design fix 18); a task with no due date shows
+ * just the "Project: <name>" segment; with neither due nor project,
+ * the description when there is one, else no meta line. An orphaned
+ * projectId (no entry in projectNames) shows no segment — never an
+ * invented name.
  */
-private fun searchTaskMeta(task: TaskEntity): String? {
+private fun searchTaskMeta(task: TaskEntity, projectName: String?): String? {
+    val projectSegment = projectName?.let { "Project: $it" }
     if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE) {
         val time = SimpleDateFormat("h:mm a", Locale.getDefault())
             .format(task.dueDateEpochMillis)
-        return "${searchDayLabel(task.dueDateEpochMillis)} · $time"
+        return listOfNotNull(
+            "${searchDayLabel(task.dueDateEpochMillis)} · $time",
+            projectSegment
+        ).joinToString(" · ")
     }
+    if (projectSegment != null) return projectSegment
     return task.description?.takeIf { it.isNotBlank() }
 }
 
@@ -418,6 +432,7 @@ private fun searchScheduleMeta(event: CalendarEventEntity): String {
 private fun SearchTaskSection(
     tasks: List<TaskEntity>,
     emptyText: String,
+    projectNames: Map<String, String> = emptyMap(),
     onTaskClick: (TaskEntity) -> Unit
 ) {
     Column(
@@ -451,7 +466,10 @@ private fun SearchTaskSection(
                         Spacer(modifier = Modifier.width(12.dp))
                         SearchRowTexts(
                             title = task.title,
-                            meta = searchTaskMeta(task)
+                            // Design fix 18 — the "Project: <name>"
+                            // segment: projectNames[task.projectId] is
+                            // null for no project / an orphaned id.
+                            meta = searchTaskMeta(task, projectNames[task.projectId])
                         )
                     }
                 }
@@ -522,6 +540,12 @@ private fun SearchScheduleSection(
  * with its own testTags (search_section_notes, search_empty_notes,
  * search_result_note_<id> on the clickable Row). Tap goes to the
  * task itself — the note IS its task.
+ *
+ * Design fix 18 — the prototype's note row: the title is
+ * `Note on “<task title>”` and the meta is the description in
+ * curly quotes; the format string carries the quotes, so the call
+ * site passes the bare title (passing a quoted title would double
+ * them). No literal "…" — truncation is Ellipsis' job.
  */
 @Composable
 private fun SearchNoteSection(
@@ -557,8 +581,12 @@ private fun SearchNoteSection(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         SearchRowTexts(
-                            title = task.title,
+                            title = stringResource(
+                                R.string.search_note_title,
+                                task.title
+                            ),
                             meta = task.description?.takeIf { it.isNotBlank() }
+                                ?.let { "“$it”" }
                         )
                     }
                 }

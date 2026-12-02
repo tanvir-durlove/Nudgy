@@ -435,4 +435,18 @@ class SearchViewModelTest {
         val viewModel = buildWiredViewModel()
         assertTrue(viewModel.groupMeta.first { it.isEmpty() }.isEmpty())
     }
+
+    // ---- Design fix 18: project names (S3) ----
+
+    @Test
+    fun `project names map project ids to names`() = vmTest {
+        val project = taskRepository.createProject(userId, "Home", "#0F766E")
+        taskRepository.createProject(userId, "Study", "#0F766E")
+        val viewModel = buildViewModel()
+        val names = viewModel.projectNames.first { it.containsKey(project.id) }
+        assertEquals("Home", names[project.id])
+        assertTrue(names.containsValue("Study"))
+        // An unknown id is simply absent — never an invented name.
+        assertTrue(!names.containsKey("no-such-project"))
+    }
 }
