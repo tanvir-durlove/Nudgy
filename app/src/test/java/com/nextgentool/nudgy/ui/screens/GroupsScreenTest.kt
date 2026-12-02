@@ -1744,6 +1744,53 @@ class GroupsScreenTest {
         )
     }
 
+    // Design fix 21 (SL-2) — the shared-list detail's activity card
+    // is the same sentence-above-date shape as the group detail's
+    // (GD-5): each sentence precedes its own date in traversal
+    // order. The two dates are an hour apart so their formatted
+    // strings are distinct — the GD-5 test's seeds format to the same
+    // minute. Expected dates are built with the same formatter as
+    // the code, never hardcoded. The activity() helper's hardcoded
+    // itemId "i-1" passes the list filter (sharedListItem()'s id is
+    // "i-1"), so no helper change is needed.
+    @Test
+    fun `shared list activity entries show the sentence above its date`() {
+        val dateFormatter = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+        render(
+            sharedListItemsOverride = listOf(sharedListItem()),
+            activityOverride = listOf(
+                activity("a-2", GroupActivityType.LIST_ITEM_ADDED, createdAt = 3_600_000L),
+                activity("a-1", GroupActivityType.LIST_ITEM_COMPLETED, createdAt = 7_200_000L)
+            ),
+            initialSelectedGroup = group(),
+            initialSelectedSharedList = sharedList()
+        )
+
+        composeRule.onNodeWithTag("shared_list_activity_card").assertExists()
+
+        val texts = traversalTexts()
+        val firstSentence = "Ayesha added \u201CHomework\u201D"
+        val firstDate = dateFormatter.format(Date(3_600_000L))
+        val secondSentence = "Ayesha completed \u201CHomework\u201D"
+        val secondDate = dateFormatter.format(Date(7_200_000L))
+        val firstSentenceIndex = texts.indexOfFirst { it.contains(firstSentence) }
+        val firstDateIndex = texts.indexOfFirst { it.contains(firstDate) }
+        val secondSentenceIndex = texts.indexOfFirst { it.contains(secondSentence) }
+        val secondDateIndex = texts.indexOfFirst { it.contains(secondDate) }
+        assertTrue("first sentence should render", firstSentenceIndex >= 0)
+        assertTrue("first date should render", firstDateIndex >= 0)
+        assertTrue("second sentence should render", secondSentenceIndex >= 0)
+        assertTrue("second date should render", secondDateIndex >= 0)
+        assertTrue(
+            "first sentence ($firstSentenceIndex) should precede its date ($firstDateIndex)",
+            firstSentenceIndex < firstDateIndex
+        )
+        assertTrue(
+            "second sentence ($secondSentenceIndex) should precede its date ($secondDateIndex)",
+            secondSentenceIndex < secondDateIndex
+        )
+    }
+
     @Test
     fun `activity card shows the empty state when there is no history`() {
         render(
