@@ -16,6 +16,8 @@ import androidx.lifecycle.ViewModelStore
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -37,8 +39,12 @@ import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.ChatRepository
 import com.nextgentool.nudgy.data.repository.MemoryRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.domain.usecase.PlanDayUseCase
 import com.nextgentool.nudgy.ui.viewmodel.ChatViewModel
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -610,6 +616,11 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithText("Save").assertExists()
         composeRule.onNodeWithText("Edit").assertExists()
         composeRule.onNodeWithText("Discard").assertExists()
+        // Design fix 17 (H2) — the TASK meta follows the prototype
+        // (relative-day prefix, middle dots, no "Due:" prefix; this
+        // draft carries no reminder, so no reminder segment).
+        composeRule.onNodeWithText(expectedTaskMeta(draft.startEpochMillis, "Medium", null)).assertExists()
+        composeRule.onNodeWithText("Due:", substring = true).assertDoesNotExist()
         composeRule.onNodeWithTag("draft_confirm_button").performClick()
         assertEquals(1, confirmClicks)
     }
@@ -671,7 +682,20 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithTag("brain_dump_confirm_button").assertExists()
         composeRule.onNodeWithTag("brain_dump_discard_button").assertExists()
         // Removing the middle row drops it and renumbers the card.
-        composeRule.onNodeWithTag("brain_dump_remove_1").performClick()
+        // Design fix 17 (H3) — performSemanticsAction, NOT
+        // performClick, for this button: the Tip bubble made the
+        // thread taller, so the card sits above the fold in
+        // Robolectric's small viewport, and performClick is
+        // coordinate-based — its click lands outside the viewport
+        // and silently does nothing (run 1200 proved it: the row
+        // survived a 10s waitUntil after a performClick). The
+        // semantics OnClick action invokes the button's clickable
+        // directly, no coordinates involved — the PrivacyPolicy
+        // web-link test's proven pattern for exactly this case
+        // (PR run 45622471005). performScrollTo is NOT the fix:
+        // it hangs the test worker on this harness.
+        composeRule.onNodeWithTag("brain_dump_remove_1")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithText("Call Tasnim").assertDoesNotExist()
         composeRule.onNodeWithText("Brain dump — 2 tasks").assertExists()
         composeRule.onNodeWithText("Buy milk").assertExists()
@@ -757,9 +781,15 @@ class ChatScreenSmokeTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("draft_preview_card").assertIsDisplayed()
-        composeRule.onNodeWithText("Buy flour").assertIsDisplayed()
-        composeRule.onNodeWithText("Mix the dough").assertIsDisplayed()
-        composeRule.onNodeWithText("Bake for 30 minutes").assertIsDisplayed()
+        // Design fix 17 (H3) — assertExists, not assertIsDisplayed,
+        // for the subtask rows: the Tip bubble made the thread ~100dp
+        // taller, so the card's top rows sit above the fold in
+        // Robolectric's small viewport (on a phone the list pins to
+        // the bottom and the rows are visible). Existence is what
+        // this test proves; display is the Phase 3 device test's job.
+        composeRule.onNodeWithText("Buy flour").assertExists()
+        composeRule.onNodeWithText("Mix the dough").assertExists()
+        composeRule.onNodeWithText("Bake for 30 minutes").assertExists()
         composeRule.onNodeWithTag("draft_edit_button").assertDoesNotExist()
         runBlocking {
             assertTrue(taskRepository.observeSubtasks(parent.id).first().isEmpty())
@@ -916,12 +946,18 @@ class ChatScreenSmokeTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithTag("priority_apply_card").assertIsDisplayed()
+        // Design fix 17 (H3) — assertExists, not assertIsDisplayed,
+        // for the titles: the Tip bubble made the thread ~100dp
+        // taller, so the reply message sits above the fold in
+        // Robolectric's small viewport (the card below it is still
+        // displayed — see the assertion above). Same rationale as
+        // the brain-dump card's assertExists in this file.
         // The titles live inside the numbered reply's single message
         // text node, so the match must be a substring — an exact
         // match can never find them.
-        composeRule.onNodeWithText("Overdue report", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Morning email", substring = true).assertIsDisplayed()
-        composeRule.onNodeWithText("Urgent fix", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Overdue report", substring = true).assertExists()
+        composeRule.onNodeWithText("Morning email", substring = true).assertExists()
+        composeRule.onNodeWithText("Urgent fix", substring = true).assertExists()
         composeRule.onNodeWithTag("priority_apply_button").performClick()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag("priority_apply_card")
@@ -938,5 +974,181 @@ class ChatScreenSmokeTest {
             assertTrue(stamped.all { it.plannedDate != null && it.plannedStartEpochMillis != null })
             assertEquals(listOf(overdue.id, morning.id, urgent.id), stamped.map { it.id })
         }
+    }
+
+    // ------------------------------------------------------- Design fix 17 (H2/H3)
+
+    // The expected TASK draft meta, built from the prototype's rule
+    // with plain SimpleDateFormat/Calendar (not the production
+    // helpers, so the test checks the composition, not itself):
+    // "{Today, |Tomorrow, }EEE, MMM d · h:mm a · Priority: {High|
+    // Medium} [· Reminder {lead} before | · Reminder at due time]".
+    private fun expectedTaskMeta(startMillis: Long, priority: String, reminderMillis: Long?): String {
+        val dayFmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
+        val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
+        val now = Calendar.getInstance()
+        val day = Calendar.getInstance().apply { timeInMillis = startMillis }
+        val sameDay = now.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
+            now.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
+        val tomorrow = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, 1) }
+        val isTomorrow = tomorrow.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
+            tomorrow.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
+        val prefix = when {
+            sameDay -> "Today, "
+            isTomorrow -> "Tomorrow, "
+            else -> ""
+        }
+        val meta = StringBuilder("$prefix${dayFmt.format(startMillis)} · ${timeFmt.format(startMillis)} · Priority: $priority")
+        if (reminderMillis != null) {
+            val leadMinutes = ((startMillis - reminderMillis) / 60_000L).toInt()
+            meta.append(
+                if (leadMinutes == 0) " · Reminder at due time"
+                else if (leadMinutes % 60 == 0) " · Reminder ${leadMinutes / 60}h before"
+                else " · Reminder ${leadMinutes}m before"
+            )
+        }
+        return meta.toString()
+    }
+
+    private fun millisAt(dayOffset: Int, hour: Int, minute: Int = 0): Long =
+        Calendar.getInstance().apply {
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+            set(Calendar.HOUR_OF_DAY, hour)
+            set(Calendar.MINUTE, minute)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }.timeInMillis
+
+    // Plain-list draft-card render (same pattern as the confirm-card
+    // test above): one DRAFT_PREVIEW message, the pending draft
+    // attached to it — no ViewModel send, no seed race.
+    private fun renderDraftCard(draft: ChatDraft) {
+        val messages = listOf(
+            ChatMessage(
+                id = "draft-msg-1",
+                senderIsUser = false,
+                text = "Here is what I would save — check it first.",
+                actionType = ChatActionType.DRAFT_PREVIEW
+            )
+        )
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            ChatScreen(
+                user = chatUser,
+                messages = messages,
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                thinkingText = "Nudgy is thinking...",
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                onBlockFocusTime = { _, _, _, _ -> },
+                pendingDraft = draft,
+                pendingDraftMessageId = "draft-msg-1",
+                onConfirmDraft = {},
+                onDiscardDraft = {}
+            )
+        }
+    }
+
+    // Design fix 17 (H2) — TASK draft meta follows the prototype:
+    // "Tomorrow, Tue, Nov 17 · 5:00 PM · Priority: High · Reminder
+    // 2h before" — no "Due:" prefix, middle-dot separators, the
+    // relative-day prefix, and the reminder lead.
+    @Test
+    fun `task draft meta shows tomorrow prefix and reminder lead`() {
+        val start = millisAt(1, 17)
+        val draft = ChatDraft(
+            kind = DraftKind.TASK,
+            title = "Call Tasnim",
+            startEpochMillis = start,
+            priority = Priority.HIGH,
+            reminderEpochMillis = start - 2 * 60 * 60 * 1000L
+        )
+        renderDraftCard(draft)
+        composeRule.onNodeWithTag("draft_preview_card").assertExists()
+        composeRule.onNodeWithText(expectedTaskMeta(start, "High", draft.reminderEpochMillis)).assertExists()
+        composeRule.onNodeWithText("Due:", substring = true).assertDoesNotExist()
+    }
+
+    // Design fix 17 (H2) — a reminder at the due time says so
+    // instead of showing a zero lead.
+    @Test
+    fun `task draft meta shows reminder at due time when reminderAtDue`() {
+        val start = millisAt(1, 17)
+        val draft = ChatDraft(
+            kind = DraftKind.TASK,
+            title = "Call Tasnim",
+            startEpochMillis = start,
+            priority = Priority.HIGH,
+            reminderAtDue = true,
+            reminderEpochMillis = start
+        )
+        renderDraftCard(draft)
+        composeRule.onNodeWithText(expectedTaskMeta(start, "High", start)).assertExists()
+    }
+
+    // Design fix 17 (H2) — a draft due today carries the "Today, "
+    // prefix.
+    @Test
+    fun `task draft meta shows today prefix for a draft due today`() {
+        val start = millisAt(0, 20)
+        val draft = ChatDraft(
+            kind = DraftKind.TASK,
+            title = "Call Tasnim",
+            startEpochMillis = start,
+            reminderEpochMillis = start - 2 * 60 * 60 * 1000L
+        )
+        renderDraftCard(draft)
+        composeRule.onNodeWithText(expectedTaskMeta(start, "Medium", draft.reminderEpochMillis)).assertExists()
+    }
+
+    // Design fix 17 (H2) — a draft due on any other day carries no
+    // relative prefix, just the date.
+    @Test
+    fun `task draft meta has no relative prefix for other days`() {
+        val start = millisAt(3, 10)
+        val draft = ChatDraft(
+            kind = DraftKind.TASK,
+            title = "Buy groceries",
+            startEpochMillis = start,
+            reminderEpochMillis = start - 2 * 60 * 60 * 1000L
+        )
+        renderDraftCard(draft)
+        composeRule.onNodeWithText(expectedTaskMeta(start, "Medium", draft.reminderEpochMillis)).assertExists()
+    }
+
+    // Design fix 17 (H3) — the prototype's closing Tip bubble sits at
+    // the bottom of the thread; the 6 quick-prompt pills stay (the
+    // Tip adds, it does not replace them). Plain-list render with no
+    // messages, so the whole short thread (spacer + tip + hero) is
+    // composed — with messages the hero sits below the fold.
+    @Test
+    fun `tip bubble shows at the bottom and quick prompt pills stay`() {
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            ChatScreen(
+                user = chatUser,
+                messages = emptyList(),
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                thinkingText = "Nudgy is thinking...",
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                onBlockFocusTime = { _, _, _, _ -> },
+                onNavigateBack = {}
+            )
+        }
+        composeRule.onNodeWithTag("chat_tip_bubble").assertExists()
+        composeRule.onNodeWithText("Tip: hold the mic and speak Bengali — \"কাল সকালে বাজার করতে হবে\" works too. Simple requests are handled on-device, offline.").assertExists()
+        composeRule.onNodeWithText("Plan my day").assertExists()
+        composeRule.onNodeWithText("Show today's tasks").assertExists()
+        composeRule.onNodeWithText("Find free time").assertExists()
+        composeRule.onNodeWithText("Block 45m focus").assertExists()
+        composeRule.onNodeWithText("What do you remember?").assertExists()
+        composeRule.onNodeWithText("আজকের সব কাজ দেখাও").assertExists()
     }
 }

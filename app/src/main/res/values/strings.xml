@@ -13,6 +13,9 @@
     <string name="nav_groups">Groups</string>
     <string name="nav_settings">Settings</string>
 
+    <!-- Chat screen (design fix 17) -->
+    <string name="chat_tip">Tip: hold the mic and speak Bengali — \"কাল সকালে বাজার করতে হবে\" works too. Simple requests are handled on-device, offline.</string>
+
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
     <string name="settings_section_profile">Profile</string>

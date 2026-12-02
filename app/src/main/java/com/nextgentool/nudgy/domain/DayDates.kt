@@ -95,6 +95,29 @@ fun recentDayLabel(epochMillis: Long, now: Long = System.currentTimeMillis()): S
 }
 
 /**
+ * Design fix 17 (H2) — "Today, Tue, Nov 17" / "Tomorrow, Tue, Nov 17" /
+ * "Tue, Nov 17" style day label for the chat draft meta (prototype
+ * scr-chat). Follows SearchScreen.searchDayLabel's YEAR + DAY_OF_YEAR
+ * comparison. Unlike [recentDayLabel] this answers Today/Tomorrow
+ * (forward-looking), never Yesterday — a draft's due is today or
+ * later, and any other day is just [dayLabel].
+ */
+fun relativeDayLabel(epochMillis: Long, now: Long = System.currentTimeMillis()): String {
+    val today = Calendar.getInstance().apply { timeInMillis = now }
+    val day = Calendar.getInstance().apply { timeInMillis = epochMillis }
+    val sameDay = today.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
+        today.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
+    if (sameDay) return "Today, ${dayLabel(epochMillis)}"
+    val tomorrow = Calendar.getInstance().apply {
+        timeInMillis = now
+        add(Calendar.DAY_OF_YEAR, 1)
+    }
+    val isTomorrow = tomorrow.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
+        tomorrow.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
+    return if (isTomorrow) "Tomorrow, ${dayLabel(epochMillis)}" else dayLabel(epochMillis)
+}
+
+/**
  * Sprint 2-4 — strict "yyyy-MM-dd" → start-of-day millis (local),
  * or null when the string is not a real calendar date.
  *
@@ -197,3 +220,17 @@ fun formatTimeRange(startHour: Int, startMinute: Int, endHour: Int, endMinute: I
 /** "45 min" / "1h 30m" style duration label. */
 fun formatMinutes(minutes: Int): String =
     if (minutes < 60) "$minutes min" else "${minutes / 60}h ${minutes % 60}m"
+
+/**
+ * Design fix 17 (H2) — "Reminder 2h before" / "Reminder 30m before" /
+ * "Reminder at due time" for the chat draft meta (prototype scr-chat).
+ * Whole hours collapse to "{h}h" (formatMinutes would give "2h 0m");
+ * anything else is plain minutes. A lead of 0 means the reminder
+ * fires at the due time.
+ */
+fun formatReminderLead(leadMillis: Long): String {
+    if (leadMillis <= 0L) return "Reminder at due time"
+    val totalMinutes = (leadMillis / 60_000L).toInt()
+    return if (totalMinutes % 60 == 0) "Reminder ${totalMinutes / 60}h before"
+    else "Reminder ${totalMinutes}m before"
+}
