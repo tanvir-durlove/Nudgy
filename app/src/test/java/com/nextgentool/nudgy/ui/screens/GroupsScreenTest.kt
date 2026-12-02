@@ -13,7 +13,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.semantics.SemanticsMatcher
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
@@ -41,6 +43,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 /**
  * Sprint 5-1 — Groups tab over the v1 screen (spec §4).
@@ -215,6 +220,29 @@ class GroupsScreenTest {
         isCompleted = isCompleted, groupId = "g-1"
     )
 
+    /**
+     * Design fix 20 (GD-3/GD-5) — the semantics tree's traversal
+     * order, which follows layout order, as a list of text-node
+     * strings. (PlanScreenTest pattern: onAllNodes is a rule member —
+     * it takes NO import — and SemanticsConfiguration has no getOrNull
+     * in Compose 1.7, hence contains + [] below. toString() on
+     * purpose: the Text property's value type differs across Compose
+     * versions — its string form is the text either way.)
+     */
+    private fun traversalTexts(): List<String> {
+        val textNodes = SemanticsMatcher("node with text") { node ->
+            node.config.contains(SemanticsProperties.Text)
+        }
+        return composeRule.onAllNodes(textNodes).fetchSemanticsNodes()
+            .map {
+                if (it.config.contains(SemanticsProperties.Text)) {
+                    it.config[SemanticsProperties.Text].toString()
+                } else {
+                    ""
+                }
+            }
+    }
+
     @Test
     fun `list shows groups with name meta and role pill`() {
         render()
@@ -353,6 +381,24 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("Add schedule").assertDoesNotExist()
         composeRule.onNodeWithText("Delete group").assertDoesNotExist()
         composeRule.onNodeWithText("Leave group").assertDoesNotExist()
+    }
+
+    // Design fix 20 (GD-4) — the member avatar is 44dp (prototype
+    // .avatar), like the list row; the detail's 40dp was the outlier.
+    @Test
+    fun `member row avatar is 44dp`() {
+        render(initialSelectedGroup = group())
+
+        // Members arrive via the observed flow — wait for them like
+        // the test above.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Ayesha")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        val width = composeRule.onAllNodesWithTag("member_avatar")
+            .fetchSemanticsNodes().first().boundsInRoot.width
+        val expected = with(composeRule.density) { 44.dp.toPx() }
+        assertEquals(expected, width, 1f)
     }
 
     // Sprint 7 — the join/create sheets are inline cards now
@@ -1533,6 +1579,42 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("Assigned to Tanvir").assertExists()
     }
 
+    // Design fix 20 (GD-3) — the task meta is the audit target,
+    // already in the code: "Fri, Nov 20 · 5:00 PM" shape, no "Due"
+    // prefix, and the assignee on its own line (a separate Text node
+    // after the meta). The expected meta is built with the same
+    // formatter as the code — never a hardcoded, timezone-bound
+    // string.
+    @Test
+    fun `group detail task meta has no Due prefix and the assignee is a separate line`() {
+        val expectedMeta = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+            .format(Date(1_800_000_000_000L))
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            groupAssignEnabled = true,
+            allTasks = listOf(
+                groupTask().copy(assigneeUid = "user-2", assigneeName = "Tanvir")
+            ),
+            initialSelectedGroup = group()
+        )
+
+        // The meta node is exactly the formatted date — no "Due" prefix.
+        composeRule.onNodeWithText(expectedMeta).assertExists()
+        composeRule.onNodeWithText("Due", substring = true).assertDoesNotExist()
+        // The assignee is its own Text node, after the meta in
+        // traversal order — not folded into the meta line.
+        val texts = traversalTexts()
+        val metaIndex = texts.indexOfFirst { it.contains(expectedMeta) }
+        val assigneeIndex = texts.indexOfFirst { it.contains("Assigned to Tanvir") }
+        assertTrue("meta should render", metaIndex >= 0)
+        assertTrue("assignee should render", assigneeIndex >= 0)
+        assertTrue(
+            "assignee ($assigneeIndex) should be a separate node after the meta ($metaIndex)",
+            assigneeIndex > metaIndex
+        )
+    }
+
     @Test
     fun `creator assign button opens the dialog and picking a member fires the callback`() {
         val assigned = mutableListOf<Triple<String, String, String?>>()
@@ -1609,6 +1691,49 @@ class GroupsScreenTest {
         composeRule.onNodeWithTag("activity_card").assertExists()
         composeRule.onNodeWithText("Ayesha assigned \u201CHomework\u201D to Tanvir").assertExists()
         composeRule.onNodeWithText("Ayesha created task \u201CHomework\u201D").assertExists()
+    }
+
+    // Design fix 20 (GD-5) — the activity entry is sentence above
+    // date (audit target, already in the code): each sentence precedes
+    // its own date in traversal order. The two dates are an hour
+    // apart so their formatted strings are distinct — the 2s/3s
+    // seeds above format to the same minute. Expected dates are built
+    // with the same formatter as the code, never hardcoded.
+    @Test
+    fun `activity entries show the sentence above its date`() {
+        val dateFormatter = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+        render(
+            user = creator,
+            groupTasksEnabled = true,
+            groupAssignEnabled = true,
+            activityOverride = listOf(
+                activity("a-2", GroupActivityType.TASK_ASSIGNED, assigneeName = "Tanvir", createdAt = 3_600_000L),
+                activity("a-1", GroupActivityType.TASK_CREATED, createdAt = 7_200_000L)
+            ),
+            initialSelectedGroup = group()
+        )
+
+        val texts = traversalTexts()
+        val firstSentence = "Ayesha assigned \u201CHomework\u201D to Tanvir"
+        val firstDate = dateFormatter.format(Date(3_600_000L))
+        val secondSentence = "Ayesha created task \u201CHomework\u201D"
+        val secondDate = dateFormatter.format(Date(7_200_000L))
+        val firstSentenceIndex = texts.indexOfFirst { it.contains(firstSentence) }
+        val firstDateIndex = texts.indexOfFirst { it.contains(firstDate) }
+        val secondSentenceIndex = texts.indexOfFirst { it.contains(secondSentence) }
+        val secondDateIndex = texts.indexOfFirst { it.contains(secondDate) }
+        assertTrue("first sentence should render", firstSentenceIndex >= 0)
+        assertTrue("first date should render", firstDateIndex >= 0)
+        assertTrue("second sentence should render", secondSentenceIndex >= 0)
+        assertTrue("second date should render", secondDateIndex >= 0)
+        assertTrue(
+            "first sentence ($firstSentenceIndex) should precede its date ($firstDateIndex)",
+            firstSentenceIndex < firstDateIndex
+        )
+        assertTrue(
+            "second sentence ($secondSentenceIndex) should precede its date ($secondDateIndex)",
+            secondSentenceIndex < secondDateIndex
+        )
     }
 
     @Test

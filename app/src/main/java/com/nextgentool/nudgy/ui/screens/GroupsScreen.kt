@@ -2826,9 +2826,10 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(40.dp)
+                .size(44.dp)
                 .clip(CircleShape)
                 .background(avatarBg)
+                .testTag("member_avatar")
         ) {
             Text(
                 text = groupInitials(member.displayName),
