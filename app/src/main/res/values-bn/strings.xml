@@ -204,6 +204,8 @@
     <string name="search_group_meta">গ্রুপ</string>
     <!-- Design fix 3 — prototype group meta with honest counts. -->
     <string name="search_group_meta_counts">গ্রুপ · %1$d জন · %2$dটি খোলা টাস্ক</string>
+    <!-- Design fix 18 — prototype note row title (curly quotes live in the format string). -->
+    <string name="search_note_title">“%1$s”-এর নোট</string>
     <!-- Design fix 6 — group quick-add (prototype scr-group-detail). -->
     <string name="group_quickadd_task_hint">সবার জন্য টাস্ক…</string>
     <string name="group_quickadd_schedule_hint">সবার জন্য শিডিউল, যেমন: শুক্রবার মিটিং বিকেল ৪টা…</string>
