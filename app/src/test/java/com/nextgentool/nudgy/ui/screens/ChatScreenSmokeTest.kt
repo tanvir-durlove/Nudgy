@@ -16,6 +16,8 @@ import androidx.lifecycle.ViewModelStore
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -680,18 +682,20 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithTag("brain_dump_confirm_button").assertExists()
         composeRule.onNodeWithTag("brain_dump_discard_button").assertExists()
         // Removing the middle row drops it and renumbers the card.
-        composeRule.onNodeWithTag("brain_dump_remove_1").performClick()
-        // Design fix 17 (H3) — wait for the removal to settle before
-        // asserting the row is gone: the Tip bubble made the thread
-        // taller, so the card sits above the fold in Robolectric's
-        // small viewport and its recomposition + relayout settles a
-        // beat after the click. The assertions below ("Brain dump —
-        // 2 tasks", the remaining titles, Confirm fires once) are
-        // what prove the removal itself.
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Call Tasnim")
-                .fetchSemanticsNodes().isEmpty()
-        }
+        // Design fix 17 (H3) — performSemanticsAction, NOT
+        // performClick, for this button: the Tip bubble made the
+        // thread taller, so the card sits above the fold in
+        // Robolectric's small viewport, and performClick is
+        // coordinate-based — its click lands outside the viewport
+        // and silently does nothing (run 1200 proved it: the row
+        // survived a 10s waitUntil after a performClick). The
+        // semantics OnClick action invokes the button's clickable
+        // directly, no coordinates involved — the PrivacyPolicy
+        // web-link test's proven pattern for exactly this case
+        // (PR run 45622471005). performScrollTo is NOT the fix:
+        // it hangs the test worker on this harness.
+        composeRule.onNodeWithTag("brain_dump_remove_1")
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithText("Call Tasnim").assertDoesNotExist()
         composeRule.onNodeWithText("Brain dump — 2 tasks").assertExists()
         composeRule.onNodeWithText("Buy milk").assertExists()
