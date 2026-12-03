@@ -73,7 +73,7 @@ import com.nextgentool.nudgy.ui.viewmodel.PomodoroPhase
  *
  * Sprint 7 — design-only restyle to the prototype (scr-focus):
  * backbar + centered timer card (pill, 64sp timerface, "Focusing
- * on:" line, centered Start/Pause/Finish buttons) + "Focus
+ * on:" line, centered Start/Pause/Cancel buttons) + "Focus
  * statistics" section + the "Focus on" task picker. All text uses
  * the theme tokens (PR #86: never static nudgy_ink/muted on theme
  * surfaces); the buttons follow the prototype (teal primary,
