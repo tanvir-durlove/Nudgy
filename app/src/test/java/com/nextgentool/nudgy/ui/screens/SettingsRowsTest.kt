@@ -3,7 +3,6 @@ package com.nextgentool.nudgy.ui.screens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -14,7 +13,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.nextgentool.nudgy.auth.NudgyUser
@@ -588,7 +586,8 @@ class SettingsRowsTest {
      * Design fix 24 (SE-12 + SE-15) — the tutorial row is
      * "Replay the tour" (not "Tutorial") and fires, and the footer
      * sits at the very bottom of the screen. Below-fold: assertExists
-     * for reads, performSemanticsAction(OnClick) for the tap — no
+     * for reads, performClick() for the tap (the row node carries no
+     * OnClick semantics action, so performSemanticsAction fails) — no
      * performScrollTo() in a new test (hang).
      */
     @Test
@@ -604,7 +603,7 @@ class SettingsRowsTest {
         composeRule.onNodeWithText("Replay the tour").assertExists()
         composeRule.onNodeWithText("See the first-run tutorial again").assertExists()
         composeRule.onNodeWithTag("settings_row_onboarding")
-            .performSemanticsAction(SemanticsActions.OnClick)
+            .performClick()
         assertEquals(1, onboardingClicks)
         composeRule.onNodeWithText("Nudgy · No ads, no premium — just the planner.").assertExists()
     }
