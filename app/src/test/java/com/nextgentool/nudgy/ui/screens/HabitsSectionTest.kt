@@ -179,7 +179,7 @@ class HabitsSectionTest {
 
         composeRule.onNodeWithText("Drink water").assertIsDisplayed()
         composeRule.onNodeWithTag("habit_streak_habit-1").assertIsDisplayed()
-        composeRule.onNodeWithText("3-day streak").assertExists()
+        composeRule.onNodeWithText("3 day streak").assertExists()
         composeRule.onNodeWithText("done today · Best 5").assertExists()
     }
 
@@ -191,7 +191,7 @@ class HabitsSectionTest {
             )
         )
 
-        composeRule.onNodeWithText("2-day streak").assertExists()
+        composeRule.onNodeWithText("2 day streak").assertExists()
         composeRule.onNodeWithText("not done today yet · Best 5").assertExists()
         composeRule.onNodeWithText("No current streak").assertDoesNotExist()
     }
@@ -362,12 +362,31 @@ class HabitsSectionTest {
             )
         )
 
-        // The chip still shows the count (3-day streak) — only the
+        // The chip still shows the count (3 day streak) — only the
         // dots must follow the dates.
-        composeRule.onNodeWithText("3-day streak").assertExists()
+        composeRule.onNodeWithText("3 day streak").assertExists()
         composeRule.onNodeWithContentDescription("Monday, done").assertExists()
         composeRule.onNodeWithContentDescription("Tuesday, done").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Wednesday, done").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Wednesday, today").assertExists()
+    }
+
+    @Test
+    fun `each habit row is wrapped in its own card`() {
+        // Design fix 23 (HB-5) — lock in the per-row card wrapper:
+        // every rendered row has its own habit_row_card_* surface.
+        // assertExists (never assertIsDisplayed): rows can sit
+        // below the fold of the section's scroll.
+        setContent(
+            loadedState(
+                habits = listOf(
+                    habit(id = "habit-1", title = "Drink water"),
+                    habit(id = "habit-2", title = "Read", currentStreak = 2)
+                )
+            )
+        )
+
+        composeRule.onNodeWithTag("habit_row_card_habit-1").assertExists()
+        composeRule.onNodeWithTag("habit_row_card_habit-2").assertExists()
     }
 }
