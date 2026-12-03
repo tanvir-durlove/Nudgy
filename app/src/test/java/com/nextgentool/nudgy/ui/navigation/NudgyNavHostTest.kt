@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.navigation
 
+import androidx.navigation.compose.ComposeNavigator
 import androidx.navigation.compose.composable
 import androidx.navigation.createGraph
 import androidx.navigation.testing.TestNavHostController
@@ -39,6 +40,10 @@ class NudgyNavHostTest {
 
     private fun testController(): TestNavHostController {
         val navController = TestNavHostController(ApplicationProvider.getApplicationContext())
+        // The composable() graph DSL casts the provider's navigator to
+        // ComposeNavigator — the test provider only ships the test
+        // navigator, so register a real ComposeNavigator first.
+        navController.navigatorProvider.addNavigator(ComposeNavigator())
         navController.graph = navController.createGraph(startDestination = NudgyRoute.Today.route) {
             composable(NudgyRoute.Today.route) { }
             composable(NudgyRoute.Tasks.route) { }
