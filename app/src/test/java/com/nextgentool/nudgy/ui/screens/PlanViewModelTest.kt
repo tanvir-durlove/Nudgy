@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
+import com.nextgentool.nudgy.data.repository.FocusHabitRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.todayDateString
 import com.nextgentool.nudgy.domain.usecase.CarryOverUseCase
@@ -138,6 +139,28 @@ class PlanViewModelTest {
         assertTrue(condition())
     }
 
+    /** Idle the Main looper a few turns, for work with no signal to wait on. */
+    private fun idleABit(times: Int = 10) {
+        repeat(times) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(50)
+        }
+    }
+
+    /** A second ViewModel wired to the real planning repository (ST-3). */
+    private fun buildViewModelWithPlanning(): PlanViewModel {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        return PlanViewModel(
+            repository = repository,
+            planDayUseCase = PlanDayUseCase(),
+            carryOverUseCase = CarryOverUseCase(),
+            focusHabitRepository = FocusHabitRepository(context, db)
+        ).also {
+            viewModelStore.put("plan-planning", it)
+            scope.launch { it.uiState.collect {} }
+        }
+    }
+
     @Test
     fun `draft is carry-over first, then timed, then timeless, within budget`() {
         pumpUntil { !viewModel.uiState.value.isLoading }
@@ -185,5 +208,50 @@ class PlanViewModelTest {
         // The unpicked task is not planned.
         assertNull(bigProject.plannedDate)
         assertNull(bigProject.plannedStartEpochMillis)
+    }
+
+    @Test
+    fun `startMyDay records the planned day`() {
+        val planningViewModel = buildViewModelWithPlanning()
+        pumpUntil { !planningViewModel.uiState.value.isLoading }
+        planningViewModel.startMyDay()
+        pumpUntil { planningViewModel.uiState.value.planApplied }
+        val dates = runBlocking {
+            db.planDayDao().getPlannedDates(repository.currentUserId())
+        }
+        assertEquals(listOf(todayDateString()), dates)
+    }
+
+    @Test
+    fun `startMyDay with no picks records nothing`() {
+        val planningViewModel = buildViewModelWithPlanning()
+        pumpUntil { !planningViewModel.uiState.value.isLoading }
+        planningViewModel.uiState.value.pickedRows
+            .map { it.task.id }
+            .forEach { planningViewModel.togglePick(it) }
+        pumpUntil { planningViewModel.uiState.value.pickedRows.isEmpty() }
+        planningViewModel.startMyDay()
+        // No planApplied signal to wait on — the guard returns early.
+        // Idle a few turns so the launch (had it run) would have written.
+        idleABit()
+        assertTrue(!planningViewModel.uiState.value.planApplied)
+        val dates = runBlocking {
+            db.planDayDao().getPlannedDates(repository.currentUserId())
+        }
+        assertTrue(dates.isEmpty())
+    }
+
+    @Test
+    fun `startMyDay twice in one day records one row`() {
+        val planningViewModel = buildViewModelWithPlanning()
+        pumpUntil { !planningViewModel.uiState.value.isLoading }
+        planningViewModel.startMyDay()
+        pumpUntil { planningViewModel.uiState.value.planApplied }
+        planningViewModel.startMyDay()
+        idleABit()
+        val dates = runBlocking {
+            db.planDayDao().getPlannedDates(repository.currentUserId())
+        }
+        assertEquals(listOf(todayDateString()), dates)
     }
 }

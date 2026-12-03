@@ -316,7 +316,8 @@ class TodayViewModel @Inject constructor(
         val weeklyReviewStats = focusHabitRepository?.let { repo ->
             summarizeWeeklyStats(
                 focusMinutesThisWeek = repo.getFocusMinutesForWeek(user.uid, now),
-                habits = repo.getHabitsWithStreaks(user.uid, now)
+                habits = repo.getHabitsWithStreaks(user.uid, now),
+                planningStreak = repo.getPlanningStreak(user.uid, now)
             )
         }
 

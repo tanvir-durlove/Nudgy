@@ -15,6 +15,7 @@ import com.nextgentool.nudgy.data.local.dao.GroupDao
 import com.nextgentool.nudgy.data.local.dao.GroupMemberDao
 import com.nextgentool.nudgy.data.local.dao.HabitDao
 import com.nextgentool.nudgy.data.local.dao.MemoryDao
+import com.nextgentool.nudgy.data.local.dao.PlanDayDao
 import com.nextgentool.nudgy.data.local.dao.ProjectDao
 import com.nextgentool.nudgy.data.local.dao.SavedViewDao
 import com.nextgentool.nudgy.data.local.dao.SharedListCommentDao
@@ -33,6 +34,7 @@ import com.nextgentool.nudgy.data.local.entity.GroupMemberEntity
 import com.nextgentool.nudgy.data.local.entity.HabitCheckInEntity
 import com.nextgentool.nudgy.data.local.entity.HabitEntity
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
+import com.nextgentool.nudgy.data.local.entity.PlanDayEntity
 import com.nextgentool.nudgy.data.local.entity.ProjectEntity
 import com.nextgentool.nudgy.data.local.entity.SavedViewEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
@@ -413,6 +415,25 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
     }
 }
 
+val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // ST-3 (approved 2026-12-03): one new table, no column
+        // changes. No backfill — no install has planned-day rows
+        // yet; every streak starts at 0/1 from here. The CREATE
+        // TABLE below MUST match PlanDayEntity exactly (column
+        // order, types) — Room validates the migrated schema
+        // against the entities on open.
+        db.execSQL("""
+            CREATE TABLE IF NOT EXISTS `plan_days` (
+                `userId` TEXT NOT NULL,
+                `localDate` TEXT NOT NULL,
+                `recordedAtEpochMillis` INTEGER NOT NULL,
+                PRIMARY KEY(`userId`, `localDate`)
+            )
+        """.trimIndent())
+    }
+}
+
 @Database(
     entities = [
         TaskEntity::class,
@@ -433,9 +454,10 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
         HabitCheckInEntity::class,
         SharedListEntity::class,
         SharedListItemEntity::class,
-        SharedListCommentEntity::class
+        SharedListCommentEntity::class,
+        PlanDayEntity::class
     ],
-    version = 15,
+    version = 16,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -455,6 +477,8 @@ abstract class NudgyDatabase : RoomDatabase() {
     // Sprint 4-0.
     abstract fun focusSessionDao(): FocusSessionDao
     abstract fun habitDao(): HabitDao
+    // ST-3.
+    abstract fun planDayDao(): PlanDayDao
     // Shared list, micro-task 1.
     abstract fun sharedListDao(): SharedListDao
     abstract fun sharedListItemDao(): SharedListItemDao
@@ -471,7 +495,7 @@ abstract class NudgyDatabase : RoomDatabase() {
                     NudgyDatabase::class.java,
                     "nudgy_local_db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
                     // Public-launch policy (revisited from the pre-launch
                     // note): destructive fallback is RETIRED from v5.
                     // Every distributed install is v4 (1.0.2 was the first

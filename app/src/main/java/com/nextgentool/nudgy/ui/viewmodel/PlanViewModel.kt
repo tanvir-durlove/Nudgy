@@ -6,6 +6,7 @@ import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.data.repository.FocusHabitRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.todayDateString
 import com.nextgentool.nudgy.domain.usecase.CarryOverUseCase
@@ -69,7 +70,15 @@ class PlanViewModel @Inject constructor(
     // Hilt always injects the real seam in production (AuthModule
     // provides it); call sites that don't pass one keep the previous
     // frozen-uid behaviour.
-    private val groupAuth: GroupAuth? = null
+    private val groupAuth: GroupAuth? = null,
+    // ST-3 — the planned-day record (one row per "Start my day" with
+    // >= 1 picked task). Nullable with a default on purpose, like
+    // TodayViewModel's focusHabitRepository: the existing tests
+    // construct this ViewModel without it and keep working — the plan
+    // still stamps, only the streak record is skipped then. Hilt
+    // injects the real repository in production (TaskModule provides
+    // it — provideFocusHabitRepository already exists, no DI change).
+    private val focusHabitRepository: FocusHabitRepository? = null
 ) : ViewModel() {
 
     /**
@@ -291,6 +300,13 @@ class PlanViewModel @Inject constructor(
                     )
                 )
             }
+            // ST-3 — record the planned day, ONLY when the plan actually
+            // applied: the guard above already returned on empty picks
+            // (isLoading or pickedRows empty), and this line sits after both
+            // stamp loops, so a half-applied plan never records a day.
+            // Idempotent: the (userId, localDate) key + IGNORE makes a
+            // second "Start my day" the same day a no-op. Never deletes.
+            focusHabitRepository?.recordPlannedDay(currentUserId, now)
             appliedFlow.value = true
         }
     }

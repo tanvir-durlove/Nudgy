@@ -30,7 +30,9 @@ data class WeeklyReviewStats(
     /** Best longest streak across all habits (0 when there are none). */
     val bestLongestStreak: Int = 0,
     /** Every habit with its streak state (for the per-habit lines). */
-    val habits: List<HabitStreak> = emptyList()
+    val habits: List<HabitStreak> = emptyList(),
+    /** ST-3 — current "Planning the day" streak (0 when never planned). */
+    val planningStreak: Int = 0
 )
 
 /**
@@ -39,10 +41,12 @@ data class WeeklyReviewStats(
  */
 fun summarizeWeeklyStats(
     focusMinutesThisWeek: Int,
-    habits: List<HabitStreak>
+    habits: List<HabitStreak>,
+    planningStreak: Int = 0
 ): WeeklyReviewStats = WeeklyReviewStats(
     focusMinutesThisWeek = focusMinutesThisWeek,
     bestCurrentStreak = habits.maxOfOrNull { it.currentStreak } ?: 0,
     bestLongestStreak = habits.maxOfOrNull { it.longestStreak } ?: 0,
-    habits = habits
+    habits = habits,
+    planningStreak = planningStreak
 )

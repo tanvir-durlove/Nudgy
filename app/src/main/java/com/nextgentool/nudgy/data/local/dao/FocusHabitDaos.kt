@@ -8,6 +8,7 @@ import androidx.room.Update
 import com.nextgentool.nudgy.data.local.entity.FocusSessionEntity
 import com.nextgentool.nudgy.data.local.entity.HabitCheckInEntity
 import com.nextgentool.nudgy.data.local.entity.HabitEntity
+import com.nextgentool.nudgy.data.local.entity.PlanDayEntity
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -145,4 +146,19 @@ interface HabitDao {
 
     @Query("SELECT EXISTS(SELECT 1 FROM habit_check_ins WHERE habitId = :habitId AND localDate = :localDate)")
     suspend fun hasCheckIn(habitId: String, localDate: String): Boolean
+}
+
+/**
+ * ST-3 — planned-day storage. One row per user per day, enforced by
+ * the (userId, localDate) primary key + IGNORE: a second insert for
+ * the same day returns -1 and changes nothing (see insertPlanDay).
+ */
+@Dao
+interface PlanDayDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertPlanDay(planDay: PlanDayEntity): Long
+
+    /** Local dates, newest first — the streak input (see HabitStreakUseCase). */
+    @Query("SELECT localDate FROM plan_days WHERE userId = :userId ORDER BY localDate DESC")
+    suspend fun getPlannedDates(userId: String): List<String>
 }

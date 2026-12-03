@@ -375,7 +375,7 @@ private fun StreaksCard(stats: WeeklyReviewStats?) {
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
-            if (stats == null || stats.habits.isEmpty()) {
+            if (stats == null || (stats.habits.isEmpty() && stats.planningStreak == 0)) {
                 Text(
                     text = "No habits yet — streaks start with your first habit",
                     style = MaterialTheme.typography.bodyMedium,
@@ -402,6 +402,29 @@ private fun StreaksCard(stats: WeeklyReviewStats?) {
                             color = NudgyMuted
                         )
                     }
+                }
+                // ST-3 — the planning streak is its own row, after the
+                // habits, in the same shape. It always renders when the
+                // card has any streak content (0 included — real data,
+                // like a habit's 0-day row); it never feeds the
+                // best-streak statbox (that label names a habit).
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("stats_streak_planning")
+                ) {
+                    Text(
+                        text = stringResource(R.string.stats_planning_the_day),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NudgyCharcoal,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Text(
+                        text = streakDaysLabel(stats.planningStreak),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NudgyMuted
+                    )
                 }
             }
         }
