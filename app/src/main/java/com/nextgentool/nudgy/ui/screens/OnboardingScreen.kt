@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -121,9 +122,13 @@ fun OnboardingScreen(
             )
         }
         Spacer(modifier = Modifier.height(16.dp))
-        // The slide card: one slide at a time (prototype .card, 18px padding).
+        // The slide card: one slide at a time (prototype .card, 18px padding,
+        // min-height 340px — design fix 25, OB-2).
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 340.dp)
+                .testTag("onboarding_slide_card"),
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = NudgyTokens.cardElevation,
@@ -140,7 +145,7 @@ fun OnboardingScreen(
                 ) {
                     Text(
                         text = stringResource(slide.pillRes),
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         color = colorResource(R.color.nudgy_teal_dark),
                         modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp)
@@ -173,7 +178,8 @@ fun OnboardingScreen(
                 }
             }
         }
-        // Page dots (the existing 8dp pattern: teal current, muted others).
+        // Page dots (prototype .ob-dots: 8dp circles, the active one a
+        // 24dp pill — design fix 25, OB-1).
         Spacer(modifier = Modifier.height(18.dp))
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -182,7 +188,11 @@ fun OnboardingScreen(
             ONBOARDING_SLIDES.indices.forEach { index ->
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .then(
+                            if (index == page) Modifier.size(width = 24.dp, height = 8.dp)
+                            else Modifier.size(8.dp)
+                        )
+                        .testTag("onboarding_dot_$index")
                         .background(
                             color = if (index == page) {
                                 colorResource(R.color.nudgy_teal)

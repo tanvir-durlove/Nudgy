@@ -4,12 +4,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -207,5 +210,43 @@ class OnboardingScreenTest {
         composeRule.onNodeWithText("Done").assertExists()
         composeRule.onNodeWithTag("onboarding_finish").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(false, reported)
+    }
+
+    /** Design fix 25 (OB-1) — the active dot is a 24dp pill, the rest 8dp circles. */
+    @Test
+    fun `active dot is a long pill, inactive dots are small circles`() {
+        render()
+        val active = with(composeRule.density) { 24.dp.toPx() }
+        val inactive = with(composeRule.density) { 8.dp.toPx() }
+        // Slide 1: dot 0 is the active pill, dots 1–2 are small circles.
+        assertEquals(active, dotWidth(0), 1f)
+        assertEquals(inactive, dotWidth(1), 1f)
+        assertEquals(inactive, dotWidth(2), 1f)
+        // Slide 2: the pill moves to dot 1, dot 0 shrinks back.
+        goToSlide(1)
+        assertEquals(inactive, dotWidth(0), 1f)
+        assertEquals(active, dotWidth(1), 1f)
+        assertEquals(inactive, dotWidth(2), 1f)
+    }
+
+    /** Design fix 25 (OB-2) — the slide card keeps the prototype 340dp minimum height. */
+    @Test
+    fun `slide card keeps the prototype minimum height`() {
+        render()
+        goToSlide(1)
+        // Slide 2 has the shortest content — its card height is set by
+        // the 340dp minimum, not by its content (which measures ~280dp
+        // without it, so this test failed before the fix). assertTrue,
+        // not assertEquals: min-height is a floor, content may be taller.
+        val height = composeRule.onNodeWithTag("onboarding_slide_card")
+            .fetchSemanticsNode().boundsInRoot.height
+        val minimum = with(composeRule.density) { 340.dp.toPx() }
+        assertTrue(height >= minimum - 1f)
+    }
+
+    /** Width of one page dot, in pixels (the GD-4 bounds pattern). */
+    private fun dotWidth(index: Int): Float {
+        return composeRule.onAllNodesWithTag("onboarding_dot_$index")
+            .fetchSemanticsNodes().first().boundsInRoot.width
     }
 }
