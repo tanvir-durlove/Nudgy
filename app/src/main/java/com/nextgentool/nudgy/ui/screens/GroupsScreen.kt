@@ -2700,7 +2700,9 @@ fun groupInviteText(
     code: String,
     // Localized in the UI via R.string.group_share_text; the EN default
     // keeps the pure-function test (GroupsScreenTest) locale-free.
-    template: String = "Join \"%1$s\" on Nudgy: %2$s"
+    // ${'$'} is Kotlin's literal-dollar escape: the template must reach
+    // String.format as "%1$s" / "%2$s".
+    template: String = "Join \"%1${'$'}s\" on Nudgy: %2${'$'}s"
 ): String = template.format(groupName, groupJoinLink(code))
 
 /** Initials for the group avatar: first letters of the first two letter-led words. */
