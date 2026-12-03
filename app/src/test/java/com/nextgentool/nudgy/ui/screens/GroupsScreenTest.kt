@@ -34,6 +34,7 @@ import com.nextgentool.nudgy.data.repository.GroupActivityType
 import com.nextgentool.nudgy.data.repository.GroupCompletion
 import com.nextgentool.nudgy.data.repository.GroupMember
 import com.nextgentool.nudgy.data.repository.GroupNotice
+import com.nextgentool.nudgy.data.repository.GroupError
 import com.nextgentool.nudgy.data.repository.GroupResult
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.settings.AppLocale
@@ -537,7 +538,9 @@ class GroupsScreenTest {
     @Test
     fun `join card shows the error for a wrong code`() {
         render(onJoinGroup = {
-            GroupResult.Err("That code doesn't match any group. Check the code and try again.")
+            // i18n PR-2 (§4.5): the repository returns a code now; the
+            // UI renders the localized string for it (unchanged EN text).
+            GroupResult.Err(GroupError.CODE_NO_MATCH)
         })
 
         composeRule.onNodeWithText("Join code, e.g. FAM-2481").performTextInput("ZZZZZZ")
