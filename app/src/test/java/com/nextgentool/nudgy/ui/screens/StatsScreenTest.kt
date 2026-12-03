@@ -22,6 +22,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.settings.AppLocale
+import com.nextgentool.nudgy.settings.SettingsPreferences
 
 /**
  * Sprint 7 — Statistics screen test (spec §4, prototype scr-stats).
@@ -290,5 +296,26 @@ class StatsScreenTest {
         )
 
         assertEquals(listOf(2, 0, 1, 0, 0, 0, 0), completedPerDay(tasks, weekStart))
+    }
+
+    @Test
+    fun `Bengali locale renders the Statistics title and Streaks card in Bengali`() {
+        // i18n PR-1 §6.2 test 5. The Streaks card sits below the fold
+        // (assertExists, never performScrollTo in new tests).
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides bnContext) {
+                NudgyTheme {
+                    StatsScreenContent(
+                        review = review,
+                        stats = stats,
+                        onBackClick = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("পরিসংখ্যান").assertIsDisplayed()
+        composeRule.onNodeWithText("স্ট্রিকগুলো").assertExists()
     }
 }

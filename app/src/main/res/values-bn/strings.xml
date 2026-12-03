@@ -300,4 +300,138 @@
     <string name="templates_use_pick_date">তারিখ বেছে নাও</string>
     <string name="templates_use_due">তারিখ: %1$s</string>
     <string name="templates_use_add">টাস্ক যোগ করো</string>
+
+    <!-- i18n PR-1: six small screens + shared helpers (Focus / Habits / Matrix / Plan / Stats / Templates). -->
+    <!-- Shared labels -->
+    <string name="common_back">পেছনে</string>
+    <string name="common_cancel">বাতিল</string>
+    <string name="common_delete">মোছো</string>
+    <string name="common_close">বন্ধ করো</string>
+    <string name="common_save">সংরক্ষণ করো</string>
+    <string name="common_add_task">+ টাস্ক যোগ করো</string>
+
+    <!-- Focus -->
+    <string name="focus_title">ফোকাস</string>
+    <string name="focus_pill_focus">পোমোডোরো · %1$d মিনিট</string>
+    <string name="focus_pill_break">বিরতি · %1$d মিনিট</string>
+    <string name="focus_focusing_on">ফোকাস করছো:</string>
+    <string name="focus_standalone">একক ফোকাস</string>
+    <string name="focus_complete">ফোকাস শেষ — দারুণ হয়েছে!</string>
+    <string name="focus_break_over">বিরতি শেষ — ফোকাস করতে প্রস্তুত?</string>
+    <string name="focus_start_break">বিরতি শুরু করো (%1$d মিনিট)</string>
+    <string name="focus_start_instead">বরং ফোকাস শুরু করো</string>
+    <string name="focus_dismiss">সরিয়ে দাও</string>
+    <string name="focus_start">ফোকাস শুরু করো (%1$d মিনিট)</string>
+    <string name="focus_pause">থামাও</string>
+    <string name="focus_cancel_session">সেশন বাতিল করো</string>
+    <string name="focus_resume">আবার শুরু করো</string>
+    <string name="focus_statistics">ফোকাসের পরিসংখ্যান</string>
+    <string name="focus_today_label">আজ ফোকাস করেছো · %1$dটি সেশন</string>
+    <string name="focus_week_label">এই সপ্তাহে ফোকাস</string>
+    <string name="focus_sessions_completed">সম্পন্ন সেশন</string>
+    <string name="focus_streak">ফোকাস স্ট্রিক</string>
+    <string name="focus_recent_sessions">সাম্প্রতিক সেশন</string>
+    <string name="focus_session_done">শেষ হয়েছে</string>
+    <string name="focus_session_stopped">আগেই থামানো হয়েছে</string>
+    <string name="focus_on">ফোকাস করবে</string>
+    <string name="focus_no_task">কোনো টাস্ক নেই (একক)</string>
+
+    <!-- Habits -->
+    <string name="habit_title">অভ্যাস</string>
+    <string name="habit_intro">ছোট ছোট কাজ, প্রতিদিন। আজকেরটা টিক দাও — স্ট্রিক সঙ্গে সঙ্গে আপডেট হয়।</string>
+    <string name="habit_new">নতুন অভ্যাস</string>
+    <string name="habit_empty">এখনো কোনো অভ্যাস নেই — উপরে প্রথমটা যোগ করো</string>
+    <string name="habit_rename">অভ্যাসের নাম বদলাও</string>
+    <string name="habit_delete">অভ্যাস মোছো</string>
+    <string name="habit_delete_confirm">এই অভ্যাসটা মুছবে? এর চেক-ইনগুলোও যাবে।</string>
+    <string name="habit_no_streak">কোনো স্ট্রিক নেই</string>
+    <string name="habit_streak_chip">%1$d দিনের স্ট্রিক</string>
+    <string name="habit_status_done_today">আজ হয়েছে</string>
+    <string name="habit_status_not_done">আজ এখনো হয়নি</string>
+    <string name="habit_status_no_streak">বর্তমানে কোনো স্ট্রিক নেই</string>
+    <string name="habit_best">সেরা %1$d</string>
+    <string name="habit_this_week">এই সপ্তাহে</string>
+    <string name="habit_week_done">হয়েছে</string>
+    <string name="habit_week_today">আজ</string>
+    <string name="habit_week_not_done">হয়নি</string>
+
+    <!-- Matrix -->
+    <string name="matrix_title">অগ্রাধিকার ম্যাট্রিক্স</string>
+    <string name="matrix_intro">একই টাস্কগুলোর আইজেনহাওয়ার ভিউ — নতুন করে কিছু রাখতে হয় না। একটা টাস্কে ট্যাপ করলে সেটা খোলে।</string>
+
+    <!-- Plan -->
+    <string name="plan_title">আমার দিন সাজাও</string>
+    <string name="plan_not_planned">পরিকল্পনা হয়নি</string>
+    <string name="plan_start">আমার দিন শুরু করো</string>
+    <string name="plan_time_budget_of_max">, সর্বোচ্চ ৮ ঘণ্টার মধ্যে</string>
+    <string name="plan_move_up">%1$s উপরে নাও</string>
+    <string name="plan_move_down">%1$s নিচে নাও</string>
+    <string name="plan_remove_from_draft">%1$s খসড়া থেকে সরাও</string>
+
+    <!-- Stats -->
+    <string name="stats_loading">এই সপ্তাহের পরিসংখ্যান লোড হচ্ছে…</string>
+    <string name="stats_completed_per_day">প্রতিদিন সম্পন্ন</string>
+    <string name="stats_streaks">স্ট্রিকগুলো</string>
+    <string name="stats_no_habits">এখনো কোনো অভ্যাস নেই — প্রথম অভ্যাস দিয়ে স্ট্রিক শুরু হয়</string>
+
+    <!-- Templates -->
+    <string name="templates_title">টেমপ্লেট</string>
+    <string name="templates_added_today">%1$dটি টাস্ক আজকে যোগ হয়েছে</string>
+    <string name="templates_added_tomorrow">%1$dটি টাস্ক আগামীকাল যোগ হয়েছে</string>
+    <string name="templates_added">%1$dটি টাস্ক যোগ হয়েছে</string>
+    <string name="templates_builtin">বিল্ট-ইন</string>
+    <string name="templates_edit">টেমপ্লেট বদলাও</string>
+    <string name="templates_delete">টেমপ্লেট মোছো</string>
+    <string name="templates_use">টেমপ্লেট ব্যবহার করো</string>
+    <string name="templates_name_label">টেমপ্লেটের নাম</string>
+    <string name="templates_task_number">টাস্ক %1$d</string>
+    <string name="templates_minutes">মিনিট</string>
+    <string name="templates_priority_high">বেশি</string>
+    <string name="templates_priority_medium">মাঝারি</string>
+    <string name="templates_priority_low">কম</string>
+    <string name="templates_remove_task">টাস্ক সরাও</string>
+
+    <!-- Groups member fallback (PR-1 §4.3: ViewModel no longer substitutes "Member") -->
+    <string name="group_member_fallback">মেম্বার</string>
+
+    <!-- Shared duration / streak plurals (i18n PR-1 §4.1–§4.2) -->
+    <plurals name="duration_minutes">
+        <item quantity="one">%1$d মিনিট</item>
+        <item quantity="other">%1$d মিনিট</item>
+    </plurals>
+    <plurals name="duration_minutes_compact">
+        <item quantity="one">%1$d মিনিট</item>
+        <item quantity="other">%1$d মিনিট</item>
+    </plurals>
+    <plurals name="duration_hours_minutes">
+        <item quantity="one">%1$d ঘণ্টা %2$d মিনিট</item>
+        <item quantity="other">%1$d ঘণ্টা %2$d মিনিট</item>
+    </plurals>
+    <plurals name="duration_hours">
+        <item quantity="one">%1$d ঘণ্টা</item>
+        <item quantity="other">%1$d ঘণ্টা</item>
+    </plurals>
+    <plurals name="duration_hours_exact">
+        <item quantity="one">%1$d ঘণ্টা</item>
+        <item quantity="other">%1$d ঘণ্টা</item>
+    </plurals>
+    <plurals name="streak_days">
+        <item quantity="one">%1$d দিন</item>
+        <item quantity="other">%1$d দিন</item>
+    </plurals>
+
+    <!-- i18n PR-1 §2.8 (খ): Bengali translations for keys already resourced in EN -->
+    <string name="plan_intro_body">আজ কী করা হবে, নিজে সাজাও। টাস্ক টেনে ক্রম বদলাও, শুধু আজ করবে সেগুলোই রাখো, তারপর শুরু করো।</string>
+    <string name="plan_carry_banner_title">গতকালের কিছু টাস্ক বাকি আছে</string>
+    <string name="plan_carry_banner_sub">ওগুলো নিচের খসড়ায় আছে, “Carried over” লেখা। যেটা আজ চাও না সরিয়ে দাও।</string>
+    <string name="plan_time_budget_title">সময়ের বাজেট</string>
+    <string name="plan_time_budget_note">আজকের টাস্কগুলো একসাথে ৮ ঘণ্টার বেশি হয় না — বাকিগুলো পরে বাকি থাকে।</string>
+    <string name="plan_draft_title">খসড়া — ক্রমানুসারে</string>
+    <string name="plan_start_note">“আমার দিন শুরু করো” চাপলে এই টাস্কগুলো Today-তে আমার দিনে যাবে।</string>
+    <string name="templates_intro">নিয়মিত কাজ একবার সাজিয়ে রাখো, তারপর এক ট্যাপেই আজ বা আগামীকাল যোগ করো।</string>
+    <string name="templates_create_button">+ নতুন টেমপ্লেট</string>
+    <string name="templates_create_title">নতুন টেমপ্লেট</string>
+    <string name="templates_create_name_hint">নাম, যেমন: সকালের প্রস্তুতি</string>
+    <string name="templates_create_task_hint">প্রথম টাস্ক, যেমন: ডেস্ক গোছানো · ১৫ মিনিট</string>
+    <string name="templates_create_save">সংরক্ষণ করো</string>
 </resources>

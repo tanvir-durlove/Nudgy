@@ -16,6 +16,12 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.settings.AppLocale
+import com.nextgentool.nudgy.settings.SettingsPreferences
 
 /**
  * Sprint 7 — Matrix screen test (spec §4, prototype scr-matrix).
@@ -120,5 +126,25 @@ class MatrixScreenTest {
         composeRule.onNodeWithTag("matrix_card_a")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf("a"), clicked)
+    }
+
+    @Test
+    fun `Bengali locale renders the matrix title in Bengali`() {
+        // i18n PR-1 §6.2 test 3 (mirrors setMatrixContent, which has
+        // no NudgyTheme wrapper — the provider alone is enough).
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides bnContext) {
+                MatrixScreenContent(
+                    items = items,
+                    onBackClick = {},
+                    onMoveTask = { _, _ -> },
+                    onToggle = {},
+                    onTaskClick = {}
+                )
+            }
+        }
+        composeRule.onNodeWithText("অগ্রাধিকার ম্যাট্রিক্স").assertIsDisplayed()
     }
 }

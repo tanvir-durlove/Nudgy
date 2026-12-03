@@ -320,4 +320,123 @@
 
     <!-- Privacy Policy in-app screen (step 5b) -->
     <string name="privacy_policy_view_on_web">View on the web</string>
+
+    <!-- i18n PR-1: six small screens + shared helpers (Focus / Habits / Matrix / Plan / Stats / Templates). -->
+    <!-- Shared labels -->
+    <string name="common_back">Back</string>
+    <string name="common_cancel">Cancel</string>
+    <string name="common_delete">Delete</string>
+    <string name="common_close">Close</string>
+    <string name="common_save">Save</string>
+    <string name="common_add_task">+ Add task</string>
+
+    <!-- Focus -->
+    <string name="focus_title">Focus</string>
+    <string name="focus_pill_focus">Pomodoro · %1$d minutes</string>
+    <string name="focus_pill_break">Break · %1$d minutes</string>
+    <string name="focus_focusing_on">Focusing on:</string>
+    <string name="focus_standalone">Standalone focus</string>
+    <string name="focus_complete">Focus complete — nice work!</string>
+    <string name="focus_break_over">Break over — ready to focus?</string>
+    <string name="focus_start_break">Start break (%1$d min)</string>
+    <string name="focus_start_instead">Start focus instead</string>
+    <string name="focus_dismiss">Dismiss</string>
+    <string name="focus_start">Start focus (%1$d min)</string>
+    <string name="focus_pause">Pause</string>
+    <string name="focus_cancel_session">Cancel session</string>
+    <string name="focus_resume">Resume</string>
+    <string name="focus_statistics">Focus statistics</string>
+    <string name="focus_today_label">Focused today · %1$d sessions</string>
+    <string name="focus_week_label">Focused this week</string>
+    <string name="focus_sessions_completed">Sessions completed</string>
+    <string name="focus_streak">Focus streak</string>
+    <string name="focus_recent_sessions">Recent sessions</string>
+    <string name="focus_session_done">Done</string>
+    <string name="focus_session_stopped">Stopped early</string>
+    <string name="focus_on">Focus on</string>
+    <string name="focus_no_task">No task (standalone)</string>
+
+    <!-- Habits -->
+    <string name="habit_title">Habits</string>
+    <string name="habit_intro">Small things, daily. Tick today off — streaks update right away.</string>
+    <string name="habit_new">New habit</string>
+    <string name="habit_empty">No habits yet — add your first one above</string>
+    <string name="habit_rename">Rename habit</string>
+    <string name="habit_delete">Delete habit</string>
+    <string name="habit_delete_confirm">Delete this habit? Its check-ins go too.</string>
+    <string name="habit_no_streak">No streak</string>
+    <string name="habit_streak_chip">%1$d day streak</string>
+    <string name="habit_status_done_today">done today</string>
+    <string name="habit_status_not_done">not done today yet</string>
+    <string name="habit_status_no_streak">No current streak</string>
+    <string name="habit_best">Best %1$d</string>
+    <string name="habit_this_week">This week</string>
+    <string name="habit_week_done">done</string>
+    <string name="habit_week_today">today</string>
+    <string name="habit_week_not_done">not done</string>
+
+    <!-- Matrix -->
+    <string name="matrix_title">Priority matrix</string>
+    <string name="matrix_intro">The Eisenhower view of the same tasks — nothing new to maintain. Tap a task to open it.</string>
+
+    <!-- Plan -->
+    <string name="plan_title">Plan my day</string>
+    <string name="plan_not_planned">Not planned</string>
+    <string name="plan_start">Start my day</string>
+    <string name="plan_time_budget_of_max">" of 8h max"</string>
+    <string name="plan_move_up">Move %1$s up</string>
+    <string name="plan_move_down">Move %1$s down</string>
+    <string name="plan_remove_from_draft">Remove %1$s from draft</string>
+
+    <!-- Stats -->
+    <string name="stats_loading">Loading this week\'s statistics…</string>
+    <string name="stats_completed_per_day">Completed per day</string>
+    <string name="stats_streaks">Streaks</string>
+    <string name="stats_no_habits">No habits yet — streaks start with your first habit</string>
+
+    <!-- Templates -->
+    <string name="templates_title">Templates</string>
+    <string name="templates_added_today">%1$d tasks added to Today</string>
+    <string name="templates_added_tomorrow">%1$d tasks added to Tomorrow</string>
+    <string name="templates_added">%1$d tasks added</string>
+    <string name="templates_builtin">Built-in</string>
+    <string name="templates_edit">Edit template</string>
+    <string name="templates_delete">Delete template</string>
+    <string name="templates_use">Use template</string>
+    <string name="templates_name_label">Template name</string>
+    <string name="templates_task_number">Task %1$d</string>
+    <string name="templates_minutes">Minutes</string>
+    <string name="templates_priority_high">High</string>
+    <string name="templates_priority_medium">Med</string>
+    <string name="templates_priority_low">Low</string>
+    <string name="templates_remove_task">Remove task</string>
+
+    <!-- Groups member fallback (PR-1 §4.3: ViewModel no longer substitutes "Member") -->
+    <string name="group_member_fallback">Member</string>
+
+    <!-- Shared duration / streak plurals (i18n PR-1 §4.1–§4.2) -->
+    <plurals name="duration_minutes">
+        <item quantity="one">%1$d min</item>
+        <item quantity="other">%1$d min</item>
+    </plurals>
+    <plurals name="duration_minutes_compact">
+        <item quantity="one">%1$d m</item>
+        <item quantity="other">%1$d m</item>
+    </plurals>
+    <plurals name="duration_hours_minutes">
+        <item quantity="one">%1$d h %2$d m</item>
+        <item quantity="other">%1$d h %2$d m</item>
+    </plurals>
+    <plurals name="duration_hours">
+        <item quantity="one">%1$d h</item>
+        <item quantity="other">%1$d h</item>
+    </plurals>
+    <plurals name="duration_hours_exact">
+        <item quantity="one">%1$d h 0m</item>
+        <item quantity="other">%1$d h 0m</item>
+    </plurals>
+    <plurals name="streak_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
 </resources>

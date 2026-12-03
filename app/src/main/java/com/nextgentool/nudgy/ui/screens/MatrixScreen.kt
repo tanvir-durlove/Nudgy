@@ -22,10 +22,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.domain.usecase.EisenhowerQuadrant
 import com.nextgentool.nudgy.ui.components.EisenhowerMatrix
@@ -118,12 +120,12 @@ fun MatrixScreenContent(
             IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
             }
             Text(
-                text = "Priority matrix",
+                text = stringResource(R.string.matrix_title),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
@@ -131,7 +133,7 @@ fun MatrixScreenContent(
             )
         }
         Text(
-            text = "The Eisenhower view of the same tasks — nothing new to maintain. Tap a task to open it.",
+            text = stringResource(R.string.matrix_intro),
             style = MaterialTheme.typography.bodyMedium,
             color = NudgyMuted,
             modifier = Modifier.padding(horizontal = 8.dp)

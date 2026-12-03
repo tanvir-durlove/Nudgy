@@ -36,6 +36,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import com.nextgentool.nudgy.settings.AppLocale
+import com.nextgentool.nudgy.settings.SettingsPreferences
 
 /**
  * Sprint 7 — Templates screen render tests (the prototype rebuild,
@@ -103,7 +107,7 @@ class TemplatesScreenTest {
         db.close()
     }
 
-    private fun renderTemplates() {
+    private fun renderTemplates(bn: Boolean = false) {
         // The built-ins arrive via the Flow — warm the Room Flow
         // path the way the createTemplate test does: repeated
         // real-time collections, not a single .first() (which
@@ -124,8 +128,18 @@ class TemplatesScreenTest {
         }
         val freshViewModel = TemplatesViewModel(repository)
         viewModelStore.put("templates-fresh", freshViewModel)
-        composeRule.setContent {
-            TemplatesScreen(onBack = {}, viewModel = freshViewModel)
+        if (bn) {
+            val context: Context = ApplicationProvider.getApplicationContext()
+            val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+            composeRule.setContent {
+                CompositionLocalProvider(LocalContext provides bnContext) {
+                    TemplatesScreen(onBack = {}, viewModel = freshViewModel)
+                }
+            }
+        } else {
+            composeRule.setContent {
+                TemplatesScreen(onBack = {}, viewModel = freshViewModel)
+            }
         }
         pumpMainLooperUntil {
             composeRule.onAllNodesWithText("কাজ")
@@ -451,6 +465,18 @@ class TemplatesScreenTest {
             "Ready-made task sets for days that repeat. Using a " +
                 "template copies its tasks — you pick the date.",
             context.getString(R.string.templates_intro)
+        )
+    }
+
+    @Test
+    fun `Bengali locale renders the Templates title and use button in Bengali`() {
+        // i18n PR-1 §6.2 test 6. The use button repeats on every
+        // card, so it is asserted via onAllNodes (never onNode).
+        renderTemplates(bn = true)
+        composeRule.onNodeWithText("টেমপ্লেট").assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("টেমপ্লেট ব্যবহার করো")
+                .fetchSemanticsNodes().isNotEmpty()
         )
     }
 }

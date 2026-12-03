@@ -290,7 +290,7 @@ class GroupsViewModelTest {
     // ---- Members ----
 
     @Test
-    fun `members with a blank display name read as Member`() = vmTest {
+    fun `members with a blank display name stay blank (screen substitutes the fallback)`() = vmTest {
         val viewModel = buildViewModel()
         val created = viewModel.createGroup("DIU 41")
         val entity = (created as GroupResult.Ok).value
@@ -301,11 +301,11 @@ class GroupsViewModelTest {
 
         val members = viewModel.observeMembers(entity.groupId).first()
 
-        assertEquals(listOf("Member"), members.map { it.displayName })
+        assertEquals(listOf(""), members.map { it.displayName })
     }
 
     @Test
-    fun `refreshMembers maps blank display names to Member`() = vmTest {
+    fun `refreshMembers keeps blank display names blank (screen substitutes the fallback)`() = vmTest {
         val viewModel = buildViewModel()
         val created = viewModel.createGroup("DIU 41")
         val entity = (created as GroupResult.Ok).value
@@ -316,7 +316,7 @@ class GroupsViewModelTest {
 
         val members = viewModel.refreshMembers(entity.groupId)
 
-        assertTrue(members.any { it.uid == "user-9" && it.displayName == "Member" })
+        assertTrue(members.any { it.uid == "user-9" && it.displayName == "" })
     }
 
     // ---- Sprint 5-2: group tasks (Q3=(b) admin-only) + completion (feature 31)

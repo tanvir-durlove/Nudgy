@@ -33,7 +33,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -57,8 +56,9 @@ data class GroupsUiState(
  *
  * Display name: "" until the Sprint 6 auth flow (the ChatViewModel
  * precedent — no name is invented here). A member doc written with a
- * blank name reads back as "Member" in the member list below, so the
- * UI never shows a blank row.
+ * blank name stays blank through the ViewModel; the screen
+ * substitutes the localized "Member" fallback, so the UI never
+ * shows a blank row.
  *
  * Guests cannot create or join (the repository guards both, same as
  * the notice guard in [GroupRepository.createGroupNotice]); the screen
@@ -92,7 +92,8 @@ class GroupsViewModel @Inject constructor(
      * name); the auth flow overrides it the moment it emits a
      * signed-in user, so a sign-in flips the tab with no restart.
      * A guest auth emission keeps the fallback (the S5-1 blank-name
-     * decision — a guest member doc reads back as "Member").
+     * decision — a guest member doc reads back blank and the screen
+     * shows the localized "Member" fallback).
      */
     private val fallbackUser: NudgyUser = run {
         val uid = taskRepository.currentUserId()
@@ -478,15 +479,17 @@ class GroupsViewModel @Inject constructor(
     suspend fun joinGroup(code: String): GroupResult<GroupEntity> =
         groupRepository.joinGroup(userId, currentUser.displayName, code)
 
-    /** Member list with the Room cache (instant) — blank names read as "Member". */
+    /**
+     * Member list with the Room cache (instant) — blank names stay
+     * blank here (i18n PR-1 §4.3: no ViewModel fallback); the screen
+     * substitutes the localized "Member" fallback.
+     */
     fun observeMembers(groupId: String): Flow<List<GroupMember>> =
-        groupRepository.observeGroupMembers(groupId).map { members ->
-            members.map { it.withDisplayName() }
-        }
+        groupRepository.observeGroupMembers(groupId)
 
     /** Remote refresh of the member list (cache kept on failure, repo rule). */
     suspend fun refreshMembers(groupId: String): List<GroupMember> =
-        groupRepository.refreshGroupMembers(groupId).map { it.withDisplayName() }
+        groupRepository.refreshGroupMembers(groupId)
 
     /** Stores a one-shot deep-link join code (signed-in users only). */
     fun setPrefillJoinCode(rawCode: String) {
@@ -500,6 +503,4 @@ class GroupsViewModel @Inject constructor(
         prefillJoinCodeFlow.value = null
     }
 
-    private fun GroupMember.withDisplayName(): GroupMember =
-        if (displayName.isBlank()) copy(displayName = "Member") else this
 }

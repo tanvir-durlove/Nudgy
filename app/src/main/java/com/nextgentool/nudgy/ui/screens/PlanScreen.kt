@@ -62,7 +62,7 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.domain.dayLabel
-import com.nextgentool.nudgy.domain.formatMinutes
+import com.nextgentool.nudgy.ui.components.formatMinutesLocalized
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
@@ -121,12 +121,12 @@ fun PlanScreen(
             IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
             }
             Text(
-                text = "Plan my day",
+                text = stringResource(R.string.plan_title),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
@@ -189,7 +189,7 @@ fun PlanScreen(
             if (uiState.unpickedRows.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(16.dp))
                 Text(
-                    text = "Not planned",
+                    text = stringResource(R.string.plan_not_planned),
                     style = MaterialTheme.typography.titleMedium,
                     color = NudgyCharcoal
                 )
@@ -221,7 +221,7 @@ fun PlanScreen(
                     contentDescription = null
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = "Start my day")
+                Text(text = stringResource(R.string.plan_start))
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
@@ -315,9 +315,9 @@ private fun PlanTimeBudgetCard(totalMinutes: Int) {
                                 color = NudgyCharcoal
                             )
                         ) {
-                            append(formatMinutes(totalMinutes))
+                            append(formatMinutesLocalized(totalMinutes))
                         }
-                        append(" of 8h max")
+                        append(stringResource(R.string.plan_time_budget_of_max))
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
@@ -413,7 +413,7 @@ private fun PlanPickedRow(
                 IconButton(onClick = onMoveUp, enabled = canMoveUp) {
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowUp,
-                        contentDescription = "Move ${task.title} up",
+                        contentDescription = stringResource(R.string.plan_move_up, task.title),
                         tint = if (canMoveUp) {
                             NudgyCharcoal
                         } else {
@@ -424,7 +424,7 @@ private fun PlanPickedRow(
                 IconButton(onClick = onMoveDown, enabled = canMoveDown) {
                     Icon(
                         imageVector = Icons.Filled.KeyboardArrowDown,
-                        contentDescription = "Move ${task.title} down",
+                        contentDescription = stringResource(R.string.plan_move_down, task.title),
                         tint = if (canMoveDown) {
                             NudgyCharcoal
                         } else {
@@ -438,7 +438,7 @@ private fun PlanPickedRow(
                 OutlinedButton(
                     onClick = onUnpick,
                     modifier = Modifier.semantics {
-                        contentDescription = "Remove ${task.title} from draft"
+                        contentDescription = stringResource(R.string.plan_remove_from_draft, task.title)
                     },
                     shape = RoundedCornerShape(100.dp),
                     border = BorderStroke(1.dp, NudgyCardBorder),
@@ -543,11 +543,11 @@ private fun PlanUnpickedRow(
 @Composable
 private fun planRowDetail(task: TaskEntity, timeMillis: Long?): String {
     val estimateMinutes = task.estimatedMinutes
-    val estimateText = estimateMinutes?.let { formatMinutes(it) }
+    val estimateText = estimateMinutes?.let { formatMinutesLocalized(it) }
         ?: stringResource(R.string.plan_no_estimate)
     return when {
         timeMillis != null -> "${timeLabel(timeMillis)} · $estimateText"
-        estimateMinutes != null -> formatMinutes(estimateMinutes)
+        estimateMinutes != null -> formatMinutesLocalized(estimateMinutes)
         else -> stringResource(R.string.plan_no_time)
     }
 }

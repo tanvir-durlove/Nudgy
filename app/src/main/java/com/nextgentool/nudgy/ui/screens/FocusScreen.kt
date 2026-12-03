@@ -40,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
@@ -49,7 +50,8 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.model.FocusSessionKind
-import com.nextgentool.nudgy.domain.formatMinutes
+import com.nextgentool.nudgy.ui.components.formatMinutesLocalized
+import com.nextgentool.nudgy.ui.components.streakDaysLabel
 import com.nextgentool.nudgy.focus.PomodoroCycle
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -136,12 +138,12 @@ fun FocusScreenContent(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
             }
             Text(
-                text = "Focus",
+                text = stringResource(R.string.focus_title),
                 fontSize = 21.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = NudgyCharcoal
@@ -163,9 +165,9 @@ fun FocusScreenContent(
                 // Pill — describes the timer face (kind + duration).
                 val pillMinutes = (state.totalMillis / 60_000L).toInt()
                 val pillText = if (state.kind == FocusSessionKind.FOCUS) {
-                    "Pomodoro · $pillMinutes minutes"
+                    stringResource(R.string.focus_pill_focus, pillMinutes)
                 } else {
-                    "Break · $pillMinutes minutes"
+                    stringResource(R.string.focus_pill_break, pillMinutes)
                 }
                 Box(
                     modifier = Modifier
@@ -201,7 +203,8 @@ fun FocusScreenContent(
                 if (state.selectedTaskTitle != null) {
                     Text(
                         text = buildAnnotatedString {
-                            append("Focusing on: ")
+                            append(stringResource(R.string.focus_focusing_on))
+                            append(" ")
                             withStyle(
                                 SpanStyle(
                                     fontWeight = FontWeight.Bold,
@@ -216,7 +219,7 @@ fun FocusScreenContent(
                     )
                 } else {
                     Text(
-                        text = "Standalone focus",
+                        text = stringResource(R.string.focus_standalone),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted
                     )
@@ -235,9 +238,9 @@ fun FocusScreenContent(
                     Spacer(modifier = Modifier.height(16.dp))
                     Text(
                         text = if (state.justFinishedKind == FocusSessionKind.FOCUS) {
-                            "Focus complete — nice work!"
+                            stringResource(R.string.focus_complete)
                         } else {
-                            "Break over — ready to focus?"
+                            stringResource(R.string.focus_break_over)
                         },
                         style = MaterialTheme.typography.titleMedium,
                         color = NudgyCharcoal,
@@ -259,23 +262,23 @@ fun FocusScreenContent(
                         PomodoroPhase.IDLE -> {
                             if (state.justFinishedKind == FocusSessionKind.FOCUS) {
                                 TealButton(
-                                    text = "Start break (${state.nextBreakMinutes} min)",
+                                    text = stringResource(R.string.focus_start_break, state.nextBreakMinutes),
                                     onClick = onStartBreak,
                                     modifier = Modifier.testTag("focus_start_break")
                                 )
                                 GhostButton(
-                                    text = "Start focus instead",
+                                    text = stringResource(R.string.focus_start_instead),
                                     onClick = onStartFocus,
                                     modifier = Modifier.testTag("focus_start")
                                 )
                                 GhostButton(
-                                    text = "Dismiss",
+                                    text = stringResource(R.string.focus_dismiss),
                                     onClick = onDismissFinished,
                                     modifier = Modifier.testTag("focus_dismiss_finished")
                                 )
                             } else {
                                 TealButton(
-                                    text = "Start focus (25 min)",
+                                    text = stringResource(R.string.focus_start, 25),
                                     onClick = onStartFocus,
                                     modifier = Modifier.testTag("focus_start")
                                 )
@@ -283,24 +286,24 @@ fun FocusScreenContent(
                         }
                         PomodoroPhase.RUNNING -> {
                             SoftButton(
-                                text = "Pause",
+                                text = stringResource(R.string.focus_pause),
                                 onClick = onPause,
                                 modifier = Modifier.testTag("focus_pause")
                             )
                             GhostButton(
-                                text = "Cancel session",
+                                text = stringResource(R.string.focus_cancel_session),
                                 onClick = onCancel,
                                 modifier = Modifier.testTag("focus_cancel")
                             )
                         }
                         PomodoroPhase.PAUSED -> {
                             TealButton(
-                                text = "Resume",
+                                text = stringResource(R.string.focus_resume),
                                 onClick = onResume,
                                 modifier = Modifier.testTag("focus_resume")
                             )
                             GhostButton(
-                                text = "Cancel session",
+                                text = stringResource(R.string.focus_cancel_session),
                                 onClick = onCancel,
                                 modifier = Modifier.testTag("focus_cancel")
                             )
@@ -314,7 +317,7 @@ fun FocusScreenContent(
         // (Sprint 7 design; wired with real data by the Focus-data
         // task: week minutes, completion %, streak, recent sessions).
         Text(
-            text = "Focus statistics",
+            text = stringResource(R.string.focus_statistics),
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = NudgyCharcoal,
@@ -326,14 +329,14 @@ fun FocusScreenContent(
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             FocusStatBox(
-                value = "${state.todaysFocusMinutes} min",
-                label = "Focused today · ${state.completedFocusToday} sessions",
+                value = formatMinutesLocalized(state.todaysFocusMinutes),
+                label = stringResource(R.string.focus_today_label, state.completedFocusToday),
                 modifier = Modifier.weight(1f).testTag("focus_today_statbox"),
                 valueTestTag = "focus_today_minutes"
             )
             FocusStatBox(
-                value = formatMinutes(state.weekFocusMinutes),
-                label = "Focused this week",
+                value = formatMinutesLocalized(state.weekFocusMinutes),
+                label = stringResource(R.string.focus_week_label),
                 modifier = Modifier.weight(1f).testTag("focus_week_statbox"),
                 valueTestTag = "focus_week_minutes"
             )
@@ -347,13 +350,13 @@ fun FocusScreenContent(
                 // Null = nothing ended this week yet: "–", never a
                 // fabricated 0% or 100% (Stats bar-chart precedent).
                 value = state.weekCompletionPercent?.let { "$it%" } ?: "–",
-                label = "Sessions completed",
+                label = stringResource(R.string.focus_sessions_completed),
                 modifier = Modifier.weight(1f).testTag("focus_completion_statbox"),
                 valueTestTag = "focus_completion_percent"
             )
             FocusStatBox(
-                value = "${state.focusStreakDays} days",
-                label = "Focus streak",
+                value = streakDaysLabel(state.focusStreakDays),
+                label = stringResource(R.string.focus_streak),
                 modifier = Modifier.weight(1f).testTag("focus_streak_statbox"),
                 valueTestTag = "focus_streak_days"
             )
@@ -372,7 +375,7 @@ fun FocusScreenContent(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Recent sessions",
+                        text = stringResource(R.string.focus_recent_sessions),
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyCharcoal
@@ -387,7 +390,7 @@ fun FocusScreenContent(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "${session.dayLabel} · ${session.title}",
+                                text = "${session.dayLabel} · ${session.title ?: stringResource(R.string.focus_standalone)}",
                                 fontSize = 14.sp,
                                 color = NudgyMuted,
                                 modifier = Modifier
@@ -395,8 +398,8 @@ fun FocusScreenContent(
                                     .padding(end = 8.dp)
                             )
                             Text(
-                                text = "${formatMinutes(session.durationMinutes)} · " +
-                                    if (session.completed) "Done" else "Stopped early",
+                                text = formatMinutesLocalized(session.durationMinutes) + " · " +
+                                    if (session.completed) stringResource(R.string.focus_session_done) else stringResource(R.string.focus_session_stopped),
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NudgyCharcoal
@@ -411,14 +414,14 @@ fun FocusScreenContent(
         if (state.phase == PomodoroPhase.IDLE) {
             Spacer(modifier = Modifier.height(22.dp))
             Text(
-                text = "Focus on",
+                text = stringResource(R.string.focus_on),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(10.dp))
             TaskPickerRow(
-                title = "No task (standalone)",
+                title = stringResource(R.string.focus_no_task),
                 selected = state.selectedTaskId == null,
                 onClick = { onSelectTask(null) },
                 modifier = Modifier.testTag("focus_task_none")

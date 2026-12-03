@@ -41,6 +41,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import com.nextgentool.nudgy.ui.components.localizedWeekdayLetters
+import com.nextgentool.nudgy.ui.components.localizedWeekdayNames
+import java.time.LocalDate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -167,13 +171,13 @@ fun HabitsSectionContent(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Habits",
+                text = stringResource(R.string.habit_title),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
             Text(
-                text = "Small things, daily. Tick today off — streaks update right away.",
+                text = stringResource(R.string.habit_intro),
                 style = MaterialTheme.typography.bodySmall,
                 color = NudgyMuted
             )
@@ -184,7 +188,7 @@ fun HabitsSectionContent(
             OutlinedTextField(
                 value = state.newTitle,
                 onValueChange = onNewTitleChange,
-                placeholder = { Text("New habit", color = NudgyMuted) },
+                placeholder = { Text(stringResource(R.string.habit_new), color = NudgyMuted) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onCreateHabit() }),
@@ -213,11 +217,11 @@ fun HabitsSectionContent(
                     contentDescription = null
                 )
                 Spacer(modifier = Modifier.width(4.dp))
-                Text(text = "New habit")
+                Text(text = stringResource(R.string.habit_new))
             }
             if (!state.isLoading && state.habits.isEmpty()) {
                 Text(
-                    text = "No habits yet — add your first one above",
+                    text = stringResource(R.string.habit_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
@@ -368,13 +372,13 @@ private fun HabitRow(
                         onClick = onConfirmRename,
                         modifier = Modifier.testTag("habit_edit_save_$id")
                     ) {
-                        Text(text = "Save", color = NudgyAccent)
+                        Text(text = stringResource(R.string.common_save), color = NudgyAccent)
                     }
                     TextButton(
                         onClick = onCancelRename,
                         modifier = Modifier.testTag("habit_edit_cancel_$id")
                     ) {
-                        Text(text = "Cancel", color = NudgyMuted)
+                        Text(text = stringResource(R.string.common_cancel), color = NudgyMuted)
                     }
                 } else {
                     IconButton(
@@ -383,7 +387,7 @@ private fun HabitRow(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Edit,
-                            contentDescription = "Rename habit",
+                            contentDescription = stringResource(R.string.habit_rename),
                             tint = NudgyMuted
                         )
                     }
@@ -393,7 +397,7 @@ private fun HabitRow(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete habit",
+                            contentDescription = stringResource(R.string.habit_delete),
                             tint = NudgyMuted
                         )
                     }
@@ -402,7 +406,7 @@ private fun HabitRow(
             if (isConfirmingDelete) {
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Delete this habit? Its check-ins go too.",
+                    text = stringResource(R.string.habit_delete_confirm),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyCharcoal
                 )
@@ -411,13 +415,13 @@ private fun HabitRow(
                         onClick = onConfirmDelete,
                         modifier = Modifier.testTag("habit_delete_confirm_$id")
                     ) {
-                        Text(text = "Delete", color = NudgyAccent)
+                        Text(text = stringResource(R.string.common_delete), color = NudgyAccent)
                     }
                     TextButton(
                         onClick = onCancelDelete,
                         modifier = Modifier.testTag("habit_delete_cancel_$id")
                     ) {
-                        Text(text = "Cancel", color = NudgyMuted)
+                        Text(text = stringResource(R.string.common_cancel), color = NudgyMuted)
                     }
                 }
             }
@@ -430,8 +434,10 @@ private fun HabitRow(
  * "3 day streak", or "No streak" when there is no current streak.
  * The status detail lives in [streakStatusLabel] under the name.
  */
+@Composable
 private fun streakChipLabel(streak: HabitStreak): String =
-    if (streak.currentStreak > 0) "${streak.currentStreak} day streak" else "No streak"
+    if (streak.currentStreak > 0) stringResource(R.string.habit_streak_chip, streak.currentStreak)
+    else stringResource(R.string.habit_no_streak)
 
 /**
  * The streak status line under the habit name (spec §5). The count
@@ -441,13 +447,18 @@ private fun streakChipLabel(streak: HabitStreak): String =
  * showing a broken streak. A missed day is the only way back to
  * "No current streak".
  */
+@Composable
 private fun streakStatusLabel(streak: HabitStreak): String {
     val base = when {
-        streak.checkedInToday -> "done today"
-        streak.currentStreak > 0 -> "not done today yet"
-        else -> "No current streak"
+        streak.checkedInToday -> stringResource(R.string.habit_status_done_today)
+        streak.currentStreak > 0 -> stringResource(R.string.habit_status_not_done)
+        else -> stringResource(R.string.habit_status_no_streak)
     }
-    return if (streak.longestStreak > 0) "$base · Best ${streak.longestStreak}" else base
+    return if (streak.longestStreak > 0) {
+        "$base · ${stringResource(R.string.habit_best, streak.longestStreak)}"
+    } else {
+        base
+    }
 }
 
 /**
@@ -464,6 +475,12 @@ private fun HabitWeekCard(
     weekDates: List<String>,
     todayDate: String
 ) {
+    // i18n PR-1 — day names/letters from the Compose locale
+    // (Monday-first, matching weekDateStrings order); the call
+    // site guarantees weekDates.size == 7.
+    val monday = LocalDate.parse(weekDates.first())
+    val dayNames = localizedWeekdayNames(monday)
+    val dayLetters = localizedWeekdayLetters(monday)
     Surface(
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
@@ -478,13 +495,19 @@ private fun HabitWeekCard(
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = "This week",
+                text = stringResource(R.string.habit_this_week),
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
             habits.forEach { habit ->
-                HabitWeekRow(habit = habit, weekDates = weekDates, todayDate = todayDate)
+                HabitWeekRow(
+                    habit = habit,
+                    weekDates = weekDates,
+                    todayDate = todayDate,
+                    dayNames = dayNames,
+                    dayLetters = dayLetters
+                )
             }
         }
     }
@@ -494,7 +517,9 @@ private fun HabitWeekCard(
 private fun HabitWeekRow(
     habit: HabitStreak,
     weekDates: List<String>,
-    todayDate: String
+    todayDate: String,
+    dayNames: List<String>,
+    dayLetters: List<String>
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -516,6 +541,8 @@ private fun HabitWeekRow(
                 HabitWeekDot(
                     habitId = habit.habit.id,
                     index = index,
+                    dayName = dayNames[index],
+                    dayLetter = dayLetters[index],
                     // A future day is plain, never done: a date in
                     // the set that lies after today cannot be a real
                     // check-in for this week.
@@ -532,15 +559,19 @@ private fun HabitWeekRow(
 private fun HabitWeekDot(
     habitId: String,
     index: Int,
+    dayName: String,
+    dayLetter: String,
     done: Boolean,
     isToday: Boolean
 ) {
-    val dayName = WEEK_DAY_NAMES[index]
+    val doneWord = stringResource(R.string.habit_week_done)
+    val todayWord = stringResource(R.string.habit_week_today)
+    val notDoneWord = stringResource(R.string.habit_week_not_done)
     val description = when {
-        done && isToday -> "$dayName, done, today"
-        done -> "$dayName, done"
-        isToday -> "$dayName, today"
-        else -> "$dayName, not done"
+        done && isToday -> "$dayName, $doneWord, $todayWord"
+        done -> "$dayName, $doneWord"
+        isToday -> "$dayName, $todayWord"
+        else -> "$dayName, $notDoneWord"
     }
     Box(
         modifier = Modifier
@@ -565,7 +596,7 @@ private fun HabitWeekDot(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text = WEEK_DAY_LETTERS[index],
+            text = dayLetter,
             fontSize = 10.5.sp,
             fontWeight = FontWeight.Bold,
             color = if (done) Color.White else NudgyMuted
@@ -573,8 +604,3 @@ private fun HabitWeekDot(
     }
 }
 
-/** Mon..Sun, matching weekDateStrings order (Monday first). */
-private val WEEK_DAY_LETTERS = listOf("M", "T", "W", "T", "F", "S", "S")
-private val WEEK_DAY_NAMES = listOf(
-    "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"
-)

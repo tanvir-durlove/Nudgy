@@ -1418,12 +1418,13 @@ fun GroupsScreen(
                                 // assignee's name — denormalized
                                 // on the row, so it shows in the
                                 // member's own list too. Blank
-                                // reads "Member" (the member-list
-                                // convention). Shown only when
-                                // the task is assigned.
+                                // reads the localized "Member"
+                                // fallback (memberDisplayName).
+                                // Shown only when the task is
+                                // assigned.
                                 if (task.assigneeUid != null) {
                                     Text(
-                                        text = "Assigned to ${task.assigneeName?.ifBlank { "Member" } ?: "Member"}",
+                                        text = "Assigned to ${memberDisplayName(task.assigneeName)}",
                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                         color = NudgyMuted
                                     )
@@ -2406,8 +2407,7 @@ fun GroupsScreen(
             memberList?.map { it.uid }?.toSet() ?: emptySet()
         )
         val names = completion.completedBy.map { uid ->
-            memberList?.firstOrNull { it.uid == uid }?.displayName?.ifBlank { "Member" }
-                ?: "Member"
+            memberDisplayName(memberList?.firstOrNull { it.uid == uid }?.displayName)
         }
         AlertDialog(
             onDismissRequest = { whoCompletedTask = null },
@@ -2487,9 +2487,9 @@ fun GroupsScreen(
                         memberList?.forEach { member ->
                             Text(
                                 text = if (member.uid == task.assigneeUid) {
-                                    "${member.displayName} (assigned)"
+                                    "${memberDisplayName(member.displayName)} (assigned)"
                                 } else {
-                                    member.displayName
+                                    memberDisplayName(member.displayName)
                                 },
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                 color = NudgyCharcoal,
@@ -2813,6 +2813,19 @@ private fun groupPriorityDotColor(priority: Priority) = when (priority) {
     Priority.LOW -> colorResource(R.color.nudgy_muted)
 }
 
+/**
+ * i18n PR-1 (§4.3) — the display name the UI shows for a member.
+ * The ViewModel no longer substitutes a fallback for blank names,
+ * so the substitution lives here, localized: a blank (or missing)
+ * name reads as "Member" in EN / "মেম্বার" in Bengali. Used at the
+ * assignee line, the who-completed dialog, the member picker and
+ * the member row — NOT for avatars (groupInitials handles blank)
+ * and NOT for the role pill ("Member" there is G-41, PR-2).
+ */
+@Composable
+private fun memberDisplayName(name: String?): String =
+    if (name.isNullOrBlank()) stringResource(R.string.group_member_fallback) else name
+
 /** Member row: avatar initials + display name + role pill, in the members card. */
 @Composable
 private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) {
@@ -2841,7 +2854,7 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
         }
         Spacer(modifier = Modifier.width(12.dp))
         Text(
-            text = member.displayName,
+            text = memberDisplayName(member.displayName),
             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
             color = NudgyCharcoal,
             modifier = Modifier.weight(1f)
