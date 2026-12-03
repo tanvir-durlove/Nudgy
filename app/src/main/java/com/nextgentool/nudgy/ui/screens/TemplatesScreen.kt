@@ -71,6 +71,7 @@ import com.nextgentool.nudgy.domain.model.BuiltInTemplates
 import com.nextgentool.nudgy.domain.model.TaskTemplate
 import com.nextgentool.nudgy.domain.model.TemplateDraft
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
+import com.nextgentool.nudgy.ui.components.formatMinutesCompactLocalized
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -158,12 +159,12 @@ fun TemplatesScreen(
                 IconButton(onClick = onBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.common_back),
                         tint = NudgyCharcoal
                     )
                 }
                 Text(
-                    text = "Templates",
+                    text = stringResource(R.string.templates_title),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                     ),
@@ -293,6 +294,13 @@ fun TemplatesScreen(
     // bottom sheet (sheet-template), not a dialog. The sheet owns
     // the day choice; creating + the snackbar still happen here.
     pendingTemplate?.let { template ->
+        // i18n PR-1 — read the snackbar messages here (composable
+        // scope); the launch below cannot call stringResource.
+        val addedTodayMessage =
+            stringResource(R.string.templates_added_today, template.drafts.size)
+        val addedTomorrowMessage =
+            stringResource(R.string.templates_added_tomorrow, template.drafts.size)
+        val addedMessage = stringResource(R.string.templates_added, template.drafts.size)
         TemplateUseSheet(
             template = template,
             onDismiss = { pendingTemplate = null },
@@ -305,10 +313,9 @@ fun TemplatesScreen(
                 scope.launch {
                     val today = LocalDate.now()
                     val message = when (date) {
-                        today -> "${template.drafts.size} tasks added to Today"
-                        today.plusDays(1) ->
-                            "${template.drafts.size} tasks added to Tomorrow"
-                        else -> "${template.drafts.size} tasks added"
+                        today -> addedTodayMessage
+                        today.plusDays(1) -> addedTomorrowMessage
+                        else -> addedMessage
                     }
                     snackbarHostState.showSnackbar(message)
                 }
@@ -381,7 +388,7 @@ private fun TemplateUseSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = NudgyCharcoal
                     )
                 }
@@ -390,7 +397,7 @@ private fun TemplateUseSheet(
                 text = stringResource(
                     R.string.templates_use_sub,
                     template.drafts.size,
-                    formatTotalMinutes(template.totalEstimatedMinutes)
+                    formatMinutesCompactLocalized(template.totalEstimatedMinutes)
                 ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
@@ -572,7 +579,7 @@ private fun TemplateCard(
                     Text(
                         text = stringResource(
                             R.string.templates_total_chip,
-                            formatTotalMinutes(template.totalEstimatedMinutes)
+                            formatMinutesCompactLocalized(template.totalEstimatedMinutes)
                         ),
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Medium,
@@ -582,16 +589,16 @@ private fun TemplateCard(
                 if (template.isBuiltIn) {
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Built-in",
+                        text = stringResource(R.string.templates_builtin),
                         style = MaterialTheme.typography.bodySmall,
                         color = NudgyAccent
                     )
                 } else {
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Filled.Edit, contentDescription = "Edit template")
+                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.templates_edit))
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Delete template")
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.templates_delete))
                     }
                 }
             }
@@ -641,7 +648,7 @@ private fun TemplateCard(
                         }
                     }
                     Text(
-                        text = draft.estimatedMinutes?.let { formatTotalMinutes(it) }
+                        text = draft.estimatedMinutes?.let { formatMinutesCompactLocalized(it) }
                             ?: stringResource(R.string.templates_no_estimate),
                         style = MaterialTheme.typography.bodySmall.copy(
                             fontWeight = FontWeight.SemiBold
@@ -656,21 +663,11 @@ private fun TemplateCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("use_template_${template.id}")
-            ) { Text("Use template") }
+            ) { Text(stringResource(R.string.templates_use)) }
         }
     }
 }
 
-private fun formatTotalMinutes(minutes: Int): String {
-    if (minutes <= 0) return "0m"
-    val hours = minutes / 60
-    val rest = minutes % 60
-    return if (hours > 0) {
-        if (rest > 0) "${hours}h ${rest}m" else "${hours}h"
-    } else {
-        "${rest}m"
-    }
-}
 
 /** One editable draft row inside the template editor dialog. */
 private class DraftEditorRow(
@@ -742,7 +739,7 @@ private fun TemplateEditorForm(
             value = state.name,
             onValueChange = { state.name = it },
             label = if (!usePlaceholders) {
-                { Text("Template name") }
+                { Text(stringResource(R.string.templates_name_label)) }
             } else {
                 null
             },
@@ -763,7 +760,7 @@ private fun TemplateEditorForm(
                     value = row.title,
                     onValueChange = { row.title = it },
                     label = if (!usePlaceholders) {
-                        { Text("Task ${index + 1}") }
+                        { Text(stringResource(R.string.templates_task_number, index + 1)) }
                     } else {
                         null
                     },
@@ -773,7 +770,7 @@ private fun TemplateEditorForm(
                                 if (index == 0) {
                                     stringResource(R.string.templates_create_task_hint)
                                 } else {
-                                    "Task ${index + 1}"
+                                    stringResource(R.string.templates_task_number, index + 1)
                                 }
                             )
                         }
@@ -793,7 +790,7 @@ private fun TemplateEditorForm(
                         shape = NudgyTokens.fieldRadius,
                         value = row.estimate,
                         onValueChange = { row.estimate = it.filter { c -> c.isDigit() } },
-                        label = { Text("Minutes") },
+                        label = { Text(stringResource(R.string.templates_minutes)) },
                         keyboardOptions = KeyboardOptions(
                             keyboardType = KeyboardType.Number
                         ),
@@ -806,11 +803,13 @@ private fun TemplateEditorForm(
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(
-                                text = when (priority) {
-                                    Priority.HIGH -> "High"
-                                    Priority.MEDIUM -> "Med"
-                                    Priority.LOW -> "Low"
-                                },
+                                text = stringResource(
+                                    when (priority) {
+                                        Priority.HIGH -> R.string.templates_priority_high
+                                        Priority.MEDIUM -> R.string.templates_priority_medium
+                                        Priority.LOW -> R.string.templates_priority_low
+                                    }
+                                ),
                                 color = if (row.priority == priority) {
                                     NudgyAccent
                                 } else {
@@ -822,14 +821,14 @@ private fun TemplateEditorForm(
                 }
                 if (state.drafts.size > 1) {
                     TextButton(onClick = { state.drafts.removeAt(index) }) {
-                        Text("Remove task")
+                        Text(stringResource(R.string.templates_remove_task))
                     }
                 }
             }
         }
         TextButton(
             onClick = { state.drafts.add(DraftEditorRow("", "", Priority.MEDIUM)) }
-        ) { Text("+ Add task") }
+        ) { Text(stringResource(R.string.common_add_task)) }
     }
 }
 
@@ -845,7 +844,7 @@ private fun TemplateEditorDialog(
     val state = rememberTemplateEditorState(template)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Edit template") },
+        title = { Text(stringResource(R.string.templates_edit)) },
         text = {
             TemplateEditorForm(
                 state = state,
@@ -857,10 +856,10 @@ private fun TemplateEditorDialog(
             Button(
                 enabled = state.isValid,
                 onClick = { onSave(state.name.trim(), state.toDrafts()) }
-            ) { Text("Save") }
+            ) { Text(stringResource(R.string.common_save)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         }
     )
 }

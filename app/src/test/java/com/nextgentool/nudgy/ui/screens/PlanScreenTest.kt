@@ -43,6 +43,10 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows
 import org.robolectric.annotation.Config
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import com.nextgentool.nudgy.settings.AppLocale
+import com.nextgentool.nudgy.settings.SettingsPreferences
 
 /**
  * Sprint 1-2 — Plan My Day (Feature 14, Q1 + Q2 + Q7 + Q8). Renders
@@ -616,5 +620,24 @@ class PlanScreenTest {
         composeRule.onNodeWithText("Nothing picked yet — pick tasks below")
             .assertDoesNotExist()
         composeRule.onNodeWithText("Not planned").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Bengali locale renders the Plan title in Bengali`() {
+        // i18n PR-1 §6.2 test 4: same seed + wait as setPlanContent,
+        // but the draft title is awaited in Bengali.
+        seedPlanData()
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides bnContext) {
+                PlanScreen(onBackClick = {}, viewModel = viewModel)
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("খসড়া — ক্রমানুসারে")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("আমার দিন সাজাও").assertIsDisplayed()
     }
 }

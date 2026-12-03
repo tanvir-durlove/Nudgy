@@ -36,7 +36,9 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
-import com.nextgentool.nudgy.domain.formatMinutes
+import com.nextgentool.nudgy.ui.components.formatMinutesLocalized
+import com.nextgentool.nudgy.ui.components.localizedShortDayLabels
+import com.nextgentool.nudgy.ui.components.streakDaysLabel
 import com.nextgentool.nudgy.domain.usecase.WeeklyReview
 import com.nextgentool.nudgy.domain.usecase.WeeklyReviewStats
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
@@ -131,12 +133,12 @@ fun StatsScreenContent(
             IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
             }
             Text(
-                text = "Statistics",
+                text = stringResource(R.string.settings_section_statistics),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
@@ -145,7 +147,7 @@ fun StatsScreenContent(
         }
         if (review == null) {
             Text(
-                text = "Loading this week's statistics…",
+                text = stringResource(R.string.stats_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted,
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp)
@@ -183,7 +185,7 @@ fun StatsScreenContent(
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     StatsBox(
-                        value = formatMinutes(stats?.focusMinutesThisWeek ?: 0),
+                        value = formatMinutesLocalized(stats?.focusMinutesThisWeek ?: 0),
                         label = stringResource(R.string.stats_focus_minutes_this_week),
                         testTag = "stats_focus",
                         modifier = Modifier.weight(1f)
@@ -201,7 +203,7 @@ fun StatsScreenContent(
             Spacer(modifier = Modifier.height(16.dp))
             Column(modifier = Modifier.testTag("stats_weekly_review")) {
                 Text(
-                    text = "Weekly review",
+                    text = stringResource(R.string.settings_section_weekly_review),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCharcoal
@@ -247,7 +249,6 @@ private fun StatsBox(
     }
 }
 
-private val DAY_LABELS = listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 private const val DAY_MILLIS = 24 * 60 * 60 * 1000L
 
 /**
@@ -272,6 +273,9 @@ internal fun completedPerDay(finished: List<TaskEntity>, weekStartMillis: Long):
 @Composable
 private fun CompletedPerDayCard(review: WeeklyReview) {
     val counts = completedPerDay(review.finished, review.weekStartMillis)
+    // i18n PR-1 — short day labels from the Compose locale
+    // (Mon..Sun in EN, so tags "stats_bar_Mon" and labels hold).
+    val dayLabels = localizedShortDayLabels(review.weekStartMillis)
     val max = counts.maxOrNull() ?: 0
     val chartHeight = 120.dp
     Surface(
@@ -286,7 +290,7 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
         Column(modifier = Modifier.padding(16.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Completed per day",
+                    text = stringResource(R.string.stats_completed_per_day),
                     fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCharcoal,
@@ -316,7 +320,7 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                     Column(
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("stats_bar_${DAY_LABELS[index]}"),
+                            .testTag("stats_bar_${dayLabels[index]}"),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom
                     ) {
@@ -339,9 +343,9 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = if (count == 0) {
-                                "${DAY_LABELS[index]} · –"
+                                "${dayLabels[index]} · –"
                             } else {
-                                "${DAY_LABELS[index]} · $count"
+                                "${dayLabels[index]} · $count"
                             },
                             fontSize = 11.sp,
                             color = NudgyMuted
@@ -370,14 +374,14 @@ private fun StreaksCard(stats: WeeklyReviewStats?) {
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
-                text = "Streaks",
+                text = stringResource(R.string.stats_streaks),
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
             if (stats == null || (stats.habits.isEmpty() && stats.planningStreak == 0)) {
                 Text(
-                    text = "No habits yet — streaks start with your first habit",
+                    text = stringResource(R.string.stats_no_habits),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted,
                     modifier = Modifier.testTag("stats_no_habits")
@@ -431,6 +435,3 @@ private fun StreaksCard(stats: WeeklyReviewStats?) {
     }
 }
 
-/** "3 days" / "1 day" / "0 days" — the streak value, plainly. */
-private fun streakDaysLabel(days: Int): String =
-    if (days == 1) "1 day" else "$days days"

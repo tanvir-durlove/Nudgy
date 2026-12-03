@@ -21,6 +21,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.settings.AppLocale
+import com.nextgentool.nudgy.settings.SettingsPreferences
+import com.nextgentool.nudgy.R
 
 /**
  * Sprint 4-1 — smoke tests for the Focus timer screen (spec §4).
@@ -317,5 +324,34 @@ class FocusScreenTest {
 
         composeRule.onNodeWithText("–").assertExists()
         composeRule.onNodeWithTag("focus_recent_sessions").assertDoesNotExist()
+    }
+
+    @Test
+    fun `Bengali locale renders the Focus title and start button in Bengali`() {
+        // i18n PR-1 §6.2 test 1: the screen reads its labels from
+        // string resources through the Bengali locale context.
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides bnContext) {
+                NudgyTheme {
+                    FocusScreenContent(
+                        state = idleState(),
+                        onBackClick = {},
+                        onStartFocus = {},
+                        onStartBreak = {},
+                        onPause = {},
+                        onResume = {},
+                        onCancel = {},
+                        onSelectTask = {},
+                        onDismissFinished = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("ফোকাস").assertIsDisplayed()
+        // Same formatter as the screen: never hardcode Bengali digits.
+        val expectedStart = bnContext.getString(R.string.focus_start, 25)
+        composeRule.onNodeWithText(expectedStart).assertExists()
     }
 }

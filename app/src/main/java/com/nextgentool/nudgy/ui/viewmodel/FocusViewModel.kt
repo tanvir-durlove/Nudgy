@@ -67,14 +67,15 @@ data class FocusUiState(
 /**
  * Sprint 7 (Focus data) — one row of the Recent sessions card:
  * the day label (Today / Yesterday / date), the task title
- * ("Standalone focus" when the session had no task), the minutes
+ * (null when the session had no task — the screen shows the
+ * localized "Standalone focus" fallback), the minutes
  * the session actually ran (Done → the planned minutes; Stopped
  * early → the elapsed minutes, rounded down), and whether the
  * timer ran to its end.
  */
 data class RecentFocusSession(
     val dayLabel: String,
-    val title: String,
+    val title: String?,
     val durationMinutes: Int,
     val completed: Boolean
 )
@@ -400,7 +401,7 @@ class FocusViewModel @Inject constructor(
         val recent = focusRepository.getRecentEndedFocusSessions(currentUserId, 3).map { session ->
             RecentFocusSession(
                 dayLabel = recentDayLabel(session.startedAtEpochMillis, now),
-                title = session.taskId?.let { taskTitle(it) } ?: "Standalone focus",
+                title = session.taskId?.let { taskTitle(it) },
                 durationMinutes = if (session.completed) {
                     session.durationMinutes
                 } else {

@@ -23,6 +23,13 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import android.content.Context
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalContext
+import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.settings.AppLocale
+import com.nextgentool.nudgy.settings.SettingsPreferences
+import androidx.compose.ui.test.onAllNodesWithText
 
 /**
  * Sprint 4-2 — smoke tests for the Habits section (spec §5).
@@ -388,5 +395,37 @@ class HabitsSectionTest {
 
         composeRule.onNodeWithTag("habit_row_card_habit-1").assertExists()
         composeRule.onNodeWithTag("habit_row_card_habit-2").assertExists()
+    }
+
+    @Test
+    fun `Bengali locale renders the Habits title and new-habit action in Bengali`() {
+        // i18n PR-1 §6.2 test 2.
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        composeRule.setContent {
+            CompositionLocalProvider(LocalContext provides bnContext) {
+                NudgyTheme {
+                    HabitsSectionContent(
+                        state = loadedState(),
+                        onNewTitleChange = {},
+                        onCreateHabit = {},
+                        onToggleCheckIn = {},
+                        onStartRename = {},
+                        onEditTitleChange = {},
+                        onConfirmRename = {},
+                        onCancelRename = {},
+                        onRequestDelete = {},
+                        onConfirmDelete = {},
+                        onCancelDelete = {}
+                    )
+                }
+            }
+        }
+        composeRule.onNodeWithText("অভ্যাস").assertIsDisplayed()
+        // "নতুন অভ্যাস" is both the field placeholder and the button.
+        assertTrue(
+            composeRule.onAllNodesWithText("নতুন অভ্যাস")
+                .fetchSemanticsNodes().isNotEmpty()
+        )
     }
 }

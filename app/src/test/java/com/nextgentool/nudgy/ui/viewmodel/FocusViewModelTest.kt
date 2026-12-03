@@ -580,11 +580,11 @@ class FocusViewModelTest {
         assertEquals(2, state.focusStreakDays)
         // Newest first: the stopped-early one, then the two completed.
         assertEquals("Today", state.recentSessions[0].dayLabel)
-        assertEquals("Standalone focus", state.recentSessions[0].title)
+        assertNull(state.recentSessions[0].title)
         assertEquals(5, state.recentSessions[0].durationMinutes)
         assertFalse(state.recentSessions[0].completed)
         assertEquals("Today", state.recentSessions[1].dayLabel)
-        assertEquals("Standalone focus", state.recentSessions[1].title)
+        assertNull(state.recentSessions[1].title)
         assertEquals(25, state.recentSessions[1].durationMinutes)
         assertTrue(state.recentSessions[1].completed)
         assertEquals("Today", state.recentSessions[2].dayLabel)
