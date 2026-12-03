@@ -33,10 +33,19 @@ import org.robolectric.annotation.Config
  * OnboardingViewModelTest's job; this file proves the UI hands it
  * the right choice.
  *
- * The column scrolls (slide 3 is taller than the small Robolectric
- * window), so anything below the hero is asserted with assertExists,
- * never assertIsDisplayed — and never performScrollTo: on this
- * harness it hangs the test worker (runs 851/852).
+ * The column scrolls on a short screen (slide 3 is taller than the
+ * small Robolectric window), so anything below the hero is asserted
+ * with assertExists, never assertIsDisplayed — and never
+ * performScrollTo: on this harness it hangs the test worker
+ * (runs 851/852).
+ *
+ * The viewport is 1000 dp tall (w360dp-h1000dp) because boundsInRoot
+ * reads ZERO for nodes below the fold in Robolectric — the dots sit
+ * ~490 dp down and the slide card spans ~150–490 dp, so with the
+ * default 470 dp viewport the OB-1/OB-2 bounds reads failed
+ * (run 1223: dot width 0.0, card height clipped below 340).
+ * The CalendarDragTest fix-5 precedent (runs 1142–1144): keep the
+ * measured nodes in view and boundsInRoot reads true.
  *
  * The Next / Skip / Finish buttons and the sample checkbox sit below
  * the fold, so they are clicked with performSemanticsAction
@@ -54,7 +63,7 @@ import org.robolectric.annotation.Config
  * breaks onNodeWithText, so the title is asserted by testTag.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w360dp-h1000dp")
 class OnboardingScreenTest {
 
     @get:Rule
