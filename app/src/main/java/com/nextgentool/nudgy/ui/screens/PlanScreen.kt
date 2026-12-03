@@ -434,11 +434,15 @@ private fun PlanPickedRow(
                 }
                 // Design fix 13 (P-1) — the prototype's small ghost
                 // "Remove" button (aria-label verbatim). Same onUnpick
-                // the checkbox called — behaviour unchanged.
+                // the checkbox called — behaviour unchanged. The
+                // description is read here (composable scope) because
+                // the semantics block below is not one.
+                val removeDescription =
+                    stringResource(R.string.plan_remove_from_draft, task.title)
                 OutlinedButton(
                     onClick = onUnpick,
                     modifier = Modifier.semantics {
-                        contentDescription = stringResource(R.string.plan_remove_from_draft, task.title)
+                        contentDescription = removeDescription
                     },
                     shape = RoundedCornerShape(100.dp),
                     border = BorderStroke(1.dp, NudgyCardBorder),
