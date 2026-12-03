@@ -4,12 +4,15 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -30,10 +33,19 @@ import org.robolectric.annotation.Config
  * OnboardingViewModelTest's job; this file proves the UI hands it
  * the right choice.
  *
- * The column scrolls (slide 3 is taller than the small Robolectric
- * window), so anything below the hero is asserted with assertExists,
- * never assertIsDisplayed — and never performScrollTo: on this
- * harness it hangs the test worker (runs 851/852).
+ * The column scrolls on a short screen (slide 3 is taller than the
+ * small Robolectric window), so anything below the hero is asserted
+ * with assertExists, never assertIsDisplayed — and never
+ * performScrollTo: on this harness it hangs the test worker
+ * (runs 851/852).
+ *
+ * The viewport is 1000 dp tall (w360dp-h1000dp) because boundsInRoot
+ * reads ZERO for nodes below the fold in Robolectric — the dots sit
+ * ~490 dp down and the slide card spans ~150–490 dp, so with the
+ * default 470 dp viewport the OB-1/OB-2 bounds reads failed
+ * (run 1223: dot width 0.0, card height clipped below 340).
+ * The CalendarDragTest fix-5 precedent (runs 1142–1144): keep the
+ * measured nodes in view and boundsInRoot reads true.
  *
  * The Next / Skip / Finish buttons and the sample checkbox sit below
  * the fold, so they are clicked with performSemanticsAction
@@ -51,7 +63,7 @@ import org.robolectric.annotation.Config
  * breaks onNodeWithText, so the title is asserted by testTag.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w360dp-h1000dp")
 class OnboardingScreenTest {
 
     @get:Rule
@@ -207,5 +219,43 @@ class OnboardingScreenTest {
         composeRule.onNodeWithText("Done").assertExists()
         composeRule.onNodeWithTag("onboarding_finish").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(false, reported)
+    }
+
+    /** Design fix 25 (OB-1) — the active dot is a 24dp pill, the rest 8dp circles. */
+    @Test
+    fun `active dot is a long pill, inactive dots are small circles`() {
+        render()
+        val active = with(composeRule.density) { 24.dp.toPx() }
+        val inactive = with(composeRule.density) { 8.dp.toPx() }
+        // Slide 1: dot 0 is the active pill, dots 1–2 are small circles.
+        assertEquals(active, dotWidth(0), 1f)
+        assertEquals(inactive, dotWidth(1), 1f)
+        assertEquals(inactive, dotWidth(2), 1f)
+        // Slide 2: the pill moves to dot 1, dot 0 shrinks back.
+        goToSlide(1)
+        assertEquals(inactive, dotWidth(0), 1f)
+        assertEquals(active, dotWidth(1), 1f)
+        assertEquals(inactive, dotWidth(2), 1f)
+    }
+
+    /** Design fix 25 (OB-2) — the slide card keeps the prototype 340dp minimum height. */
+    @Test
+    fun `slide card keeps the prototype minimum height`() {
+        render()
+        goToSlide(1)
+        // Slide 2 has the shortest content — its card height is set by
+        // the 340dp minimum, not by its content (which measures ~280dp
+        // without it, so this test failed before the fix). assertTrue,
+        // not assertEquals: min-height is a floor, content may be taller.
+        val height = composeRule.onNodeWithTag("onboarding_slide_card")
+            .fetchSemanticsNode().boundsInRoot.height
+        val minimum = with(composeRule.density) { 340.dp.toPx() }
+        assertTrue(height >= minimum - 1f)
+    }
+
+    /** Width of one page dot, in pixels (the GD-4 bounds pattern). */
+    private fun dotWidth(index: Int): Float {
+        return composeRule.onAllNodesWithTag("onboarding_dot_$index")
+            .fetchSemanticsNodes().first().boundsInRoot.width
     }
 }
