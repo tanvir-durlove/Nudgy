@@ -506,7 +506,7 @@ fun NudgyNavHost(
         }
         // Sprint 1-4 — Templates. NOT a bottom destination either.
         composable(NudgyRoute.Templates.route) {
-            TemplatesScreen(onBack = { navController.popBackStack() })
+            TemplatesScreen(onBack = { navigateBackToTasks(navController) })
         }
         // Sprint 6-4 — Global search (S6-4): the query lives in the
         // SearchViewModel and the groups show the Room LIKE results
@@ -1231,5 +1231,23 @@ private fun navigateTo(navController: NavController, route: NudgyRoute) {
         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+}
+
+/**
+ * Design fix 26 (NV-2) — Templates back always lands on Tasks
+ * (prototype #scr-templates: back is always `data-goto="tasks"`).
+ * Tasks is already below: pop back to that existing instance, so its
+ * state/scroll survive and no duplicate Tasks is created. Tasks is
+ * nowhere below (opened from Today): drop the current Templates
+ * entry first, then navigate — the stack becomes Today -> Tasks, so
+ * Back from Tasks returns to Today. A plain navigate() here would
+ * leave Templates under Tasks and Back from Tasks would land on
+ * Templates again. No BackHandler: no screen in the app has one.
+ */
+internal fun navigateBackToTasks(navController: NavController) {
+    if (!navController.popBackStack(NudgyRoute.Tasks.route, inclusive = false)) {
+        navController.popBackStack()
+        navController.navigate(NudgyRoute.Tasks.route)
     }
 }
