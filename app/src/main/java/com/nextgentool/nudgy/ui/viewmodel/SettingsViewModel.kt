@@ -325,9 +325,9 @@ class SettingsViewModel @Inject constructor(
     val repeatUntilDoneEnabled: StateFlow<Boolean> =
         settingsPreferences?.repeatUntilDoneEnabled ?: MutableStateFlow(true)
 
-    /** The theme mode ("system" | "light" | "dark") — MainActivity collects it live. */
+    /** The theme mode ("system" | "light" | "dark") — MainActivity collects it live. Dark-locked: resolveDarkTheme maps every mode to light. */
     val themeMode: StateFlow<String> =
-        settingsPreferences?.themeMode ?: MutableStateFlow(SettingsPreferences.THEME_SYSTEM)
+        settingsPreferences?.themeMode ?: MutableStateFlow(SettingsPreferences.THEME_LIGHT)
 
     /** The UI language ("en" | "bn"). */
     val language: StateFlow<String> =

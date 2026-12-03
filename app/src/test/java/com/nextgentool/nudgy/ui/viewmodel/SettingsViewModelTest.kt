@@ -478,19 +478,22 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun `theme choice writes theme_mode and the resolved darkTheme flips`() = vmTest {
+    fun `theme choice writes theme_mode but the resolved darkTheme stays light (dark-lock)`() = vmTest {
         val viewModel = buildViewModel()
-        assertEquals(SettingsPreferences.THEME_SYSTEM, viewModel.themeMode.first())
-        // System + light system = light.
-        assertFalse(SettingsPreferences.resolveDarkTheme(viewModel.themeMode.first(), false))
+        assertEquals(SettingsPreferences.THEME_LIGHT, viewModel.themeMode.first())
+        // Light + dark system = still light.
+        assertFalse(SettingsPreferences.resolveDarkTheme(viewModel.themeMode.first(), true))
 
+        // Dark-lock: the stored value still persists (so the
+        // preference can come back with a designed dark theme),
+        // but it never resolves to dark.
         viewModel.setThemeMode(SettingsPreferences.THEME_DARK)
         assertEquals(SettingsPreferences.THEME_DARK, viewModel.themeMode.first())
-        assertTrue(SettingsPreferences.resolveDarkTheme(viewModel.themeMode.first(), false))
+        assertFalse(SettingsPreferences.resolveDarkTheme(viewModel.themeMode.first(), false))
+        assertFalse(SettingsPreferences.resolveDarkTheme(viewModel.themeMode.first(), true))
 
         viewModel.setThemeMode(SettingsPreferences.THEME_LIGHT)
         assertEquals(SettingsPreferences.THEME_LIGHT, viewModel.themeMode.first())
-        // Light + dark system = still light.
         assertFalse(SettingsPreferences.resolveDarkTheme(viewModel.themeMode.first(), true))
     }
 

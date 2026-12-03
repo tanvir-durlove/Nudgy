@@ -40,8 +40,8 @@ class SettingsPreferencesTest {
     }
 
     @Test
-    fun `defaults are system theme, English, onboarding not seen`() {
-        assertEquals(SettingsPreferences.THEME_SYSTEM, store.themeMode.value)
+    fun `defaults are light theme, English, onboarding not seen`() {
+        assertEquals(SettingsPreferences.THEME_LIGHT, store.themeMode.value)
         assertEquals(SettingsPreferences.LANGUAGE_ENGLISH, store.language.value)
         assertFalse(store.hasSeenOnboarding.value)
     }
@@ -58,10 +58,10 @@ class SettingsPreferencesTest {
     }
 
     @Test
-    fun `unknown theme mode falls back to system and persists system`() {
+    fun `unknown theme mode falls back to light and persists light`() {
         store.setThemeMode("sepia")
-        assertEquals(SettingsPreferences.THEME_SYSTEM, store.themeMode.value)
-        assertEquals(SettingsPreferences.THEME_SYSTEM, prefs.getString("theme_mode", null))
+        assertEquals(SettingsPreferences.THEME_LIGHT, store.themeMode.value)
+        assertEquals(SettingsPreferences.THEME_LIGHT, prefs.getString("theme_mode", null))
     }
 
     @Test

@@ -33,15 +33,19 @@ import kotlinx.coroutines.flow.asStateFlow
  */
 class SettingsPreferences(private val prefs: SharedPreferences) {
 
-    // A stored value outside the known set (e.g. written by hand or
-    // an older build) normalizes to "system" — the flow never carries
-    // an invalid mode.
+    // Dark-lock (2026-12-03, Tanvir's decision): the dark theme is
+    // withdrawn until a designed dark theme ships — the app is
+    // light-only. A stored value outside the known set (e.g. written
+    // by hand or an older build) normalizes to "light" — the flow
+    // never carries an invalid mode. Stored "dark"/"system" values
+    // are kept as-is (no migration); resolveDarkTheme maps every
+    // mode to light, so old installs go light silently.
     private val _themeMode = MutableStateFlow(
-        prefs.getString(KEY_THEME_MODE, THEME_SYSTEM)?.takeIf { it in THEME_MODES }
-            ?: THEME_SYSTEM
+        prefs.getString(KEY_THEME_MODE, THEME_LIGHT)?.takeIf { it in THEME_MODES }
+            ?: THEME_LIGHT
     )
 
-    /** "system" | "light" | "dark" — v1 key "theme_mode", default "system". */
+    /** "system" | "light" | "dark" — v1 key "theme_mode", default "light" (dark-locked). */
     val themeMode: StateFlow<String> = _themeMode.asStateFlow()
 
     private val _language = MutableStateFlow(
@@ -148,7 +152,7 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
      * effective value.
      */
     fun setThemeMode(mode: String) {
-        val clean = if (mode in THEME_MODES) mode else THEME_SYSTEM
+        val clean = if (mode in THEME_MODES) mode else THEME_LIGHT
         _themeMode.value = clean
         prefs.edit().putString(KEY_THEME_MODE, clean).apply()
     }
@@ -215,15 +219,14 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
             )
 
         /**
-         * The v1 rule (origin/main MainActivity.kt:237): "light" is
-         * never dark, "dark" is always dark, anything else follows
-         * the system. Pure — unit-tested without Robolectric.
+         * Dark-lock (2026-12-03, Tanvir's decision): the app is
+         * light-only until a designed dark theme ships, so this
+         * always returns false — "dark" and "system" (even on a
+         * system-dark phone) resolve to light, as does any unknown
+         * mode. The stored mode is preserved untouched, so the
+         * preference can come back with a real dark theme. Pure —
+         * unit-tested without Robolectric.
          */
-        fun resolveDarkTheme(themeMode: String, isSystemDark: Boolean): Boolean =
-            when (themeMode) {
-                THEME_LIGHT -> false
-                THEME_DARK -> true
-                else -> isSystemDark
-            }
+        fun resolveDarkTheme(themeMode: String, isSystemDark: Boolean): Boolean = false
     }
 }

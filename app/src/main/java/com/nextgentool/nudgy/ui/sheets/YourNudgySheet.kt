@@ -99,9 +99,9 @@ fun YourNudgySheet(
     onAddMemory: (String) -> Unit = {},
     onDeleteMemory: (String) -> Unit = {},
     modifier: Modifier = Modifier,
-    onNavigateCalendar: () -> Unit = {},
-    themeMode: String = "system",
-    onThemeModeChange: (String) -> Unit = {}
+    onNavigateCalendar: () -> Unit = {}
+    // Dark-lock (2026-12-03): no themeMode / onThemeModeChange —
+    // the Appearance picker is gone; the app is light-only.
 ) {
     val context = LocalContext.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -109,7 +109,6 @@ fun YourNudgySheet(
     var showDeleteConfirmDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
     var showMemoriesDialog by remember { mutableStateOf(false) }
-    var showThemeDialog by remember { mutableStateOf(false) }
     var showApiKeyDialog by remember { mutableStateOf(false) }
     var customApiKeyInput by remember { mutableStateOf(settingsPrefs.getString("custom_gemini_api_key", "") ?: "") }
     var newMemoryInput by remember { mutableStateOf("") }
@@ -328,13 +327,6 @@ fun YourNudgySheet(
             HorizontalDivider(color = NudgyBorder.copy(alpha = 0.5f))
 
             NudgyMenuItem(
-                icon = Icons.Outlined.DarkMode,
-                title = "Appearance",
-                onClick = { showThemeDialog = true }
-            )
-            HorizontalDivider(color = NudgyBorder.copy(alpha = 0.5f))
-
-            NudgyMenuItem(
                 icon = Icons.Outlined.CalendarMonth,
                 title = "Calendar connections",
                 onClick = {
@@ -465,42 +457,6 @@ fun YourNudgySheet(
             confirmButton = {
                 Button(
                     onClick = { showNotificationsDialog = false },
-                    colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-                ) {
-                    Text("Done", color = Color.White)
-                }
-            }
-        )
-    }
-
-    if (showThemeDialog) {
-        AlertDialog(
-            onDismissRequest = { showThemeDialog = false },
-            title = { Text("Appearance", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    listOf("system" to "System default", "light" to "Light", "dark" to "Dark").forEach { (mode, label) ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onThemeModeChange(mode) }
-                                .padding(vertical = 4.dp)
-                        ) {
-                            RadioButton(
-                                selected = themeMode == mode,
-                                onClick = { onThemeModeChange(mode) },
-                                colors = RadioButtonDefaults.colors(selectedColor = NudgyPrimary)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(label, style = MaterialTheme.typography.bodyMedium, color = NudgyCharcoal)
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = { showThemeDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
                 ) {
                     Text("Done", color = Color.White)
