@@ -47,8 +47,10 @@ class NudgyNavHostTest {
         return navController
     }
 
+    // NavController.backQueue is private — read the stack through the
+    // public currentBackStack StateFlow instead (navigation 2.7+).
     private fun routes(navController: TestNavHostController): List<String?> =
-        navController.backQueue.map { it.destination.route }
+        navController.currentBackStack.value.map { it.destination.route }
 
     /**
      * Design fix 26 (NV-2) — Templates opened from Tasks: back pops
