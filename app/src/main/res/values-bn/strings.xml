@@ -42,8 +42,9 @@
     <string name="settings_section_delete_account">অ্যাকাউন্ট মুছে ফেলো</string>
     <string name="settings_section_delete_account_sub">অ্যাকাউন্ট আর ডেটা মুছে ফেলো</string>
     <string name="settings_section_weekly_review">সাপ্তাহিক পর্যালোচনা</string>
-    <string name="settings_section_onboarding">টিউটোরিয়াল</string>
+    <string name="settings_section_onboarding">ট্যুরটি আবার দেখো</string>
     <string name="settings_section_onboarding_sub">প্রথমবারের পরিচয় আবার দেখো</string>
+    <string name="settings_footer">Nudgy · বিজ্ঞাপন নেই, প্রিমিয়াম নেই — শুধু পরিকল্পক।</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->
     <string name="settings_section_app_lock">অ্যাপ লক</string>
     <string name="settings_section_app_lock_sub">অ্যাপ খুলতে বায়োমেট্রিক বা PIN</string>
@@ -95,6 +96,7 @@
 
     <string name="settings_guest_user">গেস্ট ব্যবহারকারী</string>
     <string name="settings_guest_subtitle">ডেটা সিঙ্ক করতে Google দিয়ে সাইন ইন করো</string>
+    <string name="settings_profile_signed_in_sub">Google দিয়ে সাইন ইন করা · %1$s</string>
     <string name="settings_sign_in_button">Google দিয়ে সাইন ইন</string>
     <string name="settings_sign_out">সাইন আউট</string>
     <string name="settings_calendar_title">Google ক্যালেন্ডার</string>

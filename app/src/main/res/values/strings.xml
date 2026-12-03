@@ -43,8 +43,9 @@
     <string name="settings_section_delete_account">Delete account</string>
     <string name="settings_section_delete_account_sub">Erase your account and data</string>
     <string name="settings_section_weekly_review">Weekly review</string>
-    <string name="settings_section_onboarding">Tutorial</string>
+    <string name="settings_section_onboarding">Replay the tour</string>
     <string name="settings_section_onboarding_sub">See the first-run tutorial again</string>
+    <string name="settings_footer">Nudgy · No ads, no premium — just the planner.</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->
     <string name="settings_section_app_lock">App lock</string>
     <string name="settings_section_app_lock_sub">Biometric or PIN to open the app</string>
@@ -112,6 +113,7 @@
 
     <string name="settings_guest_user">Guest User</string>
     <string name="settings_guest_subtitle">Sign in with Google to sync your data</string>
+    <string name="settings_profile_signed_in_sub">Signed in with Google · %1$s</string>
     <string name="settings_sign_in_button">Sign in with Google</string>
     <string name="settings_sign_out">Sign out</string>
     <string name="settings_calendar_title">Google Calendar</string>
