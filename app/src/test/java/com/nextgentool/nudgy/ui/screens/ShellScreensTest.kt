@@ -47,7 +47,6 @@ class ShellScreensTest {
             // Design fix 7 — the Widget section (new).
             "widget",
             "notifications",
-            "appearance",
             "language",
             // Sprint 6-6 (step 4d) — the app lock + backup & restore rows.
             "app_lock",

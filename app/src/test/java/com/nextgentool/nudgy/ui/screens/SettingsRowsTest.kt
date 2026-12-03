@@ -349,15 +349,15 @@ class SettingsRowsTest {
     }
 
     @Test
-    fun `notifications appearance and language rows are wired, no Soon remains`() {
+    fun `notifications and language rows are wired, no Soon remains`() {
         setGuestShell()
-        // Sprint 6-2 — the three rows are real now: no "Soon" text
-        // anywhere on the screen, and all three row tags exist.
+        // Sprint 6-2 — the rows are real now: no "Soon" text
+        // anywhere on the screen, and both row tags exist.
         assertEquals(
             0,
             composeRule.onAllNodesWithText("Soon").fetchSemanticsNodes().size
         )
-        for (slug in listOf("notifications", "appearance", "language")) {
+        for (slug in listOf("notifications", "language")) {
             assertEquals(
                 1,
                 composeRule.onAllNodesWithTag("settings_row_$slug").fetchSemanticsNodes().size
@@ -399,32 +399,6 @@ class SettingsRowsTest {
         assertEquals(listOf(false), repeatChanges)
         assertEquals(listOf(false), briefChanges)
         assertEquals(listOf(false), soundChanges)
-    }
-
-    /**
-     * Sprint 7 — the Appearance row is an inline Light/Dark/System
-     * seg now (the S6-2 dialog is gone): the pills carry the same
-     * `settings_theme_<mode>` tags the dialog rows had, and tapping
-     * one writes the mode at once.
-     */
-    @Test
-    fun `appearance seg shows the pills and tapping Dark calls back`() {
-        val modes = mutableListOf<String>()
-        composeRule.setContent {
-            NudgyTheme {
-                SettingsShell(onThemeModeChange = { modes += it })
-            }
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_row_appearance").performScrollTo()
-        composeRule.onNodeWithText("Light is the default high-contrast theme").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_theme_light").assertExists()
-        composeRule.onNodeWithTag("settings_theme_dark").assertExists()
-        composeRule.onNodeWithTag("settings_theme_system").assertExists()
-        // The dialog is gone: no appearance dialog anywhere.
-        composeRule.onNodeWithTag("settings_appearance_dialog").assertDoesNotExist()
-        composeRule.onNodeWithTag("settings_theme_dark").performClick()
-        assertEquals(listOf("dark"), modes)
     }
 
     /** Sprint 7 — the Statistics row opens the Stats screen. */
@@ -559,21 +533,18 @@ class SettingsRowsTest {
         composeRule.onNodeWithText("সেটিংস").assertIsDisplayed()
         // Sprint 7 — the Statistics section + taller title/headers
         // pushed this header below the fold at scroll 0 (it was at
-        // ~276dp, now ~414dp); scroll it into view first, like the
-        // appearance/language header reads below.
+        // ~276dp, now ~414dp); scroll it into view first.
         composeRule.onNodeWithText("নোটিফিকেশন").performScrollTo().assertIsDisplayed()
-        // The appearance / language rows repeat their section title as
-        // the row title, so the Bengali title text exists TWICE —
+        // The language row repeats its section title as the row
+        // title, so the Bengali title text exists TWICE —
         // onNodeWithText would throw on the duplicate. Disambiguate by
         // the unique section-header tag and read the Bengali text off
         // the semantics node (the PlanScreenTest traversal pattern:
         // fetchSemanticsNode + SemanticsProperties.Text + containment —
         // assertTextEquals and the generic assert() do not exist on
         // this Compose 1.7 BOM). Below the fold: scroll into view first.
-        val appearanceText = composeRule.onNodeWithTag("settings_section_appearance")
-            .performScrollTo().fetchSemanticsNode()
-            .config[SemanticsProperties.Text].toString()
-        assertTrue(appearanceText.contains("থিম"))
+        // (Dark-lock: the Appearance section is gone, so its header
+        // read was removed with it.)
         val languageText = composeRule.onNodeWithTag("settings_section_language")
             .performScrollTo().fetchSemanticsNode()
             .config[SemanticsProperties.Text].toString()

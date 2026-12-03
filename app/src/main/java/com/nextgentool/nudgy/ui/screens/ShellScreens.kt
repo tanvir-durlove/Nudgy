@@ -188,7 +188,6 @@ private val SETTINGS_SECTIONS = listOf(
     // onWidgetClick below.
     SettingsSection("widget", R.string.settings_section_widget, R.string.settings_section_widget_sub),
     SettingsSection("notifications", R.string.settings_section_notifications, R.string.settings_section_notifications_sub),
-    SettingsSection("appearance", R.string.settings_section_appearance, R.string.settings_section_appearance_sub),
     SettingsSection("language", R.string.settings_section_language, R.string.settings_section_language_sub),
     // Sprint 6-6 (step 4d) — the app lock + backup & restore rows
     // (spec §2 Q6/Q7, §8): same section pattern, after language.
@@ -298,7 +297,8 @@ fun SettingsShell(
     onDeleteMemory: (String) -> Unit = {},
     // Sprint 6-2 — the notifications / appearance / language state
     // (spec §2 Q8/Q9/Q10). Defaults keep the S6-0 shell test (no
-    // params) rendering: all toggles ON, system theme, English.
+    // params) rendering: all toggles ON, light theme (dark-locked),
+    // English.
     // Design fix 11 (SE-5) — the two new notification toggles.
     taskRemindersEnabled: Boolean = true,
     repeatUntilDoneEnabled: Boolean = true,
@@ -424,11 +424,12 @@ fun SettingsShell(
                     onMorningBriefChange = onMorningBriefChange,
                     onSoundChange = onSoundChange
                 )
-                // Sprint 7 — inline seg (was the Appearance dialog).
-                "appearance" -> SettingsAppearanceRow(
-                    themeMode = themeMode,
-                    onThemeModeChange = onThemeModeChange
-                )
+                // Dark-lock (2026-12-03): the Appearance picker is gone —
+                // the app is light-only, so there is no theme to pick.
+                // The "appearance" section itself was removed from the
+                // sections list above; themeMode/onThemeModeChange params
+                // stay (inert) so the picker can return with a designed
+                // dark theme without re-plumbing NavHost.
                 "language" -> SettingsLanguageRow(
                     language = language,
                     onClick = { showLanguageDialog = true }
