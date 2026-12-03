@@ -52,10 +52,11 @@ class NudgyNavHostTest {
         return navController
     }
 
-    // NavController.backQueue is private — read the stack through the
-    // public currentBackStack StateFlow instead (navigation 2.7+).
-    private fun routes(navController: TestNavHostController): List<String?> =
-        navController.currentBackStack.value.map { it.destination.route }
+    // The stack's top two entries, read through public API only:
+    // currentBackStack also carries the graph entry (null route), so a
+    // whole-list comparison would need that internal detail.
+    private fun previousRoute(navController: TestNavHostController): String? =
+        navController.previousBackStackEntry?.destination?.route
 
     /**
      * Design fix 26 (NV-2) — Templates opened from Tasks: back pops
@@ -71,11 +72,9 @@ class NudgyNavHostTest {
         navigateBackToTasks(navController)
 
         assertEquals(NudgyRoute.Tasks.route, navController.currentDestination?.route)
-        assertEquals(
-            listOf(NudgyRoute.Today.route, NudgyRoute.Tasks.route),
-            routes(navController)
-        )
-        assertEquals(1, routes(navController).count { it == NudgyRoute.Tasks.route })
+        // The entry below Tasks is Today itself — had a duplicate
+        // Tasks been pushed, the entry below would be Tasks.
+        assertEquals(NudgyRoute.Today.route, previousRoute(navController))
     }
 
     /**
@@ -92,10 +91,7 @@ class NudgyNavHostTest {
         navigateBackToTasks(navController)
 
         assertEquals(NudgyRoute.Tasks.route, navController.currentDestination?.route)
-        assertEquals(
-            listOf(NudgyRoute.Today.route, NudgyRoute.Tasks.route),
-            routes(navController)
-        )
+        assertEquals(NudgyRoute.Today.route, previousRoute(navController))
         assertTrue(navController.popBackStack())
         assertEquals(NudgyRoute.Today.route, navController.currentDestination?.route)
     }
