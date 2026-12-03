@@ -54,7 +54,12 @@ class NudgyNavHostTest {
         navigateBackToTasks(navController)
 
         Mockito.verify(navController).popBackStack(NudgyRoute.Tasks.route, false)
-        Mockito.verify(navController, Mockito.never()).navigate(Mockito.anyString())
+        // navigate(route) has defaulted navOptions/extras params, so
+        // the never() check needs a matcher for all three arguments —
+        // one anyString() alone throws InvalidUseOfMatchersException.
+        Mockito.verify(navController, Mockito.never()).navigate(
+            Mockito.anyString(), Mockito.isNull(), Mockito.isNull()
+        )
         Mockito.verify(navController, Mockito.never()).popBackStack()
     }
 
