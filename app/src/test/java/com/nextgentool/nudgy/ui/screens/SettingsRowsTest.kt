@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.ui.screens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.nextgentool.nudgy.auth.NudgyUser
@@ -586,9 +588,10 @@ class SettingsRowsTest {
      * Design fix 24 (SE-12 + SE-15) — the tutorial row is
      * "Replay the tour" (not "Tutorial") and fires, and the footer
      * sits at the very bottom of the screen. Below-fold: assertExists
-     * for reads, performClick() for the tap (the row node carries no
-     * OnClick semantics action, so performSemanticsAction fails) — no
-     * performScrollTo() in a new test (hang).
+     * for reads, performSemanticsAction(OnClick) on the merged row
+     * node (via its title text — the testTag sits on the Surface,
+     * the clickable on the inner Row) — no performScrollTo() in a
+     * new test (hang).
      */
     @Test
     fun `tutorial row shows Replay the tour and fires`() {
@@ -602,8 +605,12 @@ class SettingsRowsTest {
 
         composeRule.onNodeWithText("Replay the tour").assertExists()
         composeRule.onNodeWithText("See the first-run tutorial again").assertExists()
-        composeRule.onNodeWithTag("settings_row_onboarding")
-            .performClick()
+        // The testTag sits on the Surface; the clickable lives on the
+        // inner Row (merged node, carries OnClick). Click that node
+        // via its title text — no scroll needed, and performClick()
+        // on the below-fold Surface never lands (0 clicks in run 1220).
+        composeRule.onNodeWithText("Replay the tour")
+            .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, onboardingClicks)
         composeRule.onNodeWithText("Nudgy · No ads, no premium — just the planner.").assertExists()
     }
