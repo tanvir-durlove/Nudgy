@@ -59,9 +59,78 @@ import kotlinx.coroutines.withContext
  * FirebaseApp is ever touched by a unit test. The listener and poll paths
  * go through the seam too (the gateway converts snapshots to [GroupItemDoc]).
  */
+/**
+ * i18n PR-2 (§4.5) — a group failure as a code, not a message string.
+ * The repository never builds user-visible text: the UI maps a code to a
+ * localized string ([groupErrorStringRes]). The raw exception behind a
+ * failure is still logged at the call site (Log.w) — the code only
+ * replaces what the user sees. BN-origin messages (shared lists,
+ * comments) and EN-origin ones share one code per meaning, e.g.
+ * [GROUP_NOT_FOUND] covers both "Group not found." and
+ * "গ্রুপটি পাওয়া যায়নি।".
+ */
+enum class GroupError {
+    SIGN_IN_CREATE_GROUP,
+    ENTER_GROUP_NAME,
+    CREATE_GROUP_FAILED,
+    SIGN_IN_JOIN_GROUP,
+    ENTER_JOIN_CODE,
+    CODE_NO_MATCH,
+    GROUP_UNAVAILABLE,
+    JOIN_FAILED,
+    SIGN_IN_CHANGE_TASKS,
+    GROUP_NOT_FOUND,
+    ONLY_CREATOR_CHANGE_TASKS,
+    ENTER_TASK_TITLE,
+    POST_TASK_FAILED,
+    ENTER_SCHEDULE_TITLE,
+    POST_SCHEDULE_FAILED,
+    SAVE_TASK_FAILED,
+    DELETE_ITEM_FAILED,
+    SIGN_IN_UPDATE_TASK,
+    TASK_UNAVAILABLE,
+    TASK_NOT_IN_GROUP,
+    UPDATE_TASK_FAILED,
+    SIGN_IN_SEND_NOTICE,
+    WRITE_NOTICE_FIRST,
+    NOTICE_TOO_LONG,
+    ONLY_CREATOR_SEND_NOTICE,
+    SEND_NOTICE_FAILED,
+    MEMBER_NOT_IN_GROUP,
+    ASSIGN_TASK_FAILED,
+    SIGN_IN_LEAVE_GROUP,
+    CREATOR_CANNOT_LEAVE,
+    LEAVE_GROUP_FAILED,
+    SIGN_IN_DELETE_GROUP,
+    ONLY_CREATOR_DELETE_GROUP,
+    DELETE_GROUP_FAILED,
+    SIGN_IN_USE_LISTS,
+    LIST_NOT_FOUND,
+    LIST_NOT_IN_GROUP,
+    ENTER_LIST_NAME,
+    CREATE_LIST_FAILED,
+    RENAME_LIST_NOT_ALLOWED,
+    RENAME_LIST_FAILED,
+    DELETE_LIST_NOT_ALLOWED,
+    DELETE_LIST_FAILED,
+    ENTER_ITEM_NAME,
+    ITEM_NOT_FOUND,
+    ITEM_NOT_IN_LIST,
+    ADD_ITEM_FAILED,
+    UPDATE_ITEM_FAILED,
+    DELETE_ITEM_NOT_ALLOWED,
+    ENTER_COMMENT,
+    COMMENT_NOT_FOUND,
+    COMMENT_NOT_IN_ITEM,
+    SEND_COMMENT_FAILED,
+    DELETE_COMMENT_FAILED,
+    DELETE_COMMENT_NOT_ALLOWED,
+    ASSIGN_ITEM_FAILED,
+}
+
 sealed class GroupResult<out T> {
     data class Ok<T>(val value: T) : GroupResult<T>()
-    data class Err(val message: String) : GroupResult<Nothing>()
+    data class Err(val error: GroupError) : GroupResult<Nothing>()
 }
 
 /** A group member row, as stored in groups/{gid}/members/{uid}. */
@@ -176,11 +245,11 @@ class GroupRepository(
     suspend fun createGroup(userId: String, displayName: String, name: String): GroupResult<GroupEntity> =
         withContext(Dispatchers.IO) {
             if (userId == AuthManager.GUEST_USER_ID) {
-                return@withContext GroupResult.Err("Sign in to create a group.")
+                return@withContext GroupResult.Err(GroupError.SIGN_IN_CREATE_GROUP)
             }
             val trimmed = name.trim()
             if (trimmed.isEmpty()) {
-                return@withContext GroupResult.Err("Enter a group name.")
+                return@withContext GroupResult.Err(GroupError.ENTER_GROUP_NAME)
             }
             var lastError: Exception? = null
             repeat(MAX_CODE_ATTEMPTS) {
@@ -218,33 +287,28 @@ class GroupRepository(
                     Log.w(TAG, "createGroup attempt failed: ${e.message}")
                 }
             }
-            GroupResult.Err(
-                lastError?.message
-                    ?: "Could not create the group. Check your connection and try again."
-            )
+            GroupResult.Err(GroupError.CREATE_GROUP_FAILED)
         }
 
     suspend fun joinGroup(userId: String, displayName: String, rawCode: String): GroupResult<GroupEntity> =
         withContext(Dispatchers.IO) {
             if (userId == AuthManager.GUEST_USER_ID) {
-                return@withContext GroupResult.Err("Sign in to join a group.")
+                return@withContext GroupResult.Err(GroupError.SIGN_IN_JOIN_GROUP)
             }
             val code = rawCode.trim().uppercase()
             if (code.isEmpty()) {
-                return@withContext GroupResult.Err("Enter a join code.")
+                return@withContext GroupResult.Err(GroupError.ENTER_JOIN_CODE)
             }
             try {
                 val groupId = remote.getCodeGroupId(code)
-                    ?: return@withContext GroupResult.Err(
-                        "That code doesn't match any group. Check the code and try again."
-                    )
+                    ?: return@withContext GroupResult.Err(GroupError.CODE_NO_MATCH)
                 val existing = groupDao.getGroupById(groupId)
                 if (existing != null) {
                     return@withContext GroupResult.Ok(existing) // re-join = no-op success
                 }
                 val groupFields = remote.getGroupFields(groupId)
                 val name = groupFields?.get("name") as? String
-                    ?: return@withContext GroupResult.Err("That group is no longer available.")
+                    ?: return@withContext GroupResult.Err(GroupError.GROUP_UNAVAILABLE)
                 val creatorUid = groupFields["creatorUid"] as? String ?: ""
                 // Sprint 5 fix round 3 — rejoin by an existing member
                 // (device test on ci-798: after reinstall the admin
@@ -293,7 +357,7 @@ class GroupRepository(
                 GroupResult.Ok(entity)
             } catch (e: Exception) {
                 Log.w(TAG, "joinGroup failed: ${e.message}")
-                GroupResult.Err("Could not join the group. Check the code and your connection.")
+                GroupResult.Err(GroupError.JOIN_FAILED)
             }
         }
 
@@ -307,12 +371,12 @@ class GroupRepository(
      */
     private suspend fun requireCreator(groupId: String, uid: String): GroupResult<Unit> {
         if (uid == AuthManager.GUEST_USER_ID) {
-            return GroupResult.Err("Sign in to change group tasks.")
+            return GroupResult.Err(GroupError.SIGN_IN_CHANGE_TASKS)
         }
         val local = groupDao.getGroupById(groupId)
-            ?: return GroupResult.Err("Group not found.")
+            ?: return GroupResult.Err(GroupError.GROUP_NOT_FOUND)
         if (local.creatorUid != uid) {
-            return GroupResult.Err("Only the creator can change group tasks.")
+            return GroupResult.Err(GroupError.ONLY_CREATOR_CHANGE_TASKS)
         }
         return GroupResult.Ok(Unit)
     }
@@ -327,10 +391,10 @@ class GroupRepository(
      */
     private suspend fun requireMember(groupId: String, uid: String): GroupResult<Unit> {
         if (uid == AuthManager.GUEST_USER_ID) {
-            return GroupResult.Err("তালিকা ব্যবহার করতে সাইন ইন করো।")
+            return GroupResult.Err(GroupError.SIGN_IN_USE_LISTS)
         }
         groupDao.getGroupById(groupId)
-            ?: return GroupResult.Err("গ্রুপটি পাওয়া যায়নি।")
+            ?: return GroupResult.Err(GroupError.GROUP_NOT_FOUND)
         return GroupResult.Ok(Unit)
     }
 
@@ -360,7 +424,7 @@ class GroupRepository(
         val creatorCheck = requireCreator(groupId, creatorUid)
         if (creatorCheck is GroupResult.Err) return@withContext creatorCheck
         if (title.trim().isEmpty()) {
-            return@withContext GroupResult.Err("Enter a task title.")
+            return@withContext GroupResult.Err(GroupError.ENTER_TASK_TITLE)
         }
         val itemId = UUID.randomUUID().toString()
         val payload = mutableMapOf<String, Any>(
@@ -380,9 +444,7 @@ class GroupRepository(
             writeGroupItem(groupId, itemId, payload)
         } catch (e: Exception) {
             Log.w(TAG, "createGroupTask failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "Could not post the task. Check your connection and try again."
-            )
+            return@withContext GroupResult.Err(GroupError.POST_TASK_FAILED)
         }
         val now = System.currentTimeMillis()
         // S1-4g: a new group row appends at the END of its column (TODO)
@@ -432,7 +494,7 @@ class GroupRepository(
         val creatorCheck = requireCreator(groupId, creatorUid)
         if (creatorCheck is GroupResult.Err) return@withContext creatorCheck
         if (title.trim().isEmpty()) {
-            return@withContext GroupResult.Err("Enter a schedule title.")
+            return@withContext GroupResult.Err(GroupError.ENTER_SCHEDULE_TITLE)
         }
         val itemId = UUID.randomUUID().toString()
         val payload = mutableMapOf<String, Any>(
@@ -450,9 +512,7 @@ class GroupRepository(
             writeGroupItem(groupId, itemId, payload)
         } catch (e: Exception) {
             Log.w(TAG, "createGroupSchedule failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "Could not post the schedule. Check your connection and try again."
-            )
+            return@withContext GroupResult.Err(GroupError.POST_SCHEDULE_FAILED)
         }
         val event = CalendarEventEntity(
             id = itemId,
@@ -492,12 +552,12 @@ class GroupRepository(
     ): GroupResult<Unit> {
         return withContext(Dispatchers.IO) {
             if (task.groupId != groupId) {
-                return@withContext GroupResult.Err("That task doesn't belong to this group.")
+                return@withContext GroupResult.Err(GroupError.TASK_NOT_IN_GROUP)
             }
             val creatorCheck = requireCreator(groupId, actorUid)
             if (creatorCheck is GroupResult.Err) return@withContext creatorCheck
             if (task.title.trim().isEmpty()) {
-                return@withContext GroupResult.Err("Enter a task title.")
+                return@withContext GroupResult.Err(GroupError.ENTER_TASK_TITLE)
             }
             val payload = mutableMapOf<String, Any>(
                 "kind" to "TASK",
@@ -516,9 +576,7 @@ class GroupRepository(
                 updateGroupItem(groupId, task.id, payload)
             } catch (e: Exception) {
                 Log.w(TAG, "updateGroupTask failed: ${e.message}")
-                return@withContext GroupResult.Err(
-                    "Could not save the task. Check your connection and try again."
-                )
+                return@withContext GroupResult.Err(GroupError.SAVE_TASK_FAILED)
             }
             val existing = taskDao.getTaskById(task.id)
             val merged = task.copy(
@@ -566,9 +624,7 @@ class GroupRepository(
                 remote.deleteGroupItem(groupId, itemId)
             } catch (e: Exception) {
                 Log.w(TAG, "deleteGroupItem failed: ${e.message}")
-                return@withContext GroupResult.Err(
-                    "Could not delete the item. Check your connection and try again."
-                )
+                return@withContext GroupResult.Err(GroupError.DELETE_ITEM_FAILED)
             }
             if (isTask) {
                 taskDao.deleteTaskByIdForUser(userId, itemId)
@@ -607,11 +663,11 @@ class GroupRepository(
     ): GroupResult<GroupCompletion> =
         withContext(Dispatchers.IO) {
             if (userId == AuthManager.GUEST_USER_ID) {
-                return@withContext GroupResult.Err("Sign in to update a group task.")
+                return@withContext GroupResult.Err(GroupError.SIGN_IN_UPDATE_TASK)
             }
             try {
                 val updated = remote.runCompletionToggle(groupId, itemId, userId, completed)
-                    ?: return@withContext GroupResult.Err("That task is no longer available.")
+                    ?: return@withContext GroupResult.Err(GroupError.TASK_UNAVAILABLE)
                 // S5-2: the shared count updates here too, so the
                 // detail shows the new count without waiting for the
                 // listener round-trip (the listener re-fires the same
@@ -646,7 +702,7 @@ class GroupRepository(
                 GroupResult.Ok(updated)
             } catch (e: Exception) {
                 Log.w(TAG, "setGroupTaskCompleted failed: ${e.message}")
-                GroupResult.Err("Could not update the task. Check your connection and try again.")
+                GroupResult.Err(GroupError.UPDATE_TASK_FAILED)
             }
         }
 
@@ -662,19 +718,19 @@ class GroupRepository(
     ): GroupResult<GroupNotice> =
         withContext(Dispatchers.IO) {
             if (authorUid == AuthManager.GUEST_USER_ID) {
-                return@withContext GroupResult.Err("Sign in to send a notice.")
+                return@withContext GroupResult.Err(GroupError.SIGN_IN_SEND_NOTICE)
             }
             val text = rawText.trim()
             if (text.isEmpty()) {
-                return@withContext GroupResult.Err("Write the notice first.")
+                return@withContext GroupResult.Err(GroupError.WRITE_NOTICE_FIRST)
             }
             if (text.length > MAX_NOTICE_TEXT_LENGTH) {
-                return@withContext GroupResult.Err("The notice is too long.")
+                return@withContext GroupResult.Err(GroupError.NOTICE_TOO_LONG)
             }
             val local = groupDao.getGroupById(groupId)
-                ?: return@withContext GroupResult.Err("Group not found.")
+                ?: return@withContext GroupResult.Err(GroupError.GROUP_NOT_FOUND)
             if (local.creatorUid != authorUid) {
-                return@withContext GroupResult.Err("Only the creator can send a notice.")
+                return@withContext GroupResult.Err(GroupError.ONLY_CREATOR_SEND_NOTICE)
             }
             try {
                 val id = remote.createNotice(
@@ -707,7 +763,7 @@ class GroupRepository(
                 GroupResult.Ok(notice)
             } catch (e: Exception) {
                 Log.w(TAG, "createGroupNotice failed: ${e.message}")
-                GroupResult.Err("Could not send the notice. Check your connection and try again.")
+                GroupResult.Err(GroupError.SEND_NOTICE_FAILED)
             }
         }
 
@@ -850,9 +906,9 @@ class GroupRepository(
         val creatorCheck = requireCreator(groupId, actorUid)
         if (creatorCheck is GroupResult.Err) return@withContext creatorCheck
         val local = taskDao.getTaskById(itemId)
-            ?: return@withContext GroupResult.Err("That task is no longer available.")
+            ?: return@withContext GroupResult.Err(GroupError.TASK_UNAVAILABLE)
         if (local.groupId != groupId) {
-            return@withContext GroupResult.Err("That task doesn't belong to this group.")
+            return@withContext GroupResult.Err(GroupError.TASK_NOT_IN_GROUP)
         }
         val assigneeName: String? = if (assigneeUid == null) {
             null
@@ -871,7 +927,7 @@ class GroupRepository(
                     .firstOrNull { it.uid == assigneeUid }
             }
             member?.displayName
-                ?: return@withContext GroupResult.Err("That member is not in the group.")
+                ?: return@withContext GroupResult.Err(GroupError.MEMBER_NOT_IN_GROUP)
         }
         val payload = mutableMapOf<String, Any>(
             "updatedAt" to FieldValue.serverTimestamp()
@@ -887,9 +943,7 @@ class GroupRepository(
             updateGroupItem(groupId, itemId, payload)
         } catch (e: Exception) {
             Log.w(TAG, "assignGroupTask failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "Could not assign the task. Check your connection and try again."
-            )
+            return@withContext GroupResult.Err(GroupError.ASSIGN_TASK_FAILED)
         }
         taskDao.insertTask(
             local.copy(
@@ -1052,14 +1106,12 @@ class GroupRepository(
     suspend fun leaveGroup(userId: String, groupId: String): GroupResult<Unit> =
         withContext(Dispatchers.IO) {
             if (userId == AuthManager.GUEST_USER_ID) {
-                return@withContext GroupResult.Err("Sign in to leave a group.")
+                return@withContext GroupResult.Err(GroupError.SIGN_IN_LEAVE_GROUP)
             }
             val local = groupDao.getGroupById(groupId)
-                ?: return@withContext GroupResult.Err("Group not found.")
+                ?: return@withContext GroupResult.Err(GroupError.GROUP_NOT_FOUND)
             if (local.creatorUid == userId) {
-                return@withContext GroupResult.Err(
-                    "The creator can't leave — delete the group instead."
-                )
+                return@withContext GroupResult.Err(GroupError.CREATOR_CANNOT_LEAVE)
             }
             try {
                 remote.deleteMemberDocs(groupId, userId)
@@ -1087,7 +1139,7 @@ class GroupRepository(
                 GroupResult.Ok(Unit)
             } catch (e: Exception) {
                 Log.w(TAG, "leaveGroup failed: ${e.message}")
-                GroupResult.Err("Could not leave the group. Check your connection and try again.")
+                GroupResult.Err(GroupError.LEAVE_GROUP_FAILED)
             }
         }
 
@@ -1117,12 +1169,12 @@ class GroupRepository(
     suspend fun deleteGroup(userId: String, groupId: String): GroupResult<Unit> =
         withContext(Dispatchers.IO) {
             if (userId == AuthManager.GUEST_USER_ID) {
-                return@withContext GroupResult.Err("Sign in to delete a group.")
+                return@withContext GroupResult.Err(GroupError.SIGN_IN_DELETE_GROUP)
             }
             val local = groupDao.getGroupById(groupId)
-                ?: return@withContext GroupResult.Err("Group not found.")
+                ?: return@withContext GroupResult.Err(GroupError.GROUP_NOT_FOUND)
             if (local.creatorUid != userId) {
-                return@withContext GroupResult.Err("Only the creator can delete this group.")
+                return@withContext GroupResult.Err(GroupError.ONLY_CREATOR_DELETE_GROUP)
             }
             try {
                 val code = remote.getGroupFields(groupId)?.get("code") as? String
@@ -1131,7 +1183,7 @@ class GroupRepository(
                 GroupResult.Ok(Unit)
             } catch (e: Exception) {
                 Log.w(TAG, "deleteGroup failed: ${e.message}")
-                GroupResult.Err("Could not delete the group. Check your connection and try again.")
+                GroupResult.Err(GroupError.DELETE_GROUP_FAILED)
             }
         }
 
@@ -1444,7 +1496,7 @@ class GroupRepository(
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val name = rawName.trim()
         if (name.isEmpty()) {
-            return@withContext GroupResult.Err("তালিকার নাম লেখো।")
+            return@withContext GroupResult.Err(GroupError.ENTER_LIST_NAME)
         }
         val listId = UUID.randomUUID().toString()
         try {
@@ -1455,9 +1507,7 @@ class GroupRepository(
             )
         } catch (e: Exception) {
             Log.w(TAG, "createSharedList failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "তালিকাটি বানানো যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.CREATE_LIST_FAILED)
         }
         val now = System.currentTimeMillis()
         val entity = SharedListEntity(
@@ -1497,26 +1547,22 @@ class GroupRepository(
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val name = rawName.trim()
         if (name.isEmpty()) {
-            return@withContext GroupResult.Err("তালিকার নাম লেখো।")
+            return@withContext GroupResult.Err(GroupError.ENTER_LIST_NAME)
         }
         val local = sharedListDao.getListById(listId)
-            ?: return@withContext GroupResult.Err("তালিকাটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.LIST_NOT_FOUND)
         if (local.groupId != groupId) {
-            return@withContext GroupResult.Err("তালিকাটি এই গ্রুপের নয়।")
+            return@withContext GroupResult.Err(GroupError.LIST_NOT_IN_GROUP)
         }
         val group = groupDao.getGroupById(groupId)
         if (local.createdByUid != userId && group?.creatorUid != userId) {
-            return@withContext GroupResult.Err(
-                "শুধু তালিকার বানানো ব্যক্তি বা গ্রুপের creator নাম বদলাতে পারে।"
-            )
+            return@withContext GroupResult.Err(GroupError.RENAME_LIST_NOT_ALLOWED)
         }
         try {
             remote.writeSharedList(groupId, listId, mapOf("name" to name), merge = true)
         } catch (e: Exception) {
             Log.w(TAG, "renameSharedList failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "নাম বদলানো যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.RENAME_LIST_FAILED)
         }
         // @Update, not insertList: REPLACE on the existing row would
         // delete it and CASCADE-wipe the list's items + comments.
@@ -1538,15 +1584,13 @@ class GroupRepository(
         val memberCheck = requireMember(groupId, userId)
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val local = sharedListDao.getListById(listId)
-            ?: return@withContext GroupResult.Err("তালিকাটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.LIST_NOT_FOUND)
         if (local.groupId != groupId) {
-            return@withContext GroupResult.Err("তালিকাটি এই গ্রুপের নয়।")
+            return@withContext GroupResult.Err(GroupError.LIST_NOT_IN_GROUP)
         }
         val group = groupDao.getGroupById(groupId)
         if (local.createdByUid != userId && group?.creatorUid != userId) {
-            return@withContext GroupResult.Err(
-                "শুধু তালিকার বানানো ব্যক্তি বা গ্রুপের creator তালিকা মুছতে পারে।"
-            )
+            return@withContext GroupResult.Err(GroupError.DELETE_LIST_NOT_ALLOWED)
         }
         // The name is needed for the history entry — read it before
         // the local row is deleted below.
@@ -1555,9 +1599,7 @@ class GroupRepository(
             remote.deleteSharedListDocs(groupId, listId)
         } catch (e: Exception) {
             Log.w(TAG, "deleteSharedList failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "তালিকাটি মোছা যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.DELETE_LIST_FAILED)
         }
         sharedListDao.deleteListById(listId)
         recordActivity(
@@ -1583,12 +1625,12 @@ class GroupRepository(
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val text = rawText.trim()
         if (text.isEmpty()) {
-            return@withContext GroupResult.Err("আইটেমের নাম লেখো।")
+            return@withContext GroupResult.Err(GroupError.ENTER_ITEM_NAME)
         }
         val list = sharedListDao.getListById(listId)
-            ?: return@withContext GroupResult.Err("তালিকাটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.LIST_NOT_FOUND)
         if (list.groupId != groupId) {
-            return@withContext GroupResult.Err("তালিকাটি এই গ্রুপের নয়।")
+            return@withContext GroupResult.Err(GroupError.LIST_NOT_IN_GROUP)
         }
         val itemId = UUID.randomUUID().toString()
         val payload = sharedListItemToFields(text, userId, displayName).toMutableMap()
@@ -1598,9 +1640,7 @@ class GroupRepository(
             remote.writeSharedListItem(groupId, listId, itemId, payload, merge = false)
         } catch (e: Exception) {
             Log.w(TAG, "addSharedListItem failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "আইটেমটি যোগ করা যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.ADD_ITEM_FAILED)
         }
         val now = System.currentTimeMillis()
         val entity = SharedListItemEntity(
@@ -1643,9 +1683,9 @@ class GroupRepository(
         val memberCheck = requireMember(groupId, userId)
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val local = sharedListItemDao.getItemById(itemId)
-            ?: return@withContext GroupResult.Err("আইটেমটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.ITEM_NOT_FOUND)
         if (local.listId != listId || local.groupId != groupId) {
-            return@withContext GroupResult.Err("আইটেমটি এই তালিকার নয়।")
+            return@withContext GroupResult.Err(GroupError.ITEM_NOT_IN_LIST)
         }
         val payload = mutableMapOf<String, Any>(
             "done" to done,
@@ -1657,9 +1697,7 @@ class GroupRepository(
             remote.writeSharedListItem(groupId, listId, itemId, payload, merge = true)
         } catch (e: Exception) {
             Log.w(TAG, "setSharedListItemDone failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "আইটেমটি আপডেট করা যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.UPDATE_ITEM_FAILED)
         }
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
@@ -1699,9 +1737,9 @@ class GroupRepository(
         val memberCheck = requireMember(groupId, userId)
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val local = sharedListItemDao.getItemById(itemId)
-            ?: return@withContext GroupResult.Err("আইটেমটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.ITEM_NOT_FOUND)
         if (local.listId != listId || local.groupId != groupId) {
-            return@withContext GroupResult.Err("আইটেমটি এই তালিকার নয়।")
+            return@withContext GroupResult.Err(GroupError.ITEM_NOT_IN_LIST)
         }
         val assigneeName: String? = if (assigneeUid == null) {
             null
@@ -1720,7 +1758,7 @@ class GroupRepository(
                     .firstOrNull { it.uid == assigneeUid }
             }
             member?.displayName
-                ?: return@withContext GroupResult.Err("ওই মেম্বার গ্রুপে নেই।")
+                ?: return@withContext GroupResult.Err(GroupError.MEMBER_NOT_IN_GROUP)
         }
         val payload = mutableMapOf<String, Any>(
             "updatedAt" to FieldValue.serverTimestamp()
@@ -1736,9 +1774,7 @@ class GroupRepository(
             remote.writeSharedListItem(groupId, listId, itemId, payload, merge = true)
         } catch (e: Exception) {
             Log.w(TAG, "assignSharedListItem failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "আইটেমটি দেওয়া যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.ASSIGN_ITEM_FAILED)
         }
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
@@ -1779,23 +1815,19 @@ class GroupRepository(
         val memberCheck = requireMember(groupId, userId)
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val local = sharedListItemDao.getItemById(itemId)
-            ?: return@withContext GroupResult.Err("আইটেমটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.ITEM_NOT_FOUND)
         if (local.listId != listId || local.groupId != groupId) {
-            return@withContext GroupResult.Err("আইটেমটি এই তালিকার নয়।")
+            return@withContext GroupResult.Err(GroupError.ITEM_NOT_IN_LIST)
         }
         val group = groupDao.getGroupById(groupId)
         if (local.addedByUid != userId && group?.creatorUid != userId) {
-            return@withContext GroupResult.Err(
-                "শুধু আইটেমের যোগ করা ব্যক্তি বা গ্রুপের creator আইটেম মুছতে পারে।"
-            )
+            return@withContext GroupResult.Err(GroupError.DELETE_ITEM_NOT_ALLOWED)
         }
         try {
             remote.deleteSharedListItemDocs(groupId, listId, itemId)
         } catch (e: Exception) {
             Log.w(TAG, "deleteSharedListItem failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "আইটেমটি মোছা যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.DELETE_ITEM_FAILED)
         }
         sharedListItemDao.deleteItemById(itemId)
         GroupResult.Ok(Unit)
@@ -1814,12 +1846,12 @@ class GroupRepository(
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val text = rawText.trim()
         if (text.isEmpty()) {
-            return@withContext GroupResult.Err("মন্তব্য লেখো।")
+            return@withContext GroupResult.Err(GroupError.ENTER_COMMENT)
         }
         val item = sharedListItemDao.getItemById(itemId)
-            ?: return@withContext GroupResult.Err("আইটেমটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.ITEM_NOT_FOUND)
         if (item.listId != listId || item.groupId != groupId) {
-            return@withContext GroupResult.Err("আইটেমটি এই তালিকার নয়।")
+            return@withContext GroupResult.Err(GroupError.ITEM_NOT_IN_LIST)
         }
         val commentId = UUID.randomUUID().toString()
         try {
@@ -1829,9 +1861,7 @@ class GroupRepository(
             )
         } catch (e: Exception) {
             Log.w(TAG, "addSharedListComment failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "মন্তব্যটি পাঠানো যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.SEND_COMMENT_FAILED)
         }
         val entity = SharedListCommentEntity(
             id = commentId,
@@ -1870,23 +1900,19 @@ class GroupRepository(
         val memberCheck = requireMember(groupId, userId)
         if (memberCheck is GroupResult.Err) return@withContext memberCheck
         val local = sharedListCommentDao.getCommentById(commentId)
-            ?: return@withContext GroupResult.Err("মন্তব্যটি পাওয়া যায়নি।")
+            ?: return@withContext GroupResult.Err(GroupError.COMMENT_NOT_FOUND)
         if (local.itemId != itemId || local.listId != listId || local.groupId != groupId) {
-            return@withContext GroupResult.Err("মন্তব্যটি এই আইটেমের নয়।")
+            return@withContext GroupResult.Err(GroupError.COMMENT_NOT_IN_ITEM)
         }
         val group = groupDao.getGroupById(groupId)
         if (local.authorUid != userId && group?.creatorUid != userId) {
-            return@withContext GroupResult.Err(
-                "শুধু মন্তব্যের লেখক বা গ্রুপের creator মন্তব্য মুছতে পারে।"
-            )
+            return@withContext GroupResult.Err(GroupError.DELETE_COMMENT_NOT_ALLOWED)
         }
         try {
             remote.deleteSharedListComment(groupId, listId, itemId, commentId)
         } catch (e: Exception) {
             Log.w(TAG, "deleteSharedListComment failed: ${e.message}")
-            return@withContext GroupResult.Err(
-                "মন্তব্যটি মোছা যায়নি। সংযোগ যাচাই করে আবার চেষ্টা করো।"
-            )
+            return@withContext GroupResult.Err(GroupError.DELETE_COMMENT_FAILED)
         }
         sharedListCommentDao.deleteCommentById(commentId)
         GroupResult.Ok(Unit)

@@ -17,6 +17,7 @@ import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.FakeGroupRemoteGateway
 import com.nextgentool.nudgy.data.repository.GroupActivityType
 import com.nextgentool.nudgy.data.repository.GroupRepository
+import com.nextgentool.nudgy.data.repository.GroupError
 import com.nextgentool.nudgy.data.repository.GroupResult
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import kotlinx.coroutines.CoroutineScope
@@ -162,7 +163,7 @@ class GroupsViewModelTest {
         val result = viewModel.createGroup("   ")
 
         assertTrue(result is GroupResult.Err)
-        assertEquals("Enter a group name.", (result as GroupResult.Err).message)
+        assertEquals(GroupError.ENTER_GROUP_NAME, (result as GroupResult.Err).error)
         assertTrue(fake.groups.isEmpty())
     }
 
@@ -176,7 +177,7 @@ class GroupsViewModelTest {
         val result = viewModel.createGroup("DIU 41")
 
         assertTrue(result is GroupResult.Err)
-        assertEquals("Sign in to create a group.", (result as GroupResult.Err).message)
+        assertEquals(GroupError.SIGN_IN_CREATE_GROUP, (result as GroupResult.Err).error)
     }
 
     // ---- Join ----
@@ -208,7 +209,7 @@ class GroupsViewModelTest {
         val result = viewModel.joinGroup("ZZZZZZ")
 
         assertTrue(result is GroupResult.Err)
-        assertTrue((result as GroupResult.Err).message.contains("doesn't match"))
+        assertEquals(GroupError.CODE_NO_MATCH, (result as GroupResult.Err).error)
         assertTrue(viewModel.uiState.value.groups.isEmpty())
     }
 
@@ -219,7 +220,7 @@ class GroupsViewModelTest {
         val result = viewModel.joinGroup("   ")
 
         assertTrue(result is GroupResult.Err)
-        assertEquals("Enter a join code.", (result as GroupResult.Err).message)
+        assertEquals(GroupError.ENTER_JOIN_CODE, (result as GroupResult.Err).error)
     }
 
     @Test
@@ -350,7 +351,7 @@ class GroupsViewModelTest {
             5000L, Priority.MEDIUM, TaskCategory.WORK, false
         )
 
-        assertEquals("Only the creator can change group tasks.", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.ONLY_CREATOR_CHANGE_TASKS), errorDeferred.await())
         assertTrue(fake.items[entity.groupId].isNullOrEmpty())
     }
 
@@ -432,7 +433,7 @@ class GroupsViewModelTest {
 
         viewModel.sendNotice(entity.groupId, "Hello")
 
-        assertEquals("Only the creator can send a notice.", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.ONLY_CREATOR_SEND_NOTICE), errorDeferred.await())
         assertTrue(fake.notices[entity.groupId].isNullOrEmpty())
     }
 
@@ -466,7 +467,7 @@ class GroupsViewModelTest {
 
         viewModel.createSharedList(entity.groupId, "   ")
 
-        assertEquals("তালিকার নাম লেখো।", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.ENTER_LIST_NAME), errorDeferred.await())
         assertTrue(fake.sharedLists[entity.groupId].isNullOrEmpty())
     }
 
@@ -521,7 +522,7 @@ class GroupsViewModelTest {
 
         viewModel.addSharedListItem(entity.groupId, list.id, "   ")
 
-        assertEquals("আইটেমের নাম লেখো।", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.ENTER_ITEM_NAME), errorDeferred.await())
         assertTrue(fake.sharedItems[entity.groupId]?.get(list.id).isNullOrEmpty())
     }
 
@@ -571,7 +572,7 @@ class GroupsViewModelTest {
 
         viewModel.addSharedListComment(entity.groupId, listId, itemId, "   ")
 
-        assertEquals("মন্তব্য লেখো।", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.ENTER_COMMENT), errorDeferred.await())
         assertTrue(fake.sharedComments[itemId].isNullOrEmpty())
     }
 
@@ -628,7 +629,7 @@ class GroupsViewModelTest {
         viewModel.deleteSharedList(entity.groupId, listId)
 
         assertEquals(
-            "শুধু তালিকার বানানো ব্যক্তি বা গ্রুপের creator তালিকা মুছতে পারে।",
+            GroupTaskError.Coded(GroupError.DELETE_LIST_NOT_ALLOWED),
             errorDeferred.await()
         )
         checkNotNull(fake.sharedLists[entity.groupId]?.get(listId))
@@ -674,7 +675,7 @@ class GroupsViewModelTest {
 
         viewModel.deleteGroup(entity.groupId)
 
-        assertEquals("Only the creator can delete this group.", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.ONLY_CREATOR_DELETE_GROUP), errorDeferred.await())
         checkNotNull(fake.groups[entity.groupId])
     }
 
@@ -704,7 +705,7 @@ class GroupsViewModelTest {
 
         viewModel.leaveGroup(entity.groupId)
 
-        assertEquals("The creator can't leave — delete the group instead.", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.CREATOR_CANNOT_LEAVE), errorDeferred.await())
         checkNotNull(fake.groups[entity.groupId])
     }
 
@@ -752,7 +753,7 @@ class GroupsViewModelTest {
 
         viewModel.assignGroupTask(entity.groupId, task.id, "user-2")
 
-        assertEquals("Only the creator can change group tasks.", errorDeferred.await())
+        assertEquals(GroupTaskError.Coded(GroupError.ONLY_CREATOR_CHANGE_TASKS), errorDeferred.await())
         assertNull(fake.items[entity.groupId]?.get(task.id)?.get("assigneeUid"))
     }
 
@@ -816,7 +817,7 @@ class GroupsViewModelTest {
 
         viewModel.signIn(activity, this)
 
-        assertEquals("No Google account found on this device.", error.await())
+        assertEquals(GroupTaskError.Raw("No Google account found on this device."), error.await())
         assertEquals(1, fakeAuth.signInCalls)
     }
 }

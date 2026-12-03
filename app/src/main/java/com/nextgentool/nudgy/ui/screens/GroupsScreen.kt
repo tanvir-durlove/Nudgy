@@ -97,6 +97,7 @@ import com.nextgentool.nudgy.data.repository.GroupActivityEntry
 import com.nextgentool.nudgy.data.repository.GroupCompletion
 import com.nextgentool.nudgy.data.repository.GroupMember
 import com.nextgentool.nudgy.data.repository.GroupNotice
+import com.nextgentool.nudgy.data.repository.GroupError
 import com.nextgentool.nudgy.data.repository.GroupResult
 import com.nextgentool.nudgy.data.repository.MAX_NOTICE_TEXT_LENGTH
 import com.nextgentool.nudgy.data.repository.activityDisplayText
@@ -318,11 +319,11 @@ fun GroupsScreen(
     // results — only the presentation moved.
     val scope = rememberCoroutineScope()
     var joinCode by remember { mutableStateOf("") }
-    var joinError by remember { mutableStateOf<String?>(null) }
+    var joinError by remember { mutableStateOf<GroupError?>(null) }
     var joinBusy by remember { mutableStateOf(false) }
     var showCreateCard by remember { mutableStateOf(false) }
     var createName by remember { mutableStateOf("") }
-    var createError by remember { mutableStateOf<String?>(null) }
+    var createError by remember { mutableStateOf<GroupError?>(null) }
     var createBusy by remember { mutableStateOf(false) }
     // Deep-link prefill (one-shot): MainActivity delivers a join code
     // from an App Links intent; it fills the join card's field and the
@@ -524,7 +525,7 @@ fun GroupsScreen(
 
     fun copyCode(code: String) {
         clipboardManager.setText(AnnotatedString(code))
-        Toast.makeText(context, "Code copied: $code", Toast.LENGTH_SHORT).show()
+        Toast.makeText(context, context.getString(R.string.group_code_copied, code), Toast.LENGTH_SHORT).show()
     }
 
     Column(
@@ -536,7 +537,7 @@ fun GroupsScreen(
     ) {
         if (user.isGuest) {
             Text(
-                text = "Groups",
+                stringResource(R.string.group_title),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
@@ -567,7 +568,7 @@ fun GroupsScreen(
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
-                        text = "Sign in to use groups",
+                        stringResource(R.string.group_sign_in_to_use),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.SemiBold
                         ),
@@ -576,8 +577,7 @@ fun GroupsScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Groups need a signed-in account. Sign in from your " +
-                            "profile to create a group or join one with a code.",
+                        text = stringResource(R.string.group_sign_in_needed_body),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyMuted,
                         textAlign = TextAlign.Center
@@ -592,7 +592,7 @@ fun GroupsScreen(
                         shape = RoundedCornerShape(100.dp)
                     ) {
                         Text(
-                            text = "Sign in",
+                            stringResource(R.string.group_sign_in),
                             fontWeight = FontWeight.Bold
                         )
                     }
@@ -609,7 +609,7 @@ fun GroupsScreen(
             // code buttons are gone: join and create live in inline
             // cards below the list now.
             Text(
-                text = "Groups",
+                stringResource(R.string.group_title),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
@@ -617,7 +617,7 @@ fun GroupsScreen(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Tasks and schedules shared with your group — anything added here appears in every member's own list, with a group badge so you know where it came from.",
+                stringResource(R.string.group_intro),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
@@ -721,7 +721,7 @@ fun GroupsScreen(
                                             .testTag("group_add_task_${item.groupId}")
                                     ) {
                                         Text(
-                                            text = "+ Add task",
+                                            text = stringResource(R.string.common_add_task),
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontSize = 11.5.sp, fontWeight = FontWeight.Bold
                                             ),
@@ -747,11 +747,11 @@ fun GroupsScreen(
             if (groups.isNotEmpty()) {
                 Text(
                     text = buildAnnotatedString {
-                        append("Tap a group, then use ")
+                        append(stringResource(R.string.group_tap_hint_start))
                         withStyle(SpanStyle(color = tealDark, fontWeight = FontWeight.Bold)) {
-                            append("Add task")
+                            append(stringResource(R.string.group_tap_hint_bold))
                         }
-                        append(" at the top of its task list to create a group task.")
+                        append(stringResource(R.string.group_tap_hint_end))
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                     color = NudgyMuted,
@@ -770,7 +770,7 @@ fun GroupsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Join a group",
+                        stringResource(R.string.group_join_title),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold, fontSize = 15.5.sp
                         ),
@@ -778,7 +778,7 @@ fun GroupsScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Enter a join code, or open an invite link someone shared with you.",
+                        stringResource(R.string.group_join_hint),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyMuted
                     )
@@ -793,7 +793,7 @@ fun GroupsScreen(
                                 joinCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() }
                                 joinError = null
                             },
-                            placeholder = { Text("Join code, e.g. FAM-2481") },
+                            placeholder = { Text(stringResource(R.string.group_join_code_hint)) },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -814,7 +814,7 @@ fun GroupsScreen(
                                             joinBusy = false
                                         }
                                         is GroupResult.Err -> {
-                                            joinError = result.message
+                                            joinError = result.error
                                             joinBusy = false
                                         }
                                     }
@@ -825,23 +825,23 @@ fun GroupsScreen(
                             shape = RoundedCornerShape(100.dp)
                         ) {
                             Text(
-                                text = if (joinBusy) "Joining…" else "Join",
+                                text = if (joinBusy) stringResource(R.string.group_joining) else stringResource(R.string.group_join),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White
                             )
                         }
                     }
-                    joinError?.let { message ->
+                    joinError?.let { error ->
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = message,
+                            text = stringResource(groupErrorStringRes(error)),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = Color(0xFFB3261E)
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Left a group earlier? Rejoin any time with the same code.",
+                        stringResource(R.string.group_rejoin_hint),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                         color = NudgyMuted
                     )
@@ -867,7 +867,7 @@ fun GroupsScreen(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "Create a group",
+                    stringResource(R.string.group_create_group_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = tealDark
                 )
@@ -882,7 +882,7 @@ fun GroupsScreen(
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Text(
-                            text = "New group",
+                            stringResource(R.string.group_new_group),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontWeight = FontWeight.Bold, fontSize = 15.5.sp
                             ),
@@ -892,7 +892,7 @@ fun GroupsScreen(
                         OutlinedTextField(
                             value = createName,
                             onValueChange = { createName = it; createError = null },
-                            placeholder = { Text("Group name, e.g. Flat 7B") },
+                            placeholder = { Text(stringResource(R.string.group_name_hint)) },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -901,10 +901,10 @@ fun GroupsScreen(
                             ),
                             modifier = Modifier.fillMaxWidth()
                         )
-                        createError?.let { message ->
+                        createError?.let { error ->
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
-                                text = message,
+                                text = stringResource(groupErrorStringRes(error)),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                 color = Color(0xFFB3261E)
                             )
@@ -923,7 +923,7 @@ fun GroupsScreen(
                                             createBusy = false
                                         }
                                         is GroupResult.Err -> {
-                                            createError = result.message
+                                            createError = result.error
                                             createBusy = false
                                         }
                                     }
@@ -935,14 +935,14 @@ fun GroupsScreen(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
-                                text = if (createBusy) "Creating…" else "Create group",
+                                text = if (createBusy) stringResource(R.string.group_creating) else stringResource(R.string.group_create_group),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "You become the admin. A join code is generated to share.",
+                            stringResource(R.string.group_become_admin),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyMuted
                         )
@@ -980,7 +980,7 @@ fun GroupsScreen(
                 ) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back to groups",
+                        contentDescription = stringResource(R.string.group_back_to_groups),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(20.dp)
                     )
@@ -1022,19 +1022,19 @@ fun GroupsScreen(
                         )
                         Spacer(modifier = Modifier.width(9.dp))
                         Text(
-                            text = "Group notice",
+                            stringResource(R.string.group_notice_title),
                             style = MaterialTheme.typography.titleMedium.copy(
                                 fontSize = 16.sp, fontWeight = FontWeight.Bold
                             ),
                             color = NudgyCharcoal,
                             modifier = Modifier.weight(1f)
                         )
-                        DetailTagChip(text = "From the admin")
+                        DetailTagChip(stringResource(R.string.group_from_admin))
                     }
                     if (notices.isEmpty()) {
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
-                            text = "No notices yet.",
+                            stringResource(R.string.group_no_notices),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted
                         )
@@ -1050,7 +1050,7 @@ fun GroupsScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "— ${latest.authorName.ifBlank { "Admin" }}" +
+                            text = "— ${latest.authorName.ifBlank { stringResource(R.string.group_admin_fallback) }}" +
                                 if (latest.createdAtEpochMillis > 0L) {
                                     ", ${taskDateFormatter.format(latest.createdAtEpochMillis)}"
                                 } else {
@@ -1066,7 +1066,7 @@ fun GroupsScreen(
                                 Column(modifier = Modifier.padding(vertical = 12.dp)) {
                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                         Text(
-                                            text = notice.authorName.ifBlank { "Admin" },
+                                            text = notice.authorName.ifBlank { stringResource(R.string.group_admin_fallback) },
                                             style = MaterialTheme.typography.bodyMedium.copy(
                                                 fontSize = 12.sp, fontWeight = FontWeight.SemiBold
                                             ),
@@ -1099,7 +1099,7 @@ fun GroupsScreen(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Only the admin can post a notice. It is text only, and stays pinned at the top of the group.",
+                        stringResource(R.string.group_notice_admin_only),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                         color = NudgyMuted
                     )
@@ -1112,7 +1112,7 @@ fun GroupsScreen(
                             modifier = Modifier.testTag("send_notice_open")
                         ) {
                             Text(
-                                text = "Post a new notice",
+                                stringResource(R.string.group_post_new_notice),
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                                 ),
@@ -1140,7 +1140,7 @@ fun GroupsScreen(
                             shape = NudgyTokens.fieldRadius,
                             value = noticeText,
                             onValueChange = { noticeText = it.take(MAX_NOTICE_TEXT_LENGTH) },
-                            placeholder = { Text("Write a notice for all members…") },
+                            placeholder = { Text(stringResource(R.string.group_notice_hint)) },
                             minLines = 3,
                             maxLines = 6,
                             colors = OutlinedTextFieldDefaults.colors(
@@ -1172,7 +1172,7 @@ fun GroupsScreen(
                                 .fillMaxWidth()
                                 .testTag("send_notice_submit")
                         ) {
-                            Text("Post notice")
+                            Text(stringResource(R.string.group_post_notice))
                         }
                     }
                 }
@@ -1183,7 +1183,7 @@ fun GroupsScreen(
             // below is the creation entry (creator only); the task and
             // schedule rows follow it.
             Text(
-                text = "Group tasks & schedules",
+                stringResource(R.string.group_tasks_schedules),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -1191,7 +1191,7 @@ fun GroupsScreen(
                 modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 10.dp)
             )
             Text(
-                text = "Anything added here appears in every member's own list — tasks in their task list, schedules in their calendar. Tap a “done” chip on a task to see who has finished it.",
+                stringResource(R.string.group_shared_intro),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
@@ -1261,7 +1261,7 @@ fun GroupsScreen(
                                     .padding(vertical = 8.dp)
                             ) {
                                 Text(
-                                    text = "+ Add a task",
+                                    stringResource(R.string.group_add_a_task),
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 13.sp, fontWeight = FontWeight.Bold
                                     ),
@@ -1282,7 +1282,7 @@ fun GroupsScreen(
                                     .padding(vertical = 8.dp)
                             ) {
                                 Text(
-                                    text = "+ Add a schedule",
+                                    stringResource(R.string.group_add_a_schedule),
                                     style = MaterialTheme.typography.bodyMedium.copy(
                                         fontSize = 13.sp, fontWeight = FontWeight.Bold
                                     ),
@@ -1340,7 +1340,7 @@ fun GroupsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = quickAddHint
-                                ?: "A group task lands in every member's list. A group schedule lands in every member's calendar.",
+                                ?: stringResource(R.string.group_task_lands),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyMuted,
                             modifier = Modifier
@@ -1362,7 +1362,7 @@ fun GroupsScreen(
             // "N open" count — the sec-title above covers the section.
             if (groupTasks.isEmpty()) {
                 Text(
-                    text = "No tasks in this group yet.",
+                    stringResource(R.string.group_no_tasks),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
@@ -1424,7 +1424,7 @@ fun GroupsScreen(
                                 // assigned.
                                 if (task.assigneeUid != null) {
                                     Text(
-                                        text = "Assigned to ${memberDisplayName(task.assigneeName)}",
+                                        text = stringResource(R.string.group_assigned_to, memberDisplayName(task.assigneeName)),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                         color = NudgyMuted
                                     )
@@ -1488,7 +1488,7 @@ fun GroupsScreen(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.PersonAdd,
-                                            contentDescription = "Assign task",
+                                            contentDescription = stringResource(R.string.group_assign_task),
                                             tint = NudgyMuted,
                                             modifier = Modifier.size(18.dp)
                                         )
@@ -1500,7 +1500,7 @@ fun GroupsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete task",
+                                        contentDescription = stringResource(R.string.group_delete_task_cd),
                                         tint = NudgyMuted,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -1524,7 +1524,7 @@ fun GroupsScreen(
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
                     Text(
-                        text = "Group tasks and notices",
+                        stringResource(R.string.group_tasks_notices),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold
                         ),
@@ -1532,7 +1532,7 @@ fun GroupsScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
-                        text = "Shared tasks and admin notices will appear here.",
+                        stringResource(R.string.group_shared_placeholder),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyMuted
                     )
@@ -1547,7 +1547,7 @@ fun GroupsScreen(
             // the new row shape. Sec-title + count; no card wrapper.
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Schedule",
+                    stringResource(R.string.group_schedule),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 17.sp, fontWeight = FontWeight.Bold
                     ),
@@ -1555,7 +1555,7 @@ fun GroupsScreen(
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "${groupEvents.size} events",
+                    text = stringResource(R.string.group_events_count, groupEvents.size),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
@@ -1563,7 +1563,7 @@ fun GroupsScreen(
             Spacer(modifier = Modifier.height(10.dp))
             if (groupEvents.isEmpty()) {
                 Text(
-                    text = "No schedules in this group yet.",
+                    stringResource(R.string.group_no_schedules),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
@@ -1605,7 +1605,7 @@ fun GroupsScreen(
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.DeleteOutline,
-                                        contentDescription = "Delete schedule",
+                                        contentDescription = stringResource(R.string.group_delete_schedule_cd),
                                         tint = NudgyMuted,
                                         modifier = Modifier.size(18.dp)
                                     )
@@ -1623,7 +1623,7 @@ fun GroupsScreen(
             // model) instead of the prototype's "Admin · You" tiny
             // text.
             Text(
-                text = if (members != null) "Members · ${members!!.size}" else "Members",
+                text = if (members != null) stringResource(R.string.group_members_count, members!!.size) else stringResource(R.string.group_members_title),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -1641,14 +1641,14 @@ fun GroupsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (members == null) {
                         Text(
-                            text = "Loading…",
+                            stringResource(R.string.group_loading),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 12.dp)
                         )
                     } else if (members!!.isEmpty()) {
                         Text(
-                            text = "No members yet.",
+                            stringResource(R.string.group_no_members),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 12.dp)
@@ -1681,7 +1681,7 @@ fun GroupsScreen(
             // here. Any member may create a list (Q1=(a)) — no
             // isCreator gate on the button.
             Text(
-                text = "Shared lists",
+                stringResource(R.string.group_shared_lists),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -1689,14 +1689,14 @@ fun GroupsScreen(
                 modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
             )
             Text(
-                text = "A shared list belongs to the whole group — for shopping, supplies, anything. Each item can be assigned to a member, and everyone can comment on it. Tap a list to open it.",
+                stringResource(R.string.group_shared_list_intro),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
             )
             if (sharedLists.isEmpty()) {
                 Text(
-                    text = "No shared lists yet.",
+                    stringResource(R.string.group_no_shared_lists),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
@@ -1746,7 +1746,7 @@ fun GroupsScreen(
                                     color = NudgyCharcoal
                                 )
                                 Text(
-                                    text = "${counts.first} items · ${counts.second} done · tap to open",
+                                    text = stringResource(R.string.group_list_meta, counts.first, counts.second),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                     color = NudgyMuted
                                 )
@@ -1780,7 +1780,7 @@ fun GroupsScreen(
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
-                    text = "New shared list",
+                    stringResource(R.string.group_new_shared_list),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = tealDark
                 )
@@ -1797,7 +1797,7 @@ fun GroupsScreen(
                         OutlinedTextField(
                             value = newSharedListName,
                             onValueChange = { newSharedListName = it },
-                            placeholder = { Text("List name, e.g. Eid shopping") },
+                            placeholder = { Text(stringResource(R.string.group_list_name_hint)) },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -1824,14 +1824,14 @@ fun GroupsScreen(
                                 .testTag("create_shared_list_submit")
                         ) {
                             Text(
-                                text = "Create shared list",
+                                stringResource(R.string.group_create_shared_list),
                                 style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                 color = Color.White
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = "Everyone in the group can add items, assign them and comment.",
+                            stringResource(R.string.group_shared_list_note),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyMuted
                         )
@@ -1843,7 +1843,7 @@ fun GroupsScreen(
             // sec-title + cream codebox (JOIN CODE + code + Share code)
             // + verbatim tiny note. Copy stays (existing affordance).
             Text(
-                text = "Invite members",
+                stringResource(R.string.group_invite_members),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -1861,7 +1861,7 @@ fun GroupsScreen(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "JOIN CODE",
+                            stringResource(R.string.group_join_code_label),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 12.sp, fontWeight = FontWeight.Bold,
                                 letterSpacing = 0.5.sp
@@ -1879,24 +1879,30 @@ fun GroupsScreen(
                     }
                     TextButton(onClick = { copyCode(group.code) }) {
                         Text(
-                            text = "Copy",
+                            stringResource(R.string.group_copy),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                             ),
                             color = teal
                         )
                     }
+                    // Localized share text (i18n PR-2, G-75); the pure
+                    // helper keeps its EN default for its locale-free test.
+                    val inviteTemplate = stringResource(R.string.group_share_text)
                     Button(
                         onClick = {
                             val sendIntent = Intent(Intent.ACTION_SEND).apply {
                                 type = "text/plain"
                                 putExtra(
                                     Intent.EXTRA_TEXT,
-                                    groupInviteText(group.name, group.code)
+                                    groupInviteText(group.name, group.code, inviteTemplate)
                                 )
                             }
                             context.startActivity(
-                                Intent.createChooser(sendIntent, "Invite to ${group.name}")
+                                Intent.createChooser(
+                                    sendIntent,
+                                    context.getString(R.string.group_invite_title, group.name)
+                                )
                             )
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = teal),
@@ -1904,7 +1910,7 @@ fun GroupsScreen(
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
                     ) {
                         Text(
-                            text = "Share code",
+                            stringResource(R.string.group_share_code),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                             ),
@@ -1915,7 +1921,7 @@ fun GroupsScreen(
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Anyone with this code or the invite link can join. Members who leave can rejoin with the same code.",
+                stringResource(R.string.group_code_note),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp)
@@ -1927,7 +1933,7 @@ fun GroupsScreen(
             if (groupAssignEnabled) {
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "Activity history",
+                stringResource(R.string.group_activity_history),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -1945,7 +1951,7 @@ fun GroupsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     if (activity.isEmpty()) {
                         Text(
-                            text = "No activity yet.",
+                            stringResource(R.string.group_no_activity),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 12.dp)
@@ -1989,7 +1995,7 @@ fun GroupsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Delete group",
+                        stringResource(R.string.group_delete_group),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold, fontSize = 14.sp
                         ),
@@ -2003,7 +2009,7 @@ fun GroupsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        text = "Leave group",
+                        stringResource(R.string.group_leave_group),
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold, fontSize = 14.sp
                         ),
@@ -2015,7 +2021,7 @@ fun GroupsScreen(
             // scr-group-detail) under the button.
             Spacer(modifier = Modifier.height(8.dp))
             Text(
-                text = "Only the creator can delete a group. Leaving keeps your own copy of tasks; rejoin later with the same code.",
+                stringResource(R.string.group_delete_leave_note),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp)
@@ -2052,7 +2058,7 @@ fun GroupsScreen(
                     ) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = "Back to group",
+                            contentDescription = stringResource(R.string.group_back_to_group),
                             tint = NudgyCharcoal,
                             modifier = Modifier.size(20.dp)
                         )
@@ -2067,7 +2073,7 @@ fun GroupsScreen(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
-                    DetailTagChip(text = "${group.name} group")
+                    DetailTagChip(text = stringResource(R.string.group_tag, group.name))
                     // Shared lists (micro-task 6): delete is list-creator
                     // or group-creator only (the repo enforces it too);
                     // anyone else never sees the icon.
@@ -2080,7 +2086,7 @@ fun GroupsScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Default.DeleteOutline,
-                                contentDescription = "Delete list",
+                                contentDescription = stringResource(R.string.group_delete_list_cd),
                                 tint = NudgyMuted,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -2093,11 +2099,11 @@ fun GroupsScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = buildAnnotatedString {
-                        append("A shared list everyone in ${group.name} can edit. ")
+                        append(stringResource(R.string.group_shared_list_intro_start, group.name))
                         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                            append("Tap an item")
+                            append(stringResource(R.string.group_shared_list_intro_bold))
                         }
-                        append(" to assign it to someone, read or add comments, and see its history.")
+                        append(stringResource(R.string.group_shared_list_intro_end))
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted,
@@ -2118,7 +2124,7 @@ fun GroupsScreen(
                     Column(modifier = Modifier.padding(16.dp)) {
                         if (sharedListItems.isEmpty()) {
                             Text(
-                                text = "No items yet.",
+                                stringResource(R.string.group_no_items),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(top = 12.dp)
@@ -2168,7 +2174,7 @@ fun GroupsScreen(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.DeleteOutline,
-                                                contentDescription = "Delete item",
+                                                contentDescription = stringResource(R.string.group_delete_item_cd),
                                                 tint = NudgyMuted,
                                                 modifier = Modifier.size(18.dp)
                                             )
@@ -2196,7 +2202,7 @@ fun GroupsScreen(
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
-                            text = "ADD AN ITEM",
+                            stringResource(R.string.group_add_an_item),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontSize = 13.sp, fontWeight = FontWeight.Bold
                             ),
@@ -2211,7 +2217,7 @@ fun GroupsScreen(
                             OutlinedTextField(
                                 value = newSharedListItemText,
                                 onValueChange = { newSharedListItemText = it },
-                                placeholder = { Text("e.g. Milk 2 L") },
+                                placeholder = { Text(stringResource(R.string.group_item_hint)) },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -2235,7 +2241,7 @@ fun GroupsScreen(
                                 modifier = Modifier.testTag("add_shared_list_item_submit")
                             ) {
                                 Text(
-                                    text = "Add",
+                                    text = stringResource(R.string.group_add),
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                                     color = Color.White
                                 )
@@ -2250,7 +2256,7 @@ fun GroupsScreen(
                 // list id; item actions carry the item id.
                 Spacer(modifier = Modifier.height(20.dp))
                 Text(
-                    text = "Activity history",
+                    stringResource(R.string.group_activity_history),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 17.sp, fontWeight = FontWeight.Bold
                     ),
@@ -2268,7 +2274,7 @@ fun GroupsScreen(
                     Column(modifier = Modifier.padding(16.dp)) {
                         if (listActivity.isEmpty()) {
                             Text(
-                                text = "No activity yet.",
+                                stringResource(R.string.group_no_activity),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(top = 12.dp)
@@ -2354,7 +2360,7 @@ fun GroupsScreen(
     detailTask?.let { task ->
         GroupTaskDetailSheet(
             task = task,
-            groupName = selectedGroup?.name ?: "Group",
+            groupName = selectedGroup?.name ?: stringResource(R.string.group_name_fallback),
             onDismiss = { detailTask = null },
             onToggleComplete = { onToggleTask(it) }
         )
@@ -2411,7 +2417,7 @@ fun GroupsScreen(
         }
         AlertDialog(
             onDismissRequest = { whoCompletedTask = null },
-            title = { Text("Who completed this") },
+            title = { Text(stringResource(R.string.group_who_completed)) },
             text = {
                 Column {
                     Text(
@@ -2424,7 +2430,7 @@ fun GroupsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     if (names.isEmpty()) {
                         Text(
-                            text = "No one has completed this yet.",
+                            stringResource(R.string.group_no_completed),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted
                         )
@@ -2442,7 +2448,7 @@ fun GroupsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { whoCompletedTask = null }) {
-                    Text("Close")
+                    Text(stringResource(R.string.common_close))
                 }
             }
         )
@@ -2458,7 +2464,7 @@ fun GroupsScreen(
         if (groupId != null) {
             AlertDialog(
                 onDismissRequest = { assignTask = null },
-                title = { Text("Assign task") },
+                title = { Text(stringResource(R.string.group_assign_task)) },
                 text = {
                     Column(modifier = Modifier.testTag("assign_dialog")) {
                         Text(
@@ -2471,7 +2477,7 @@ fun GroupsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         if (task.assigneeUid != null) {
                             Text(
-                                text = "Nobody",
+                                stringResource(R.string.group_nobody),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                 color = NudgyCharcoal,
                                 modifier = Modifier
@@ -2487,7 +2493,7 @@ fun GroupsScreen(
                         memberList?.forEach { member ->
                             Text(
                                 text = if (member.uid == task.assigneeUid) {
-                                    "${memberDisplayName(member.displayName)} (assigned)"
+                                    stringResource(R.string.group_assigned, memberDisplayName(member.displayName))
                                 } else {
                                     memberDisplayName(member.displayName)
                                 },
@@ -2507,7 +2513,7 @@ fun GroupsScreen(
                 },
                 confirmButton = {
                     TextButton(onClick = { assignTask = null }) {
-                        Text("Cancel")
+                        Text(stringResource(R.string.common_cancel))
                     }
                 }
             )
@@ -2518,11 +2524,10 @@ fun GroupsScreen(
         val groupId = task.groupId
         AlertDialog(
             onDismissRequest = { taskPendingDelete = null },
-            title = { Text("Delete this task?") },
+            title = { Text(stringResource(R.string.group_delete_task_title)) },
             text = {
                 Text(
-                    "\"${task.title}\" will be removed from every member's " +
-                        "task list. This cannot be undone."
+                    stringResource(R.string.group_delete_task_body, task.title)
                 )
             },
             confirmButton = {
@@ -2532,12 +2537,12 @@ fun GroupsScreen(
                     }
                     taskPendingDelete = null
                 }) {
-                    Text("Delete", color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { taskPendingDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2548,11 +2553,10 @@ fun GroupsScreen(
     sharedListItemPendingDelete?.let { item ->
         AlertDialog(
             onDismissRequest = { sharedListItemPendingDelete = null },
-            title = { Text("Delete this item?") },
+            title = { Text(stringResource(R.string.group_delete_item_title)) },
             text = {
                 Text(
-                    "\"${item.text}\" will be removed from the list. " +
-                        "This cannot be undone."
+                    stringResource(R.string.group_delete_item_body, item.text)
                 )
             },
             confirmButton = {
@@ -2560,12 +2564,12 @@ fun GroupsScreen(
                     onDeleteSharedListItem(item.groupId, item.listId, item.id)
                     sharedListItemPendingDelete = null
                 }) {
-                    Text("Delete", color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { sharedListItemPendingDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2576,10 +2580,10 @@ fun GroupsScreen(
     sharedListPendingDelete?.let { list ->
         AlertDialog(
             onDismissRequest = { sharedListPendingDelete = null },
-            title = { Text("Delete this list?") },
+            title = { Text(stringResource(R.string.group_delete_list_title)) },
             text = {
                 Text(
-                    "\"${list.name}\" and all its items and comments will be deleted for every member. This cannot be undone."
+                    stringResource(R.string.group_delete_list_body, list.name)
                 )
             },
             confirmButton = {
@@ -2588,12 +2592,12 @@ fun GroupsScreen(
                     sharedListPendingDelete = null
                     selectedSharedList = null
                 }) {
-                    Text("Delete", color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { sharedListPendingDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2602,11 +2606,10 @@ fun GroupsScreen(
         val groupId = event.groupId
         AlertDialog(
             onDismissRequest = { schedulePendingDelete = null },
-            title = { Text("Delete this schedule?") },
+            title = { Text(stringResource(R.string.group_delete_schedule_title)) },
             text = {
                 Text(
-                    "\"${event.title}\" will be removed from every member's " +
-                        "schedule list. This cannot be undone."
+                    stringResource(R.string.group_delete_schedule_body, event.title)
                 )
             },
             confirmButton = {
@@ -2616,12 +2619,12 @@ fun GroupsScreen(
                     }
                     schedulePendingDelete = null
                 }) {
-                    Text("Delete", color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { schedulePendingDelete = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2636,11 +2639,10 @@ fun GroupsScreen(
     deleteGroupTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { deleteGroupTarget = null },
-            title = { Text("Delete this group?") },
+            title = { Text(stringResource(R.string.group_delete_group_title)) },
             text = {
                 Text(
-                    "\"${target.name}\" and all its tasks and schedules will be deleted " +
-                        "for every member. This cannot be undone."
+                    stringResource(R.string.group_delete_group_body, target.name)
                 )
             },
             confirmButton = {
@@ -2649,12 +2651,12 @@ fun GroupsScreen(
                     deleteGroupTarget = null
                     selectedGroup = null
                 }) {
-                    Text("Delete", color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { deleteGroupTarget = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2662,11 +2664,10 @@ fun GroupsScreen(
     leaveGroupTarget?.let { target ->
         AlertDialog(
             onDismissRequest = { leaveGroupTarget = null },
-            title = { Text("Leave this group?") },
+            title = { Text(stringResource(R.string.group_leave_title)) },
             text = {
                 Text(
-                    "You will stop seeing \"${target.name}\"'s tasks and schedules. " +
-                        "You can rejoin later with the join code."
+                    stringResource(R.string.group_leave_body, target.name)
                 )
             },
             confirmButton = {
@@ -2675,12 +2676,12 @@ fun GroupsScreen(
                     leaveGroupTarget = null
                     selectedGroup = null
                 }) {
-                    Text("Leave", color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.group_leave), color = Color(0xFFB3261E))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { leaveGroupTarget = null }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -2694,8 +2695,15 @@ fun groupJoinLink(code: String): String =
     "https://tanvir-durlove.github.io/nudgy/join?code=$code"
 
 /** The invite text shared for a group (system share sheet). */
-fun groupInviteText(groupName: String, code: String): String =
-    "Join \"$groupName\" on Nudgy: ${groupJoinLink(code)}"
+fun groupInviteText(
+    groupName: String,
+    code: String,
+    // Localized in the UI via R.string.group_share_text; the EN default
+    // keeps the pure-function test (GroupsScreenTest) locale-free.
+    // ${'$'} is Kotlin's literal-dollar escape: the template must reach
+    // String.format as "%1$s" / "%2$s".
+    template: String = "Join \"%1${'$'}s\" on Nudgy: %2${'$'}s"
+): String = template.format(groupName, groupJoinLink(code))
 
 /** Initials for the group avatar: first letters of the first two letter-led words. */
 private fun groupInitials(name: String): String {
@@ -2739,7 +2747,7 @@ private fun RolePill(isCreator: Boolean) {
             .padding(horizontal = 8.dp, vertical = 3.dp)
     ) {
         Text(
-            text = if (isCreator) "You are admin" else "Member",
+            text = if (isCreator) stringResource(R.string.group_you_are_admin) else stringResource(R.string.group_role_member),
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontSize = 11.5.sp, fontWeight = FontWeight.Medium
             ),
@@ -2768,9 +2776,9 @@ private fun GroupRowMeta(
     val membersFlow = remember(groupId) { onObserveMembers(groupId) }
     val members by membersFlow.collectAsState(initial = null)
     val text = if (members != null && members!!.isNotEmpty()) {
-        "${members!!.size} members · $taskCount open tasks"
+        stringResource(R.string.group_row_meta, members!!.size, taskCount)
     } else {
-        "$taskCount open tasks"
+        stringResource(R.string.group_row_meta_tasks, taskCount)
     }
     Text(
         text = text,
@@ -2867,7 +2875,7 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = "Creator",
+                    stringResource(R.string.group_creator),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 10.sp, fontWeight = FontWeight.Bold
                     ),
@@ -2882,7 +2890,7 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
                     .padding(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
-                    text = "You",
+                    stringResource(R.string.group_you),
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontSize = 10.sp, fontWeight = FontWeight.Bold
                     ),

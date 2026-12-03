@@ -475,8 +475,8 @@ class GroupRepositoryTest {
         )
         assertTrue(memberResult is GroupResult.Err)
         assertEquals(
-            "Only the creator can change group tasks.",
-            (memberResult as GroupResult.Err).message
+            GroupError.ONLY_CREATOR_CHANGE_TASKS,
+            (memberResult as GroupResult.Err).error
         )
         assertTrue(fake.items[group.groupId].isNullOrEmpty())
 
