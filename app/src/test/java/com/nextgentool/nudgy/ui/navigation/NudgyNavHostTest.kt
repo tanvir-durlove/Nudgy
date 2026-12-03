@@ -1,15 +1,33 @@
 package com.nextgentool.nudgy.ui.navigation
 
+import androidx.navigation.NavController
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.Mockito
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Sprint 3-1 — Q7(a): the bottom nav hides while the keyboard is
  * open. The rule is a pure function ([shouldShowBottomNav]) so it is
  * unit-testable here; a live IME cannot be driven in Robolectric, so
  * the flip itself is a device-test item (spec §10.15).
+ *
+ * Design fix 26 (NV-2) — the Templates-back helper is tested against
+ * a mocked NavController, NOT a real TestNavHostController. The real
+ * controller was tried first (runs 1227–1229): driving it under
+ * Robolectric poisoned the shared test JVM — every CalendarDragTest
+ * after it failed with AppNotIdleException, each burning its 60s idle
+ * timeout until the 10-minute step timeout killed the run — while the
+ * same suite passed when the controller was never driven (run 1227,
+ * compile failure). The helper's logic is pure back-stack branching,
+ * so the mock proves exactly what matters: which pop/navigate calls
+ * it makes in each case.
  */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class NudgyNavHostTest {
 
     @Test
@@ -20,5 +38,49 @@ class NudgyNavHostTest {
     @Test
     fun `bottom nav hides when keyboard is open`() {
         assertFalse(shouldShowBottomNav(isImeVisible = true))
+    }
+
+    /**
+     * Design fix 26 (NV-2) — Templates opened from Tasks: Tasks is
+     * already below, so back pops to that existing instance — no
+     * navigate() call, no extra pop, no duplicate Tasks.
+     */
+    @Test
+    fun `back from Templates opened from Tasks pops to the existing Tasks`() {
+        val navController = Mockito.mock(NavController::class.java)
+        Mockito.`when`(navController.popBackStack(NudgyRoute.Tasks.route, false))
+            .thenReturn(true)
+
+        navigateBackToTasks(navController)
+
+        Mockito.verify(navController).popBackStack(NudgyRoute.Tasks.route, false)
+        // navigate(route) has defaulted navOptions/extras params, so
+        // the never() check needs a matcher for all three arguments —
+        // one anyString() alone throws InvalidUseOfMatchersException.
+        Mockito.verify(navController, Mockito.never()).navigate(
+            Mockito.anyString(), Mockito.isNull(), Mockito.isNull()
+        )
+        Mockito.verify(navController, Mockito.never()).popBackStack()
+    }
+
+    /**
+     * Design fix 26 (NV-2) — Templates opened from Today: there is no
+     * Tasks entry below, so back drops Templates first and then
+     * navigates to Tasks (in that order — a plain navigate() would
+     * leave Templates under Tasks, and Back from Tasks would land on
+     * Templates again).
+     */
+    @Test
+    fun `back from Templates opened from Today navigates to Tasks`() {
+        val navController = Mockito.mock(NavController::class.java)
+        Mockito.`when`(navController.popBackStack(NudgyRoute.Tasks.route, false))
+            .thenReturn(false)
+
+        navigateBackToTasks(navController)
+
+        val inOrder = Mockito.inOrder(navController)
+        inOrder.verify(navController).popBackStack(NudgyRoute.Tasks.route, false)
+        inOrder.verify(navController).popBackStack()
+        inOrder.verify(navController).navigate(NudgyRoute.Tasks.route)
     }
 }

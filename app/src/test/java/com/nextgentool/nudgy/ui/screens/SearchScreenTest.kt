@@ -1,11 +1,13 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
@@ -116,6 +118,31 @@ class SearchScreenTest {
         composeRule.setContent {
             NudgyTheme {
                 SearchScreen(viewModel = viewModel, onBackClick = {})
+            }
+        }
+    }
+
+    /**
+     * Design fix 26 (NV-5 lock-in) — same wired build, but with an
+     * onScheduleClick callback so the tap can be observed. The
+     * ViewModel is built inside the test (never in setUp — the init
+     * coroutines need the test Main).
+     */
+    private fun setWiredSearchContentWithScheduleClick(
+        onScheduleClick: (CalendarEventEntity) -> Unit
+    ) {
+        val viewModel = SearchViewModel(
+            repository,
+            calendarRepository = CalendarRepository(context, db),
+            groupRepository = GroupRepository(context, db)
+        ).also { store.put("search-wired-schedule", it) }
+        composeRule.setContent {
+            NudgyTheme {
+                SearchScreen(
+                    viewModel = viewModel,
+                    onBackClick = {},
+                    onScheduleClick = onScheduleClick
+                )
             }
         }
     }
@@ -413,6 +440,39 @@ class SearchScreenTest {
         )
         // A real result replaces the Schedules empty state.
         composeRule.onNodeWithTag("search_empty_schedules").assertDoesNotExist()
+    }
+
+    /**
+     * Design fix 26 (NV-5 lock-in) — tapping a schedule result fires
+     * onScheduleClick with the event (S6-4 step 2f: the NavHost opens
+     * that event's edit dialog on Calendar). No production change.
+     * The row tag lives on the clickable itself (SearchResultCard
+     * KDoc), so the tag node carries the OnClick action — no merged
+     * node to hunt (the fix-24 case, in reverse).
+     */
+    @Test
+    fun `tapping a schedule result fires onScheduleClick with the event`() {
+        runBlocking {
+            db.calendarDao().insertEvent(
+                CalendarEventEntity(
+                    id = "event-1",
+                    userId = repository.currentUserId(),
+                    title = "Dentist appointment",
+                    startEpochMillis = 1_700_000_000_000,
+                    endEpochMillis = 1_700_000_600_000,
+                    locationOrLink = "City Dental Clinic"
+                )
+            )
+        }
+        var clicked: CalendarEventEntity? = null
+        setWiredSearchContentWithScheduleClick(onScheduleClick = { clicked = it })
+
+        composeRule.onNodeWithTag("search_field").performTextInput("dentist")
+        waitForRow("search_result_schedule_event-1")
+
+        composeRule.onNodeWithTag("search_result_schedule_event-1")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals("event-1", clicked?.id)
     }
 
     /**
