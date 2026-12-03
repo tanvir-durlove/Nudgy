@@ -592,11 +592,13 @@ class GroupsScreenTest {
             composeRule.onAllNodesWithText("Ayesha").fetchSemanticsNodes().size
         )
         // user-2 has a blank display name: the dialog falls back to
-        // "Member", never a blank row. "Member" now appears twice —
-        // the detail header's RolePill (Sprint 7) AND the dialog
-        // fallback — so count both, like "Ayesha" above.
+        // "Member", never a blank row. "Member" now appears three
+        // times — the detail header's RolePill (Sprint 7), the dialog
+        // fallback, AND the members-list row (i18n PR-1 §4.3: the
+        // screen substitutes the localized fallback even when the
+        // members are passed in directly, bypassing the ViewModel).
         assertEquals(
-            2,
+            3,
             composeRule.onAllNodesWithText("Member").fetchSemanticsNodes().size
         )
     }
