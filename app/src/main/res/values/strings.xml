@@ -420,20 +420,20 @@
         <item quantity="other">%1$d min</item>
     </plurals>
     <plurals name="duration_minutes_compact">
-        <item quantity="one">%1$d m</item>
-        <item quantity="other">%1$d m</item>
+        <item quantity="one">%1$dm</item>
+        <item quantity="other">%1$dm</item>
     </plurals>
     <plurals name="duration_hours_minutes">
-        <item quantity="one">%1$d h %2$d m</item>
-        <item quantity="other">%1$d h %2$d m</item>
+        <item quantity="one">%1$dh %2$dm</item>
+        <item quantity="other">%1$dh %2$dm</item>
     </plurals>
     <plurals name="duration_hours">
-        <item quantity="one">%1$d h</item>
-        <item quantity="other">%1$d h</item>
+        <item quantity="one">%1$dh</item>
+        <item quantity="other">%1$dh</item>
     </plurals>
     <plurals name="duration_hours_exact">
-        <item quantity="one">%1$d h 0m</item>
-        <item quantity="other">%1$d h 0m</item>
+        <item quantity="one">%1$dh 0m</item>
+        <item quantity="other">%1$dh 0m</item>
     </plurals>
     <plurals name="streak_days">
         <item quantity="one">%1$d day</item>
