@@ -20,6 +20,7 @@ import com.nextgentool.nudgy.data.repository.GroupCompletion
 import com.nextgentool.nudgy.data.repository.GroupMember
 import com.nextgentool.nudgy.data.repository.GroupNotice
 import com.nextgentool.nudgy.data.repository.GroupRepository
+import com.nextgentool.nudgy.data.repository.GroupError
 import com.nextgentool.nudgy.data.repository.GroupResult
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -45,6 +46,22 @@ data class GroupsUiState(
     /** One-shot App Links join-code prefill (null = none pending). */
     val prefillJoinCode: String? = null
 )
+
+/**
+ * i18n PR-2 (§4.5) — one-shot group errors as codes, not message strings.
+ *
+ * [Coded] is a repository failure: the NavHost toasts the localized
+ * string for [GroupError] ([groupErrorStringRes]), so the same failure
+ * reads right in EN and bn. [Raw] is only for the sign-in flow: the
+ * auth layer's failure text is specific guidance ("No Google account
+ * found on this device. Add a Google account in Settings → Accounts…")
+ * with no code behind it, so it passes through verbatim instead of
+ * being flattened into a generic code.
+ */
+sealed interface GroupTaskError {
+    data class Coded(val error: GroupError) : GroupTaskError
+    data class Raw(val message: String) : GroupTaskError
+}
 
 /**
  * Sprint 5-1 — Groups tab state (spec §4, Q1–Q10 all (a)).
@@ -117,11 +134,14 @@ class GroupsViewModel @Inject constructor(
     /**
      * One-shot group errors (create/edit/delete/toggle/notice): the
      * sheets close on submit, so a failed write has nowhere to show
-     * inline — the NavHost toasts these. Replay 0, buffer 1: an error
-     * emitted while nothing collects is dropped, never queued stale.
+     * inline — the NavHost toasts these. Repository failures arrive as
+     * [GroupTaskError.Coded] (localized at the toast); sign-in failures
+     * arrive as [GroupTaskError.Raw] with the auth layer's own text.
+     * Replay 0, buffer 1: an error emitted while nothing collects is
+     * dropped, never queued stale.
      */
-    private val _groupTaskError = MutableSharedFlow<String>(replay = 0, extraBufferCapacity = 1)
-    val groupTaskError: SharedFlow<String> = _groupTaskError
+    private val _groupTaskError = MutableSharedFlow<GroupTaskError>(replay = 0, extraBufferCapacity = 1)
+    val groupTaskError: SharedFlow<GroupTaskError> = _groupTaskError
 
     /** The activity history of one group, newest first (live — the listener feeds it). */
     fun observeActivity(groupId: String): Flow<List<GroupActivityEntry>> =
@@ -144,7 +164,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.createSharedList(
                 groupId, userId, currentUser.displayName, name
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -168,7 +188,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.addSharedListItem(
                 groupId, listId, userId, currentUser.displayName, text
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -182,7 +202,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.setSharedListItemDone(
                 groupId, listId, userId, item.id, !item.done
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -197,7 +217,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.deleteSharedListItem(
                 groupId, listId, userId, itemId
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -210,7 +230,7 @@ class GroupsViewModel @Inject constructor(
     fun deleteSharedList(groupId: String, listId: String) {
         viewModelScope.launch {
             val result = groupRepository.deleteSharedList(groupId, userId, listId)
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -230,7 +250,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.assignSharedListItem(
                 groupId, listId, userId, itemId, assigneeUid
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -246,7 +266,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.addSharedListComment(
                 groupId, listId, itemId, userId, currentUser.displayName, text
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -261,7 +281,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.deleteSharedListComment(
                 groupId, listId, itemId, userId, commentId
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -278,7 +298,7 @@ class GroupsViewModel @Inject constructor(
     fun assignGroupTask(groupId: String, itemId: String, assigneeUid: String?) {
         viewModelScope.launch {
             val result = groupRepository.assignGroupTask(groupId, userId, itemId, assigneeUid)
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -301,7 +321,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.createGroupNotice(
                 groupId, userId, currentUser.displayName, text
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -314,7 +334,7 @@ class GroupsViewModel @Inject constructor(
     fun deleteGroup(groupId: String) {
         viewModelScope.launch {
             val result = groupRepository.deleteGroup(userId, groupId)
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -328,7 +348,7 @@ class GroupsViewModel @Inject constructor(
     fun leaveGroup(groupId: String) {
         viewModelScope.launch {
             val result = groupRepository.leaveGroup(userId, groupId)
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -355,7 +375,7 @@ class GroupsViewModel @Inject constructor(
                 groupId, userId, title, description,
                 dueEpochMillis, priority, category, reminderSet
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -373,7 +393,7 @@ class GroupsViewModel @Inject constructor(
                 groupId, userId, title, startEpochMillis, endEpochMillis,
                 locationOrLink, eventType
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -381,7 +401,7 @@ class GroupsViewModel @Inject constructor(
     fun updateGroupTask(groupId: String, task: TaskEntity) {
         viewModelScope.launch {
             val result = groupRepository.updateGroupTask(groupId, userId, task)
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -389,7 +409,7 @@ class GroupsViewModel @Inject constructor(
     fun deleteGroupItem(groupId: String, itemId: String, isTask: Boolean) {
         viewModelScope.launch {
             val result = groupRepository.deleteGroupItem(groupId, userId, itemId, isTask)
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -405,7 +425,7 @@ class GroupsViewModel @Inject constructor(
             val result = groupRepository.setGroupTaskCompleted(
                 groupId, task.id, userId, !task.isCompleted
             )
-            if (result is GroupResult.Err) _groupTaskError.emit(result.message)
+            if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }
     }
 
@@ -466,7 +486,7 @@ class GroupsViewModel @Inject constructor(
             activity, scope,
             onSuccess = {},
             onError = { message ->
-                viewModelScope.launch { _groupTaskError.emit(message) }
+                viewModelScope.launch { _groupTaskError.emit(GroupTaskError.Raw(message)) }
             }
         )
     }

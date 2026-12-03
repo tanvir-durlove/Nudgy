@@ -80,6 +80,7 @@ import com.nextgentool.nudgy.ui.screens.ChatScreen
 import com.nextgentool.nudgy.ui.screens.FocusScreen
 import com.nextgentool.nudgy.ui.screens.MatrixScreen
 import com.nextgentool.nudgy.ui.screens.GroupsScreen
+import com.nextgentool.nudgy.ui.screens.groupErrorStringRes
 import com.nextgentool.nudgy.ui.screens.HELP_FEEDBACK_EMAIL
 import com.nextgentool.nudgy.ui.screens.OnboardingScreen
 import com.nextgentool.nudgy.ui.screens.PRIVACY_POLICY_URL
@@ -103,6 +104,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTealContainerDark
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import com.nextgentool.nudgy.ui.viewmodel.CalendarViewModel
 import com.nextgentool.nudgy.ui.viewmodel.ChatViewModel
+import com.nextgentool.nudgy.ui.viewmodel.GroupTaskError
 import com.nextgentool.nudgy.ui.viewmodel.GroupsViewModel
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
 import com.nextgentool.nudgy.ui.viewmodel.SettingsViewModel
@@ -753,7 +755,14 @@ fun NudgyNavHost(
             }
             val context = LocalContext.current
             LaunchedEffect(groupsViewModel) {
-                groupsViewModel.groupTaskError.collect { message ->
+                groupsViewModel.groupTaskError.collect { error ->
+                    // i18n PR-2 (§4.5): repository failures arrive as
+                    // codes and are localized here; sign-in failures
+                    // carry the auth layer's own text verbatim.
+                    val message = when (error) {
+                        is GroupTaskError.Coded -> context.getString(groupErrorStringRes(error.error))
+                        is GroupTaskError.Raw -> error.message
+                    }
                     Toast.makeText(context, message, Toast.LENGTH_LONG).show()
                 }
             }
