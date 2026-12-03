@@ -81,6 +81,33 @@ class PrivacyPolicyScreenTest {
     }
 
     /**
+     * Design fix 27 (P-1/P-2) — the cards carry their own tags:
+     * intro card, each section card, and the web-link card. The
+     * dp values (18dp inner padding, 14dp gaps) have no semantics
+     * property, so they are verified by diff review (OB-4 precedent);
+     * these tests lock in the card structure the tags mark.
+     * Cards sit below the fold in the scrollable Column, so
+     * assertExists (not assertIsDisplayed) — no performScrollTo,
+     * it hangs this harness.
+     */
+    @Test
+    fun `intro section and web-link cards render with their card tags`() {
+        setContent()
+        composeRule.onNodeWithTag("privacy_intro_card").assertExists()
+        composeRule.onNodeWithTag("privacy_section_card_1").assertExists()
+        composeRule.onNodeWithTag("privacy_section_card_11").assertExists()
+        composeRule.onNodeWithTag("privacy_web_link_card").assertExists()
+    }
+
+    @Test
+    fun `all eleven section cards render`() {
+        setContent()
+        (1..PRIVACY_POLICY_SECTIONS.size).forEach { index ->
+            composeRule.onNodeWithTag("privacy_section_card_$index").assertExists()
+        }
+    }
+
+    /**
      * Sprint 7 — the backbar (prototype scr-privacy): back + the
      * "Privacy Policy" title, no TopAppBar.
      */
