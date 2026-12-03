@@ -192,7 +192,7 @@ fun SettingsProfileRow(
         } else {
             SettingsRowTexts(
                 title = user!!.displayName.ifBlank { user.email },
-                subtitle = user.email
+                subtitle = stringResource(R.string.settings_profile_signed_in_sub, user.email)
             )
             Button(
                 onClick = onEditNameClick,

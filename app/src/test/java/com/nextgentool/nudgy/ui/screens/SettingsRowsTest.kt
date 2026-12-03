@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.ui.screens
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import com.nextgentool.nudgy.auth.NudgyUser
@@ -138,7 +140,9 @@ class SettingsRowsTest {
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Tanvir Ahmed").assertIsDisplayed()
-        composeRule.onNodeWithText("tanvir@example.com").assertIsDisplayed()
+        // Design fix 24 (SE-1) — the subtitle is the prefixed
+        // "Signed in with Google · <email>", not the raw email.
+        composeRule.onNodeWithText("Signed in with Google · tanvir@example.com").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_section_sign_in").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_row_sign_in").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_sign_out_button").performScrollTo().performClick()
@@ -148,6 +152,9 @@ class SettingsRowsTest {
     @Test
     fun `memories dialog shows the honest empty state and never the v1 fake example`() {
         setGuestShell()
+        // Design fix 24 (SE-4) — the Memories row subtitle with zero
+        // memories is the honest empty state (below-fold: assertExists).
+        composeRule.onNodeWithText("Nothing remembered yet").assertExists()
         composeRule.onNodeWithTag("settings_row_memories").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -285,6 +292,8 @@ class SettingsRowsTest {
         )
         composeRule.onNodeWithTag("settings_row_privacy").performScrollTo().performClick()
         composeRule.onNodeWithTag("settings_row_help_feedback").performScrollTo().performClick()
+        // Design fix 24 (SE-11) — the Help row subtitle.
+        composeRule.onNodeWithText("Get help or send feedback").assertExists()
         assertEquals(1, privacyClicks)
         assertEquals(1, helpClicks)
     }
@@ -522,6 +531,9 @@ class SettingsRowsTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_export_row").performScrollTo()
         composeRule.onNodeWithText("Export my data").assertIsDisplayed()
+        // Design fix 24 (SE-10) — the export/restore subtitles.
+        composeRule.onNodeWithText("Save tasks, schedules and memories as a JSON file").assertExists()
+        composeRule.onNodeWithText("Merge a Nudgy export file — no duplicates").assertExists()
         composeRule.onNodeWithTag("settings_export_row").performClick()
         composeRule.onNodeWithTag("settings_restore_row").performScrollTo().performClick()
         assertEquals(1, exports)
@@ -570,5 +582,36 @@ class SettingsRowsTest {
         // "Morning plan nudge" row ("সকালের পরিকল্পনা রিমাইন্ডার").
         composeRule.onNodeWithText("সকালের পরিকল্পনা রিমাইন্ডার").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithText("সকালের সারাংশ").assertDoesNotExist()
+    }
+
+    /**
+     * Design fix 24 (SE-12 + SE-15) — the tutorial row is
+     * "Replay the tour" (not "Tutorial") and fires, and the footer
+     * sits at the very bottom of the screen. Below-fold: assertExists
+     * for reads, performSemanticsAction(OnClick) on the merged row
+     * node (via its title text — the testTag sits on the Surface,
+     * the clickable on the inner Row) — no performScrollTo() in a
+     * new test (hang).
+     */
+    @Test
+    fun `tutorial row shows Replay the tour and fires`() {
+        var onboardingClicks = 0
+        composeRule.setContent {
+            NudgyTheme {
+                SettingsShell(onShowOnboardingClick = { onboardingClicks++ })
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Replay the tour").assertExists()
+        composeRule.onNodeWithText("See the first-run tutorial again").assertExists()
+        // The testTag sits on the Surface; the clickable lives on the
+        // inner Row (merged node, carries OnClick). Click that node
+        // via its title text — no scroll needed, and performClick()
+        // on the below-fold Surface never lands (0 clicks in run 1220).
+        composeRule.onNodeWithText("Replay the tour")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, onboardingClicks)
+        composeRule.onNodeWithText("Nudgy · No ads, no premium — just the planner.").assertExists()
     }
 }
