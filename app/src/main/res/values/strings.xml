@@ -463,9 +463,9 @@
     <string name="group_tag">%1$s group</string>
     <string name="group_admin_fallback">Admin</string>
     <string name="group_name_fallback">Group</string>
-    <string name="group_tap_hint_start">Tap a group, then use </string>
+    <string name="group_tap_hint_start">"Tap a group, then use "</string>
     <string name="group_tap_hint_bold">Add task</string>
-    <string name="group_tap_hint_end"> at the top of its task list to create a group task.</string>
+    <string name="group_tap_hint_end">" at the top of its task list to create a group task."</string>
     <string name="group_join_title">Join a group</string>
     <string name="group_join_hint">Enter a join code, or open an invite link someone shared with you.</string>
     <string name="group_join_code_hint">Join code, e.g. FAM-2481</string>
@@ -491,9 +491,9 @@
     <string name="group_shared_list_note">Everyone in the group can add items, assign them and comment.</string>
     <string name="group_code_note">Anyone with this code or the invite link can join. Members who leave can rejoin with the same code.</string>
     <string name="group_delete_leave_note">Only the creator can delete a group. Leaving keeps your own copy of tasks; rejoin later with the same code.</string>
-    <string name="group_shared_list_intro_start">A shared list everyone in %1$s can edit. </string>
+    <string name="group_shared_list_intro_start">"A shared list everyone in %1$s can edit. "</string>
     <string name="group_shared_list_intro_bold">Tap an item</string>
-    <string name="group_shared_list_intro_end"> to assign it to someone, read or add comments, and see its history.</string>
+    <string name="group_shared_list_intro_end">" to assign it to someone, read or add comments, and see its history."</string>
     <string name="group_item_hint">e.g. Milk 2 L</string>
     <string name="group_invite_title">Invite to %1$s</string>
     <string name="group_share_text">Join \"%1$s\" on Nudgy: %2$s</string>

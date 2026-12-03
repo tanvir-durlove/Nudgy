@@ -443,9 +443,9 @@
     <string name="group_tag">%1$s গ্রুপ</string>
     <string name="group_admin_fallback">অ্যাডমিন</string>
     <string name="group_name_fallback">গ্রুপ</string>
-    <string name="group_tap_hint_start">একটা গ্রুপে ট্যাপ করো, তারপর গ্রুপ টাস্ক বানাতে তার টাস্ক তালিকার ওপরে </string>
+    <string name="group_tap_hint_start">"একটা গ্রুপে ট্যাপ করো, তারপর গ্রুপ টাস্ক বানাতে তার টাস্ক তালিকার ওপরে "</string>
     <string name="group_tap_hint_bold">টাস্ক যোগ করো</string>
-    <string name="group_tap_hint_end"> চাপো।</string>
+    <string name="group_tap_hint_end">" চাপো।"</string>
     <string name="group_join_title">গ্রুপে যোগ দাও</string>
     <string name="group_join_hint">যোগ দেওয়ার কোড লেখো, বা কেউ যে আমন্ত্রণের লিংক পাঠিয়েছে সেটা খোলো।</string>
     <string name="group_join_code_hint">যোগ দেওয়ার কোড, যেমন: FAM-2481</string>
@@ -471,9 +471,9 @@
     <string name="group_shared_list_note">গ্রুপের সবাই আইটেম যোগ করতে, দিতে আর মন্তব্য করতে পারে।</string>
     <string name="group_code_note">এই কোড বা আমন্ত্রণের লিংক যার কাছে আছে সে-ই যোগ দিতে পারে। যারা ছেড়ে যায় তারা একই কোড দিয়ে আবার যোগ দিতে পারে।</string>
     <string name="group_delete_leave_note">শুধু যে বানিয়েছে সে-ই গ্রুপ মুছতে পারে। ছেড়ে গেলে তোমার টাস্কের কপি তোমার কাছেই থাকে; পরে একই কোড দিয়ে আবার যোগ দিতে পারো।</string>
-    <string name="group_shared_list_intro_start">%1$s-এর সবাই বদলাতে পারে এমন ভাগ করা তালিকা। </string>
+    <string name="group_shared_list_intro_start">"%1$s-এর সবাই বদলাতে পারে এমন ভাগ করা তালিকা। "</string>
     <string name="group_shared_list_intro_bold">আইটেমে ট্যাপ করলে</string>
-    <string name="group_shared_list_intro_end"> কাউকে দিতে, মন্তব্য পড়তে বা যোগ করতে, আর ইতিহাস দেখতে পারো।</string>
+    <string name="group_shared_list_intro_end">" কাউকে দিতে, মন্তব্য পড়তে বা যোগ করতে, আর ইতিহাস দেখতে পারো।"</string>
     <string name="group_item_hint">যেমন: দুধ ২ লিটার</string>
     <string name="group_invite_title">%1$s-এ আমন্ত্রণ</string>
     <string name="group_share_text">Nudgy-তে \"%1$s\"-এ যোগ দাও: %2$s</string>
