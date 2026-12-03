@@ -134,12 +134,12 @@ fun PrivacyPolicyScreen(
         Spacer(modifier = Modifier.height(16.dp))
         // Intro card (prototype's card shape): the lead-in text.
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("privacy_intro_card"),
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = NudgyTokens.cardElevation,
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            Column(modifier = Modifier.padding(18.dp)) {
                 PRIVACY_POLICY_INTRO.forEachIndexed { index, paragraph ->
                     if (index > 0) Spacer(modifier = Modifier.height(8.dp))
                     Text(
@@ -153,14 +153,15 @@ fun PrivacyPolicyScreen(
             }
         }
         PRIVACY_POLICY_SECTIONS.forEachIndexed { index, section ->
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             Surface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth()
+                    .testTag("privacy_section_card_${index + 1}"),
                 shape = NudgyTokens.cardRadius,
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = NudgyTokens.cardElevation,
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
                         text = section.heading,
                         fontSize = 17.sp,
@@ -182,9 +183,9 @@ fun PrivacyPolicyScreen(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().testTag("privacy_web_link_card"),
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = NudgyTokens.cardElevation,
@@ -194,7 +195,7 @@ fun PrivacyPolicyScreen(
                     .fillMaxWidth()
                     .clickable(onClick = onWebClick)
                     .testTag("privacy_web_link")
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 18.dp, vertical = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
