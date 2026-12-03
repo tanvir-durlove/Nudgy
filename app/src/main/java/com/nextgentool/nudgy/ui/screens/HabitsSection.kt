@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -50,7 +51,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.repository.HabitStreak
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
-import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -87,7 +88,7 @@ import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
  * check-in dates (carried by HabitStreak.thisWeekCheckInDates from
  * getHabitsWithStreaks, the same read that computes the streaks),
  * today marked with a teal ring, future days plain. Dots are never
- * derived from a streak count: a 3-day streak lights exactly the 3
+ * derived from a streak count: a 3 day streak lights exactly the 3
  * days checked in, no more.
  *
  * DISCLOSED DEVIATIONS (data, not design):
@@ -221,22 +222,31 @@ fun HabitsSectionContent(
                     color = NudgyMuted
                 )
             } else {
-                state.habits.forEach { habit ->
-                    HabitRow(
-                        habit = habit,
-                        isEditing = state.editingHabitId == habit.habit.id,
-                        editTitle = state.editTitle,
-                        isConfirmingDelete =
-                            state.confirmingDeleteHabitId == habit.habit.id,
-                        onToggleCheckIn = { onToggleCheckIn(habit) },
-                        onStartRename = { onStartRename(habit) },
-                        onEditTitleChange = onEditTitleChange,
-                        onConfirmRename = onConfirmRename,
-                        onCancelRename = onCancelRename,
-                        onRequestDelete = { onRequestDelete(habit) },
-                        onConfirmDelete = onConfirmDelete,
-                        onCancelDelete = onCancelDelete
-                    )
+                // Design fix 23 (HB-5) — the rows live in their own
+                // inner Column with 10dp between them (prototype
+                // margin-bottom 10px); the outer Column's 12dp
+                // spacing stays for the other children.
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    state.habits.forEach { habit ->
+                        HabitRow(
+                            habit = habit,
+                            isEditing = state.editingHabitId == habit.habit.id,
+                            editTitle = state.editTitle,
+                            isConfirmingDelete =
+                                state.confirmingDeleteHabitId == habit.habit.id,
+                            onToggleCheckIn = { onToggleCheckIn(habit) },
+                            onStartRename = { onStartRename(habit) },
+                            onEditTitleChange = onEditTitleChange,
+                            onConfirmRename = onConfirmRename,
+                            onCancelRename = onCancelRename,
+                            onRequestDelete = { onRequestDelete(habit) },
+                            onConfirmDelete = onConfirmDelete,
+                            onCancelDelete = onCancelDelete
+                        )
+                    }
                 }
             }
             // "This week" dots (Sprint 7 Habits data) — below the
@@ -271,129 +281,144 @@ private fun HabitRow(
     onCancelDelete: () -> Unit
 ) {
     val id = habit.habit.id
-    Column(
+    // Design fix 23 (HB-5) — each row is its own card (prototype
+    // .habitrow): white surface, 18dp radius, 1dp border, flat
+    // (0dp elevation), 14dp padding inside. The habit_row_$id tag
+    // stays on the inner Column; habit_row_card_$id is the card.
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, NudgyCardBorder),
+        shadowElevation = NudgyTokens.cardElevation,
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("habit_row_$id")
+            .testTag("habit_row_card_$id")
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Checkbox(
-                checked = habit.checkedInToday,
-                onCheckedChange = { onToggleCheckIn() },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colorResource(R.color.nudgy_teal)
-                ),
-                modifier = Modifier.testTag("habit_checkin_$id")
-            )
-            if (isEditing) {
-                OutlinedTextField(
-                    value = editTitle,
-                    onValueChange = onEditTitleChange,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { onConfirmRename() }),
-                    shape = NudgyTokens.fieldRadius,
-                    modifier = Modifier
-                        .weight(1f)
-                        .testTag("habit_edit_field_$id")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp)
+                .testTag("habit_row_$id")
+            ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Checkbox(
+                    checked = habit.checkedInToday,
+                    onCheckedChange = { onToggleCheckIn() },
+                    colors = CheckboxDefaults.colors(
+                        checkedColor = colorResource(R.color.nudgy_teal)
+                    ),
+                    modifier = Modifier.testTag("habit_checkin_$id")
                 )
-            } else {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = habit.habit.title,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NudgyCharcoal
+                if (isEditing) {
+                    OutlinedTextField(
+                        value = editTitle,
+                        onValueChange = onEditTitleChange,
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                        keyboardActions = KeyboardActions(onDone = { onConfirmRename() }),
+                        shape = NudgyTokens.fieldRadius,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("habit_edit_field_$id")
                     )
-                    Text(
-                        text = streakStatusLabel(habit),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyMuted
-                    )
-                }
-            }
-            // Streak chip (prototype): the short count on the right;
-            // the tiny line under the name keeps the status ("done
-            // today" / "not done today yet" / best). Hidden while
-            // editing — the edit field + Save/Cancel take the row.
-            if (!isEditing) {
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = colorResource(R.color.nudgy_teal_soft),
-                            shape = RoundedCornerShape(999.dp)
+                } else {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = habit.habit.title,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NudgyCharcoal
                         )
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                        .testTag("habit_streak_$id"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = streakChipLabel(habit),
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = colorResource(R.color.nudgy_teal_dark)
-                    )
+                        Text(
+                            text = streakStatusLabel(habit),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NudgyMuted
+                        )
+                    }
+                }
+                // Streak chip (prototype): the short count on the right;
+                // the tiny line under the name keeps the status ("done
+                // today" / "not done today yet" / best). Hidden while
+                // editing — the edit field + Save/Cancel take the row.
+                if (!isEditing) {
+                    Box(
+                        modifier = Modifier
+                            .background(
+                                color = colorResource(R.color.nudgy_cream),
+                                shape = RoundedCornerShape(999.dp)
+                            )
+                            .padding(horizontal = 10.dp, vertical = 3.dp)
+                            .testTag("habit_streak_$id"),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = streakChipLabel(habit),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NudgyCharcoal
+                        )
+                    }
+                }
+                if (isEditing) {
+                    TextButton(
+                        onClick = onConfirmRename,
+                        modifier = Modifier.testTag("habit_edit_save_$id")
+                    ) {
+                        Text(text = "Save", color = NudgyAccent)
+                    }
+                    TextButton(
+                        onClick = onCancelRename,
+                        modifier = Modifier.testTag("habit_edit_cancel_$id")
+                    ) {
+                        Text(text = "Cancel", color = NudgyMuted)
+                    }
+                } else {
+                    IconButton(
+                        onClick = onStartRename,
+                        modifier = Modifier.testTag("habit_rename_$id")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Edit,
+                            contentDescription = "Rename habit",
+                            tint = NudgyMuted
+                        )
+                    }
+                    IconButton(
+                        onClick = onRequestDelete,
+                        modifier = Modifier.testTag("habit_delete_$id")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Delete,
+                            contentDescription = "Delete habit",
+                            tint = NudgyMuted
+                        )
+                    }
                 }
             }
-            if (isEditing) {
-                TextButton(
-                    onClick = onConfirmRename,
-                    modifier = Modifier.testTag("habit_edit_save_$id")
-                ) {
-                    Text(text = "Save", color = NudgyAccent)
-                }
-                TextButton(
-                    onClick = onCancelRename,
-                    modifier = Modifier.testTag("habit_edit_cancel_$id")
-                ) {
-                    Text(text = "Cancel", color = NudgyMuted)
-                }
-            } else {
-                IconButton(
-                    onClick = onStartRename,
-                    modifier = Modifier.testTag("habit_rename_$id")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Edit,
-                        contentDescription = "Rename habit",
-                        tint = NudgyMuted
-                    )
-                }
-                IconButton(
-                    onClick = onRequestDelete,
-                    modifier = Modifier.testTag("habit_delete_$id")
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Delete,
-                        contentDescription = "Delete habit",
-                        tint = NudgyMuted
-                    )
-                }
-            }
-        }
-        if (isConfirmingDelete) {
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(
-                text = "Delete this habit? Its check-ins go too.",
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyCharcoal
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(
-                    onClick = onConfirmDelete,
-                    modifier = Modifier.testTag("habit_delete_confirm_$id")
-                ) {
-                    Text(text = "Delete", color = NudgyAccent)
-                }
-                TextButton(
-                    onClick = onCancelDelete,
-                    modifier = Modifier.testTag("habit_delete_cancel_$id")
-                ) {
-                    Text(text = "Cancel", color = NudgyMuted)
+            if (isConfirmingDelete) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Delete this habit? Its check-ins go too.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NudgyCharcoal
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(
+                        onClick = onConfirmDelete,
+                        modifier = Modifier.testTag("habit_delete_confirm_$id")
+                    ) {
+                        Text(text = "Delete", color = NudgyAccent)
+                    }
+                    TextButton(
+                        onClick = onCancelDelete,
+                        modifier = Modifier.testTag("habit_delete_cancel_$id")
+                    ) {
+                        Text(text = "Cancel", color = NudgyMuted)
+                    }
                 }
             }
         }
@@ -402,11 +427,11 @@ private fun HabitRow(
 
 /**
  * The streak chip for one habit (prototype): the short count only —
- * "3-day streak", or "No streak" when there is no current streak.
+ * "3 day streak", or "No streak" when there is no current streak.
  * The status detail lives in [streakStatusLabel] under the name.
  */
 private fun streakChipLabel(streak: HabitStreak): String =
-    if (streak.currentStreak > 0) "${streak.currentStreak}-day streak" else "No streak"
+    if (streak.currentStreak > 0) "${streak.currentStreak} day streak" else "No streak"
 
 /**
  * The streak status line under the habit name (spec §5). The count
@@ -440,14 +465,16 @@ private fun HabitWeekCard(
     todayDate: String
 ) {
     Surface(
-        shape = RoundedCornerShape(16.dp),
-        color = NudgyCanvas,
+        shape = NudgyTokens.cardRadius,
+        color = MaterialTheme.colorScheme.surface,
+        border = BorderStroke(1.dp, NudgyCardBorder),
+        shadowElevation = NudgyTokens.cardElevation,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("habit_week_card")
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
