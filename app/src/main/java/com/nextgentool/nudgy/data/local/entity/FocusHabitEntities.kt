@@ -73,3 +73,29 @@ data class HabitCheckInEntity(
     val localDate: String,
     val checkedAtEpochMillis: Long = System.currentTimeMillis()
 )
+
+/**
+ * ST-3 — one planned day, one row per user per local day.
+ *
+ * - [localDate] is "yyyy-MM-dd" in DEVICE-LOCAL time (see
+ *   HabitStreakUseCase — never UTC; the day boundary is local
+ *   midnight). The (userId, localDate) primary key enforces one row
+ *   per day; a second insert for the same day is ignored
+ *   (see PlanDayDao.insertPlanDay).
+ * - A row is written ONLY by "Start my day" with >= 1 task picked
+ *   (the locked definition). Nothing ever deletes a row: unpicking
+ *   or re-planning only changes tasks' plannedDate, never this
+ *   history. Guest users count too — their rows carry the guest uid,
+ *   exactly like habits (habits table carries userId the same way).
+ * - Local-only, like habit check-ins: no cloud sync, no export
+ *   (DataExporter covers tasks/memories/tags only).
+ */
+@Entity(
+    tableName = "plan_days",
+    primaryKeys = ["userId", "localDate"]
+)
+data class PlanDayEntity(
+    val userId: String,
+    val localDate: String,
+    val recordedAtEpochMillis: Long = System.currentTimeMillis()
+)

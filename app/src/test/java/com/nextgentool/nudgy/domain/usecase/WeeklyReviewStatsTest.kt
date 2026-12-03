@@ -73,4 +73,31 @@ class WeeklyReviewStatsTest {
         assertEquals(4, stats.bestCurrentStreak)
         assertEquals(9, stats.bestLongestStreak)
     }
+
+    @Test
+    fun `planning streak passes through summarizeWeeklyStats`() {
+        val stats = summarizeWeeklyStats(
+            focusMinutesThisWeek = 0,
+            habits = emptyList(),
+            planningStreak = 5
+        )
+
+        assertEquals(5, stats.planningStreak)
+    }
+
+    @Test
+    fun `planning streak does not change best streaks`() {
+        // ST-3 — the planning streak is its own row only; the
+        // best-streak statbox names a habit, so a 30-day planning
+        // streak must not outrank the habits' best of 12.
+        val stats = summarizeWeeklyStats(
+            focusMinutesThisWeek = 0,
+            habits = listOf(habit("walk", current = 12, longest = 12, checkedInToday = true)),
+            planningStreak = 30
+        )
+
+        assertEquals(30, stats.planningStreak)
+        assertEquals(12, stats.bestCurrentStreak)
+        assertEquals(12, stats.bestLongestStreak)
+    }
 }

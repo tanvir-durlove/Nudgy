@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
@@ -138,6 +139,19 @@ class StatsScreenTest {
         return node.children.any { subtreeHasText(it, text) }
     }
 
+    /**
+     * The semantics tree's traversal order, which follows layout
+     * order, as a list of text-node strings (GroupsScreenTest
+     * pattern: onAllNodes is a rule member — it takes NO import).
+     */
+    private fun traversalTexts(): List<String> {
+        val textNodes = SemanticsMatcher("node with text") { node ->
+            node.config.contains(SemanticsProperties.Text)
+        }
+        return composeRule.onAllNodes(textNodes).fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.Text].toString() }
+    }
+
     @Test
     fun `backbar and statboxes render`() {
         setStatsContent()
@@ -211,6 +225,50 @@ class StatsScreenTest {
         assertTrue(subtreeHasText(card, "12 days"))
         assertTrue(subtreeHasText(card, "Morning walk"))
         assertTrue(subtreeHasText(card, "8 days"))
+    }
+
+    @Test
+    fun `streaks card shows planning row after habits`() {
+        // ST-3 — the planning row sits after the habit rows, in the
+        // same card, in the same shape.
+        setStatsContent(stats = stats.copy(planningStreak = 3))
+
+        val card = composeRule.onNodeWithTag("stats_streaks").fetchSemanticsNode()
+        assertTrue(subtreeHasText(card, "Planning the day"))
+        assertTrue(subtreeHasText(card, "3 days"))
+        composeRule.onNodeWithTag("stats_streak_planning").assertExists()
+        // Order, via traversal order (layout order): the streaks card
+        // is the last card, so the last "Morning walk" is its row —
+        // the planning row must come after it.
+        val texts = traversalTexts()
+        assertTrue(texts.indexOfLast { it.contains("Morning walk") } >= 0)
+        assertTrue(texts.indexOfFirst { it.contains("Planning the day") } >= 0)
+        assertTrue(
+            texts.indexOfLast { it.contains("Morning walk") } <
+                texts.indexOfFirst { it.contains("Planning the day") }
+        )
+    }
+
+    @Test
+    fun `streaks card shows planning row with no habits`() {
+        // ST-3 — habits empty but a planning streak exists: the
+        // planning row renders and the "No habits yet" line does not.
+        setStatsContent(stats = stats.copy(habits = emptyList(), planningStreak = 2))
+
+        val card = composeRule.onNodeWithTag("stats_streaks").fetchSemanticsNode()
+        assertTrue(subtreeHasText(card, "Planning the day"))
+        assertTrue(subtreeHasText(card, "2 days"))
+        composeRule.onNodeWithTag("stats_no_habits").assertDoesNotExist()
+    }
+
+    @Test
+    fun `streaks card empty state when no habits and no planning`() {
+        // ST-3 — habits empty and planning 0: the empty line only,
+        // no planning row (0 with nothing else is not content).
+        setStatsContent(stats = stats.copy(habits = emptyList(), planningStreak = 0))
+
+        composeRule.onNodeWithTag("stats_no_habits").assertExists()
+        composeRule.onNodeWithTag("stats_streak_planning").assertDoesNotExist()
     }
 
     @Test

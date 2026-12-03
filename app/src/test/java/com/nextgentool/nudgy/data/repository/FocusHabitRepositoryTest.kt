@@ -323,4 +323,50 @@ class FocusHabitRepositoryTest {
             TimeZone.setDefault(savedTimeZone)
         }
     }
+
+    // ---- Planned days (ST-3) ----
+
+    @Test
+    fun `recordPlannedDay writes one row per day`() = runTest {
+        repository.recordPlannedDay(userId, now = at(2026, 11, 21, 10))
+        repository.recordPlannedDay(userId, now = at(2026, 11, 21, 18))
+        // Same day twice: the (userId, localDate) key + IGNORE keeps
+        // one row — a second "Start my day" the same day is a no-op.
+        assertEquals(
+            listOf(dateStringOf(at(2026, 11, 21, 10))),
+            db.planDayDao().getPlannedDates(userId)
+        )
+        repository.recordPlannedDay(userId, now = at(2026, 11, 22, 10))
+        assertEquals(2, db.planDayDao().getPlannedDates(userId).size)
+    }
+
+    @Test
+    fun `planning streak counts today only as 1`() = runTest {
+        repository.recordPlannedDay(userId, now = at(2026, 11, 21, 10))
+        assertEquals(1, repository.getPlanningStreak(userId, now = at(2026, 11, 21, 20)))
+    }
+
+    @Test
+    fun `planning streak counts consecutive days, gap breaks it`() = runTest {
+        repository.recordPlannedDay(userId, now = at(2026, 11, 19, 10))
+        repository.recordPlannedDay(userId, now = at(2026, 11, 20, 10))
+        assertEquals(2, repository.getPlanningStreak(userId, now = at(2026, 11, 20, 12)))
+        // Nov 21 missed; Nov 22 planned: current restarts at 1.
+        repository.recordPlannedDay(userId, now = at(2026, 11, 22, 10))
+        assertEquals(1, repository.getPlanningStreak(userId, now = at(2026, 11, 22, 12)))
+        // Only yesterday planned: at risk, not broken — still 1.
+        val other = "user-2"
+        repository.recordPlannedDay(other, now = at(2026, 11, 21, 10))
+        assertEquals(1, repository.getPlanningStreak(other, now = at(2026, 11, 22, 12)))
+        // Only the day before yesterday: 0.
+        val third = "user-3"
+        repository.recordPlannedDay(third, now = at(2026, 11, 20, 10))
+        assertEquals(0, repository.getPlanningStreak(third, now = at(2026, 11, 22, 12)))
+    }
+
+    @Test
+    fun `planning streak is 0 with no planned days`() = runTest {
+        assertEquals(0, repository.getPlanningStreak(userId, now = at(2026, 11, 21, 10)))
+        assertEquals(emptyList<String>(), db.planDayDao().getPlannedDates(userId))
+    }
 }

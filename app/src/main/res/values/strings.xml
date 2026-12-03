@@ -300,6 +300,7 @@
     <string name="stats_best_streak_habit">Best streak · %1$s</string>
     <string name="stats_focus_minutes_this_week">Focus minutes this week</string>
     <string name="stats_completion_rate">Completion rate</string>
+    <string name="stats_planning_the_day">Planning the day</string>
 
     <!-- Sign-in single column (design fix 10) -->
     <string name="signin_title">Welcome to Nudgy</string>

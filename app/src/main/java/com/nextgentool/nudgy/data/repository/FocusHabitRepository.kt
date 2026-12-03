@@ -5,6 +5,7 @@ import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.FocusSessionEntity
 import com.nextgentool.nudgy.data.local.entity.HabitCheckInEntity
 import com.nextgentool.nudgy.data.local.entity.HabitEntity
+import com.nextgentool.nudgy.data.local.entity.PlanDayEntity
 import com.nextgentool.nudgy.data.model.FocusSessionKind
 import com.nextgentool.nudgy.domain.dateStringOf
 import com.nextgentool.nudgy.domain.startOfDayMillis
@@ -54,6 +55,7 @@ class FocusHabitRepository @Inject constructor(
 ) {
     private val focusDao = database.focusSessionDao()
     private val habitDao = database.habitDao()
+    private val planDayDao = database.planDayDao()
     private val streakUseCase = HabitStreakUseCase()
     private val focusStatsUseCase = FocusStatsUseCase(streakUseCase)
 
@@ -276,6 +278,36 @@ class FocusHabitRepository @Inject constructor(
                 dateStringOf(now)
             )
         }
+
+    /**
+     * ST-3 — records that [userId] planned a day, at the local date of
+     * [now]. Idempotent: the (userId, localDate) key + IGNORE means a
+     * second "Start my day" the same day changes nothing. Only ever
+     * called from PlanViewModel.startMyDay() with >= 1 picked task.
+     */
+    suspend fun recordPlannedDay(
+        userId: String,
+        now: Long = System.currentTimeMillis()
+    ): Unit = withContext(Dispatchers.IO) {
+        planDayDao.insertPlanDay(
+            PlanDayEntity(
+                userId = userId,
+                localDate = dateStringOf(now),
+                recordedAtEpochMillis = now
+            )
+        )
+    }
+
+    /** ST-3 — current planning streak for the local day of [now]. */
+    suspend fun getPlanningStreak(
+        userId: String,
+        now: Long = System.currentTimeMillis()
+    ): Int = withContext(Dispatchers.IO) {
+        streakUseCase.currentStreak(
+            planDayDao.getPlannedDates(userId).toSet(),
+            dateStringOf(now)
+        )
+    }
 
     suspend fun getLongestStreak(habitId: String): Int =
         withContext(Dispatchers.IO) {

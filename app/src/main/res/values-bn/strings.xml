@@ -268,6 +268,7 @@
     <string name="stats_best_streak_habit">সেরা স্ট্রিক · %1$s</string>
     <string name="stats_focus_minutes_this_week">এই সপ্তাহের ফোকাস মিনিট</string>
     <string name="stats_completion_rate">সম্পন্নের হার</string>
+    <string name="stats_planning_the_day">দিন পরিকল্পনা করা</string>
 
     <!-- Sign-in single column (design fix 10) -->
     <string name="signin_title">Nudgy-তে স্বাগতম</string>
