@@ -24,10 +24,14 @@ import org.robolectric.annotation.Config
  * The clock is NOT auto-advanced in these tests: the auto-dismiss
  * timer is driven by explicit [mainClock] advances, so a slow CI
  * machine cannot dismiss the toast before the assertions run.
- * Show/dismiss calls go through `runOnIdle`: a StateFlow set from
- * the test thread never reaches the host's `collectAsState` under
- * Robolectric's paused main looper (same pattern as the Mark-done
- * test's state flip, PR #205).
+ * Show/dismiss calls go through `runOnIdle` + a 100ms clock
+ * advance: with autoAdvance off, `waitForIdle` does NOT move the
+ * paused clock, so the StateFlow emission only reaches the host's
+ * `collectAsState` (and the recomposition only runs) once the clock
+ * advances — the repo pattern (BoardReorderTest advances 100ms
+ * after a state change). The Mark-done test (PR #205) did not need
+ * this because it flips a snapshot-state `mutableStateOf`, which
+ * the Recomposer picks up without a clock advance.
  * The white Surface background itself cannot be asserted through
  * semantics — the black text colour is asserted here, and the
  * background is verified by device test.
@@ -50,12 +54,25 @@ class NudgyToastTest {
         NudgyToast.dismiss()
     }
 
+    /** Posts a toast and pumps the paused clock so the host recomposes. */
+    private fun postToast(text: String, long: Boolean = false) {
+        composeRule.runOnIdle { NudgyToast.show(text, long) }
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.waitForIdle()
+    }
+
+    /** Dismisses and pumps the paused clock so the host recomposes. */
+    private fun dismissToast() {
+        composeRule.runOnIdle { NudgyToast.dismiss() }
+        composeRule.mainClock.advanceTimeBy(100)
+        composeRule.waitForIdle()
+    }
+
     @Test
     fun `show renders the toast with black text`() {
         composeRule.setContent { NudgyToastHost() }
 
-        composeRule.runOnIdle { NudgyToast.show("Group code copied") }
-        composeRule.waitForIdle()
+        postToast("Group code copied")
 
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
         composeRule.onNodeWithText("Group code copied").assertExists()
@@ -71,12 +88,10 @@ class NudgyToastTest {
     fun `dismiss hides the toast`() {
         composeRule.setContent { NudgyToastHost() }
 
-        composeRule.runOnIdle { NudgyToast.show("Hello") }
-        composeRule.waitForIdle()
+        postToast("Hello")
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
 
-        composeRule.runOnIdle { NudgyToast.dismiss() }
-        composeRule.waitForIdle()
+        dismissToast()
         composeRule.onNodeWithTag("nudgy_toast").assertDoesNotExist()
     }
 
@@ -84,10 +99,8 @@ class NudgyToastTest {
     fun `a new message replaces the one on screen`() {
         composeRule.setContent { NudgyToastHost() }
 
-        composeRule.runOnIdle { NudgyToast.show("First") }
-        composeRule.waitForIdle()
-        composeRule.runOnIdle { NudgyToast.show("Second") }
-        composeRule.waitForIdle()
+        postToast("First")
+        postToast("Second")
 
         composeRule.onNodeWithText("Second").assertExists()
         composeRule.onNodeWithText("First").assertDoesNotExist()
@@ -97,8 +110,7 @@ class NudgyToastTest {
     fun `short toast auto-dismisses after its duration`() {
         composeRule.setContent { NudgyToastHost() }
 
-        composeRule.runOnIdle { NudgyToast.show("Hello") }
-        composeRule.waitForIdle()
+        postToast("Hello")
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
 
         composeRule.mainClock.advanceTimeBy(NudgyToast.SHORT_MILLIS + 500)
@@ -110,8 +122,7 @@ class NudgyToastTest {
     fun `long toast survives the short duration and then dismisses`() {
         composeRule.setContent { NudgyToastHost() }
 
-        composeRule.runOnIdle { NudgyToast.show("Hello", long = true) }
-        composeRule.waitForIdle()
+        postToast("Hello", long = true)
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
 
         composeRule.mainClock.advanceTimeBy(NudgyToast.SHORT_MILLIS + 500)
