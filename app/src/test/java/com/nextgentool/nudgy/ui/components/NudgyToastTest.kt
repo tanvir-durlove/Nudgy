@@ -24,6 +24,10 @@ import org.robolectric.annotation.Config
  * The clock is NOT auto-advanced in these tests: the auto-dismiss
  * timer is driven by explicit [mainClock] advances, so a slow CI
  * machine cannot dismiss the toast before the assertions run.
+ * Show/dismiss calls go through `runOnIdle`: a StateFlow set from
+ * the test thread never reaches the host's `collectAsState` under
+ * Robolectric's paused main looper (same pattern as the Mark-done
+ * test's state flip, PR #205).
  * The white Surface background itself cannot be asserted through
  * semantics — the black text colour is asserted here, and the
  * background is verified by device test.
@@ -50,7 +54,7 @@ class NudgyToastTest {
     fun `show renders the toast with black text`() {
         composeRule.setContent { NudgyToastHost() }
 
-        NudgyToast.show("Group code copied")
+        composeRule.runOnIdle { NudgyToast.show("Group code copied") }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
@@ -67,11 +71,11 @@ class NudgyToastTest {
     fun `dismiss hides the toast`() {
         composeRule.setContent { NudgyToastHost() }
 
-        NudgyToast.show("Hello")
+        composeRule.runOnIdle { NudgyToast.show("Hello") }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
 
-        NudgyToast.dismiss()
+        composeRule.runOnIdle { NudgyToast.dismiss() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nudgy_toast").assertDoesNotExist()
     }
@@ -80,9 +84,9 @@ class NudgyToastTest {
     fun `a new message replaces the one on screen`() {
         composeRule.setContent { NudgyToastHost() }
 
-        NudgyToast.show("First")
+        composeRule.runOnIdle { NudgyToast.show("First") }
         composeRule.waitForIdle()
-        NudgyToast.show("Second")
+        composeRule.runOnIdle { NudgyToast.show("Second") }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("Second").assertExists()
@@ -93,7 +97,7 @@ class NudgyToastTest {
     fun `short toast auto-dismisses after its duration`() {
         composeRule.setContent { NudgyToastHost() }
 
-        NudgyToast.show("Hello")
+        composeRule.runOnIdle { NudgyToast.show("Hello") }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
 
@@ -106,7 +110,7 @@ class NudgyToastTest {
     fun `long toast survives the short duration and then dismisses`() {
         composeRule.setContent { NudgyToastHost() }
 
-        NudgyToast.show("Hello", long = true)
+        composeRule.runOnIdle { NudgyToast.show("Hello", long = true) }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("nudgy_toast").assertExists()
 
