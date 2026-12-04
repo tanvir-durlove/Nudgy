@@ -675,6 +675,10 @@ fun NudgyNavHost(
             val brainDumpTranscript by viewModel.brainDumpTranscript.collectAsState()
             val pendingBrainDumpDrafts by viewModel.pendingBrainDumpDrafts.collectAsState()
             val pendingBrainDumpMessageId by viewModel.pendingBrainDumpMessageId.collectAsState()
+            // Chat fix (2026-12-03) — the combined card's header
+            // ("Split" vs "Brain dump") and the one-time Tip flag.
+            val brainDumpCardIsTypedSplit by viewModel.pendingBrainDumpIsTypedSplit.collectAsState()
+            val hasSeenChatTip by viewModel.hasSeenChatTip.collectAsState()
             // Sprint 3-6 — the day-plan card and the priority Apply
             // card, same pattern as the brain-dump card above.
             val pendingPlanDrafts by viewModel.pendingPlanDrafts.collectAsState()
@@ -718,6 +722,13 @@ fun NudgyNavHost(
                 onConfirmBrainDump = { viewModel.confirmBrainDump() },
                 onDiscardBrainDump = { viewModel.discardBrainDump() },
                 onRemoveBrainDumpDraft = { viewModel.removeBrainDumpDraft(it) },
+                // Chat fix (2026-12-03) — per-item Edit on the
+                // combined card, the typed-split header, and the
+                // one-time Tip flag.
+                onBrainDumpDraftEdited = { index, draft -> viewModel.editBrainDumpDraft(index, draft) },
+                brainDumpCardIsTypedSplit = brainDumpCardIsTypedSplit,
+                hasSeenChatTip = hasSeenChatTip,
+                onChatTipShown = { viewModel.markChatTipShown() },
                 // Sprint 3-6 — day-plan card + priority Apply card.
                 pendingPlanDrafts = pendingPlanDrafts,
                 pendingPlanMessageId = pendingPlanMessageId,

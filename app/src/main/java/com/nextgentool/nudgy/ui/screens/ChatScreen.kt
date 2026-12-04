@@ -48,6 +48,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -55,6 +56,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -174,6 +176,15 @@ fun ChatScreen(
     onConfirmBrainDump: () -> Unit = {},
     onDiscardBrainDump: () -> Unit = {},
     onRemoveBrainDumpDraft: (Int) -> Unit = {},
+    // Chat fix (2026-12-03) — per-item Edit on the combined preview
+    // card: the row's Edit opens the same draft-edit dialog as the
+    // single card; Save routes back here with the row index.
+    onBrainDumpDraftEdited: (Int, ChatDraft) -> Unit = { _, _ -> },
+    // Chat fix (2026-12-03) — typed split vs voice dump: the
+    // combined card header reads "Split" for a typed multi-item
+    // split, "Brain dump" for a voice dump. Defaulted: the voice
+    // wording, as before.
+    brainDumpCardIsTypedSplit: Boolean = false,
     // Sprint 3-6 — auto-schedule (feature 21, Q4 = (a)): the day-plan
     // combined preview card — one FOCUS_EVENT draft per proposed
     // slot, one Save-all, per-item remove. Same pattern as the
@@ -202,6 +213,13 @@ fun ChatScreen(
     // destination, so Back goes to the Today tab, not popBackStack.
     // Defaulted: the smoke tests render without a NavController.
     onNavigateBack: () -> Unit = {},
+    // Chat fix (2026-12-03) — the Tip bubble is a one-time
+    // onboarding hint. hasSeenChatTip is the ViewModel's persisted
+    // flag; onChatTipShown reports back when a visit that displayed
+    // the Tip ends. Defaulted: without a ViewModel the Tip shows,
+    // as before.
+    hasSeenChatTip: Boolean = false,
+    onChatTipShown: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -213,6 +231,10 @@ fun ChatScreen(
     // pending draft; only its Save button pushes back through
     // onDraftEdited. Cancel / dismiss leaves the draft untouched.
     var editingDraft by remember { mutableStateOf<ChatDraft?>(null) }
+    // Chat fix (2026-12-03) — which combined-card row is being
+    // edited (null = the single pending draft). Save routes to
+    // onBrainDumpDraftEdited with this index when set.
+    var editingBrainDumpIndex by remember { mutableStateOf<Int?>(null) }
     var editTitle by remember { mutableStateOf("") }
     var editStartMillis by remember { mutableLongStateOf(0L) }
     var showEditDatePicker by remember { mutableStateOf(false) }
@@ -260,6 +282,27 @@ fun ChatScreen(
     val isImeVisible = WindowInsets.isImeVisible
     LaunchedEffect(messages.size, isThinking, isListening, isImeVisible) {
         listState.scrollToItem(0)
+    }
+
+    // Chat fix (2026-12-03) — the Tip is a one-time hint AND it must
+    // never sit under a pending confirmation card: a pending card is
+    // the newest thing the user must see, and the Tip below it reads
+    // as the last message (the reported bug). The flag flips when a
+    // visit that displayed the Tip ENDS (DisposableEffect), not on
+    // first render — so the Tip stays visible for the whole first
+    // visit instead of flashing away. With the Tip gone, the
+    // scrollToItem(0) above pins the viewport to the newest message
+    // (the pending card), which is what the user must act on.
+    val hasPendingCard = pendingDraft != null || pendingBrainDumpDrafts.isNotEmpty() ||
+        pendingPlanDrafts.isNotEmpty() || pendingPriorityMessageId != null
+    val showChatTip = !hasSeenChatTip && !hasPendingCard
+    var chatTipWasShown by remember { mutableStateOf(false) }
+    LaunchedEffect(showChatTip) {
+        if (showChatTip) chatTipWasShown = true
+    }
+    val chatTipWasShownState = rememberUpdatedState(chatTipWasShown)
+    DisposableEffect(Unit) {
+        onDispose { if (chatTipWasShownState.value) onChatTipShown() }
     }
 
     // isSpeaking is intentionally unused: the chat never speaks
@@ -331,31 +374,35 @@ fun ChatScreen(
                 // the thread, above the input bar. AI-bubble style
                 // but with NO "NUDGY" label — the prototype's Tip
                 // has no who-span, the text itself starts with
-                // "Tip:". Always shown; no dismiss. The quick-prompt
-                // pills stay in the hero item above — the Tip adds,
-                // it does not replace them.
-                item(key = "tip_bubble") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Start,
-                        verticalAlignment = Alignment.Top
-                    ) {
-                        Surface(
-                            shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
-                            color = Color.White,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f)),
-                            modifier = Modifier
-                                .widthIn(max = maxBubbleWidth)
-                                .testTag("chat_tip_bubble")
+                // "Tip:". Chat fix (2026-12-03): one-time only (the
+                // persisted flag) and never while a confirmation
+                // card is pending — the item renders only when
+                // showChatTip is true, so a pending card is never
+                // pushed above the fold by the Tip.
+                if (showChatTip) {
+                    item(key = "tip_bubble") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.Start,
+                            verticalAlignment = Alignment.Top
                         ) {
-                            Text(
-                                text = stringResource(R.string.chat_tip),
-                                style = MaterialTheme.typography.bodyLarge.copy(
-                                    color = ink,
-                                    fontSize = 14.5.sp
-                                ),
-                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
-                            )
+                            Surface(
+                                shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
+                                color = Color.White,
+                                border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f)),
+                                modifier = Modifier
+                                    .widthIn(max = maxBubbleWidth)
+                                    .testTag("chat_tip_bubble")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.chat_tip),
+                                    style = MaterialTheme.typography.bodyLarge.copy(
+                                        color = ink,
+                                        fontSize = 14.5.sp
+                                    ),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -815,7 +862,7 @@ fun ChatScreen(
                                         ) {
                                             Column(modifier = Modifier.padding(14.dp)) {
                                                 Text(
-                                                    text = "Brain dump — ${pendingBrainDumpDrafts.size} ${if (pendingBrainDumpDrafts.size == 1) "task" else "tasks"}",
+                                                    text = "${if (brainDumpCardIsTypedSplit) "Split" else "Brain dump"} — ${pendingBrainDumpDrafts.size} ${if (pendingBrainDumpDrafts.size == 1) "task" else "tasks"}",
                                                     style = MaterialTheme.typography.titleMedium.copy(
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 15.sp
@@ -846,6 +893,22 @@ fun ChatScreen(
                                                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
                                                                 color = muted
                                                             )
+                                                        }
+                                                        // Chat fix (2026-12-03) — per-item
+                                                        // Edit: opens the same draft-edit
+                                                        // dialog as the single card
+                                                        // (title + date + time); Save routes
+                                                        // back with this row's index.
+                                                        TextButton(
+                                                            onClick = {
+                                                                editingBrainDumpIndex = index
+                                                                editingDraft = item
+                                                                editTitle = item.title
+                                                                editStartMillis = item.startEpochMillis
+                                                            },
+                                                            modifier = Modifier.testTag("brain_dump_edit_$index")
+                                                        ) {
+                                                            Text("Edit", fontSize = 12.sp, color = tealDark)
                                                         }
                                                         IconButton(
                                                             onClick = { onRemoveBrainDumpDraft(index) },
@@ -1361,7 +1424,7 @@ fun ChatScreen(
         if (editingDraft != null) {
             val base = editingDraft!!
             AlertDialog(
-                onDismissRequest = { editingDraft = null },
+                onDismissRequest = { editingDraft = null; editingBrainDumpIndex = null },
                 title = { Text("Edit draft") },
                 text = {
                     Column {
@@ -1394,12 +1457,21 @@ fun ChatScreen(
                     TextButton(onClick = {
                         val updated = base.withTitle(editTitle.trim().ifBlank { base.title })
                             .withStartTime(editStartMillis)
-                        onDraftEdited(updated)
+                        // Chat fix (2026-12-03): a combined-card row
+                        // routes back with its index; the single
+                        // draft routes through onDraftEdited.
+                        val brainDumpIndex = editingBrainDumpIndex
+                        if (brainDumpIndex != null) {
+                            onBrainDumpDraftEdited(brainDumpIndex, updated)
+                        } else {
+                            onDraftEdited(updated)
+                        }
                         editingDraft = null
+                        editingBrainDumpIndex = null
                     }) { Text("Save") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingDraft = null }) { Text("Cancel") }
+                    TextButton(onClick = { editingDraft = null; editingBrainDumpIndex = null }) { Text("Cancel") }
                 }
             )
         }

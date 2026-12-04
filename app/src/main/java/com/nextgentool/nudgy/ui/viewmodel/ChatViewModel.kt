@@ -35,6 +35,7 @@ import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.ChatRepository
 import com.nextgentool.nudgy.data.repository.MemoryRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.domain.endOfDayMillis
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.todayDateString
@@ -240,7 +241,14 @@ class ChatViewModel @Inject constructor(
     // Hilt always injects the real seam in production (AuthModule
     // provides it); call sites that don't pass one keep the previous
     // frozen-uid behaviour.
-    private val groupAuth: GroupAuth? = null
+    private val groupAuth: GroupAuth? = null,
+    // Chat fix (2026-12-03) — the Chat Tip bubble is a one-time
+    // onboarding hint: the persisted flag lives in the @Singleton
+    // SettingsPreferences (SettingsModule provides it). Nullable
+    // with a default on purpose (the groupAuth precedent): Hilt
+    // always injects the real store in production; call sites that
+    // don't pass one keep the old always-show Tip behaviour.
+    private val settingsPreferences: SettingsPreferences? = null
 ) : ViewModel() {
 
     /**
@@ -338,6 +346,31 @@ class ChatViewModel @Inject constructor(
      *  attached to (same pattern as [_pendingDraftMessageId]). */
     private val _pendingBrainDumpMessageId = MutableStateFlow<String?>(null)
     val pendingBrainDumpMessageId: StateFlow<String?> = _pendingBrainDumpMessageId.asStateFlow()
+
+    /** Chat fix (2026-12-03) — whether the pending combined card
+     *  came from a typed multi-item split (true) or a voice brain
+     *  dump (false): the card header reads "Split" for the former,
+     *  "Brain dump" for the latter. Set whenever the drafts are
+     *  set; unread while the list is empty. */
+    private val _pendingBrainDumpIsTypedSplit = MutableStateFlow(false)
+    val pendingBrainDumpIsTypedSplit: StateFlow<Boolean> = _pendingBrainDumpIsTypedSplit.asStateFlow()
+
+    /** Chat fix (2026-12-03) — the Chat Tip bubble is a one-time
+     *  onboarding hint: true once the Tip has been shown on the
+     *  Chat screen (the screen reports back through
+     *  [markChatTipShown] when the visit ends). Without a
+     *  SettingsPreferences the flag stays false, so the Tip shows
+     *  as before. */
+    val hasSeenChatTip: StateFlow<Boolean> =
+        settingsPreferences?.hasSeenChatTip ?: MutableStateFlow(false)
+
+    /** Marks the Chat Tip as shown (persisted): the screen calls
+     *  this when a visit that displayed the Tip ends, so the next
+     *  visit never renders it again. A no-op without a
+     *  SettingsPreferences. */
+    fun markChatTipShown() {
+        settingsPreferences?.setHasSeenChatTip(true)
+    }
 
     /** Sprint 3-6 — the pending day-plan drafts (feature 21, Q4 =
      *  (a)): one FOCUS_EVENT draft per proposed slot, one combined
@@ -460,6 +493,7 @@ class ChatViewModel @Inject constructor(
         // S3-4: ... and any pending brain-dump card.
         _pendingBrainDumpDrafts.value = emptyList()
         _pendingBrainDumpMessageId.value = null
+        _pendingBrainDumpIsTypedSplit.value = false
         // S3-6: ... and any pending day-plan card / priority order.
         _pendingPlanDrafts.value = emptyList()
         _pendingPlanMessageId.value = null
@@ -542,36 +576,44 @@ class ChatViewModel @Inject constructor(
         trimmed: String,
         historyBefore: List<Pair<String, Boolean>>
     ) {
-        val result = runCatching {
-            val today = startOfDayMillis(System.currentTimeMillis())
-            val todayTasks = taskRepository.getAllTasksOnce(currentUserId)
+        val today = startOfDayMillis(System.currentTimeMillis())
+        val todayTasks = runCatching {
+            taskRepository.getAllTasksOnce(currentUserId)
                 .filter { it.dueDateEpochMillis in today..endOfDayMillis(today) }
-            val events = calendarRepository
-                .observeEventsForDay(currentUserId, today).first()
+        }.getOrDefault(emptyList())
+        val events = runCatching {
+            calendarRepository.observeEventsForDay(currentUserId, today).first()
+        }.getOrDefault(emptyList())
+        val result = runCatching {
             preFilter.tryHandle(currentUserId, trimmed, todayTasks, events)
         }.getOrNull()
         when (result) {
             // S3-2: a creation parsed but NOT saved — the draft waits
-            // for Confirm / Edit / Discard.
+            // for Confirm / Edit / Discard. Chat fix (2026-12-03):
+            // a multi-piece message splits into the combined card
+            // instead ([tryPostTypedSplit]); a single piece, or a
+            // split that yields no draft, keeps this single-draft
+            // path — a creation is never lost.
             is PreFilterResult.PendingDraft -> {
-                _pendingDraft.value = result.draft
-                val messageId = postAssistantMessage(
-                    text = result.previewText,
-                    actionType = ChatActionType.DRAFT_PREVIEW,
-                    quickSuggestions = result.quickSuggestions
-                )
-                _pendingDraftMessageId.value = messageId
+                if (!tryPostTypedSplit(trimmed, todayTasks, events, historyBefore)) {
+                    postSingleDraft(result)
+                }
             }
-            is PreFilterResult.Handled -> postAssistantMessage(
-                text = result.responseText,
-                actionType = result.actionType,
-                task = result.createdTask,
-                event = result.createdEvent,
-                focusStartMillis = result.focusStartMillis,
-                focusEndMillis = result.focusEndMillis,
-                focusDurationMinutes = result.focusDurationMinutes,
-                quickSuggestions = result.quickSuggestions
-            )
+            is PreFilterResult.Handled -> {
+                // Chat fix (2026-12-03): a bare-hour / no-time
+                // clarification on a multi-piece message splits the
+                // same way — the pieces with a time become drafts,
+                // the bare-hour pieces land in the unresolved note
+                // (tryPostTypedSplit restores the clarification when
+                // the split yields no draft).
+                val splitPosted = preFilter.hasPendingClarification() &&
+                    BrainDumpSplitter.split(trimmed).size > 1 &&
+                    tryPostTypedSplit(
+                        trimmed, todayTasks, events, historyBefore,
+                        restoreClarification = true
+                    )
+                if (!splitPosted) postHandled(result)
+            }
             // Unhandled (small talk, questions, anything the local
             // rules cannot parse) → the LLM fallback (S3-3): cap chain
             // → Gemini → validated draft or plain-text reply.
@@ -598,6 +640,159 @@ class ChatViewModel @Inject constructor(
                 llmFallbackHandler.localFallbackReply(trimmed)
             )
         }
+    }
+
+    /** S3-2 — posts the single pending draft's preview card. */
+    private suspend fun postSingleDraft(result: PreFilterResult.PendingDraft) {
+        _pendingDraft.value = result.draft
+        val messageId = postAssistantMessage(
+            text = result.previewText,
+            actionType = ChatActionType.DRAFT_PREVIEW,
+            quickSuggestions = result.quickSuggestions
+        )
+        _pendingDraftMessageId.value = messageId
+    }
+
+    /** Posts a Handled result as a plain assistant message. */
+    private suspend fun postHandled(result: PreFilterResult.Handled) {
+        postAssistantMessage(
+            text = result.responseText,
+            actionType = result.actionType,
+            task = result.createdTask,
+            event = result.createdEvent,
+            focusStartMillis = result.focusStartMillis,
+            focusEndMillis = result.focusEndMillis,
+            focusDurationMinutes = result.focusDurationMinutes,
+            quickSuggestions = result.quickSuggestions
+        )
+    }
+
+    /** What one piece-loop run produced. */
+    private data class PieceLoopOutcome(
+        val drafts: List<ChatDraft>,
+        val unresolved: List<String>,
+        val unparsed: Int,
+        val skipped: Int
+    )
+
+    /**
+     * The per-piece parse loop, shared by the voice brain dump
+     * ([processBrainDump]) and the typed multi-item split
+     * ([tryPostTypedSplit]) — one implementation, so both paths
+     * agree on what a piece becomes:
+     * - PendingDraft → collected into the combined preview.
+     * - Handled → not a creation (a query, a proposal, or a
+     *   non-creation command such as "clear completed tasks" — which
+     *   the prefilter executes at once, as in a typed message; the
+     *   Confirm gate covers CREATIONS, not commands). Counted as
+     *   skipped, not a draft.
+     * - a stored pending clarification (bare hour, schedule with no
+     *   time) → the piece is recorded as unresolved with the
+     *   prefilter's own question text, and the clarification is
+     *   cleared so the NEXT piece is not eaten as its answer.
+     * - Unhandled → the LLM fallback while it is available; a Draft
+     *   is collected, a Reply is unparsed, and a Capped result stops
+     *   further LLM attempts for this run (the day's turns are
+     *   spent — the rest stay unparsed instead of burning turns).
+     * Nothing is written to the DB here — only the confirm paths
+     * write.
+     */
+    private suspend fun collectPieces(
+        pieces: List<String>,
+        todayTasks: List<TaskEntity>,
+        events: List<CalendarEventEntity>,
+        historyBefore: List<Pair<String, Boolean>>
+    ): PieceLoopOutcome {
+        val drafts = mutableListOf<ChatDraft>()
+        val unresolved = mutableListOf<String>()
+        var unparsed = 0
+        var skipped = 0
+        var llmCapped = false
+        for (piece in pieces) {
+            val result = runCatching {
+                preFilter.tryHandle(currentUserId, piece, todayTasks, events)
+            }.getOrNull()
+            when (result) {
+                is PreFilterResult.PendingDraft -> drafts += result.draft
+                // Sprint 3-7 — a command piece ("দিনটা সাজাও" spoken
+                // mid-dump): it is not a task, and executing a
+                // day-plan mid-dump would surprise the user — count
+                // it as skipped, like any other non-creation Handled
+                // piece.
+                is PreFilterResult.Command -> skipped++
+                is PreFilterResult.Handled -> {
+                    if (preFilter.hasPendingClarification()) {
+                        unresolved += result.responseText
+                        preFilter.clearPendingClarification()
+                    } else {
+                        skipped++
+                    }
+                }
+                is PreFilterResult.Unhandled -> {
+                    if (llmCapped) {
+                        unparsed++
+                    } else {
+                        when (val llm = runLlmFallback(piece, historyBefore)) {
+                            is LlmFallbackResult.Draft -> drafts += llm.draft
+                            is LlmFallbackResult.Capped -> {
+                                llmCapped = true
+                                unparsed++
+                            }
+                            is LlmFallbackResult.Reply -> unparsed++
+                        }
+                    }
+                }
+                null -> unparsed++
+            }
+        }
+        return PieceLoopOutcome(drafts, unresolved, unparsed, skipped)
+    }
+
+    /**
+     * Chat fix (2026-12-03) — the typed multi-item split: a typed
+     * message that splits into several pieces runs the piece loop
+     * and posts ONE combined preview card (the brain-dump card,
+     * headed "Split"). Returns true when a card was posted (the
+     * caller posts nothing more); false when the caller should keep
+     * the single-message behaviour — a single piece, or a split
+     * that yields no draft. With [restoreClarification] the stored
+     * clarification is restored when the split yields no draft (the
+     * loop clears it per piece); without it there is nothing to
+     * restore. Never writes to the DB — only the confirm paths do.
+     */
+    private suspend fun tryPostTypedSplit(
+        trimmed: String,
+        todayTasks: List<TaskEntity>,
+        events: List<CalendarEventEntity>,
+        historyBefore: List<Pair<String, Boolean>>,
+        restoreClarification: Boolean = false
+    ): Boolean {
+        val pieces = BrainDumpSplitter.split(trimmed)
+        if (pieces.size < 2) return false
+        val outcome = collectPieces(pieces, todayTasks, events, historyBefore)
+        if (outcome.drafts.isEmpty()) {
+            if (restoreClarification) {
+                // The loop cleared the stored clarification per
+                // piece; re-running the whole message restores it.
+                runCatching { preFilter.tryHandle(currentUserId, trimmed, todayTasks, events) }
+            }
+            return false
+        }
+        _pendingDraft.value = null
+        _pendingDraftMessageId.value = null
+        _pendingBrainDumpDrafts.value = outcome.drafts
+        _pendingBrainDumpIsTypedSplit.value = true
+        val isBengali = trimmed.any { it in '\u0980'..'\u09FF' }
+        val previewText = buildBrainDumpPreviewText(
+            outcome.drafts, outcome.unresolved, outcome.unparsed, outcome.skipped,
+            isBengali, isTypedSplit = true
+        )
+        val messageId = postAssistantMessage(
+            text = previewText,
+            actionType = ChatActionType.DRAFT_PREVIEW
+        )
+        _pendingBrainDumpMessageId.value = messageId
+        return true
     }
 
     /**
@@ -1072,52 +1267,11 @@ class ChatViewModel @Inject constructor(
                 calendarRepository.observeEventsForDay(currentUserId, today).first()
             }.getOrDefault(emptyList())
 
-            val drafts = mutableListOf<ChatDraft>()
-            val unresolved = mutableListOf<String>()
-            var unparsed = 0
-            var skipped = 0
-            var llmCapped = false
-            for (piece in pieces) {
-                val result = runCatching {
-                    preFilter.tryHandle(currentUserId, piece, todayTasks, events)
-                }.getOrNull()
-                when (result) {
-                    is PreFilterResult.PendingDraft -> drafts += result.draft
-                    // Sprint 3-7 — a command piece inside a dump
-                    // ("দিনটা সাজাও" spoken mid-dump): it is not a
-                    // task, and executing a day-plan mid-dump would
-                    // surprise the user — count it as skipped, like
-                    // any other non-creation Handled piece.
-                    is PreFilterResult.Command -> skipped++
-                    is PreFilterResult.Handled -> {
-                        // A question was asked: the prefilter stored a
-                        // pending clarification. Record its text and
-                        // clear it — the next piece must be parsed on
-                        // its own, not eaten as this answer.
-                        if (preFilter.hasPendingClarification()) {
-                            unresolved += result.responseText
-                            preFilter.clearPendingClarification()
-                        } else {
-                            skipped++
-                        }
-                    }
-                    is PreFilterResult.Unhandled -> {
-                        if (llmCapped) {
-                            unparsed++
-                        } else {
-                            when (val llm = runLlmFallback(piece, historyBefore)) {
-                                is LlmFallbackResult.Draft -> drafts += llm.draft
-                                is LlmFallbackResult.Capped -> {
-                                    llmCapped = true
-                                    unparsed++
-                                }
-                                is LlmFallbackResult.Reply -> unparsed++
-                            }
-                        }
-                    }
-                    null -> unparsed++
-                }
-            }
+            val outcome = collectPieces(pieces, todayTasks, events, historyBefore)
+            val drafts = outcome.drafts
+            val unresolved = outcome.unresolved
+            val unparsed = outcome.unparsed
+            val skipped = outcome.skipped
 
             if (drafts.isEmpty()) {
                 // Zero drafts: ask ONE clarifying question, create
@@ -1142,6 +1296,7 @@ class ChatViewModel @Inject constructor(
             _pendingDraft.value = null
             _pendingDraftMessageId.value = null
             _pendingBrainDumpDrafts.value = drafts
+            _pendingBrainDumpIsTypedSplit.value = false
             val previewText = buildBrainDumpPreviewText(drafts, unresolved, unparsed, skipped, isBengali)
             val messageId = postAssistantMessage(
                 text = previewText,
@@ -1160,20 +1315,25 @@ class ChatViewModel @Inject constructor(
     /** The combined preview's message text: the draft list (title +
      *  time), then one line per thing that could not be placed. The
      *  card itself renders the drafts with remove buttons; the text
-     *  is the record in history. */
+     *  is the record in history. [isTypedSplit] switches the header
+     *  to the split wording ("I split that into N tasks", the
+     *  prototype's line) instead of the heard wording. */
     private fun buildBrainDumpPreviewText(
         drafts: List<ChatDraft>,
         unresolved: List<String>,
         unparsed: Int,
         skipped: Int,
-        isBengali: Boolean
+        isBengali: Boolean,
+        isTypedSplit: Boolean = false
     ): String {
         val dateFormat = java.text.SimpleDateFormat("EEE, MMM d • h:mm a", java.util.Locale.getDefault())
         val lines = StringBuilder()
         if (isBengali) {
-            lines.append("শুনেছি — ${drafts.size}টা কাজ পেয়েছি:\n")
+            if (isTypedSplit) lines.append("এটাকে ${drafts.size}টা আলাদা টাস্কে ভাগ করেছি:\n")
+            else lines.append("শুনেছি — ${drafts.size}টা কাজ পেয়েছি:\n")
         } else {
-            lines.append("Here's what I heard — ${drafts.size} ${if (drafts.size == 1) "task" else "tasks"}:\n")
+            if (isTypedSplit) lines.append("I split that into ${drafts.size} ${if (drafts.size == 1) "task" else "tasks"}:\n")
+            else lines.append("Here's what I heard — ${drafts.size} ${if (drafts.size == 1) "task" else "tasks"}:\n")
         }
         drafts.forEachIndexed { index, draft ->
             lines.append("${index + 1}. ${draft.title} — ${dateFormat.format(java.util.Date(draft.startEpochMillis))}\n")
@@ -1267,6 +1427,19 @@ class ChatViewModel @Inject constructor(
                 else "No problem — I discarded the drafts, nothing was created."
             )
         }
+    }
+
+    /**
+     * Chat fix (2026-12-03) — per-item Edit on the combined preview
+     * card: replaces one draft before Confirm (title / time).
+     * Nothing is written to the DB; the card re-renders with the
+     * edited values and Save-all saves those. An edit with no
+     * pending dump, or an out-of-range index, is a no-op.
+     */
+    fun editBrainDumpDraft(index: Int, updated: ChatDraft) {
+        val drafts = _pendingBrainDumpDrafts.value
+        if (index !in drafts.indices) return
+        _pendingBrainDumpDrafts.value = drafts.toMutableList().also { it[index] = updated }
     }
 
     /**

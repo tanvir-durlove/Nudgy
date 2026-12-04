@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -1124,6 +1125,10 @@ class ChatScreenSmokeTest {
     // Tip adds, it does not replace them). Plain-list render with no
     // messages, so the whole short thread (spacer + tip + hero) is
     // composed — with messages the hero sits below the fold.
+    // Chat fix (2026-12-03) — the Tip is a one-time hint: it shows
+    // on the first open, never again once seen, and never while a
+    // confirmation card is pending (the card must stay the last
+    // thing the user sees).
     @Test
     fun `tip bubble shows at the bottom and quick prompt pills stay`() {
         composeRule.setContent {
@@ -1150,5 +1155,105 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithText("Block 45m focus").assertExists()
         composeRule.onNodeWithText("What do you remember?").assertExists()
         composeRule.onNodeWithText("আজকের সব কাজ দেখাও").assertExists()
+    }
+
+    @Test
+    fun `tip bubble hides once seen`() {
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            ChatScreen(
+                user = chatUser,
+                messages = emptyList(),
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                thinkingText = "Nudgy is thinking...",
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                onBlockFocusTime = { _, _, _, _ -> },
+                onNavigateBack = {},
+                hasSeenChatTip = true
+            )
+        }
+        composeRule.onNodeWithTag("chat_tip_bubble").assertDoesNotExist()
+        // The quick-prompt pills stay — the Tip's absence removes
+        // nothing else.
+        composeRule.onNodeWithText("Plan my day").assertExists()
+    }
+
+    @Test
+    fun `tip bubble hides while a draft card is pending`() {
+        val draft = ChatDraft(
+            kind = DraftKind.TASK,
+            title = "Call Tasnim",
+            startEpochMillis = millisAt(0, 17),
+            priority = Priority.HIGH,
+            reminderEpochMillis = millisAt(0, 17)
+        )
+        renderDraftCard(draft)
+        composeRule.onNodeWithTag("draft_preview_card").assertExists()
+        composeRule.onNodeWithTag("chat_tip_bubble").assertDoesNotExist()
+    }
+
+    // Chat fix (2026-12-03) — per-item Edit on the combined preview
+    // card: the row's Edit opens the draft-edit dialog; Save routes
+    // the edited title back with the row index, and only that row
+    // changes. The typed-split card reads "Split", not "Brain dump".
+    @Test
+    fun `combined card per item edit updates only that row`() {
+        val now = System.currentTimeMillis()
+        val drafts = listOf(
+            ChatDraft(kind = DraftKind.TASK, title = "Call Tasnim", startEpochMillis = now + 2 * 60 * 60 * 1000L),
+            ChatDraft(kind = DraftKind.TASK, title = "Call Mom", startEpochMillis = now + 2 * 60 * 60 * 1000L),
+            ChatDraft(kind = DraftKind.TASK, title = "Call Rahul", startEpochMillis = now + 2 * 60 * 60 * 1000L)
+        )
+        val messages = listOf(
+            ChatMessage(id = "u1", senderIsUser = true, text = "Call Tasnim, Call Mom, Call Rahul"),
+            ChatMessage(id = "split-msg-1", senderIsUser = false, text = "I split that into 3 tasks:", actionType = ChatActionType.DRAFT_PREVIEW)
+        )
+        composeRule.setContent {
+            var remaining by remember { mutableStateOf(drafts) }
+            val chatUser by viewModel.user.collectAsState()
+            ChatScreen(
+                user = chatUser,
+                messages = messages,
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                thinkingText = "Nudgy is thinking...",
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                onBlockFocusTime = { _, _, _, _ -> },
+                pendingBrainDumpDrafts = remaining,
+                pendingBrainDumpMessageId = "split-msg-1",
+                onConfirmBrainDump = {},
+                onDiscardBrainDump = {},
+                onRemoveBrainDumpDraft = { index ->
+                    remaining = remaining.toMutableList().also { it.removeAt(index) }
+                },
+                onBrainDumpDraftEdited = { index, updated ->
+                    remaining = remaining.toMutableList().also { it[index] = updated }
+                },
+                brainDumpCardIsTypedSplit = true
+            )
+        }
+        composeRule.onNodeWithTag("brain_dump_preview_card").assertExists()
+        composeRule.onNodeWithText("Split — 3 tasks").assertExists()
+        composeRule.onNodeWithTag("brain_dump_edit_1").assertExists()
+        // The card sits below the fold in Robolectric's small
+        // viewport: semantics action, not performClick (same reason
+        // as the remove test above).
+        composeRule.onNodeWithTag("brain_dump_edit_1")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("draft_edit_title").assertExists()
+        composeRule.onNodeWithTag("draft_edit_title").performTextClearance()
+        composeRule.onNodeWithTag("draft_edit_title").performTextInput("Call Mom about the launch")
+        composeRule.onNodeWithText("Save").performClick()
+        composeRule.onNodeWithText("Call Mom about the launch").assertExists()
+        composeRule.onNodeWithText("Call Tasnim").assertExists()
+        composeRule.onNodeWithText("Call Rahul").assertExists()
+        composeRule.onNodeWithText("Split — 3 tasks").assertExists()
     }
 }
