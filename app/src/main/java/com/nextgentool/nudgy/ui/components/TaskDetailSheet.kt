@@ -693,7 +693,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                             shape = CircleShape,
                             colors = ButtonDefaults.buttonColors(
                                 containerColor = colorResource(R.color.nudgy_teal),
-                                contentColor = colorResource(R.color.nudgy_cream)
+                                contentColor = Color.White
                             ),
                             modifier = Modifier
                                 .weight(1f)
@@ -709,7 +709,8 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                     }
                                 ),
                                 fontSize = 15.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                color = Color.White
                             )
                         }
                     }
@@ -1027,10 +1028,10 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                     enabled = customValid,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorResource(R.color.nudgy_teal),
-                        contentColor = colorResource(R.color.nudgy_cream)
+                        contentColor = Color.White
                     ),
                     modifier = Modifier.testTag("estimate_custom_save")
-                ) { Text("Save") }
+                ) { Text("Save", color = Color.White) }
             }
         }
             }
@@ -1100,10 +1101,10 @@ private fun ActualTimeSection(
                 enabled = actualValid && actualMinutes != task.actualMinutes,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colorResource(R.color.nudgy_teal),
-                    contentColor = colorResource(R.color.nudgy_cream)
+                    contentColor = Color.White
                 ),
                 modifier = Modifier.testTag("actual_minutes_save")
-            ) { Text("Save") }
+            ) { Text("Save", color = Color.White) }
             if (task.actualMinutes != null) {
                 TextButton(
                     onClick = { onUpdateTask(task.copy(actualMinutes = null)) },

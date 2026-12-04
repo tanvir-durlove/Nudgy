@@ -3,7 +3,6 @@ package com.nextgentool.nudgy.ui.screens
 import android.content.Intent
 import android.graphics.drawable.AnimatedVectorDrawable
 import android.widget.ImageView
-import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -105,6 +104,7 @@ import com.nextgentool.nudgy.data.repository.effectiveCompletion
 import com.nextgentool.nudgy.data.repository.formatCompletionCount
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
+import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.sheets.EditTaskSheet
 import com.nextgentool.nudgy.ui.sheets.GroupScheduleSheet
 import com.nextgentool.nudgy.ui.sheets.GroupTaskDetailSheet
@@ -525,7 +525,7 @@ fun GroupsScreen(
 
     fun copyCode(code: String) {
         clipboardManager.setText(AnnotatedString(code))
-        Toast.makeText(context, context.getString(R.string.group_code_copied, code), Toast.LENGTH_SHORT).show()
+        NudgyToast.show(context.getString(R.string.group_code_copied, code))
     }
 
     Column(
@@ -593,7 +593,8 @@ fun GroupsScreen(
                     ) {
                         Text(
                             stringResource(R.string.group_sign_in),
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
                         )
                     }
                 }

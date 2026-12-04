@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -396,7 +397,7 @@ fun ReminderSheet(
                 shape = CircleShape,
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colorResource(R.color.nudgy_teal),
-                    contentColor = colorResource(R.color.nudgy_cream)
+                    contentColor = Color.White
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -406,7 +407,8 @@ fun ReminderSheet(
                 Text(
                     text = stringResource(R.string.task_detail_save_reminder),
                     fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
                 )
             }
         }

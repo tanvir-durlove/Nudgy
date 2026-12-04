@@ -36,6 +36,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -175,7 +176,7 @@ fun QuickAddTask(
                     enabled = canCreate,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorResource(R.color.nudgy_teal),
-                        contentColor = colorResource(R.color.nudgy_cream)
+                        contentColor = Color.White
                     ),
                     contentPadding = PaddingValues(
                         horizontal = 20.dp,
@@ -185,7 +186,7 @@ fun QuickAddTask(
                         .height(56.dp)
                         .testTag("quick_add_save_button")
                 ) {
-                    Text("Save")
+                    Text("Save", color = Color.White)
                 }
             }
         } else {

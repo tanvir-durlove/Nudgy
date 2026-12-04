@@ -262,16 +262,22 @@ fun TodayScreen(
                 }
                 Spacer(modifier = Modifier.height(14.dp))
                 // Sprint 4-1 — Focus timer entry (Q10=(a)): next to the
-                // Plan button, same teal treatment. Sprint 6-4 — the
-                // magnifier opens the search screen (Q5); the testTag
-                // lives ON the IconButton itself — a testTag inside
-                // a clickable is invisible in the merged tree.
+                // Plan button. Phase 3 (issue 3) — the Focus pill is
+                // outline-only (white bg, 1px teal border, ink text),
+                // NOT the Plan button's teal fill: the two pills must
+                // read as primary vs secondary at a glance. Same
+                // plain-Button defaults as Plan, so the pair stays the
+                // same height; CircleShape is the prototype ghost's
+                // full pill (radius 999). Sprint 6-4 — the magnifier
+                // opens the search screen (Q5); the testTag lives ON
+                // the IconButton itself — a testTag inside a clickable
+                // is invisible in the merged tree.
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onPlanClick,
                         colors = ButtonDefaults.buttonColors(
                             containerColor = colorResource(R.color.nudgy_teal),
-                            contentColor = colorResource(R.color.nudgy_cream)
+                            contentColor = Color.White
                         )
                     ) {
                         Icon(
@@ -280,17 +286,22 @@ fun TodayScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Plan my day")
+                        Text(text = "Plan my day", color = Color.White)
                     }
                     Button(
                         onClick = onFocusClick,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = colorResource(R.color.nudgy_teal),
-                            contentColor = colorResource(R.color.nudgy_cream)
+                            containerColor = MaterialTheme.colorScheme.surface,
+                            contentColor = NudgyCharcoal
                         ),
+                        border = BorderStroke(
+                            1.dp,
+                            colorResource(R.color.nudgy_teal)
+                        ),
+                        shape = CircleShape,
                         modifier = Modifier.testTag("focus_button")
                     ) {
-                        Text(text = "Focus")
+                        Text(text = "Focus", color = NudgyCharcoal)
                     }
                 }
             }
@@ -426,7 +437,7 @@ fun TodayScreen(
                                 onClick = { todayViewModel.moveCarryOverAll() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colorResource(R.color.nudgy_teal),
-                                    contentColor = colorResource(R.color.nudgy_cream)
+                                    contentColor = Color.White
                                 ),
                                 contentPadding = PaddingValues(
                                     horizontal = 14.dp,
@@ -436,7 +447,7 @@ fun TodayScreen(
                                     .defaultMinSize(minHeight = 38.dp)
                                     .testTag("carry_over_move_all")
                             ) {
-                                Text(text = "Move to today", fontSize = 14.sp)
+                                Text(text = "Move to today", fontSize = 14.sp, color = Color.White)
                             }
                             GhostSmallButton(
                                 text = "Choose in Plan",

@@ -37,6 +37,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
@@ -136,9 +137,20 @@ fun TemplatesScreen(
     var createState by remember { mutableStateOf(TemplateEditorState(null)) }
 
     // The Scaffold stays for the SnackbarHost only (no topBar, no FAB).
+    // Phase 3 (issue 3) — the snackbar is white bg + black text,
+    // like every toast in the app (the M3 default is a dark
+    // inverseSurface bar with white text).
     Scaffold(
         modifier = Modifier.testTag("templates_screen"),
-        snackbarHost = { SnackbarHost(snackbarHostState) }
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    containerColor = Color.White,
+                    contentColor = Color(0xFF111827)
+                )
+            }
+        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -269,13 +281,16 @@ fun TemplatesScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(
                                         containerColor = colorResource(R.color.nudgy_teal),
-                                        contentColor = colorResource(R.color.nudgy_cream)
+                                        contentColor = Color.White
                                     ),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .testTag("create_template_save")
                                 ) {
-                                    Text(stringResource(R.string.templates_create_save))
+                                    Text(
+                                        stringResource(R.string.templates_create_save),
+                                        color = Color.White
+                                    )
                                 }
                                 // Design fix 15 (M-2) — no Cancel: the
                                 // ghost button above toggles this card
