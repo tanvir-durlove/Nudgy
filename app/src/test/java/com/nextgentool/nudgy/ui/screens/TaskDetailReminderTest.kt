@@ -138,7 +138,7 @@ class TaskDetailReminderTest {
                 onUpdateTask = { updated = it }
             )
         }
-        composeRule.onNodeWithText("Repeat task").assertIsDisplayed()
+        composeRule.onNodeWithText("Repeat").assertIsDisplayed()
         composeRule.onNodeWithText("Daily").performClick()
         assertEquals("DAILY", updated?.recurrenceRule)
     }

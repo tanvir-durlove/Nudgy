@@ -288,11 +288,14 @@ class S15SmokeTest {
                 onDismiss = {}
             )
         }
-        // Sheet items for a top-level personal task: 0 header, 1 title,
-        // 2 notes, 3 Due, 4 Reminder, 5 Recurrence, 6 Estimate, 7 Actual.
+        // Sheet items for a top-level personal task: 0 header, 1 kv
+        // block, 2 Priority, 3 Project, 4 Tags, 5 Actual time,
+        // 6 Subtasks. The Estimate editor is collapsed until its kv
+        // row is tapped (Phase 3, issue 2).
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(1)
         composeRule.onNodeWithText("Estimate").assertIsDisplayed()
+        composeRule.onNodeWithTag("estimate_kv_row").performClick()
         composeRule.onNodeWithText("15 min").assertIsDisplayed()
         composeRule.onNodeWithText("30 min").assertIsDisplayed()
         composeRule.onNodeWithText("60 min").assertIsDisplayed()
@@ -332,7 +335,9 @@ class S15SmokeTest {
             )
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
+        // Actual time is item 5 now (header, kv block, Priority,
+        // Project, Tags, Actual time).
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(5)
         composeRule.onNodeWithText("Actual time").assertIsDisplayed()
         composeRule.onNodeWithTag("actual_minutes_field").performTextInput("45")
         composeRule.onNodeWithTag("actual_minutes_save").performClick()

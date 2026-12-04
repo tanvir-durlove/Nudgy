@@ -2,11 +2,14 @@ package com.nextgentool.nudgy.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,10 +22,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AttachFile
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -32,8 +36,10 @@ import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
@@ -51,16 +57,20 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.ProjectEntity
 import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
+import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
@@ -92,12 +102,14 @@ data class LabelItem(val id: String, val name: String, val colorHex: String)
 /**
  * Sprint 1-1 — task detail sheet (Feature 2).
  *
- * Title / description edit here (saved with Done); due date + time,
- * priority, project, tags and subtasks apply immediately. A subtask is
- * one level only — the sheet of a subtask shows no subtask section.
+ * Title (tap the header title to edit) / description edit here (saved
+ * with Save changes); due date + time, priority, project, tags and
+ * subtasks apply immediately. A subtask is one level only — the sheet
+ * of a subtask shows no subtask section.
  *
  * Group tasks (groupId != null) are READ-ONLY here: everything is shown
- * as plain text, no editing, no delete — that is Sprint 5's work.
+ * as plain text, no editing, no delete — the admin-only rule (Sprint 5
+ * Q3): only the creator can edit a group task.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -142,10 +154,15 @@ fun TaskDetailSheet(
     var showTagDialog by remember { mutableStateOf(false) }
     var showProjectDialog by remember { mutableStateOf(false) }
     var newSubtaskTitle by remember { mutableStateOf("") }
+    // Phase 3 (issue 2, TD-1) — the header title turns into the edit
+    // field when tapped; (TD-10) the Reminder sheet's visibility.
+    var editingTitle by remember(task.id) { mutableStateOf(false) }
+    var showReminderSheet by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = NudgyCard
     ) {
         LazyColumn(
             modifier = Modifier
@@ -155,139 +172,183 @@ fun TaskDetailSheet(
                 .testTag("task_detail_sheet_list"),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            // Phase 3 (issue 2, TD-1/2/3) — the header IS the task:
+            // priority dot + title (19sp/700, tap to edit) + meta line
+            // + X. The old "Task details" label and the separate Title
+            // field are gone; title edits still save with Save changes.
             item {
-                Text(
-                    text = if (isGroup) "Group task" else if (isSubtask) "Subtask" else "Task details",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = NudgyCharcoal
-                )
+                val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
+                val priorityLabel = when (task.priority) {
+                    Priority.HIGH -> "High"
+                    Priority.MEDIUM -> "Medium"
+                    Priority.LOW -> "Low"
+                }
+                val metaText = priorityLabel + " priority" +
+                    (projectName?.let { " · $it" } ?: if (isGroup) " · Group task" else "")
+                // Coral is a dot only, never text — the high-priority
+                // dot is the one approved coral use in this sheet.
+                val dotColor = when (task.priority) {
+                    Priority.HIGH -> Color(0xFFF97360)
+                    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
+                    Priority.LOW -> NudgyMuted
+                }
+                Row(verticalAlignment = Alignment.Top) {
+                    Box(
+                        modifier = Modifier
+                            .padding(top = 9.dp)
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(dotColor)
+                            .testTag("task_detail_priority_dot")
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        if (editingTitle) {
+                            OutlinedTextField(
+                                value = title,
+                                onValueChange = { if (!isGroup) title = it },
+                                singleLine = true,
+                                readOnly = isGroup,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                trailingIcon = {
+                                    IconButton(onClick = { editingTitle = false }) {
+                                        Icon(
+                                            imageVector = Icons.Filled.Check,
+                                            contentDescription = null,
+                                            tint = NudgyAccent
+                                        )
+                                    }
+                                },
+                                shape = NudgyTokens.fieldRadius,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("task_detail_title_field")
+                            )
+                        } else {
+                            Text(
+                                text = title.ifBlank { task.title },
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NudgyCharcoal,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable(enabled = !isGroup) { editingTitle = true }
+                                    .testTag("task_detail_title")
+                            )
+                        }
+                        Text(
+                            text = metaText,
+                            fontSize = 13.sp,
+                            color = NudgyMuted
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("task_detail_close")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Close,
+                            contentDescription = stringResource(R.string.task_detail_close),
+                            tint = NudgyCharcoal
+                        )
+                    }
+                }
             }
 
             if (isGroup) {
                 item {
                     Text(
-                        text = "Group task — editing comes in Sprint 5.",
+                        text = stringResource(R.string.task_detail_group_readonly),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted
                     )
                 }
             }
 
-            // Title + description (saved with Done).
+            // Phase 3 (issue 2, TD-8) — the kv block first, prototype
+            // order: Due / Estimate / Status / Repeat. The extra
+            // sections (Priority / Project / Tags / Actual time) sit
+            // below it, then Subtasks.
             item {
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { if (!isGroup) title = it },
-                    label = { Text("Title") },
-                    singleLine = true,
-                    readOnly = isGroup,
-                    shape = NudgyTokens.fieldRadius,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-            item {
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { if (!isGroup) description = it },
-                    label = { Text("Notes") },
-                    readOnly = isGroup,
-                    shape = NudgyTokens.fieldRadius,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-
-            // Due date / time.
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Due",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NudgyCharcoal
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        val dueLabel = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
-                            "No date"
+                Column {
+                    // Due as a kv row (TD-9): tap opens the date picker;
+                    // Change time / Clear sit inside the row, next to the
+                    // value — no separate button row.
+                    KvRow(
+                        label = "Due",
+                        value = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
+                            stringResource(R.string.task_detail_no_date)
                         } else {
                             SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
                                 .format(task.dueDateEpochMillis)
-                        }
-                        TextButton(
-                            onClick = { showDatePicker = true },
-                            enabled = !isGroup
-                        ) { Text(dueLabel, color = NudgyAccent) }
-                        if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE) {
+                        },
+                        onClick = if (!isGroup) ({ showDatePicker = true }) else null,
+                        valueTestTag = "task_detail_due_value"
+                    ) {
+                        if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE && !isGroup) {
                             TextButton(
                                 onClick = { showTimePicker = true },
-                                enabled = !isGroup
-                            ) { Text("Change time", color = NudgyAccent) }
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Change time",
+                                    color = NudgyAccent,
+                                    fontSize = 13.sp
+                                )
+                            }
                             TextButton(
-                                onClick = { onUpdateTask(task.copy(dueDateEpochMillis = TaskRepository.NO_DUE_DATE)) },
-                                enabled = !isGroup
-                            ) { Text("Clear", color = NudgyMuted) }
+                                onClick = {
+                                    onUpdateTask(
+                                        task.copy(dueDateEpochMillis = TaskRepository.NO_DUE_DATE)
+                                    )
+                                },
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                            ) {
+                                Text(
+                                    text = "Clear",
+                                    color = NudgyMuted,
+                                    fontSize = 13.sp
+                                )
+                            }
                         }
                     }
-                }
-            }
-
-            // Reminder (S1-3a, Feature 6) + repeat task (Feature 3).
-            item {
-                ReminderSection(
-                    task = task,
-                    exactAlarmsAllowed = exactAlarmsAllowed,
-                    enabled = !isGroup,
-                    onUpdateTask = onUpdateTask
-                )
-            }
-            item {
-                RecurrenceSection(
-                    task = task,
-                    enabled = !isGroup,
-                    onUpdateTask = onUpdateTask
-                )
-            }
-
-            // Estimate + actual time (S1-5, Feature 18) — top-level
-            // personal tasks only. Plan/Timeline blocks already read
-            // estimatedMinutes (S1-2); this is the editor for it.
-            // A subtask's estimate means nothing to Plan, and group
-            // tasks are read-only until Sprint 5.
-            if (!isGroup && !isSubtask) {
-                item {
+                    // Estimate as a kv row (TD-12): tap expands the chip
+                    // editor below it; the editor itself is unchanged.
                     EstimateSection(
                         task = task,
+                        enabled = !isGroup,
                         onUpdateTask = onUpdateTask
                     )
-                }
-                item {
-                    ActualTimeSection(
+                    // Status as a read-only kv row (TD-7): In progress
+                    // changes on the Board, never here.
+                    KvRow(
+                        label = "Status",
+                        value = when (task.status) {
+                            TaskStatus.TODO -> stringResource(R.string.task_detail_status_todo)
+                            TaskStatus.IN_PROGRESS -> stringResource(R.string.task_detail_status_in_progress)
+                            TaskStatus.DONE -> stringResource(R.string.task_detail_status_done)
+                        },
+                        valueTestTag = "task_detail_status_value"
+                    )
+                    // Repeat as a kv row + chips (TD-11).
+                    RecurrenceSection(
                         task = task,
+                        enabled = !isGroup,
                         onUpdateTask = onUpdateTask
                     )
                 }
             }
 
-            // Attachments (S1-4, Feature 10) — top-level personal tasks only.
-            if (!isGroup && !isSubtask) {
-                item {
-                    AttachmentSection(
-                        attachments = attachments,
-                        error = attachmentError,
-                        onAdd = onAddAttachment,
-                        onOpen = onOpenAttachment,
-                        onDelete = onDeleteAttachment,
-                        onClearError = onClearAttachmentError
-                    )
-                }
-            }
+            // Estimate + actual time live below the kv block now
+            // (TD-8): Estimate is a kv row in the block above, Actual
+            // time follows Tags.
 
             // Priority.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Priority",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NudgyCharcoal
-                    )
+                    SectionTitle("Priority")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Priority.entries.forEach { priority ->
                             val selected = task.priority == priority
@@ -315,11 +376,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             // Project.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Project",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NudgyCharcoal
-                    )
+                    SectionTitle("Project")
                     val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
                         ?: "No project"
                     TextButton(
@@ -332,11 +389,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             // Tags.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(
-                        text = "Tags",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = NudgyCharcoal
-                    )
+                    SectionTitle("Tags")
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (detail.tags.isEmpty()) {
                             Text(
@@ -368,16 +421,40 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 }
             }
 
+            // Actual time (S1-5, Feature 18) — top-level personal tasks
+            // only, after Tags (TD-8). A subtask's actual time means
+            // nothing to the Weekly review, and group tasks are
+            // read-only.
+            if (!isGroup && !isSubtask) {
+                item {
+                    ActualTimeSection(
+                        task = task,
+                        onUpdateTask = onUpdateTask
+                    )
+                }
+            }
+
             // Subtasks (one level only — a subtask has no subtask section).
             if (!isSubtask) {
                 item {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Subtasks (${detail.subtasks.count { it.isCompleted }}/${detail.subtasks.size})",
-                                style = MaterialTheme.typography.labelLarge,
+                                text = "Subtasks",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold,
                                 color = NudgyCharcoal,
                                 modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.task_detail_subtasks_done,
+                                    detail.subtasks.count { it.isCompleted },
+                                    detail.subtasks.size
+                                ),
+                                fontSize = 12.sp,
+                                color = NudgyMuted,
+                                modifier = Modifier.testTag("subtask_progress_count")
                             )
                             // Sprint 3-5 — break this task down (feature
                             // 20): asks the chat to split it with the
@@ -392,6 +469,20 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                 ) { Text("Break down", color = NudgyAccent) }
                             }
                         }
+                        // Phase 3 (issue 2, TD-13) — full-width progress
+                        // bar, prototype 8px, #E7ECEA track, teal fill.
+                        val subtaskTotal = detail.subtasks.size
+                        val subtaskProgress = if (subtaskTotal == 0) 0f
+                        else detail.subtasks.count { it.isCompleted } / subtaskTotal.toFloat()
+                        LinearProgressIndicator(
+                            progress = subtaskProgress,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .testTag("subtask_progress_bar"),
+                            color = colorResource(R.color.nudgy_teal),
+                            trackColor = Color(0xFFE7ECEA)
+                        )
                         detail.subtasks.forEach { subtask ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
@@ -432,6 +523,20 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                 }
                             }
                         }
+                        // Phase 3 (issue 2, TD-14) — empty state + the
+                        // no-auto-complete note, prototype copy.
+                        if (detail.subtasks.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.task_detail_no_subtasks),
+                                fontSize = 12.sp,
+                                color = NudgyMuted
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.task_detail_subtask_note),
+                            fontSize = 12.sp,
+                            color = NudgyMuted
+                        )
                         if (!isGroup) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
@@ -444,19 +549,31 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                     modifier = Modifier.weight(1f)
                                 )
                                 Spacer(modifier = Modifier.width(8.dp))
-                                IconButton(
+                                // Phase 3 (issue 2, TD-15) — btn-soft
+                                // "Add" (teal-soft bg, teal-dark text)
+                                // instead of the "+" icon button.
+                                Button(
                                     onClick = {
                                         if (newSubtaskTitle.isNotBlank()) {
                                             onAddSubtask(task.id, newSubtaskTitle)
                                             newSubtaskTitle = ""
                                         }
                                     },
-                                    enabled = newSubtaskTitle.isNotBlank()
+                                    enabled = newSubtaskTitle.isNotBlank(),
+                                    shape = CircleShape,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = Color(0xFFE6F4F1),
+                                        contentColor = Color(0xFF0B5E57)
+                                    ),
+                                    contentPadding = PaddingValues(horizontal = 16.dp),
+                                    modifier = Modifier
+                                        .heightIn(min = 44.dp)
+                                        .testTag("subtask_add_button")
                                 ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Add,
-                                        contentDescription = "Add subtask",
-                                        tint = colorResource(R.color.nudgy_teal)
+                                    Text(
+                                        text = stringResource(R.string.task_detail_add),
+                                        fontSize = 15.sp,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -465,12 +582,137 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 }
             }
 
-            // Done + delete.
+            // Notes (TD-16) — after Subtasks, prototype order. The
+            // description still saves with Save changes.
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("Notes")
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { if (!isGroup) description = it },
+                        placeholder = { Text("Notes for this task…") },
+                        readOnly = isGroup,
+                        minLines = 2,
+                        shape = NudgyTokens.fieldRadius,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+
+            // Attachments (S1-4, Feature 10) — top-level personal tasks only.
+            if (!isGroup && !isSubtask) {
+                item {
+                    AttachmentSection(
+                        attachments = attachments,
+                        error = attachmentError,
+                        onAdd = onAddAttachment,
+                        onOpen = onOpenAttachment,
+                        onDelete = onDeleteAttachment,
+                        onClearError = onClearAttachmentError
+                    )
+                }
+            }
+
+            // Reminder (TD-10) — a summary button-row that opens the
+            // separate Reminder sheet; the inline chip block is gone.
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    SectionTitle("Reminder")
+                    if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
+                        Text(
+                            text = "Set a due date to add a reminder.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NudgyMuted
+                        )
+                    } else {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(NudgyTokens.cardRadius)
+                                .background(NudgyCard)
+                                .border(
+                                    BorderStroke(1.5.dp, NudgyBorder),
+                                    NudgyTokens.cardRadius
+                                )
+                                .clickable(enabled = !isGroup) { showReminderSheet = true }
+                                .padding(12.dp)
+                                .testTag("reminder_summary_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Notifications,
+                                contentDescription = null,
+                                tint = NudgyMuted
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = reminderSummaryLabel(task),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = NudgyCharcoal
+                                )
+                                Text(
+                                    text = if (isGroup) {
+                                        "Time-based only"
+                                    } else {
+                                        stringResource(R.string.task_detail_reminder_tap_to_change)
+                                    },
+                                    fontSize = 13.sp,
+                                    color = NudgyMuted
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Phase 3 (issue 2, TD-5/6) — pill buttons: "Mark done /
+            // Mark not done" toggles completion (subtasks are NOT
+            // auto-completed) and "Save changes" saves title/notes and
+            // closes. A group sheet is read-only, so it shows only
+            // "Done" (dismiss).
             item {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
+                    if (!isGroup) {
+                        Button(
+                            onClick = {
+                                onUpdateTask(
+                                    task.copy(
+                                        status = if (task.status == TaskStatus.DONE) {
+                                            TaskStatus.TODO
+                                        } else {
+                                            TaskStatus.DONE
+                                        }
+                                    )
+                                )
+                            },
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colorResource(R.color.nudgy_teal),
+                                contentColor = colorResource(R.color.nudgy_cream)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = 44.dp)
+                                .testTag("mark_done_button")
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (task.status == TaskStatus.DONE) {
+                                        R.string.task_detail_mark_not_done
+                                    } else {
+                                        R.string.task_detail_mark_done
+                                    }
+                                ),
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                        }
+                    }
                     Button(
                         onClick = {
                             if (!isGroup && title.isNotBlank()) {
@@ -483,31 +725,64 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                             }
                             onDismiss()
                         },
+                        border = BorderStroke(1.dp, NudgyBorder),
+                        shape = CircleShape,
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = colorResource(R.color.nudgy_teal),
-                            contentColor = colorResource(R.color.nudgy_cream)
+                            containerColor = NudgyCard,
+                            contentColor = NudgyCharcoal
                         ),
-                        modifier = Modifier.weight(1f)
-                    ) { Text("Done") }
-                    if (!isGroup) {
-                        // Ghost delete (prototype .btn-ghost): white bg,
-                        // 1px line border, ink text — never a coral fill.
-                        Button(
-                            onClick = {
-                                onDeleteTask(task)
-                                onDismiss()
+                        modifier = Modifier
+                            .weight(1f)
+                            .heightIn(min = 44.dp)
+                            .testTag("save_changes_button")
+                    ) {
+                        Text(
+                            text = if (isGroup) {
+                                "Done"
+                            } else {
+                                stringResource(R.string.task_detail_save_changes)
                             },
-                            border = BorderStroke(1.dp, NudgyBorder),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NudgyCard,
-                                contentColor = NudgyCharcoal
-                            )
-                        ) { Text("Delete") }
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+            // Delete sits below Save changes as a small text button
+            // (TD-4 decision): the sheet is the only delete path for a
+            // normal task, so it stays — just separated from the
+            // primary actions.
+            if (!isGroup) {
+                item {
+                    TextButton(
+                        onClick = {
+                            onDeleteTask(task)
+                            onDismiss()
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("task_detail_delete")
+                    ) {
+                        Text(
+                            text = stringResource(R.string.task_detail_delete_task),
+                            color = NudgyCharcoal
+                        )
                     }
                 }
             }
             item { Spacer(modifier = Modifier.height(8.dp)) }
         }
+    }
+
+    // Phase 3 (issue 2, TD-10) — the separate Reminder sheet.
+    if (showReminderSheet) {
+        ReminderSheet(
+            task = task,
+            exactAlarmsAllowed = exactAlarmsAllowed,
+            enabled = !isGroup,
+            onUpdateTask = onUpdateTask,
+            onDismiss = { showReminderSheet = false }
+        )
     }
 
     if (showDatePicker) {
@@ -588,6 +863,59 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
 }
 
 /**
+ * Phase 3 (issue 2) — a prototype kv row: label in sub colour (14sp) on
+ * the left, medium-weight value (14sp) on the right, 9px vertical padding,
+ * a 1px line above. Used for Due / Estimate / Status / Repeat.
+ */
+@Composable
+internal fun KvRow(
+    label: String,
+    value: String,
+    onClick: (() -> Unit)? = null,
+    valueTestTag: String? = null,
+    rowTestTag: String? = null,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    Column {
+        HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 9.dp)
+                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+                .then(if (rowTestTag != null) Modifier.testTag(rowTestTag) else Modifier),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = label,
+                fontSize = 14.sp,
+                color = NudgyMuted,
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = value,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = NudgyCharcoal,
+                modifier = if (valueTestTag != null) Modifier.testTag(valueTestTag) else Modifier
+            )
+            trailing()
+        }
+    }
+}
+
+/** Phase 3 (issue 2) — a prototype section title: 17sp, bold. */
+@Composable
+private fun SectionTitle(text: String) {
+    Text(
+        text = text,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        color = NudgyCharcoal
+    )
+}
+
+/**
  * Sprint 1-5 — estimate editor (Feature 18, spec §6).
  *
  * Quick-pick 15 / 30 / 60 minutes + a custom number of minutes, or
@@ -600,19 +928,28 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
 @Composable
 private fun EstimateSection(
     task: TaskEntity,
+    enabled: Boolean,
     onUpdateTask: (TaskEntity) -> Unit
 ) {
+    var showEditor by remember(task.id) { mutableStateOf(false) }
     var showCustom by remember { mutableStateOf(false) }
     var customText by remember { mutableStateOf("") }
     val customMinutes = customText.toIntOrNull()
     val customValid = customMinutes != null && customMinutes in 1..MAX_MINUTES_PER_TASK
     val estimate = task.estimatedMinutes
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Estimate",
-            style = MaterialTheme.typography.labelLarge,
-            color = NudgyCharcoal
+    Column {
+        KvRow(
+            label = "Estimate",
+            value = estimate?.let { formatMinutes(it) } ?: "—",
+            onClick = if (enabled) ({ showEditor = !showEditor }) else null,
+            valueTestTag = "task_detail_estimate_value",
+            rowTestTag = "estimate_kv_row"
         )
+        if (showEditor) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(vertical = 8.dp)
+            ) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             EstimateQuickPick.entries.forEach { pick ->
                 val selected = estimate == pick.minutes
@@ -695,12 +1032,8 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                     modifier = Modifier.testTag("estimate_custom_save")
                 ) { Text("Save") }
             }
-        } else if (estimate != null) {
-            Text(
-                text = "Estimated ${formatMinutes(estimate)}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyMuted
-            )
+        }
+            }
         }
     }
 }
@@ -734,11 +1067,7 @@ private fun ActualTimeSection(
     val actualMinutes = actualText.toIntOrNull()
     val actualValid = actualMinutes != null && actualMinutes in 1..MAX_MINUTES_PER_TASK
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Actual time",
-            style = MaterialTheme.typography.labelLarge,
-            color = NudgyCharcoal
-        )
+        SectionTitle("Actual time")
         Text(
             text = "How long it actually took — enter by hand.",
             style = MaterialTheme.typography.bodySmall,
@@ -814,18 +1143,17 @@ private fun AttachmentSection(
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = "Attachments",
-                style = MaterialTheme.typography.labelLarge,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal,
                 modifier = Modifier.weight(1f)
             )
-            TextButton(onClick = onAdd) {
-                Icon(
-                    imageVector = Icons.Filled.AttachFile,
-                    contentDescription = null,
-                    tint = colorResource(R.color.nudgy_teal)
-                )
-                Text("Add file", color = NudgyAccent)
-            }
+            // Phase 3 (issue 2, TD-17) — the limits, prototype copy.
+            Text(
+                text = stringResource(R.string.task_detail_attachment_limits),
+                fontSize = 12.sp,
+                color = NudgyMuted
+            )
         }
         if (error != null) {
             Text(
@@ -861,7 +1189,7 @@ private fun AttachmentSection(
                         maxLines = 1
                     )
                     Text(
-                        text = formatFileSize(attachment.sizeBytes),
+                        text = formatFileSize(attachment.sizeBytes) + " · stored on this device",
                         style = MaterialTheme.typography.bodySmall,
                         color = NudgyMuted
                     )
@@ -881,6 +1209,34 @@ private fun AttachmentSection(
                     )
                 }
             }
+        }
+        // Phase 3 (issue 2, TD-17) — "Attach a file" is a ghost button
+        // below the list now, not a small text button in the header.
+        Button(
+            onClick = onAdd,
+            border = BorderStroke(1.dp, NudgyBorder),
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = NudgyCard,
+                contentColor = NudgyCharcoal
+            ),
+            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier
+                .heightIn(min = 36.dp)
+                .testTag("attach_file_button")
+        ) {
+            Icon(
+                imageVector = Icons.Filled.AttachFile,
+                contentDescription = null,
+                tint = colorResource(R.color.nudgy_teal),
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(
+                text = stringResource(R.string.task_detail_attach_file),
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }

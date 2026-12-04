@@ -579,6 +579,32 @@
     <string name="group_error_assign_item_failed">Could not assign the item. Check your connection and try again.</string>
     <string name="group_member_fallback">Member</string>
 
+    <!-- Task detail sheet (Phase 3, issue 2) -->
+    <string name="task_detail_mark_done">Mark done</string>
+    <string name="task_detail_mark_not_done">Mark not done</string>
+    <string name="task_detail_save_changes">Save changes</string>
+    <string name="task_detail_delete_task">Delete task</string>
+    <string name="task_detail_status_todo">To do</string>
+    <string name="task_detail_status_in_progress">In progress</string>
+    <string name="task_detail_status_done">Done</string>
+    <string name="task_detail_no_subtasks">No subtasks yet — add one below. Subtasks are one level deep.</string>
+    <string name="task_detail_subtask_note">Completing the task itself does not auto-complete its subtasks — each one is ticked on its own.</string>
+    <string name="task_detail_subtasks_done">%1$d of %2$d done</string>
+    <string name="task_detail_attachment_limits">Local only · max 25 MB each · up to 10</string>
+    <string name="task_detail_attach_file">Attach a file</string>
+    <string name="task_detail_group_readonly">Group task — only the creator can edit it.</string>
+    <string name="task_detail_reminder_tap_to_change">Tap to change · time-based only</string>
+    <string name="task_detail_no_date">No date</string>
+    <string name="task_detail_repeat_none">Does not repeat</string>
+    <string name="task_detail_repeat_daily">Repeats daily</string>
+    <string name="task_detail_repeat_weekly">Repeats weekly</string>
+    <string name="task_detail_repeat_monthly">Repeats monthly</string>
+    <string name="task_detail_repeat_every_n_days">Every %1$d days</string>
+    <string name="task_detail_add">Add</string>
+    <string name="task_detail_close">Close task details</string>
+    <string name="task_detail_save_reminder">Save reminder</string>
+    <string name="task_detail_reminder_intro">Time-based reminders. (Location-based reminders are not part of this design.)</string>
+
     <!-- Shared duration / streak plurals (i18n PR-1 §4.1–§4.2) -->
     <plurals name="duration_minutes">
         <item quantity="one">%1$d min</item>
