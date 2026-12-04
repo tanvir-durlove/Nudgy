@@ -599,4 +599,30 @@
     <string name="templates_create_name_hint">নাম, যেমন: সকালের প্রস্তুতি</string>
     <string name="templates_create_task_hint">প্রথম টাস্ক, যেমন: ডেস্ক গোছানো · ১৫ মিনিট</string>
     <string name="templates_create_save">সংরক্ষণ করো</string>
+
+    <!-- Task detail sheet (Phase 3, issue 2) -->
+    <string name="task_detail_mark_done">সম্পন্ন করো</string>
+    <string name="task_detail_mark_not_done">অসম্পন্ন করো</string>
+    <string name="task_detail_save_changes">পরিবর্তন সংরক্ষণ করো</string>
+    <string name="task_detail_delete_task">টাস্ক মুছে ফেলো</string>
+    <string name="task_detail_status_todo">করতে হবে</string>
+    <string name="task_detail_status_in_progress">চলছে</string>
+    <string name="task_detail_status_done">সম্পন্ন</string>
+    <string name="task_detail_no_subtasks">এখনো কোনো সাবটাস্ক নেই — নিচে যোগ করো। সাবটাস্ক এক স্তরই হয়।</string>
+    <string name="task_detail_subtask_note">টাস্কটা সম্পন্ন করলেই তার সাবটাস্কগুলো নিজে থেকে সম্পন্ন হয় না — প্রতিটা আলাদা করে টিক দিতে হয়।</string>
+    <string name="task_detail_subtasks_done">%2$d টার মধ্যে %1$d টা সম্পন্ন</string>
+    <string name="task_detail_attachment_limits">শুধু এই ডিভাইসে · প্রতিটা সর্বোচ্চ 25 MB · সর্বোচ্চ 10 টা</string>
+    <string name="task_detail_attach_file">ফাইল যোগ করো</string>
+    <string name="task_detail_group_readonly">গ্রুপ টাস্ক — শুধু যে বানিয়েছে সেই এডিট করতে পারবে।</string>
+    <string name="task_detail_reminder_tap_to_change">বদলাতে ট্যাপ করো · শুধু সময়-ভিত্তিক</string>
+    <string name="task_detail_no_date">তারিখ নেই</string>
+    <string name="task_detail_repeat_none">পুনরাবৃত্তি হয় না</string>
+    <string name="task_detail_repeat_daily">প্রতিদিন পুনরাবৃত্তি হয়</string>
+    <string name="task_detail_repeat_weekly">প্রতি সপ্তাহে পুনরাবৃত্তি হয়</string>
+    <string name="task_detail_repeat_monthly">প্রতি মাসে পুনরাবৃত্তি হয়</string>
+    <string name="task_detail_repeat_every_n_days">প্রতি %1$d দিনে</string>
+    <string name="task_detail_add">যোগ করো</string>
+    <string name="task_detail_close">টাস্কের বিস্তারিত বন্ধ করো</string>
+    <string name="task_detail_save_reminder">রিমাইন্ডার সংরক্ষণ করো</string>
+    <string name="task_detail_reminder_intro">সময়-ভিত্তিক রিমাইন্ডার। (অবস্থান-ভিত্তিক রিমাইন্ডার এই ডিজাইনে নেই।)</string>
 </resources>

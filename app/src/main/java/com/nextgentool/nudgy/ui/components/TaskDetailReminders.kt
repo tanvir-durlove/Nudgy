@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -18,12 +19,21 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,9 +43,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.TaskRepository
@@ -96,24 +110,31 @@ private fun selectedReminderOption(task: TaskEntity): ReminderOption {
  * reminder time has passed, the task shows "Reminder missed" with a button
  * to turn exact alarms on — the reminder is never silently lost.
  * Needs a due date; without one the section explains why it is disabled.
+ *
+ * Phase 3 (issue 2) — the section now lives inside [ReminderSheet]; the
+ * detail sheet shows only a summary row. [showHeader] hides the section's
+ * own "Reminder" label when the sheet already carries the title.
  */
 @Composable
 fun ReminderSection(
     task: TaskEntity,
     exactAlarmsAllowed: Boolean,
     enabled: Boolean,
-    onUpdateTask: (TaskEntity) -> Unit
+    onUpdateTask: (TaskEntity) -> Unit,
+    showHeader: Boolean = true
 ) {
     val context = LocalContext.current
     var showTimePicker by remember { mutableStateOf(false) }
     var customTimeError by remember { mutableStateOf(false) }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Reminder",
-            style = MaterialTheme.typography.labelLarge,
-            color = NudgyCharcoal
-        )
+        if (showHeader) {
+            Text(
+                text = "Reminder",
+                style = MaterialTheme.typography.labelLarge,
+                color = NudgyCharcoal
+            )
+        }
         if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
             Text(
                 text = "Set a due date to add a reminder.",
@@ -289,6 +310,109 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
     }
 }
 
+/**
+ * Phase 3 (issue 2, TD-10) — the detail sheet's Reminder summary text:
+ * the selected timing option's label, or the custom time. Mirrors the
+ * chip label the reminder sheet itself shows.
+ */
+fun reminderSummaryLabel(task: TaskEntity): String {
+    val selected = selectedReminderOption(task)
+    return if (selected == ReminderOption.CUSTOM) {
+        task.reminderEpochMillis?.let {
+            SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
+        } ?: selected.label
+    } else {
+        selected.label
+    }
+}
+
+/**
+ * Phase 3 (issue 2, TD-10) — the Reminder sheet (prototype #sheet-reminder).
+ *
+ * The detail sheet shows only a summary button-row; this sheet carries the
+ * timing chips, the Feature 6 repeat-reminder row and the missed state.
+ * Presentation only: the controls still apply immediately through
+ * [onUpdateTask], exactly as they did inline — "Save reminder" just closes
+ * the sheet. The prototype's Repeat-until-done / Exact-alarm / Snooze
+ * toggles are NOT copied verbatim: the approved Feature 6 shape (repeat
+ * every N minutes, exact alarms via system settings, snooze from the
+ * notification) stays as it is.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun ReminderSheet(
+    task: TaskEntity,
+    exactAlarmsAllowed: Boolean,
+    enabled: Boolean,
+    onUpdateTask: (TaskEntity) -> Unit,
+    onDismiss: () -> Unit
+) {
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = NudgyCard
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Reminder",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = NudgyCharcoal,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier
+                        .size(40.dp)
+                        .testTag("reminder_sheet_close")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.task_detail_close),
+                        tint = NudgyCharcoal
+                    )
+                }
+            }
+            Text(
+                text = stringResource(R.string.task_detail_reminder_intro),
+                style = MaterialTheme.typography.bodyMedium,
+                color = NudgyMuted
+            )
+            ReminderSection(
+                task = task,
+                exactAlarmsAllowed = exactAlarmsAllowed,
+                enabled = enabled,
+                onUpdateTask = onUpdateTask,
+                showHeader = false
+            )
+            Button(
+                onClick = onDismiss,
+                shape = CircleShape,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorResource(R.color.nudgy_teal),
+                    contentColor = colorResource(R.color.nudgy_cream)
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
+                    .testTag("reminder_sheet_save")
+            ) {
+                Text(
+                    text = stringResource(R.string.task_detail_save_reminder),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+    }
+}
+
 private fun openExactAlarmSettings(context: android.content.Context) {
     val intent = Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM).apply {
         data = Uri.parse("package:${context.packageName}")
@@ -297,7 +421,7 @@ private fun openExactAlarmSettings(context: android.content.Context) {
 }
 
 private enum class RepeatType(val label: String) {
-    NONE("None"),
+    NONE("Once"),
     DAILY("Daily"),
     WEEKLY("Weekly"),
     MONTHLY("Monthly"),
@@ -315,12 +439,32 @@ private fun repeatTypeOf(rule: String?): RepeatType {
 }
 
 /**
+ * Phase 3 (issue 2, TD-11) — the Repeat kv value: what the kv row shows
+ * for the stored recurrence rule.
+ */
+@Composable
+private fun repeatValueText(rule: String?): String = when (val parsed = Recurrence.parse(rule)) {
+    null -> stringResource(R.string.task_detail_repeat_none)
+    is Recurrence.Rule.Daily -> stringResource(R.string.task_detail_repeat_daily)
+    is Recurrence.Rule.Weekly -> stringResource(R.string.task_detail_repeat_weekly)
+    is Recurrence.Rule.Monthly -> stringResource(R.string.task_detail_repeat_monthly)
+    is Recurrence.Rule.EveryNDays -> stringResource(R.string.task_detail_repeat_every_n_days, parsed.n)
+}
+
+/**
  * Sprint 1-3a — "Repeat task" section of the task detail sheet (Feature 3).
  *
  * None / Daily / Weekly (day picker) / Monthly (day-of-month) / Every N
  * days. Completing the task creates the next occurrence (same title, new
  * due); the hint shows when that is. Needs a due date — the recurrence is
  * anchored at it.
+ *
+ * Phase 3 (issue 2, TD-11) — the section is now a kv row ("Repeat" +
+ * current value) with the chips underneath (prototype shape). The pickers
+ * still appear below the selected chip, and the Every N days option stays
+ * reachable — the prototype's four chips have no Every-N because the
+ * prototype has no such feature, but it is an approved Feature 3 behaviour
+ * and must not be stranded.
  */
 @Composable
 fun RecurrenceSection(
@@ -364,10 +508,9 @@ fun RecurrenceSection(
     }
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(
-            text = "Repeat task",
-            style = MaterialTheme.typography.labelLarge,
-            color = NudgyCharcoal
+        KvRow(
+            label = "Repeat",
+            value = repeatValueText(task.recurrenceRule)
         )
         if (due == TaskRepository.NO_DUE_DATE) {
             Text(

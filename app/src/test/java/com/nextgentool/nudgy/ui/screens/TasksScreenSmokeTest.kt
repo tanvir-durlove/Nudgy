@@ -13,6 +13,8 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -369,15 +371,14 @@ class TasksScreenSmokeTest {
     fun `detail sheet Break down button calls onSplitTask with the task id`() {
         var splitId: String? = null
         renderDetailSheet(detailTask()) { splitId = it }
-        // The button lives in the Subtasks section (LazyColumn item 12
-        // for a top-level personal task: header, title, notes, Due,
-        // Reminder, Recurrence, Estimate, Actual, Attachments,
-        // Priority, Project, Tags, Subtasks) — below the fold, so its
-        // row is not composed until the list is scrolled. Jump by
+        // The button lives in the Subtasks section (LazyColumn item 6
+        // for a top-level personal task: header, kv block, Priority,
+        // Project, Tags, Actual time, Subtasks) — below the fold, so
+        // its row is not composed until the list is scrolled. Jump by
         // index (the S14SmokeTest pattern): deterministic, no swipe
         // physics.
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(12)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
         composeRule.onNodeWithTag("split_task_button").assertIsDisplayed()
         composeRule.onNodeWithTag("split_task_button").performClick()
         assertEquals("t1", splitId)
@@ -389,5 +390,180 @@ class TasksScreenSmokeTest {
         // is nothing to split it into.
         renderDetailSheet(detailTask(parentTaskId = "parent-1")) {}
         composeRule.onNodeWithTag("split_task_button").assertDoesNotExist()
+    }
+
+    // ---- Phase 3 (issue 2) — the Task Details sheet, prototype shape ----
+
+    private fun renderDetailSheetCapturing(
+        task: TaskEntity,
+        subtasks: List<TaskEntity> = emptyList(),
+        onUpdateTask: (TaskEntity) -> Unit = {},
+        onDeleteTask: (TaskEntity) -> Unit = {},
+        onToggleSubtask: (TaskEntity) -> Unit = {},
+        onDismiss: () -> Unit = {}
+    ) {
+        composeRule.setContent {
+            TaskDetailSheet(
+                detail = TaskDetailState(task = task, subtasks = subtasks),
+                allTags = emptyList(),
+                allProjects = emptyList(),
+                onUpdateTask = onUpdateTask,
+                onDeleteTask = onDeleteTask,
+                onSetTags = { _, _ -> },
+                onCreateTag = { _, _ -> },
+                onDeleteTag = {},
+                onRenameTag = { _, _ -> },
+                onCreateProject = { _, _ -> },
+                onDeleteProject = {},
+                onRenameProject = { _, _ -> },
+                onAddSubtask = { _, _ -> },
+                onToggleSubtask = onToggleSubtask,
+                onDeleteSubtask = {},
+                onDismiss = onDismiss
+            )
+        }
+    }
+
+    @Test
+    fun `detail sheet header shows title, priority dot, meta and close`() {
+        renderDetailSheet(detailTask()) {}
+        composeRule.onNodeWithTag("task_detail_title").assertIsDisplayed()
+        composeRule.onNodeWithText("Plan Diwali party").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_priority_dot").assertExists()
+        // Medium priority, no project: the meta is just the priority.
+        composeRule.onNodeWithText("Medium priority").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_close").assertExists()
+        // The old "Task details" header text is gone.
+        composeRule.onNodeWithText("Task details").assertDoesNotExist()
+    }
+
+    @Test
+    fun `detail sheet kv rows show Due, Estimate, Status and Repeat`() {
+        renderDetailSheet(detailTask()) {}
+        // Item 1 is the kv block: Due / Estimate / Status / Repeat.
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(1)
+        composeRule.onNodeWithText("Due").assertIsDisplayed()
+        composeRule.onNodeWithText("Estimate").assertIsDisplayed()
+        composeRule.onNodeWithText("Status").assertIsDisplayed()
+        composeRule.onNodeWithText("To do").assertIsDisplayed()
+        composeRule.onNodeWithText("Repeat").assertIsDisplayed()
+        composeRule.onNodeWithText("Does not repeat").assertIsDisplayed()
+        // The estimate editor is collapsed until its kv row is tapped.
+        composeRule.onNodeWithText("15 min").assertDoesNotExist()
+    }
+
+    @Test
+    fun `detail sheet Mark done toggles status and leaves subtasks alone`() {
+        val updates = mutableListOf<TaskEntity>()
+        var toggles = 0
+        val sub = TaskEntity(
+            id = "s1", userId = "u1", title = "Buy candles", parentTaskId = "t1"
+        )
+        renderDetailSheetCapturing(
+            detailTask(),
+            subtasks = listOf(sub),
+            onUpdateTask = { updates.add(it) },
+            onToggleSubtask = { toggles++ }
+        )
+        composeRule.onNodeWithText("Mark done").assertIsDisplayed()
+        composeRule.onNodeWithText("Mark done").performClick()
+        assertEquals(TaskStatus.DONE, updates.last().status)
+        assertEquals(0, toggles)
+        // Re-render with the done task: the label flips to
+        // "Mark not done" and the subtask is still there, unticked.
+        renderDetailSheetCapturing(
+            detailTask().copy(status = TaskStatus.DONE, isCompleted = true),
+            subtasks = listOf(sub)
+        )
+        composeRule.onNodeWithText("Mark not done").assertIsDisplayed()
+        composeRule.onNodeWithText("Buy candles").assertIsDisplayed()
+    }
+
+    @Test
+    fun `detail sheet title tap edits and Save changes persists it`() {
+        val updates = mutableListOf<TaskEntity>()
+        var dismissed = false
+        renderDetailSheetCapturing(
+            detailTask(),
+            onUpdateTask = { updates.add(it) },
+            onDismiss = { dismissed = true }
+        )
+        composeRule.onNodeWithTag("task_detail_title").performClick()
+        composeRule.onNodeWithTag("task_detail_title_field").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_title_field").performTextClearance()
+        composeRule.onNodeWithTag("task_detail_title_field")
+            .performTextInput("Plan Diwali dinner")
+        // Save changes is item 10 — below the fold, so scroll to it.
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(10)
+        composeRule.onNodeWithTag("save_changes_button").performClick()
+        assertEquals("Plan Diwali dinner", updates.last().title)
+        assertEquals(true, dismissed)
+    }
+
+    @Test
+    fun `detail sheet reminder summary opens the reminder sheet`() {
+        renderDetailSheet(detailTask()) {}
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(9)
+        composeRule.onNodeWithTag("reminder_summary_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("reminder_summary_button").performClick()
+        composeRule.waitForIdle()
+        // The reminder sheet carries the timing chips + Save reminder.
+        composeRule.onNodeWithText("2 hours before").assertExists()
+        composeRule.onNodeWithTag("reminder_sheet_save").assertExists()
+    }
+
+    @Test
+    fun `detail sheet subtask progress bar and empty state render`() {
+        renderDetailSheetCapturing(detailTask())
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("subtask_progress_bar").assertExists()
+        composeRule.onNodeWithText("0 of 0 done").assertExists()
+        composeRule.onNodeWithText(
+            "No subtasks yet — add one below. Subtasks are one level deep."
+        ).assertExists()
+        composeRule.onNodeWithText(
+            "Completing the task itself does not auto-complete its " +
+                "subtasks — each one is ticked on its own."
+        ).assertExists()
+        composeRule.onNodeWithTag("subtask_add_button").assertExists()
+    }
+
+    @Test
+    fun `detail sheet subtask count shows done of total`() {
+        val subs = listOf(
+            TaskEntity(
+                id = "s1", userId = "u1", title = "Buy candles",
+                parentTaskId = "t1", status = TaskStatus.DONE, isCompleted = true
+            ),
+            TaskEntity(
+                id = "s2", userId = "u1", title = "Send invites", parentTaskId = "t1"
+            )
+        )
+        renderDetailSheetCapturing(detailTask(), subtasks = subs)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithText("1 of 2 done").assertExists()
+        composeRule.onNodeWithText("Buy candles").assertExists()
+        composeRule.onNodeWithText("Send invites").assertExists()
+    }
+
+    @Test
+    fun `detail sheet sections follow the prototype order`() {
+        renderDetailSheet(detailTask()) {}
+        composeRule.waitForIdle()
+        // 1 kv block, 6 Subtasks, 7 Notes, 8 Attachments, 9 Reminder.
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(1)
+        composeRule.onNodeWithText("Due").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithText("Subtasks").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
+        composeRule.onNodeWithText("Notes").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
+        composeRule.onNodeWithText("Attachments").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(9)
+        composeRule.onNodeWithText("Reminder").assertIsDisplayed()
     }
 }
