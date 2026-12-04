@@ -4,7 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -460,12 +460,30 @@ class TasksScreenSmokeTest {
         val sub = TaskEntity(
             id = "s1", userId = "u1", title = "Buy candles", parentTaskId = "t1"
         )
-        renderDetailSheetCapturing(
-            detailTask(),
-            subtasks = listOf(sub),
-            onUpdateTask = { updates.add(it) },
-            onToggleSubtask = { toggles++ }
-        )
+        // State-driven task so the test can flip it to DONE without a
+        // second setContent (createComposeRule forbids calling setContent
+        // twice in one test).
+        val taskState = mutableStateOf(detailTask())
+        composeRule.setContent {
+            TaskDetailSheet(
+                detail = TaskDetailState(task = taskState.value, subtasks = listOf(sub)),
+                allTags = emptyList(),
+                allProjects = emptyList(),
+                onUpdateTask = { updates.add(it) },
+                onDeleteTask = {},
+                onSetTags = { _, _ -> },
+                onCreateTag = { _, _ -> },
+                onDeleteTag = {},
+                onRenameTag = { _, _ -> },
+                onCreateProject = { _, _ -> },
+                onDeleteProject = {},
+                onRenameProject = { _, _ -> },
+                onAddSubtask = { _, _ -> },
+                onToggleSubtask = { toggles++ },
+                onDeleteSubtask = {},
+                onDismiss = {}
+            )
+        }
         // "Mark done" is item 10 (buttons) — below the fold, so scroll
         // to it first (the below-fold click never lands otherwise).
         composeRule.waitForIdle()
@@ -474,12 +492,11 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithText("Mark done").performClick()
         assertEquals(TaskStatus.DONE, updates.last().status)
         assertEquals(0, toggles)
-        // Re-render with the done task: the label flips to
+        // Flip the task to DONE through state: the label becomes
         // "Mark not done" and the subtask is still there, unticked.
-        renderDetailSheetCapturing(
-            detailTask().copy(status = TaskStatus.DONE, isCompleted = true),
-            subtasks = listOf(sub)
-        )
+        composeRule.runOnIdle {
+            taskState.value = detailTask().copy(status = TaskStatus.DONE, isCompleted = true)
+        }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
         composeRule.onNodeWithText("Buy candles").assertIsDisplayed()
