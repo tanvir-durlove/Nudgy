@@ -199,6 +199,25 @@ class BrainDumpSplitterTest {
         )
     }
 
+    // Precomposed Bengali — what a keyboard/STT emits on a device:
+    // ড় is U+09DC and য় is U+09DF. The source pipeline writes both
+    // decomposed (base + nukta), so these tests pin the \u escapes
+    // in the splitter, not the decomposed spellings: a decomposed
+    // literal would compile but never match real input.
+    @Test
+    fun `precomposed drr verb splits repeated items`() {
+        val pieces = BrainDumpSplitter.split("বই প\u09DCো, খাতা প\u09DCো")
+        assertEquals(2, pieces.size)
+    }
+
+    @Test
+    fun `precomposed yya place passes the shared verb rule`() {
+        val pieces = BrainDumpSplitter.split("আমার আজকে বাসা\u09DF, স্কুলে যেতে হবে")
+        assertEquals(2, pieces.size)
+        assertTrue(pieces[0].contains("বাসা"))
+        assertTrue(pieces[1].contains("স্কুলে"))
+    }
+
     // The guard, unchanged: a plain object list is ONE task — the
     // items are not places or people, and no side has a task verb.
     @Test

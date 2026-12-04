@@ -134,7 +134,7 @@ object BrainDumpSplitter {
         if (pieces.size < 2) return pieces
         val times = (EN_TIME_TOKEN.findAll(segment).map { it.value } +
             BN_TIME_TOKEN.findAll(segment).map { it.value })
-            .map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+            .map { it.trim() }.filter { it.isNotEmpty() }.distinct().toList()
         if (times.size != 1) return pieces
         val shared = times.single()
         return pieces.map { piece ->
@@ -167,7 +167,7 @@ object BrainDumpSplitter {
         "কল", "ফোন", "মেসেজ", "করো", "করব", "করবো", "করতে", "করুন",
         "করবেন", "করিস", "কিনো", "কিনব", "কিনতে", "কিন", "আনো", "আনব",
         "যাও", "যাবো", "যাব", "দেখা", "দাও", "দেবো", "পাঠাও", "লিখো",
-        "লিখব", "পড়ো", "পড়ব", "শেষ", "জমা", "বুক", "নাও", "খাও",
+        "লিখব", "প\u09DCো", "প\u09A1\u09BCো", "প\u09DCব", "প\u09A1\u09BCব", "শেষ", "জমা", "বুক", "নাও", "খাও",
         "উঠো", "বের", "আসো", "রাখো", "সেট", "তৈরি", "অ্যাড", "মনে",
         "ডাকো", "বলো", "শোনো", "ধোও", "রান্না", "পরিষ্কার", "গোছাও",
         "চেক", "অর্ডার", "কর"
@@ -239,7 +239,13 @@ object BrainDumpSplitter {
      *  enough — multi-word places ("মায়ের বাসায়") end the same way. */
     private fun isBengaliPlace(item: String): Boolean {
         val last = item.split(Regex("\\s+")).lastOrNull() ?: return false
-        return last.endsWith("তে") || last.lastOrNull() in setOf('ে', 'য়', 'এ')
+        // Written with \u escapes on purpose: the source pipeline
+        // emits য় (U+09DF) decomposed (য + nukta), which a char
+        // literal cannot hold and a plain literal would not match on
+        // a device (keyboards/STT emit the precomposed U+09DF).
+        // "তে" ends in ে (U+09C7), so it needs no separate check.
+        return last.endsWith("\u09C7") || last.endsWith("\u09DF") ||
+            last.endsWith("\u09AF\u09BC") || last.endsWith("\u098F")
     }
 
     /**
