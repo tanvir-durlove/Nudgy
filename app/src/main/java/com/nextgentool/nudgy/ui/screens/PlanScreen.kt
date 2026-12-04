@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -209,7 +210,7 @@ fun PlanScreen(
                 enabled = uiState.pickedRows.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colorResource(R.color.nudgy_teal),
-                    contentColor = colorResource(R.color.nudgy_cream)
+                    contentColor = Color.White
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -221,7 +222,7 @@ fun PlanScreen(
                     contentDescription = null
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(R.string.plan_start))
+                Text(text = stringResource(R.string.plan_start), color = Color.White)
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(

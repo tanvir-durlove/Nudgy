@@ -38,6 +38,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -484,13 +485,13 @@ private fun TealButton(text: String, onClick: () -> Unit, modifier: Modifier = M
         onClick = onClick,
         colors = ButtonDefaults.buttonColors(
             containerColor = colorResource(R.color.nudgy_teal),
-            contentColor = colorResource(R.color.nudgy_cream)
+            contentColor = Color.White
         ),
         shape = RoundedCornerShape(999.dp),
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
         modifier = modifier.defaultMinSize(minWidth = 118.dp, minHeight = 44.dp)
     ) {
-        Text(text = text)
+        Text(text = text, color = Color.White)
     }
 }
 

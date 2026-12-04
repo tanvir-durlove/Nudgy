@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.assertIsDisplayed
@@ -490,6 +491,14 @@ class TasksScreenSmokeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(10)
         composeRule.onNodeWithText("Mark done").assertIsDisplayed()
+        // Phase 3 (issue 3) — the teal pill's text is white (the
+        // labelLarge trap: Button contentColor never reaches Text).
+        val markDoneColors = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Mark done", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                it(markDoneColors)
+            }
+        assertEquals(Color.White, markDoneColors.first().layoutInput.style.color)
         composeRule.onNodeWithText("Mark done").performClick()
         assertEquals(TaskStatus.DONE, updates.last().status)
         assertEquals(0, toggles)

@@ -9,7 +9,6 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -110,6 +110,8 @@ import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
 import com.nextgentool.nudgy.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.launch
 import com.nextgentool.nudgy.ui.viewmodel.ShareIntentViewModel
+import com.nextgentool.nudgy.ui.components.NudgyToast
+import com.nextgentool.nudgy.ui.components.NudgyToastHost
 import com.nextgentool.nudgy.ui.components.NudgyTopBar
 
 /**
@@ -252,10 +254,16 @@ fun NudgyApp(
                 }
             }
         ) { innerPadding ->
-            NudgyNavHost(
-                navController,
-                Modifier.padding(innerPadding),
-                chatViewModel = chatViewModel,
+            // Phase 3 (issue 3) — the shared in-app toast host sits
+            // in a Box over the NavHost content, so a toast floats
+            // just above the bottom nav on every route. The Box
+            // takes the Scaffold's inner padding (the toast never
+            // covers the nav) and the NavHost fills it as before.
+            Box(modifier = Modifier.padding(innerPadding)) {
+                NudgyNavHost(
+                    navController,
+                    Modifier.fillMaxSize(),
+                    chatViewModel = chatViewModel,
                 pendingDateLink = pendingDateLink,
                 onDateLinkConsumed = { shareViewModel.consumeDateLink() },
                 pendingInsertEvent = pendingInsertEvent,
@@ -275,7 +283,13 @@ fun NudgyApp(
                 // Sprint 6-3 — the Settings row opens the tutorial
                 // re-view (no sample offer, no re-seed).
                 onShowOnboardingClick = { showOnboarding = true }
-            )
+                )
+                NudgyToastHost(
+                    modifier = Modifier
+                        .align(Alignment.BottomCenter)
+                        .padding(bottom = 16.dp)
+                )
+            }
         }
         // Sprint 3-1 — Quick Chat sheet over the current tab.
         if (quickChatOpen) {
@@ -774,7 +788,7 @@ fun NudgyNavHost(
                         is GroupTaskError.Coded -> context.getString(groupErrorStringRes(error.error))
                         is GroupTaskError.Raw -> error.message
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    NudgyToast.show(message, long = true)
                 }
             }
             // Sprint 5 fix round — the Groups "Sign in" button was dead
@@ -897,7 +911,7 @@ fun NudgyNavHost(
             val context = LocalContext.current
             LaunchedEffect(viewModel) {
                 viewModel.settingsError.collect { message ->
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    NudgyToast.show(message, long = true)
                 }
             }
             // The Activity + scope the Credential Manager flow needs
@@ -926,12 +940,11 @@ fun NudgyNavHost(
                 val uri = result.data?.data ?: return@rememberLauncherForActivityResult
                 dataScope.launch {
                     val ok = viewModel.exportToUri(context, uri)
-                    Toast.makeText(
-                        context,
+                    NudgyToast.show(
                         if (ok) context.getString(R.string.settings_export_done)
                         else context.getString(R.string.settings_export_failed),
-                        Toast.LENGTH_LONG
-                    ).show()
+                        long = true
+                    )
                 }
             }
             val restoreLauncher = rememberLauncherForActivityResult(
@@ -951,7 +964,7 @@ fun NudgyNavHost(
                         DataRestorer.RestoreOutcome.ReadFailed ->
                             context.getString(R.string.settings_restore_failed)
                     }
-                    Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+                    NudgyToast.show(message, long = true)
                 }
             }
             SettingsShell(
@@ -1041,11 +1054,10 @@ fun NudgyNavHost(
                     } else {
                         val activity = context as? FragmentActivity
                         if (activity == null || !AppLockPrompt.canAuthenticate(activity)) {
-                            Toast.makeText(
-                                context,
+                            NudgyToast.show(
                                 context.getString(R.string.settings_app_lock_unavailable),
-                                Toast.LENGTH_LONG
-                            ).show()
+                                long = true
+                            )
                         } else {
                             AppLockPrompt.show(activity, onSuccess = {
                                 viewModel.setAppLockEnabled(true)

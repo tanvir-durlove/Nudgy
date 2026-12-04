@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertCountEquals
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -294,6 +296,14 @@ class TodayScreenS12Test {
             .assertIsDisplayed()
         composeRule.onNodeWithText("Move to today").assertIsDisplayed()
         composeRule.onNodeWithText("Choose in Plan").assertIsDisplayed()
+        // Phase 3 (issue 3) — the teal "Move to today" pill's text
+        // is white (same labelLarge trap as the hero pills).
+        val moveColors = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Move to today", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                it(moveColors)
+            }
+        assertEquals(Color.White, moveColors.first().layoutInput.style.color)
         // "Dismiss" is only assertExists: on a 360 dp screen it sits
         // partly past the buttons row's right edge (see the class KDoc).
         composeRule.onNodeWithText("Dismiss").assertExists()

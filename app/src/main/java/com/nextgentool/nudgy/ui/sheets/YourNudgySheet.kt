@@ -4,7 +4,6 @@ import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
-import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
@@ -75,6 +74,7 @@ import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
 import com.nextgentool.nudgy.ui.components.NudgyInsightCard
+import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyAvatarGold
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
@@ -211,7 +211,7 @@ fun YourNudgySheet(
                                                 activity = activity,
                                                 scope = scope,
                                                 onSuccess = {
-                                                    Toast.makeText(context, "Signed in with Google", Toast.LENGTH_SHORT).show()
+                                                    NudgyToast.show("Signed in with Google")
                                                 }
                                             )
                                         }
@@ -234,10 +234,10 @@ fun YourNudgySheet(
                                         activity = activity,
                                         scope = scope,
                                         onSuccess = {
-                                            Toast.makeText(context, "Signed in with Google", Toast.LENGTH_SHORT).show()
+                                            NudgyToast.show("Signed in with Google")
                                         },
                                         onError = { error ->
-                                            Toast.makeText(context, error, Toast.LENGTH_SHORT).show()
+                                            NudgyToast.show(error)
                                         }
                                     )
                                 }
@@ -595,7 +595,7 @@ fun YourNudgySheet(
                             // no-op). Surface the message and keep the
                             // sheet open so the user can retry.
                             onError = { error ->
-                                Toast.makeText(context, error, Toast.LENGTH_LONG).show()
+                                NudgyToast.show(error, long = true)
                             }
                         )
                     },
@@ -650,10 +650,10 @@ fun YourNudgySheet(
                         val trimmed = customApiKeyInput.trim()
                         if (trimmed.isNotBlank()) {
                             settingsPrefs.edit().putString("custom_gemini_api_key", trimmed).apply()
-                            Toast.makeText(context, "Custom Gemini API Key saved!", Toast.LENGTH_SHORT).show()
+                            NudgyToast.show("Custom Gemini API Key saved!")
                         } else {
                             settingsPrefs.edit().remove("custom_gemini_api_key").apply()
-                            Toast.makeText(context, "Using Nudgy's built-in AI", Toast.LENGTH_SHORT).show()
+                            NudgyToast.show("Using Nudgy's built-in AI")
                         }
                         showApiKeyDialog = false
                     },
@@ -667,7 +667,7 @@ fun YourNudgySheet(
                     onClick = {
                         customApiKeyInput = ""
                         settingsPrefs.edit().remove("custom_gemini_api_key").apply()
-                        Toast.makeText(context, "Using Nudgy's built-in AI", Toast.LENGTH_SHORT).show()
+                        NudgyToast.show("Using Nudgy's built-in AI")
                         showApiKeyDialog = false
                     }
                 ) {

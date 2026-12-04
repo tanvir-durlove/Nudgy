@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -10,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -34,6 +36,7 @@ import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -144,6 +147,24 @@ class TodayScreenS7Test {
         return node.config[SemanticsProperties.Text].toString()
     }
 
+    /**
+     * The resolved text colour of the node with this text, read
+     * through its GetTextLayoutResult semantics action (the
+     * strikethrough check's pattern in TasksScreenSmokeTest). The
+     * colour lives on the Text itself: Type.kt bakes a dark colour
+     * into labelLarge, so a Button's contentColor alone never
+     * reaches it — this is the only way to assert the pill's text
+     * colour in a unit test.
+     */
+    private fun textColor(text: String): Color {
+        val results = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText(text, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                it(results)
+            }
+        return results.first().layoutInput.style.color
+    }
+
     /** Monday 00:00 local of the current week (S15 smoke test). */
     private fun mondayOfThisWeek(): Long {
         val cal = Calendar.getInstance()
@@ -208,6 +229,19 @@ class TodayScreenS7Test {
             "Two minutes now saves the evening scramble. Your draft is ready.",
             useUnmergedTree = true
         ).assertExists()
+    }
+
+    /**
+     * Phase 3 (issue 3) — the hero pills' text colours. The teal
+     * "Plan my day" pill reads white; the outline "Focus" pill
+     * reads ink on its white background.
+     */
+    @Test
+    fun `hero pills — Plan my day text is white, Focus text is ink`() {
+        setTodayContent()
+
+        assertEquals(Color.White, textColor("Plan my day"))
+        assertEquals(Color(0xFF111827), textColor("Focus"))
     }
 
     @Test
