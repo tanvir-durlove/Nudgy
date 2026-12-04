@@ -137,4 +137,102 @@ class BrainDumpSplitterTest {
             BrainDumpSplitter.split("বাজার করো আর তাসনিমকে ৩টায় কল করো")
         )
     }
+
+    // Chat fix (2026-12-03) — repeated verb-led items split at
+    // commas, even with no time anywhere: each side IS a task.
+    @Test
+    fun `repeated call verbs split into three tasks`() {
+        assertEquals(
+            listOf("Call Tasnim", "Call Mom", "Call Rahul"),
+            BrainDumpSplitter.split("Call Tasnim, Call Mom, Call Rahul")
+        )
+    }
+
+    @Test
+    fun `bengali repeated call verbs split into two tasks`() {
+        assertEquals(
+            listOf("তাসনিমকে কল করো", "মাকে কল করো"),
+            BrainDumpSplitter.split("তাসনিমকে কল করো, মাকে কল করো")
+        )
+    }
+
+    @Test
+    fun `different verbs on both sides still split`() {
+        assertEquals(
+            listOf("buy milk", "call mom"),
+            BrainDumpSplitter.split("buy milk, call mom")
+        )
+    }
+
+    @Test
+    fun `one time at the end of a verb list applies to every piece`() {
+        assertEquals(
+            listOf("Call Tasnim at 11pm", "Call Mom at 11pm", "Call Rahul at 11pm"),
+            BrainDumpSplitter.split("Call Tasnim, Call Mom, Call Rahul at 11pm")
+        )
+    }
+
+    @Test
+    fun `per piece times stay with their own piece`() {
+        assertEquals(
+            listOf("call Tasnim at 5", "call Mom at 6"),
+            BrainDumpSplitter.split("call Tasnim at 5, call Mom at 6")
+        )
+    }
+
+    // Chat fix (2026-12-03) — shared-verb list, Bengali verb last:
+    // one go-verb governs three places; the verb and the shared
+    // time ("আজকে") are distributed to every piece.
+    @Test
+    fun `bengali shared go verb splits three places`() {
+        assertEquals(
+            listOf("আজকে স্কুলে যেতে হবে", "আজকে কলেজে যেতে হবে", "আজকে মসজিদে যেতে হবে"),
+            BrainDumpSplitter.split("আমার আজকে স্কুলে, কলেজে, মসজিদে যেতে হবে")
+        )
+    }
+
+    @Test
+    fun `english shared go verb splits three places`() {
+        assertEquals(
+            listOf("go to school today", "go to college today", "go to mosque today"),
+            BrainDumpSplitter.split("I need to go to school, college, and mosque today")
+        )
+    }
+
+    // Precomposed Bengali — what a keyboard/STT emits on a device:
+    // ড় is U+09DC and য় is U+09DF. The source pipeline writes both
+    // decomposed (base + nukta), so these tests pin the \u escapes
+    // in the splitter, not the decomposed spellings: a decomposed
+    // literal would compile but never match real input.
+    @Test
+    fun `precomposed drr verb splits repeated items`() {
+        val pieces = BrainDumpSplitter.split("বই প\u09DCো, খাতা প\u09DCো")
+        assertEquals(2, pieces.size)
+    }
+
+    @Test
+    fun `precomposed yya place passes the shared verb rule`() {
+        val pieces = BrainDumpSplitter.split("আমার আজকে বাসা\u09DF, স্কুলে যেতে হবে")
+        assertEquals(2, pieces.size)
+        assertTrue(pieces[0].contains("বাসা"))
+        assertTrue(pieces[1].contains("স্কুলে"))
+    }
+
+    // The guard, unchanged: a plain object list is ONE task — the
+    // items are not places or people, and no side has a task verb.
+    @Test
+    fun `object list stays one piece`() {
+        assertEquals(
+            listOf("buy milk, bread, butter"),
+            BrainDumpSplitter.split("buy milk, bread, butter")
+        )
+    }
+
+    @Test
+    fun `single item stays one piece`() {
+        assertEquals(
+            listOf("Call Tasnim"),
+            BrainDumpSplitter.split("Call Tasnim")
+        )
+    }
 }

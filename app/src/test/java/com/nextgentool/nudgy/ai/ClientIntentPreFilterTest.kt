@@ -573,4 +573,44 @@ class ClientIntentPreFilterTest {
         assertEquals(1, created.size)
         assertTrue(created.single().title.contains("বাজার"))
     }
+
+    // ---- Chat fix (2026-12-03) — per-piece parsing for the typed
+    // multi-item split. Each split piece parses on its own, exactly
+    // as if the user had typed it alone.
+
+    @Test
+    fun `single call piece drafts HIGH with reminder at due and plus two hour default`() = runTest {
+        val before = System.currentTimeMillis()
+        val result = preFilter.tryHandle("test-user", "Call Tasnim", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals("Call Tasnim", draft.title)
+        assertEquals(com.nextgentool.nudgy.data.model.Priority.HIGH, draft.priority)
+        assertTrue(draft.reminderAtDue)
+        // No time in the piece: the TASK default (now + 2h, minute 0).
+        val expectedHour = Calendar.getInstance().apply { timeInMillis = before; add(Calendar.HOUR_OF_DAY, 2) }
+            .get(Calendar.HOUR_OF_DAY)
+        assertEquals(expectedHour, hourOf(draft.startEpochMillis))
+        assertEquals(0, Calendar.getInstance().apply { timeInMillis = draft.startEpochMillis }.get(Calendar.MINUTE))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `bengali go-to piece drafts with the place in the title`() = runTest {
+        val result = preFilter.tryHandle("test-user", "আজকে স্কুলে যেতে হবে", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertTrue(draft.title.contains("স্কুলে"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `call piece with its own time keeps that time`() = runTest {
+        val result = preFilter.tryHandle("test-user", "call Tasnim at 5pm", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(17, hourOf(draft.startEpochMillis))
+    }
 }

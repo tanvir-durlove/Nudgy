@@ -62,6 +62,18 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
     /** False until the S6-3 tutorial is shown once. */
     val hasSeenOnboarding: StateFlow<Boolean> = _hasSeenOnboarding.asStateFlow()
 
+    private val _hasSeenChatTip = MutableStateFlow(
+        prefs.getBoolean(KEY_HAS_SEEN_CHAT_TIP, false)
+    )
+
+    /**
+     * Chat fix (2026-12-03) — the Chat Tip bubble is a one-time
+     * onboarding hint: false until the Tip has been shown once on
+     * the Chat screen, then true forever (a reinstall / data-clear
+     * resets it, so a fresh install sees the Tip once again).
+     */
+    val hasSeenChatTip: StateFlow<Boolean> = _hasSeenChatTip.asStateFlow()
+
     private val _morningBriefEnabled = MutableStateFlow(
         prefs.getBoolean(KEY_MORNING_BRIEF, true)
     )
@@ -169,11 +181,18 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean(KEY_HAS_SEEN_ONBOARDING, seen).apply()
     }
 
+    fun setHasSeenChatTip(seen: Boolean) {
+        if (seen == _hasSeenChatTip.value) return
+        _hasSeenChatTip.value = seen
+        prefs.edit().putBoolean(KEY_HAS_SEEN_CHAT_TIP, seen).apply()
+    }
+
     companion object {
         const val PREFS_NAME = "nudgy_settings"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
         const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
+        const val KEY_HAS_SEEN_CHAT_TIP = "has_seen_chat_tip"
         const val KEY_MORNING_BRIEF = "morning_brief_enabled"
         const val KEY_SOUND_ENABLED = "sound_enabled"
         const val KEY_TASK_REMINDERS = "task_reminders_enabled"

@@ -34,6 +34,7 @@ import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.endOfDayMillis
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.usecase.PlanDayUseCase
+import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.ui.screens.ChatActionType
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import kotlinx.coroutines.Dispatchers
@@ -315,7 +316,8 @@ class ChatViewModelTest {
         LlmConfigProvider { config },
         fakeRewarded,
         PlanDayUseCase(),
-        fakeAuth
+        fakeAuth,
+        SettingsPreferences.from(context)
     ).also { viewModelStore.put("chat", it) }
 
     private fun setByokKey() {
@@ -919,6 +921,247 @@ class ChatViewModelTest {
             // for the next typed message to trip over.
             assertFalse(preFilter.hasPendingClarification())
             assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    // ==================== Chat fix (2026-12-03) — typed multi-item
+    // split ====================
+    //
+    // A typed message that splits into several pieces shows ONE
+    // combined preview card (the brain-dump card, headed "Split"):
+    // one task per piece, Confirm-all saves them all, per-item
+    // remove / Edit work before confirming, and nothing reaches the
+    // DB before Confirm. A single piece keeps the single-draft path.
+
+    /** Drives a typed multi-item send and waits for the preview. */
+    private suspend fun typedMultiSend(viewModel: ChatViewModel, text: String) {
+        viewModel.messages.first { it.size == 1 } // welcome seeded
+        viewModel.sendMessage(text)
+        viewModel.messages.first { it.size == 3 }
+    }
+
+    @Test
+    fun `typed three calls split into three drafts with the same default time`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            val before = System.currentTimeMillis()
+            typedMultiSend(viewModel, "Call Tasnim, Call Mom, Call Rahul")
+            val drafts = viewModel.pendingBrainDumpDrafts.value
+            assertEquals(3, drafts.size)
+            assertTrue(viewModel.pendingBrainDumpIsTypedSplit.value)
+            assertNull(viewModel.pendingDraft.value)
+            assertEquals(ChatActionType.DRAFT_PREVIEW, viewModel.messages.value[2].actionType)
+            assertTrue(viewModel.messages.value[2].text.contains("I split that into 3 tasks"))
+            assertTrue(drafts.any { it.title == "Call Tasnim" })
+            assertTrue(drafts.any { it.title == "Call Mom" })
+            assertTrue(drafts.any { it.title == "Call Rahul" })
+            // No time in the message: every piece gets the TASK
+            // default (now + 2h, minute 0).
+            val expectedHour = Calendar.getInstance().apply { timeInMillis = before; add(Calendar.HOUR_OF_DAY, 2) }
+                .get(Calendar.HOUR_OF_DAY)
+            assertTrue(drafts.all { hourOf(it.startEpochMillis) == expectedHour })
+            assertTrue(drafts.all { it.priority == Priority.HIGH })
+            assertTrue(drafts.all { it.reminderAtDue })
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed multi split confirm-all creates every task`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            typedMultiSend(viewModel, "Call Tasnim, Call Mom, Call Rahul")
+            viewModel.confirmBrainDump()
+            val afterConfirm = viewModel.messages.first { it.size == 4 }
+            assertTrue(afterConfirm[3].text.contains("Done — created 3:"))
+            val tasks = taskRepository.getAllTasksOnce(userId)
+            assertEquals(3, tasks.size)
+            assertTrue(tasks.any { it.title == "Call Tasnim" })
+            assertTrue(tasks.any { it.title == "Call Mom" })
+            assertTrue(tasks.any { it.title == "Call Rahul" })
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed multi split discard creates nothing`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            typedMultiSend(viewModel, "Call Tasnim, Call Mom, Call Rahul")
+            viewModel.discardBrainDump()
+            val afterDiscard = viewModel.messages.first { it.size == 4 }
+            assertTrue(afterDiscard[3].text.contains("nothing was created"))
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed multi split edit changes one draft before confirm`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            typedMultiSend(viewModel, "Call Tasnim, Call Mom, Call Rahul")
+            val drafts = viewModel.pendingBrainDumpDrafts.value
+            val momIndex = drafts.indexOfFirst { it.title == "Call Mom" }
+            assertTrue(momIndex >= 0)
+            val edited = drafts[momIndex].withStartTime(drafts[momIndex].startEpochMillis + 60 * 60 * 1000L)
+            viewModel.editBrainDumpDraft(momIndex, edited)
+            val after = viewModel.pendingBrainDumpDrafts.value
+            assertEquals(3, after.size)
+            assertEquals(edited.startEpochMillis, after[momIndex].startEpochMillis)
+            assertEquals(drafts[0].startEpochMillis, after[0].startEpochMillis)
+            assertEquals(drafts[2].startEpochMillis, after[2].startEpochMillis)
+            // Out-of-range edits are no-ops.
+            viewModel.editBrainDumpDraft(9, edited)
+            assertEquals(after, viewModel.pendingBrainDumpDrafts.value)
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed single item keeps the single draft path`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("Call Tasnim")
+            viewModel.messages.first { it.size == 3 }
+            assertNotNull(viewModel.pendingDraft.value)
+            assertEquals("Call Tasnim", viewModel.pendingDraft.value!!.title)
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+            assertFalse(viewModel.pendingBrainDumpIsTypedSplit.value)
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed object list stays one draft`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("buy milk, bread")
+            viewModel.messages.first { it.size == 3 }
+            assertNotNull(viewModel.pendingDraft.value)
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed bengali shared go verb splits three places`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            typedMultiSend(viewModel, "আমার আজকে স্কুলে, কলেজে, মসজিদে যেতে হবে")
+            val drafts = viewModel.pendingBrainDumpDrafts.value
+            assertEquals(3, drafts.size)
+            assertTrue(viewModel.pendingBrainDumpIsTypedSplit.value)
+            assertTrue(drafts.any { it.title.contains("স্কুলে") })
+            assertTrue(drafts.any { it.title.contains("কলেজে") })
+            assertTrue(drafts.any { it.title.contains("মসজিদে") })
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed multi split with per piece times keeps each time`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            typedMultiSend(viewModel, "call Tasnim at 5pm, call Mom at 6pm")
+            val drafts = viewModel.pendingBrainDumpDrafts.value
+            assertEquals(2, drafts.size)
+            assertTrue(drafts.any { it.title.contains("Tasnim", ignoreCase = true) && hourOf(it.startEpochMillis) == 17 })
+            assertTrue(drafts.any { it.title.contains("Mom", ignoreCase = true) && hourOf(it.startEpochMillis) == 18 })
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `new message abandons a pending typed split`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            typedMultiSend(viewModel, "Call Tasnim, Call Mom, Call Rahul")
+            assertEquals(3, viewModel.pendingBrainDumpDrafts.value.size)
+            viewModel.sendMessage("hello")
+            viewModel.messages.first { it.size == 5 }
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+            assertFalse(viewModel.pendingBrainDumpIsTypedSplit.value)
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `typed multi split bare hour stays unresolved while the other draft previews`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            typedMultiSend(viewModel, "call Tasnim at 5, buy milk")
+            val drafts = viewModel.pendingBrainDumpDrafts.value
+            assertEquals(1, drafts.size)
+            assertTrue(drafts.single().title.contains("buy milk", ignoreCase = true))
+            assertTrue(viewModel.messages.value[2].text.contains("still need"))
+            // The clarification was cleared before the next piece, so
+            // "buy milk" was parsed on its own — and nothing lingers
+            // for the next typed message to trip over (the voice-dump
+            // pattern: the bare-hour piece is noted in the preview,
+            // the user retypes it with a time).
+            assertFalse(preFilter.hasPendingClarification())
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    // Chat fix (2026-12-03) — the Tip flag flips once the screen
+    // reports the Tip shown.
+    @Test
+    fun `markChatTipShown persists the seen flag`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            assertFalse(viewModel.hasSeenChatTip.value)
+            viewModel.markChatTipShown()
+            assertTrue(viewModel.hasSeenChatTip.value)
+            assertTrue(SettingsPreferences.from(context).hasSeenChatTip.value)
         } finally {
             resetMainAfterDrain()
         }
