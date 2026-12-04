@@ -466,6 +466,10 @@ class TasksScreenSmokeTest {
             onUpdateTask = { updates.add(it) },
             onToggleSubtask = { toggles++ }
         )
+        // "Mark done" is item 10 (buttons) — below the fold, so scroll
+        // to it first (the below-fold click never lands otherwise).
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(10)
         composeRule.onNodeWithText("Mark done").assertIsDisplayed()
         composeRule.onNodeWithText("Mark done").performClick()
         assertEquals(TaskStatus.DONE, updates.last().status)
@@ -476,8 +480,11 @@ class TasksScreenSmokeTest {
             detailTask().copy(status = TaskStatus.DONE, isCompleted = true),
             subtasks = listOf(sub)
         )
-        composeRule.onNodeWithText("Mark not done").assertIsDisplayed()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
         composeRule.onNodeWithText("Buy candles").assertIsDisplayed()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(10)
+        composeRule.onNodeWithText("Mark not done").assertIsDisplayed()
     }
 
     @Test

@@ -295,7 +295,7 @@ class S15SmokeTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(1)
         composeRule.onNodeWithText("Estimate").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_estimate_value").performClick()
+        composeRule.onNodeWithTag("estimate_kv_row").performClick()
         composeRule.onNodeWithText("15 min").assertIsDisplayed()
         composeRule.onNodeWithText("30 min").assertIsDisplayed()
         composeRule.onNodeWithText("60 min").assertIsDisplayed()

@@ -873,6 +873,7 @@ internal fun KvRow(
     value: String,
     onClick: (() -> Unit)? = null,
     valueTestTag: String? = null,
+    rowTestTag: String? = null,
     trailing: @Composable RowScope.() -> Unit = {}
 ) {
     Column {
@@ -881,7 +882,8 @@ internal fun KvRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 9.dp)
-                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier),
+                .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
+                .then(if (rowTestTag != null) Modifier.testTag(rowTestTag) else Modifier),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
@@ -940,7 +942,8 @@ private fun EstimateSection(
             label = "Estimate",
             value = estimate?.let { formatMinutes(it) } ?: "—",
             onClick = if (enabled) ({ showEditor = !showEditor }) else null,
-            valueTestTag = "task_detail_estimate_value"
+            valueTestTag = "task_detail_estimate_value",
+            rowTestTag = "estimate_kv_row"
         )
         if (showEditor) {
             Column(
