@@ -96,6 +96,28 @@ class ReminderReceiverGateTest {
         return task.id
     }
 
+    /**
+     * Marks the task DONE directly through the DAO. The repository's
+     * completion paths would cancel the alarm, which would destroy the
+     * stale-alarm state these tests model (process death / restore) —
+     * and the DAO keeps isCompleted and status in sync (DONE ⇔ done),
+     * so the row stays consistent.
+     */
+    private fun completeTaskDirectly(userId: String, taskId: String) {
+        val now = System.currentTimeMillis()
+        runBlocking {
+            NudgyDatabase.getInstance(context).taskDao()
+                .setTaskCompletionForUser(userId, taskId, true, now, now)
+        }
+    }
+
+    /** Seeds a completed task (no reminder); optionally with a repeat interval. */
+    private fun seedCompletedTask(userId: String, title: String, repeatMinutes: Int? = null): String {
+        val taskId = seedTask(userId, title, repeatMinutes)
+        completeTaskDirectly(userId, taskId)
+        return taskId
+    }
+
     /** Polls until a notification with [title] appears, or false after 2s. */
     private fun awaitNotification(title: String): Boolean {
         val deadline = System.currentTimeMillis() + 2_000L
@@ -130,6 +152,16 @@ class ReminderReceiverGateTest {
             if (repeatAlarmTriggers(taskId).any { kotlin.math.abs(it - expectedTrigger) < 60_000L }) {
                 return true
             }
+            Thread.sleep(50)
+        }
+        return false
+    }
+
+    /** Polls until no repeat alarm for [taskId] remains, or false after 2s. */
+    private fun awaitNoRepeatAlarm(taskId: String): Boolean {
+        val deadline = System.currentTimeMillis() + 2_000L
+        while (System.currentTimeMillis() < deadline) {
+            if (repeatAlarmTriggers(taskId).isEmpty()) return true
             Thread.sleep(50)
         }
         return false
@@ -198,5 +230,56 @@ class ReminderReceiverGateTest {
         Thread.sleep(2_000L)
         assertFalse(postedTitles().contains("Gate OFF repeat task"))
         assertEquals(emptyList<Long>(), repeatAlarmTriggers(taskId))
+    }
+
+    // ------------------------------------------------------------ R2: completed tasks
+
+    @Test
+    fun `completed task posts no reminder`() {
+        val userId = "gate-completed-no-notify"
+        useUser(userId)
+        setPrefs(taskReminders = true, repeatUntilDone = true)
+        val taskId = seedCompletedTask(userId, "Gate completed task")
+        ReminderReceiver().onReceive(context, triggerIntent(taskId, "Gate completed task"))
+
+        // Same 2s window the OFF test waits out: "nothing posted" only
+        // means something once the receiver's IO coroutine has run.
+        Thread.sleep(2_000L)
+        assertFalse(postedTitles().contains("Gate completed task"))
+    }
+
+    @Test
+    fun `completed task schedules no repeat alarm`() {
+        val userId = "gate-completed-no-repeat"
+        useUser(userId)
+        setPrefs(taskReminders = true, repeatUntilDone = true)
+        val taskId = seedCompletedTask(userId, "Gate completed repeat task", repeatMinutes = 30)
+        ReminderReceiver().onReceive(context, triggerIntent(taskId, "Gate completed repeat task"))
+
+        Thread.sleep(1_500L)
+        assertFalse(postedTitles().contains("Gate completed repeat task"))
+        assertEquals(emptyList<Long>(), repeatAlarmTriggers(taskId))
+    }
+
+    @Test
+    fun `stale alarm for a completed task is cancelled on trigger`() {
+        val userId = "gate-completed-stale-cancel"
+        useUser(userId)
+        setPrefs(taskReminders = true, repeatUntilDone = true)
+        val taskId = seedCompletedTask(userId, "Gate stale task")
+        // The stale alarm itself: a future trigger that survived the
+        // completion (restore / race / crash between write and cancel).
+        val scheduled = ReminderManager(context).scheduleReminder(
+            taskId, "Gate stale task", System.currentTimeMillis() + 60 * 60 * 1000L
+        )
+        assertTrue(scheduled)
+        assertFalse(repeatAlarmTriggers(taskId).isEmpty())
+
+        ReminderReceiver().onReceive(context, triggerIntent(taskId, "Gate stale task"))
+
+        // The guard's defensive cancel runs on the receiver's IO
+        // coroutine — poll until the alarm is gone.
+        assertTrue(awaitNoRepeatAlarm(taskId))
+        assertFalse(postedTitles().contains("Gate stale task"))
     }
 }

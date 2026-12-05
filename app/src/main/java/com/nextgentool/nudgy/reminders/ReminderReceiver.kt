@@ -33,7 +33,22 @@ class ReminderReceiver : BroadcastReceiver() {
                 val pendingResult = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
                     try {
-                        if (isTaskVisibleToActiveUser(context, taskId)) {
+                        val task = getVisibleTask(context, taskId)
+                        if (task == null) {
+                            // Signed out, a different account is active,
+                            // or the task is gone: never surface another
+                            // account's reminder, and drop the stale alarm
+                            // so it cannot fire again.
+                            ReminderManager(context).cancelReminder(taskId)
+                        } else if (task.isCompleted) {
+                            // R2 — stale alarm (restore / race / crash
+                            // between the Room write and the cancel): a
+                            // done task never notifies and never repeats,
+                            // and any other in-flight alarm for it (same
+                            // request code) is dropped. Un-completing
+                            // re-schedules via toggleTaskCompletion.
+                            ReminderManager(context).cancelReminder(taskId)
+                        } else {
                             // Design fix 11 (SE-5) — the "Task reminders"
                             // toggle: OFF posts nothing and schedules no
                             // repeat (the fired alarm is already consumed,
@@ -47,11 +62,6 @@ class ReminderReceiver : BroadcastReceiver() {
                                 // read here stops the chain the moment it is done.
                                 scheduleNextRepeat(context, taskId, taskTitle)
                             }
-                        } else {
-                            // Signed out or a different account is active:
-                            // never surface another account's reminder, and
-                            // drop the stale alarm so it cannot fire again.
-                            ReminderManager(context).cancelReminder(taskId)
                         }
                     } catch (e: Exception) {
                         android.util.Log.w("ReminderReceiver", "Error showing reminder: ${e.message}")
@@ -212,13 +222,18 @@ class ReminderReceiver : BroadcastReceiver() {
 
     /**
      * A reminder may only be shown or acted on when its task belongs to the
-     * currently active account on this device.
+     * currently active account on this device. Returns the task when it is
+     * visible, null otherwise — a single Room read, reused by the TRIGGER
+     * branch (which also needs the row's isCompleted for the R2 guard).
      */
-    private suspend fun isTaskVisibleToActiveUser(context: Context, taskId: String): Boolean {
+    private suspend fun getVisibleTask(
+        context: Context,
+        taskId: String
+    ): com.nextgentool.nudgy.data.local.entity.TaskEntity? {
         val repository = com.nextgentool.nudgy.data.repository.TaskRepository(context)
-        val task = repository.getTaskById(taskId) ?: return false
+        val task = repository.getTaskById(taskId) ?: return null
         val activeUserId = AuthManager.getActiveUserId(context)
-        return activeUserId.isNotEmpty() && task.userId == activeUserId
+        return if (activeUserId.isNotEmpty() && task.userId == activeUserId) task else null
     }
 
     private fun showActionableNotification(
