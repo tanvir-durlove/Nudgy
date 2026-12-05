@@ -109,6 +109,16 @@ interface TaskDao {
     @Query("DELETE FROM tasks WHERE userId = :userId AND groupId = :groupId")
     suspend fun deleteTasksByGroupId(userId: String, groupId: String)
 
+    // S1 (security fix): sign-out clear must drop EVERY group row,
+    // regardless of which userId synced it — the userId-scoped
+    // deleteTasksByGroupId misses rows the previous account left behind
+    // (and purgeLocalGroup called with the new user's uid misses them too).
+    @Query("SELECT id FROM tasks WHERE groupId IS NOT NULL")
+    suspend fun getAllGroupTaskIds(): List<String>
+
+    @Query("DELETE FROM tasks WHERE groupId IS NOT NULL")
+    suspend fun deleteAllGroupTaskRows()
+
     @Query("SELECT * FROM tasks WHERE userId = :userId AND isCompleted = 1")
     suspend fun getCompletedTasksOnce(userId: String): List<TaskEntity>
 
@@ -258,6 +268,11 @@ interface CalendarDao {
 
     @Query("DELETE FROM calendar_events WHERE userId = :userId AND groupId = :groupId")
     suspend fun deleteEventsByGroupId(userId: String, groupId: String)
+
+    // S1 (security fix): same userId-neutral rule as TaskDao — every
+    // group event row goes on sign-out, whoever synced it.
+    @Query("DELETE FROM calendar_events WHERE groupId IS NOT NULL")
+    suspend fun deleteAllGroupEventRows()
 
     @Query("UPDATE calendar_events SET userId = :toUserId WHERE userId = :fromUserId")
     suspend fun reassignUser(fromUserId: String, toUserId: String)

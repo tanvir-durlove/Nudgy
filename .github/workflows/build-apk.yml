@@ -56,17 +56,30 @@ jobs:
             cp .env.example .env
           fi
 
+      # S6: the debug keystore used to be committed as debug.keystore.base64
+      # (public repo) — it now lives in the DEBUG_KEYSTORE_BASE64 GitHub
+      # secret (same pattern as RELEASE_KEYSTORE_BASE64 below), so the
+      # debug APK signature stays pinned without shipping the keystore
+      # in the repo. Fallback (no secret) still generates a fresh one.
       - name: Restore Debug Keystore
         run: |
           if [ ! -f debug.keystore ]; then
-            if [ -f debug.keystore.base64 ]; then
-              echo "Restoring debug.keystore from base64..."
-              base64 -d debug.keystore.base64 > debug.keystore
+            if [ -n "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" ]; then
+              echo "Restoring debug.keystore from GitHub secret..."
+              echo "${{ secrets.DEBUG_KEYSTORE_BASE64 }}" | base64 -d > debug.keystore
             else
               echo "Generating fallback debug keystore..."
               keytool -genkey -v -keystore debug.keystore -alias androiddebugkey -storepass android -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
             fi
           fi
+
+      # S6: prove the restored keystore is the pinned one — fingerprints
+      # are public identifiers (the pinned key's SHA-1/SHA-256 are in the
+      # PR body for matching against the Firebase console). No secret
+      # material is printed here.
+      - name: Print debug keystore fingerprints
+        run: |
+          keytool -list -v -keystore debug.keystore -storepass android -alias androiddebugkey | grep -E "SHA1:|SHA256:"
 
       - name: Grant Execute Permission to Gradlew
         run: chmod +x gradlew

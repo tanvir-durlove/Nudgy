@@ -6,9 +6,14 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.local.NudgyDatabase
+import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
 import com.nextgentool.nudgy.data.local.entity.GroupMemberEntity
+import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
+import com.nextgentool.nudgy.data.local.entity.SharedListEntity
+import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.work.GroupPollWorker
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.model.TaskStatus
@@ -219,6 +224,134 @@ class GroupRepositoryTest {
     fun `restoreGroupsFromMirror is a no-op with no mirrors`() = runTest {
         repo.restoreGroupsFromMirror("user-1")
         assertTrue(db.groupDao().getGroupIdsOnce().isEmpty())
+    }
+
+    // ---------------------------------------------------------------- sign-out clear (S1)
+
+    @Test
+    fun `signOutClear_removesGroupsAndMembers`() = runTest {
+        val group = createTestGroup()
+        seedMember(group.groupId, "user-2", "Bob")
+        // Group rows under TWO userIds: the userId-scoped deletes would
+        // miss the previous account's rows — the sign-out clear must not.
+        db.taskDao().insertTask(
+            TaskEntity(id = "t-1", userId = "user-1", title = "Homework", groupId = group.groupId)
+        )
+        db.taskDao().insertTask(
+            TaskEntity(id = "t-2", userId = "user-2", title = "Other member's task", groupId = group.groupId)
+        )
+        db.calendarDao().insertEvent(
+            CalendarEventEntity(id = "e-1", userId = "user-1", title = "Study", startEpochMillis = 1000L, endEpochMillis = 2000L, groupId = group.groupId)
+        )
+        db.calendarDao().insertEvent(
+            CalendarEventEntity(id = "e-2", userId = "user-2", title = "Other", startEpochMillis = 1000L, endEpochMillis = 2000L, groupId = group.groupId)
+        )
+        // A personal task/event must SURVIVE the clear.
+        db.taskDao().insertTask(TaskEntity(id = "t-keep", userId = "user-1", title = "Personal"))
+        db.calendarDao().insertEvent(
+            CalendarEventEntity(id = "e-keep", userId = "user-1", title = "Personal", startEpochMillis = 1000L, endEpochMillis = 2000L)
+        )
+        db.sharedListDao().insertList(
+            SharedListEntity(id = "l-1", groupId = group.groupId, name = "Monthly shopping", createdByUid = "user-1", createdByName = "Creator")
+        )
+        db.sharedListItemDao().insertItem(
+            SharedListItemEntity(id = "i-1", listId = "l-1", groupId = group.groupId, text = "Milk 2 L", addedByUid = "user-1", addedByName = "Creator")
+        )
+        db.sharedListCommentDao().insertComment(
+            SharedListCommentEntity(id = "c-1", itemId = "i-1", listId = "l-1", groupId = group.groupId, authorUid = "user-1", authorName = "Creator", text = "Full-cream")
+        )
+        // In-memory listener state: seed a notice + activity snapshot
+        // through the attached listeners so the clear has something to drop.
+        awaitCondition { fake.noticeListenerCount(group.groupId) == 1 }
+        awaitCondition { fake.activityListenerCount(group.groupId) == 1 }
+        fake.emitNotices(group.groupId, listOf(GroupNotice("n-1", group.groupId, "user-1", "Creator", "Hi", 1000L)))
+        fake.emitActivity(group.groupId, listOf(GroupActivityEntry(id = "a-1", groupId = group.groupId, actorUid = "user-1", actorName = "Creator", type = "MEMBER_JOINED", createdAtEpochMillis = 1000L)))
+        awaitCondition { repo.observeNotices(group.groupId).first().size == 1 }
+        awaitCondition { repo.observeActivity(group.groupId).first().size == 1 }
+
+        repo.clearAllLocalGroupsForSignOut()
+
+        assertTrue(db.groupDao().getGroupsFlow().first().isEmpty())
+        assertTrue(db.groupDao().getGroupIdsOnce().isEmpty())
+        assertTrue(db.groupMemberDao().getMembersOnce(group.groupId).isEmpty())
+        assertTrue(db.taskDao().getTaskIdsByGroupId("user-1", group.groupId).isEmpty())
+        assertTrue(db.taskDao().getTaskIdsByGroupId("user-2", group.groupId).isEmpty())
+        assertTrue(db.taskDao().getAllGroupTaskIds().isEmpty())
+        assertTrue(db.calendarDao().getEventIdsByGroupId("user-1", group.groupId).isEmpty())
+        assertTrue(db.calendarDao().getEventIdsByGroupId("user-2", group.groupId).isEmpty())
+        assertNull(db.sharedListDao().getListById("l-1"))
+        assertTrue(db.sharedListItemDao().getItemsOnce("l-1").isEmpty())
+        assertTrue(db.sharedListCommentDao().getCommentsOnce("i-1").isEmpty())
+        // Listeners stopped, in-memory state dropped.
+        assertEquals(0, fake.itemListenerCount(group.groupId))
+        assertEquals(0, fake.noticeListenerCount(group.groupId))
+        assertEquals(0, fake.activityListenerCount(group.groupId))
+        assertTrue(repo.observeNotices(group.groupId).first().isEmpty())
+        assertTrue(repo.observeActivity(group.groupId).first().isEmpty())
+        assertTrue(repo.observeCompletions().first().isEmpty())
+        // Personal rows survive.
+        checkNotNull(db.taskDao().getTaskById("t-keep"))
+        assertTrue(db.calendarDao().getEventsForDayOnce("user-1", 0L, 3000L).any { it.id == "e-keep" })
+    }
+
+    @Test
+    fun `signOutClear_thenSignInRestoresFromMirror`() = runTest {
+        val group = createTestGroup()
+
+        repo.clearAllLocalGroupsForSignOut()
+        assertNull(db.groupDao().getGroupById(group.groupId))
+
+        // Sign-in again: the mirror (source of truth) brings the group back.
+        repo.restoreGroupsFromMirror("user-1")
+        val restored = db.groupDao().getGroupById(group.groupId)
+        checkNotNull(restored)
+        assertEquals("DIU 41", restored.name)
+        assertEquals(group.code, restored.code)
+        // And the sync that follows re-attaches the listeners.
+        repo.startGroupSync("user-1")
+        awaitCondition { fake.itemListenerCount(group.groupId) == 1 }
+    }
+
+    @Test
+    fun `staleCodeJoinAfterSignOut_noLongerFalseSuccess`() = runTest {
+        val group = createTestGroup()
+        // A signs out: local group data is wiped.
+        repo.clearAllLocalGroupsForSignOut()
+        assertNull(db.groupDao().getGroupById(group.groupId))
+
+        // B (never a member) joins with A's code: the member doc must
+        // really be created — the old no-op path (local row present =>
+        // Ok without any membership write) must not fire.
+        val result = repo.joinGroup("user-2", "Bob", group.code)
+        assertTrue(result is GroupResult.Ok)
+        checkNotNull(fake.members[group.groupId]?.get("user-2"))
+        checkNotNull(db.groupDao().getGroupById(group.groupId))
+        awaitCondition { fake.itemListenerCount(group.groupId) == 1 }
+    }
+
+    @Test
+    fun `signOutClear_removesPollWorkerState`() = runTest {
+        val group = createTestGroup()
+        val prefs = context.getSharedPreferences(GroupPollWorker.PREFS_NAME, Context.MODE_PRIVATE)
+        val prefixes = listOf(
+            GroupPollWorker.KEY_LAST_SEEN_PREFIX,
+            GroupPollWorker.KEY_LAST_SEEN_NOTICE_PREFIX,
+            GroupPollWorker.KEY_LAST_SEEN_SHARED_ITEMS_PREFIX,
+            GroupPollWorker.KEY_LAST_SEEN_SHARED_COMMENTS_PREFIX,
+            GroupPollWorker.KEY_SEEN_NOTICE_IDS_PREFIX,
+            GroupPollWorker.KEY_LAST_RECONCILE_PREFIX,
+            GroupPollWorker.KEY_LAST_EXISTENCE_CHECK_PREFIX,
+            GroupPollWorker.KEY_LAST_DELETE_AT_PREFIX,
+            GroupPollWorker.KEY_LAST_PROCESSED_DELETE_AT_PREFIX
+        )
+        prefs.edit().apply {
+            for (prefix in prefixes) putLong(prefix + group.groupId, 123L)
+        }.apply()
+        for (prefix in prefixes) assertTrue(prefs.contains(prefix + group.groupId))
+
+        repo.clearAllLocalGroupsForSignOut()
+
+        for (prefix in prefixes) assertFalse(prefs.contains(prefix + group.groupId))
     }
 
     // ---------------------------------------------------------------- members

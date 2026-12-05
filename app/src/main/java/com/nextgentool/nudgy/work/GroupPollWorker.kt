@@ -446,17 +446,21 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
          */
         const val EXTRA_OPEN_GROUP_ID = "nudgy_open_group_id"
 
-        private const val PREFS_NAME = "group_poll_prefs"
+        // S1: internal (not private) so GroupRepositoryTest can seed
+        // poll watermarks and prove sign-out clears them — same reason
+        // pollSharedLists is internal for GroupPollWorkerTest. Only the
+        // per-group keys are exposed; the global keys stay private.
+        internal const val PREFS_NAME = "group_poll_prefs"
         private const val KEY_LAST_POLL = "last_poll_epoch_ms"
-        private const val KEY_LAST_SEEN_PREFIX = "last_seen_"
-        private const val KEY_LAST_SEEN_NOTICE_PREFIX = "last_seen_notice_"
-        private const val KEY_LAST_SEEN_SHARED_ITEMS_PREFIX = "last_seen_shared_items_"
-        private const val KEY_LAST_SEEN_SHARED_COMMENTS_PREFIX = "last_seen_shared_comments_"
-        private const val KEY_SEEN_NOTICE_IDS_PREFIX = "seen_notice_ids_"
-        private const val KEY_LAST_RECONCILE_PREFIX = "last_reconcile_"
-        private const val KEY_LAST_EXISTENCE_CHECK_PREFIX = "last_existence_check_"
-        private const val KEY_LAST_DELETE_AT_PREFIX = "last_delete_at_"
-        private const val KEY_LAST_PROCESSED_DELETE_AT_PREFIX = "last_processed_delete_at_"
+        internal const val KEY_LAST_SEEN_PREFIX = "last_seen_"
+        internal const val KEY_LAST_SEEN_NOTICE_PREFIX = "last_seen_notice_"
+        internal const val KEY_LAST_SEEN_SHARED_ITEMS_PREFIX = "last_seen_shared_items_"
+        internal const val KEY_LAST_SEEN_SHARED_COMMENTS_PREFIX = "last_seen_shared_comments_"
+        internal const val KEY_SEEN_NOTICE_IDS_PREFIX = "seen_notice_ids_"
+        internal const val KEY_LAST_RECONCILE_PREFIX = "last_reconcile_"
+        internal const val KEY_LAST_EXISTENCE_CHECK_PREFIX = "last_existence_check_"
+        internal const val KEY_LAST_DELETE_AT_PREFIX = "last_delete_at_"
+        internal const val KEY_LAST_PROCESSED_DELETE_AT_PREFIX = "last_processed_delete_at_"
         private const val KEY_LAST_APP_OPEN = "last_app_open_epoch_ms"
 
         /** Unknown delete signal: field absent (pre-gating group doc) or read failed. */

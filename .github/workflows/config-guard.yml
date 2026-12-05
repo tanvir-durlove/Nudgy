@@ -1,0 +1,46 @@
+name: Config Guard
+
+# Fast config guards (no build, no JDK): they run on every push/PR and
+# fail the run when a repo config drifts into a known-bad state.
+#
+# S2: firebase.json must deploy Firestore rules to "(default)" — the
+# database the app actually uses (R.string.firestore_database_id).
+# It once pointed at the AI Studio database
+# (ai-studio-android-nudgy-...), so `firebase deploy --only
+# firestore:rules` shipped the rules to a database the app never reads.
+# S6: no keystore may be committed — the debug keystore lived in the
+# public repo as debug.keystore.base64 until it moved to the
+# DEBUG_KEYSTORE_BASE64 GitHub secret.
+on:
+  push:
+    branches: [ main, master, scratch/rebuild-v2, sprint0/**, sprint1/**, sprint2/**, sprint3/**, sprint4/**, sprint5/**, sprint6/** ]
+  pull_request:
+    branches: [ main, master, scratch/rebuild-v2, sprint0/**, sprint1/**, sprint2/**, sprint3/**, sprint4/**, sprint5/**, sprint6/** ]
+
+jobs:
+  config-guard:
+    name: Config Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Firestore rules must target the (default) database (S2)
+        run: |
+          # Every firestore[].database in firebase.json must be "(default)".
+          # jq -e exits 1 when the expression is false/null, 0 when true —
+          # and errors (non-zero) when the firestore key is missing.
+          jq -e '[.firestore[].database] | length > 0 and all(. == "(default)")' firebase.json
+
+      - name: No committed keystore files (S6)
+        run: |
+          if git ls-files | grep -q '\.keystore\.base64$'; then
+            echo "ERROR: a *.keystore.base64 file is committed. Keystores belong in GitHub secrets, not the repo."
+            git ls-files | grep '\.keystore\.base64$'
+            exit 1
+          fi
+          if git ls-files | grep -qE '\.(keystore|jks|p12|pem|key)$'; then
+            echo "ERROR: a keystore/key file is committed. Keystores belong in GitHub secrets, not the repo."
+            git ls-files | grep -E '\.(keystore|jks|p12|pem|key)$'
+            exit 1
+          fi

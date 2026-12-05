@@ -11,6 +11,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.NudgyDatabase
+import com.nextgentool.nudgy.data.repository.GroupRepository
 import android.content.Intent
 import android.provider.Settings
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -55,7 +56,16 @@ sealed interface UpdateDisplayNameResult {
     data class Failed(val message: String) : UpdateDisplayNameResult
 }
 
-class AuthManager(private val context: Context) {
+class AuthManager(
+    private val context: Context,
+    // S1 (security fix): the @Singleton GroupRepository (injected by
+    // Hilt — same instance GroupsViewModel observes, so stopping its
+    // listeners here really stops them). Nullable with a null default so
+    // unit tests can still construct AuthManager(context) directly; in
+    // production Hilt always provides it, and sign-out without it logs
+    // a warning instead of clearing group data.
+    private val groupRepository: GroupRepository? = null
+) {
     // Nullable: Firebase is unavailable when google-services.json is absent (e.g. CI builds).
     private val auth: FirebaseAuth? = try {
         Firebase.auth
@@ -469,6 +479,19 @@ class AuthManager(private val context: Context) {
         clearByokKey()
         _userState.value = null
         scope.launch {
+            // S1: drop ALL local group data BEFORE the guest session
+            // starts — the groups tables have no userId column and every
+            // read is unfiltered, so without this the next account (or
+            // guest) sees the previous user's groups, join codes and
+            // cached member names. Runs first so onComplete never lands
+            // on a Groups tab that still shows stale rows. Both sign-out
+            // entry points (Settings, YourNudgySheet) flow through here.
+            try {
+                groupRepository?.clearAllLocalGroupsForSignOut()
+                    ?: Log.w(TAG, "signOut without a GroupRepository — local group data NOT cleared")
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to clear local group data on sign-out", e)
+            }
             try {
                 credentialManager.clearCredentialState(ClearCredentialStateRequest())
             } catch (e: Exception) {
@@ -690,9 +713,25 @@ class AuthManager(private val context: Context) {
             // C6: the groups tables have no userId column and every read
             // is unfiltered — without this, the next account on a shared
             // device would see the deleted user's groups (names, join
-            // codes) and cached member names in the Groups tab.
-            db.groupDao().clearAllGroups()
-            db.groupMemberDao().clearAllMembers()
+            // codes) and cached member names in the Groups tab. The
+            // group clear lives in ONE place (GroupRepository) and is
+            // reused here so sign-out and account deletion can never
+            // drift apart; it also drops group task/event rows,
+            // shared lists and poll state, which the old direct DAO
+            // calls below never did.
+            if (groupRepository != null) {
+                groupRepository.clearAllLocalGroupsForSignOut()
+            } else {
+                // Direct-construction fallback (unit tests only — Hilt
+                // always injects the repository in production).
+                db.groupDao().clearAllGroups()
+                db.groupMemberDao().clearAllMembers()
+                db.sharedListDao().clearAllLists()
+                db.sharedListItemDao().clearAllItems()
+                db.sharedListCommentDao().clearAllComments()
+                db.taskDao().deleteAllGroupTaskRows()
+                db.calendarDao().deleteAllGroupEventRows()
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Local DB purge error: ${e.message}")
         }
