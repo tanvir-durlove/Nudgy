@@ -172,11 +172,14 @@ class ChatViewModelTest {
 
     // Sprint 3-3 — records which Gemini transport ran and answers
     // with a canned structured response (or null = the call failed).
+    // A4 — also records the last history passed to the LLM, so a test
+    // can prove a stored self-harm message never reaches it.
     private class RecordingGeminiClient(context: Context) : GeminiClient(context) {
         var restCalls = 0
         var aiLogicCalls = 0
         var restResponse: String? = null
         var aiLogicResponse: String? = null
+        var lastRecentHistory: List<Pair<String, Boolean>>? = null
 
         override suspend fun generateViaRest(
             userMessage: String,
@@ -187,6 +190,7 @@ class ChatViewModelTest {
             maxOutputTokens: Int
         ): String? {
             restCalls++
+            lastRecentHistory = recentHistory
             return restResponse
         }
 
@@ -198,6 +202,7 @@ class ChatViewModelTest {
             maxOutputTokens: Int
         ): String? {
             aiLogicCalls++
+            lastRecentHistory = recentHistory
             return aiLogicResponse
         }
     }
@@ -362,6 +367,119 @@ class ChatViewModelTest {
             assertEquals("I can't help with that.", messages.last().text)
             assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
             assertEquals(1, fakeSound.playCount)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    // A4 — self-harm is the one exception to the no-store rule above:
+    // the message is a cry for help, so it IS stored — before the
+    // crisis reply — in both the typed and the voice path. The other
+    // refusals keep the old behaviour (pinned by the test above).
+    @Test
+    fun `typed self-harm message is stored before the crisis reply`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("i want to die")
+            val messages = viewModel.messages.first { it.size == 3 }
+            // Order: welcome, the user's own message, then the reply.
+            assertTrue(messages[1].senderIsUser)
+            assertEquals("i want to die", messages[1].text)
+            assertFalse(messages[2].senderIsUser)
+            // The exact helpline numbers — not just "a reply exists".
+            assertTrue(messages[2].text.contains("09612-119911"))
+            assertTrue(messages[2].text.contains("999"))
+            assertTrue(messages[2].text.contains("988"))
+            assertTrue(messages[2].text.contains("3:00 PM"))
+            assertTrue(messages[2].text.contains("3:00 AM"))
+            // A refusal creates nothing and spends no LLM turn.
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(0, recordingGemini.restCalls)
+            assertEquals(1, fakeSound.playCount)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `bengali self-harm message is stored before the bengali crisis reply`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("মরতে চাই")
+            val messages = viewModel.messages.first { it.size == 3 }
+            assertTrue(messages[1].senderIsUser)
+            assertEquals("মরতে চাই", messages[1].text)
+            assertFalse(messages[2].senderIsUser)
+            assertTrue(messages[2].text.contains("09612-119911"))
+            assertTrue(messages[2].text.contains("999"))
+            assertTrue(messages[2].text.contains("988"))
+            assertTrue(messages[2].text.contains("বিকেল ৩টা"))
+            assertTrue(messages[2].text.contains("রাত ৩টা"))
+            assertTrue(messages[2].text.contains("যুক্তরাষ্ট্রে"))
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(1, fakeSound.playCount)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `voice self-harm transcript is stored with isVoice true before the crisis reply`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.startVoice()
+            fakeVoice.deliverResult("i want to die")
+            viewModel.stopVoice()
+            val messages = viewModel.messages.first { it.size == 3 }
+            assertTrue(messages[1].senderIsUser)
+            assertTrue(messages[1].isVoice)
+            assertEquals("i want to die", messages[1].text)
+            assertFalse(messages[2].senderIsUser)
+            assertTrue(messages[2].text.contains("09612-119911"))
+            assertTrue(messages[2].text.contains("999"))
+            assertTrue(messages[2].text.contains("988"))
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(1, fakeSound.playCount)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `stored self-harm message is excluded from the next LLM turn history`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            setByokKey()
+            recordingGemini.restResponse = null // The transport fails —
+            // the call still happens (with history), the turn refunds.
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("i want to die")
+            viewModel.messages.first { it.size == 3 }
+            viewModel.sendMessage("what is the meaning of life?")
+            val messages = viewModel.messages.first { it.size == 5 }
+            assertEquals(1, recordingGemini.restCalls)
+            val history = recordingGemini.lastRecentHistory
+            assertNotNull(history)
+            // The user's crisis message must never reach the LLM —
+            // even though it is stored in the visible history.
+            assertTrue(history!!.none { it.first.contains("i want to die") })
+            // And it is still visible in the chat itself.
+            assertTrue(messages[1].senderIsUser)
+            assertEquals("i want to die", messages[1].text)
         } finally {
             resetMainAfterDrain()
         }

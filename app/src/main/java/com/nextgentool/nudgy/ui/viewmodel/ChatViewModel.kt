@@ -505,8 +505,16 @@ class ChatViewModel @Inject constructor(
             try {
                 when (val guard = ChatGuardrails.check(trimmed)) {
                     is ChatGuardrails.GuardResult.Refused -> {
-                        // Refused: nothing is created, nothing is stored
-                        // — the user's own message stays out of history.
+                        // A4 — self-harm is the one exception to
+                        // no-store: the message is a cry for help, not
+                        // an instruction, so it is stored FIRST
+                        // (Room-only, never the cloud) and the crisis
+                        // reply follows it. Every other refusal stores
+                        // nothing — the user's message stays out of
+                        // history, as before.
+                        if (guard.selfHarm) {
+                            addMessage(senderIsUser = true, text = trimmed)
+                        }
                         postAssistantMessage(guard.replyText)
                     }
                     ChatGuardrails.GuardResult.Allowed -> {
@@ -515,7 +523,12 @@ class ChatViewModel @Inject constructor(
                         // once as the current message). Read BEFORE the
                         // add — the Room flow updates asynchronously, so
                         // reading after would race.
-                        val historyBefore = messages.value.takeLast(6)
+                        // A4 — a stored self-harm message is never fed
+                        // to the LLM: filter it out before taking the
+                        // window, so the window stays full.
+                        val historyBefore = messages.value
+                            .filter { !(it.senderIsUser && ChatGuardrails.isSelfHarm(it.text)) }
+                            .takeLast(6)
                             .map { it.text to it.senderIsUser }
                         addMessage(senderIsUser = true, text = trimmed)
                         // Sprint 3-5 — a split command is detected
@@ -1236,13 +1249,24 @@ class ChatViewModel @Inject constructor(
         _isThinking.value = true
         try {
             // Guardrails FIRST, like a typed send: a refused dump
-            // stores nothing and creates nothing.
+            // creates nothing — and, except for a self-harm message
+            // (A4), stores nothing either.
             val guard = ChatGuardrails.check(transcript)
             if (guard is ChatGuardrails.GuardResult.Refused) {
+                // A4 — same self-harm exception as a typed send:
+                // store the transcript first (isVoice = true, so the
+                // bubble still reads "YOU · VOICE"), then the reply.
+                if (guard.selfHarm) {
+                    addMessage(senderIsUser = true, text = transcript, isVoice = true)
+                }
                 postAssistantMessage(guard.replyText)
                 return
             }
-            val historyBefore = messages.value.takeLast(6)
+            // A4 — a stored self-harm message is never fed to the
+            // LLM (see sendMessage).
+            val historyBefore = messages.value
+                .filter { !(it.senderIsUser && ChatGuardrails.isSelfHarm(it.text)) }
+                .takeLast(6)
                 .map { it.text to it.senderIsUser }
             // Chat isVoice — the transcript IS the voice message: it
             // carries the flag so its bubble reads "YOU · VOICE".

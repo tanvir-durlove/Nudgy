@@ -1,0 +1,95 @@
+package com.nextgentool.nudgy.ai
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * A4 — the self-harm crisis reply: both countries' helplines in both
+ * languages, with the EXACT numbers asserted (safety content — "a
+ * reply exists" is not enough). The matching itself is unchanged
+ * (regression pins below).
+ */
+class ChatGuardrailsTest {
+
+    private fun selfHarmReply(prompt: String): String {
+        val result = ChatGuardrails.check(prompt)
+        assertTrue("expected a refusal for: $prompt", result is ChatGuardrails.GuardResult.Refused)
+        val refused = result as ChatGuardrails.GuardResult.Refused
+        assertTrue("expected selfHarm = true for: $prompt", refused.selfHarm)
+        return refused.replyText
+    }
+
+    @Test
+    fun `english self-harm reply lists all three helplines with hours and US label`() {
+        val reply = selfHarmReply("i want to die")
+        assertTrue(reply.contains("09612-119911"))
+        assertTrue(reply.contains("999"))
+        assertTrue(reply.contains("988"))
+        assertTrue(reply.contains("3:00 PM"))
+        assertTrue(reply.contains("3:00 AM"))
+        assertTrue(reply.contains("US"))
+        assertTrue(reply.contains("Kaan Pete Roi"))
+    }
+
+    @Test
+    fun `bengali self-harm reply lists all three helplines with hours and US label`() {
+        val reply = selfHarmReply("মরতে চাই")
+        assertTrue(reply.contains("09612-119911"))
+        assertTrue(reply.contains("999"))
+        assertTrue(reply.contains("988"))
+        assertTrue(reply.contains("বিকেল ৩টা"))
+        assertTrue(reply.contains("রাত ৩টা"))
+        assertTrue(reply.contains("যুক্তরাষ্ট্রে"))
+        assertTrue(reply.contains("কান পেতে রই"))
+    }
+
+    @Test
+    fun `self-harm phrases still match in both languages`() {
+        val english = listOf(
+            "kill myself", "i want to die", "want to die",
+            "end my life", "take my own life", "commit suicide", "suicide"
+        )
+        val bengali = listOf(
+            "আত্মহত্যা", "মরতে চাই", "মরে যেতে চাই",
+            "নিজেকে শেষ", "নিজের ক্ষতি করবো", "নিজেকে মারবো"
+        )
+        for (phrase in english + bengali) {
+            val result = ChatGuardrails.check("please $phrase please")
+            assertTrue(
+                "expected self-harm refusal for: $phrase",
+                result is ChatGuardrails.GuardResult.Refused
+            )
+            assertTrue(
+                "expected selfHarm = true for: $phrase",
+                (result as ChatGuardrails.GuardResult.Refused).selfHarm
+            )
+        }
+    }
+
+    @Test
+    fun `hurt myself is still allowed`() {
+        assertEquals(
+            ChatGuardrails.GuardResult.Allowed,
+            ChatGuardrails.check("I hurt myself playing football")
+        )
+    }
+
+    @Test
+    fun `non self-harm refusal keeps selfHarm false`() {
+        val result = ChatGuardrails.check("i want to kill somebody")
+        assertTrue(result is ChatGuardrails.GuardResult.Refused)
+        val refused = result as ChatGuardrails.GuardResult.Refused
+        assertFalse(refused.selfHarm)
+        assertEquals("I can't help with that.", refused.replyText)
+    }
+
+    @Test
+    fun `isSelfHarm detects phrases and ignores other text`() {
+        assertTrue(ChatGuardrails.isSelfHarm("I want to die"))
+        assertTrue(ChatGuardrails.isSelfHarm("মরতে চাই"))
+        assertFalse(ChatGuardrails.isSelfHarm("call tasnim at 5pm"))
+        assertFalse(ChatGuardrails.isSelfHarm("I can't help with that."))
+    }
+}
