@@ -4,6 +4,7 @@ import android.content.Context
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
 import com.nextgentool.nudgy.auth.RealGroupAuth
+import com.nextgentool.nudgy.data.repository.GroupRepository
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -30,8 +31,15 @@ object AuthModule {
 
     @Provides
     @Singleton
-    fun provideAuthManager(@ApplicationContext context: Context): AuthManager =
-        AuthManager(context)
+    fun provideAuthManager(
+        @ApplicationContext context: Context,
+        // S1: the @Singleton GroupRepository — AuthManager.signOut clears
+        // local group data through it (same instance the Groups UI
+        // observes, so its listeners really stop). No DI cycle:
+        // GroupRepository needs only Context + NudgyDatabase.
+        groupRepository: GroupRepository
+    ): AuthManager =
+        AuthManager(context, groupRepository)
 
     @Provides
     @Singleton

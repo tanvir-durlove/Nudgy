@@ -25,5 +25,4 @@ debug.keystore
 *.apk
 *.aab
 *.jks
-!debug.keystore.base64
 

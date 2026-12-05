@@ -1,7 +1,7 @@
 {
   "firestore": [
     {
-      "database": "ai-studio-android-nudgy-0d313c85-9d32-482e-915b-9a5708f09ba7",
+      "database": "(default)",
       "rules": "firestore.rules"
     }
   ],

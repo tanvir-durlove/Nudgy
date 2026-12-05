@@ -1102,6 +1102,58 @@ class GroupRepository(
         }
     }
 
+    /**
+     * S1 (security fix): sign-out clear — removes ALL local group data so
+     * the next account (or guest) on a shared device sees nothing of the
+     * previous user: groups, member cache, group task/event rows (userId-
+     * neutral — rows synced by the previous account carry its uid),
+     * shared lists + items + comments, poll watermarks, and the in-memory
+     * listener state. The periodic poll is cancelled (its doc comment
+     * says "sign-out path only" — until now it had no caller).
+     *
+     * Listeners stop FIRST so no listener/poll tick can resurrect rows
+     * mid-clear. Group task alarms are cancelled before their rows go
+     * (same pattern as purgeLocalGroup via reconcileGroupItems) so no
+     * reminder for a deleted group task can fire after sign-out.
+     *
+     * Safe to clear: Firestore's membership mirror is the source of
+     * truth — re-sign-in restores the groups via
+     * [restoreGroupsFromMirror] (proven by
+     * GroupRepositoryTest.signOutClear_thenSignInRestoresFromMirror).
+     * Called from [AuthManager.signOut] (both entry points flow through
+     * it) and from AuthManager.purgeLocalData (account deletion).
+     */
+    suspend fun clearAllLocalGroupsForSignOut() {
+        withContext(Dispatchers.IO) {
+            stopGroupSync()
+            val groupIds = groupDao.getGroupIdsOnce()
+            for (groupId in groupIds) {
+                GroupPollWorker.clearGroupState(context, groupId)
+            }
+            try {
+                GroupPollWorker.cancel(context)
+            } catch (e: Exception) {
+                // Best effort only: WorkManager may be uninitialized in
+                // unit tests — the DB clear below must never fail because
+                // of it. In production the poll is scheduled on sign-in.
+                Log.w(TAG, "clearAllLocalGroupsForSignOut: poll cancel failed: ${e.message}")
+            }
+            for (taskId in taskDao.getAllGroupTaskIds()) {
+                reminderManager.cancelReminder(taskId)
+            }
+            taskDao.deleteAllGroupTaskRows()
+            calendarDao.deleteAllGroupEventRows()
+            sharedListDao.clearAllLists()
+            sharedListItemDao.clearAllItems()
+            sharedListCommentDao.clearAllComments()
+            groupMemberDao.clearAllMembers()
+            groupDao.clearAllGroups()
+            completionFlow.update { emptyMap() }
+            noticesFlow.update { emptyMap() }
+            activityFlow.update { emptyMap() }
+        }
+    }
+
     /** Member leave: remote membership + mirror first, local purge second. */
     suspend fun leaveGroup(userId: String, groupId: String): GroupResult<Unit> =
         withContext(Dispatchers.IO) {
