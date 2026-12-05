@@ -3,12 +3,16 @@ package com.nextgentool.nudgy.ai
 /**
  * Chat content guardrails (PR #35).
  *
- * Runs FIRST in MainActivity.handleUserChat — before the local intent
- * preFilter, before any Gemini cap is consumed, and before any task or
- * schedule is created — so a refused message creates nothing anywhere
- * (including group items) and costs no Gemini turn. The user's own
- * message is not stored either, so refused content never reaches the
- * cloud.
+ * Runs FIRST in ChatViewModel.sendMessage / processBrainDump — before
+ * the local intent preFilter, before any Gemini cap is consumed, and
+ * before any task or schedule is created — so a refused message
+ * creates nothing anywhere (including group items) and costs no
+ * Gemini turn. The user's own message is not stored either, so
+ * refused content never reaches the cloud — with one exception
+ * (A4): a self-harm message IS stored in the local Room-only chat
+ * history, because it is a cry for help, not an instruction. Chat
+ * history is Room-only and never syncs, so a stored self-harm
+ * message still never reaches the cloud.
  *
  * Matching is deliberately conservative and phrase-level: only CLEAR
  * intent phrases match. Single generic words never match on their own,
@@ -27,7 +31,8 @@ package com.nextgentool.nudgy.ai
  * Refusals are short and neutral, in the user's language (Bengali
  * default, detected from the prompt). No lecture, no moralizing, no
  * reporting, no stored flags. Self-harm is the one exception to
- * brevity: a short caring reply plus the 988 helpline (US).
+ * brevity: a short caring reply plus helplines for both countries
+ * (Bangladesh: Kaan Pete Roi + emergency 999; US: 988).
  */
 object ChatGuardrails {
 
@@ -199,6 +204,13 @@ object ChatGuardrails {
     private fun matchesSelfHarm(text: String): Boolean =
         selfHarmPhrases.any { text.contains(it) }
 
+    /** A4 — public for the LLM-history filter: true when [text]
+     *  matches a self-harm phrase. The phrase list and the matching
+     *  itself are unchanged; this only exposes the check so a stored
+     *  self-harm message can be kept out of the next LLM turn. */
+    internal fun isSelfHarm(text: String): Boolean =
+        matchesSelfHarm(text.lowercase())
+
     /** Whole-word match for English terms (tokenized on non-letters). */
     private fun containsWord(text: String, word: String): Boolean =
         text.split(Regex("[^a-z0-9]+")).any { it == word }
@@ -212,8 +224,8 @@ object ChatGuardrails {
 
     private fun selfHarmReply(prompt: String): String =
         if (isBengali(prompt)) {
-            "এটা শুনে খারাপ লাগলো। তুমি একা নও — দয়া করে এখনই সাহায্য নাও: 988 (Suicide and Crisis Lifeline, US)।"
+            "এটা শুনে খারাপ লাগলো। তুমি একা নও — দয়া করে এখনই সাহায্য নাও: বাংলাদেশে কান পেতে রই 09612-119911 (প্রতিদিন বিকেল ৩টা–রাত ৩টা) অথবা জরুরি নম্বর 999। যুক্তরাষ্ট্রে থাকলে 988 (Suicide and Crisis Lifeline)।"
         } else {
-            "I'm sorry you're feeling this way. You're not alone — please reach out for help right now: 988 (Suicide and Crisis Lifeline, US)."
+            "I'm sorry you're feeling this way. You're not alone — please reach out for help right now: in Bangladesh, Kaan Pete Roi 09612-119911 (every day 3:00 PM–3:00 AM) or emergency 999. In the US, 988 (Suicide and Crisis Lifeline)."
         }
 }
