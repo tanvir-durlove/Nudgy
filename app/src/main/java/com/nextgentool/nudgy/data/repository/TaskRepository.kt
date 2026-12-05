@@ -307,7 +307,11 @@ class TaskRepository @Inject constructor(
                 }
                 taskDao.insertTask(task)
                 inserted++
-                if (task.reminderSet) {
+                // R2 — a completed task's alarm must never be
+                // (re-)scheduled: a backup holds completed rows with
+                // reminderSet + a future trigger, and the receiver
+                // guard alone would only stop the first fire.
+                if (task.reminderSet && !task.isCompleted) {
                     val trigger = task.reminderEpochMillis ?: task.dueDateEpochMillis
                     if (trigger > System.currentTimeMillis()) {
                         reminderManager.scheduleReminder(task.id, task.title, trigger)
