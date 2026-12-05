@@ -50,7 +50,7 @@ package com.nextgentool.nudgy.ai
  *
  * A time token is an English clock (`3pm`, `at 9:30`, `tomorrow`,
  * `today`, `tonight`, a weekday name) or a Bengali one (`৩টায়`,
- * `সকালে`, `কাল`, `আজ`, `পরশু`, ...). The match is deliberately
+ * `সকালে`, `কাল`, `আজ`, `পরশু`, a weekday name, ...). The match is deliberately
  * broad: a false split only costs the user a preview row they can
  * remove, while a missed split silently merges two tasks into one.
  */
@@ -64,11 +64,13 @@ object BrainDumpSplitter {
         RegexOption.IGNORE_CASE
     )
 
-    // Bengali time tokens: clock (`৩টায়`, `9টা`), dayparts, day words.
+    // Bengali time tokens: clock (`৩টায়`, `9টা`), dayparts, day words,
+    // weekday names (A3 — so a weekday list splits like a day-word list).
     private val BN_TIME_TOKEN = Regex(
         """[০-৯0-9]{1,2}(?::[০-৯0-9]{2})?\s*টা""" +
             """|সকালে|দুপুরে|বিকেলে|বিকালে|সন্ধ্যায়|সন্ধ্যাবেলা|রাতে""" +
-            """|আগামীকাল|আগামিকাল|পরশু|কালকে|কাল|আজকে|আজ"""
+            """|আগামীকাল|আগামিকাল|পরশু|কালকে|কাল|আজকে|আজ""" +
+            """|সোমবার|মঙ্গলবার|বুধবার|বৃহস্পতিবার|শুক্রবার|শনিবার|রবিবার"""
     )
 
     // Conjunctions that may separate two tasks. The comma is included:
@@ -84,7 +86,12 @@ object BrainDumpSplitter {
     /** Splits [transcript] into task-candidate pieces. Never returns
      *  blank pieces; an empty/blank transcript returns an empty list. */
     fun split(transcript: String): List<String> {
-        val trimmed = transcript.trim()
+        // Fold precomposed nukta letters to the bank's decomposed form
+        // once, up front (the same `ai`-package internal function the
+        // prefilter uses at tryHandle entry) — so a precomposed
+        // "সন্ধ্যায়" tokenises exactly like a decomposed one, and
+        // stored titles render identically.
+        val trimmed = foldBengaliNukta(transcript).trim()
         if (trimmed.isEmpty()) return emptyList()
         val pieces = mutableListOf<String>()
         for (segment in SENTENCE_END.split(trimmed)) {

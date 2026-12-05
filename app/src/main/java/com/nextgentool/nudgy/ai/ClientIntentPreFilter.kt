@@ -131,6 +131,10 @@ enum class PrefilterCommand { SPLIT_TASK, PLAN_DAY, PRIORITY_SORT }
 
 enum class ParsedKind {
     TASK, SCHEDULE, REMINDER, QUERY_SCHEDULE, QUERY_TASKS, UNKNOWN,
+    /** A1 — a cancel request ("cancel meeting with Rafi"). Never
+     *  produced by parseIntent: the cancel branch in tryHandle stores
+     *  it directly as a PendingClarification kind. */
+    CANCEL,
     /** Sprint 3-7 — a split command ("ভেঙে দাও" / "break this down"). */
     SPLIT,
     /** Sprint 3-7 — an auto-schedule command ("দিনটা সাজাও" / "plan my day"). */
@@ -177,7 +181,11 @@ data class PendingClarification(
     val kindCertain: Boolean = true,
     /** Hour (0-23) resolved by a clarification answer while the kind
      *  question is pending; null while waiting for the time answer. */
-    val resolvedHour: Int? = null
+    val resolvedHour: Int? = null,
+    /** A1 — cancel flow: the ACTIVE tasks the user may confirm
+     *  deleting, in the order listed in the question. Empty for every
+     *  other kind. */
+    val cancelCandidates: List<TaskEntity> = emptyList()
 )
 
 class ClientIntentPreFilter(
@@ -406,6 +414,13 @@ class ClientIntentPreFilter(
      *  date word never survives into a stored title. */
     private fun cleanTitle(text: String, kind: ParsedKind): String {
         var cleaned = normalizeDigits(text)
+        // A3 — remove "day after tomorrow" BEFORE the token loop: the
+        // loop strips "tomorrow" on its own and would leave "day
+        // after" behind in the title ("call mom day after tomorrow"
+        // -> "call mom day after"). The same phrase is stripped again
+        // in stripDateWords below (harmless) and in the step-4 /
+        // catch-all chains, which have the same single-word strip.
+        cleaned = cleaned.replace(Regex("""(?i)\bday after tomorrow\b"""), " ")
         val tokensToRemove = listOf(
             "আগামীকাল", "আগামিকাল", "কালকে", "আজকে", "পরশু", "কাল", "আজ",
             "tomorrow", "today", "yesterday",
@@ -465,22 +480,267 @@ class ClientIntentPreFilter(
             cleaned = cleaned.replace(word, " ", ignoreCase = true)
         }
         cleaned = cleaned.replace("এর", " ")
-        return cleaned.trim().replace(Regex("\\s+"), " ")
+        // A3 — strip weekday names and explicit dates so they never
+        // leak into a task/event title ("Call mom on Friday" -> "Call
+        // mom"; "Meeting 15 December" -> "Meeting"). Relative-day
+        // words were already stripped above; this covers weekdays and
+        // dates.
+        return stripDateWords(cleaned.trim().replace(Regex("\\s+"), " "))
     }
+
+    /**
+     * A3 — strips weekday names and explicit dates from a title.
+     * Order matters: the longest forms first, so "day after tomorrow"
+     * is removed before "tomorrow" can match inside it. Unicode-aware
+     * lookarounds throughout, NEVER \b (JVM \b is ASCII-only and
+     * cannot bound Bengali words).
+     */
+    private fun stripDateWords(title: String): String {
+        var out = title
+        val enWeekdays = EN_WEEKDAY_TO_CALENDAR.keys.joinToString("|")
+        val enMonths = EN_MONTH_TO_NUMBER.keys.joinToString("|")
+        val bnWeekdays = BN_WEEKDAY_TO_CALENDAR.keys.joinToString("|")
+        val bnMonths = BN_MONTH_TO_NUMBER.keys.joinToString("|")
+        // Relative-day phrases (EN + BN) — already stripped by
+        // cleanTitle's token list, but harmless to repeat here so this
+        // helper is correct on its own. "day after tomorrow" first.
+        out = out.replace(Regex("""(?i)\bday after tomorrow\b"""), "")
+        out = out.replace(Regex("""(?i)\b(?:tomorrow|today)\b"""), "")
+        out = out.replace(Regex("""(?<![\p{L}\p{N}])(?:পরশু|আগামীকাল|আগামিকাল|আজকে|আজ)(?![\p{L}\p{N}])"""), "")
+        // "on Friday" / "this Friday" / "next Friday" — the prefix goes
+        // with the name, or "on" is left dangling in the title.
+        out = out.replace(Regex("""(?i)\b(?:on|this|next)\s+($enWeekdays)\b"""), "")
+        out = out.replace(Regex("""(?i)\b($enWeekdays)\b"""), "")
+        out = out.replace(Regex("""(?<![\p{L}\p{N}])(?:এই|পরের|আগামী)?\s*(?:$bnWeekdays)(?:ের|ে)?(?![\p{L}\p{N}])"""), "")
+        // Explicit dates — EN ("15 December", "December 15"), numeric
+        // ("15/12" — the same fraction guard as the resolver), BN
+        // ("১৫ ডিসেম্বর", "ডিসেম্বর ১৫").
+        out = out.replace(Regex("""(?i)\b\d{1,2}\s+(?:$enMonths)\b"""), "")
+        out = out.replace(Regex("""(?i)\b(?:$enMonths)\s+\d{1,2}\b"""), "")
+        out = out.replace(Regex("""(?<![\p{L}\p{N}])\d{1,2}/\d{1,2}(?![\p{L}\p{N}])(?!\s*(?:kg|gm?|grams?|cups?|litres?|liters?|ml|pcs|pieces?|dozen|packets?)\b)"""), "")
+        out = out.replace(Regex("""(?<![\p{L}\p{N}])\d{1,2}\s*(?:$bnMonths)(?![\p{L}\p{N}])"""), "")
+        out = out.replace(Regex("""(?<![\p{L}\p{N}])(?:$bnMonths)\s*\d{1,2}(?![\p{L}\p{N}])"""), "")
+        // A trailing "on" left behind by a stripped weekday/date
+        // ("Meeting on" -> "Meeting").
+        out = out.replace(Regex("""(?i)\s+on\s*$"""), "")
+        return out.replace(Regex("""\s+"""), " ").trim()
+    }
+
+    /**
+     * A2 — the title of a 30-minute reminder, or null when the message
+     * has no title part ("remind me in 30 minutes" alone — the caller
+     * then keeps the existing "Follow-up reminder" title). The
+     * duration phrase is removed and the rest goes through
+     * [cleanTitle], so the reminder verbs ("remind me to", "মনে
+     * করিয়ে দিও") are stripped by the REMINDER strip list and a
+     * Bengali title written BEFORE the duration ("মাকে ফোন করতে ৩০
+     * মিনিট পরে মনে করিয়ে দিও") is kept just as well as one written
+     * after it. Called ONLY from branch (1)-5 — never from
+     * [cleanTitle] itself (that would recurse).
+     */
+    private fun extractThirtyMinuteReminderTitle(cleaned: String): String? {
+        // The duration phrase is replaced with a space, so the rest is
+        // whitespace-collapsed FIRST — otherwise "remind me   to call
+        // mom" (three spaces where the phrase was) never matches the
+        // REMINDER strip "remind me to" and the title comes out as
+        // "to call mom".
+        val enAnchor = Regex("""(?i)\bin\s+30\s*(?:minutes?|mins?)\b""").find(cleaned)
+        if (enAnchor != null) {
+            val rest = cleaned.replace(enAnchor.value, " ").replace(Regex("""\s+"""), " ").trim()
+            return cleanTitle(rest, ParsedKind.REMINDER).takeIf { it.isNotEmpty() }
+        }
+        val bnAnchor = Regex("""(?<![\p{L}\p{N}])(?:৩০|30)\s*মিনিট\s*পর(?:ে)?(?![\p{L}\p{N}])""").find(cleaned)
+        if (bnAnchor != null) {
+            val rest = cleaned.replace(bnAnchor.value, " ").replace(Regex("""\s+"""), " ").trim()
+            return cleanTitle(rest, ParsedKind.REMINDER).takeIf { it.isNotEmpty() }
+        }
+        return null
+    }
+
+    /** A2 — remind verbs that must accompany a "30 minutes" phrase
+     *  for branch (1)-5 to fire. */
+    private val REMIND_VERB_PHRASES_EN = listOf("remind", "remember", "don't forget", "reminder")
 
     private fun extractRelativeDayInfo(text: String): Int? {
         val lower = text.lowercase(Locale.ROOT)
         return when {
+            // A3 — "day after tomorrow" BEFORE "tomorrow": the phrase
+            // contains "tomorrow" as a substring, so checking "tomorrow"
+            // first made the +2 branch unreachable (it always returned +1).
+            lower.contains("পরশু") || lower.contains("day after tomorrow") -> 2
             lower.contains("আগামীকাল") || lower.contains("আগামিকাল") ||
                 lower.contains("কালকে") || lower.contains("tomorrow") ||
                 // Standalone কাল / কালকে only — a bare contains("কাল") also
                 // matches সকাল (morning) and বিকাল (afternoon).
                 Regex("(^|\\s)কাল(কে)?(\\s|$|[,.!?])").containsMatchIn(text) -> 1
-            lower.contains("পরশু") || lower.contains("day after tomorrow") -> 2
             lower.contains("আজকে") || lower.contains("আজ") ||
                 lower.contains("today") -> 0
             else -> null
         }
+    }
+
+    /** Weekday names (English + Bengali) with their [Calendar] day.
+     *  The single source of truth — [mentionsWeekday] and the A3
+     *  resolver below both read these, so a name can never drift
+     *  between the query path and the creation path. */
+    private val EN_WEEKDAY_TO_CALENDAR = mapOf(
+        "monday" to Calendar.MONDAY, "tuesday" to Calendar.TUESDAY,
+        "wednesday" to Calendar.WEDNESDAY, "thursday" to Calendar.THURSDAY,
+        "friday" to Calendar.FRIDAY, "saturday" to Calendar.SATURDAY,
+        "sunday" to Calendar.SUNDAY
+    )
+    private val BN_WEEKDAY_TO_CALENDAR = mapOf(
+        "সোমবার" to Calendar.MONDAY, "মঙ্গলবার" to Calendar.TUESDAY,
+        "বুধবার" to Calendar.WEDNESDAY, "বৃহস্পতিবার" to Calendar.THURSDAY,
+        "শুক্রবার" to Calendar.FRIDAY, "শনিবার" to Calendar.SATURDAY,
+        "রবিবার" to Calendar.SUNDAY
+    )
+
+    /** Month names (English + Bengali) with their 0-based [Calendar]
+     *  month. Single source of truth for the A3 explicit-date resolver
+     *  and the title stripping in [stripDateWords]. */
+    private val EN_MONTH_TO_NUMBER = mapOf(
+        "january" to 0, "february" to 1, "march" to 2, "april" to 3,
+        "may" to 4, "june" to 5, "july" to 6, "august" to 7,
+        "september" to 8, "october" to 9, "november" to 10, "december" to 11
+    )
+    private val BN_MONTH_TO_NUMBER = mapOf(
+        "জানুয়ারি" to 0, "ফেব্রুয়ারি" to 1, "মার্চ" to 2, "এপ্রিল" to 3,
+        "মে" to 4, "জুন" to 5, "জুলাই" to 6, "আগস্ট" to 7,
+        "সেপ্টেম্বর" to 8, "অক্টোবর" to 9, "নভেম্বর" to 10, "ডিসেম্বর" to 11
+    )
+
+    /**
+     * A3 — ONE day resolver for every creation call site (parseIntent,
+     * step 4, catch-all). Order: (a) relative day, (b) weekday,
+     * (c) explicit date. Returns null when nothing matches — the
+     * caller then uses dayOffset 0 (today), as before. The QUERY
+     * branches deliberately do NOT use this: a weekday query still
+     * goes to Gemini (see [mentionsWeekday]).
+     */
+    private fun resolveDayOffset(text: String, now: Calendar): Int? {
+        extractRelativeDayInfo(text)?.let { return it }
+        resolveWeekdayOffset(text, now)?.let { return it }
+        resolveExplicitDateOffset(text, now)?.let { return it }
+        return null
+    }
+
+    /**
+     * A3 (b) — weekday to day offset: the NEXT such weekday, EXCEPT
+     * when today IS that weekday, when it is today (dayOffset 0 — the
+     * past-roll in resolveCreationTime is the backstop for a past
+     * time). "next Friday" / "পরের শুক্রবার" is the Friday of NEXT
+     * week — never today, even when today is Friday. ("আগামী
+     * শুক্রবার" is NOT that: আগামী means "upcoming", i.e. the
+     * nearest such weekday — the same rule as a bare weekday name.)
+     */
+    private fun resolveWeekdayOffset(text: String, now: Calendar): Int? {
+        val lower = text.lowercase(Locale.ROOT)
+        val todayDow = now.get(Calendar.DAY_OF_WEEK)
+        // "next Friday" / "পরের শুক্রবার" mean the Friday of NEXT week.
+        // "আগামী শুক্রবার" is NOT in this list: আগামী means "upcoming",
+        // i.e. the nearest such weekday — the same rule as a bare
+        // weekday name. (The brief only pins the bare-weekday rule;
+        // this is the natural reading of the explicit "next" forms.)
+        val isNext = Regex("""\bnext\s+(?:monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b""")
+            .containsMatchIn(lower) ||
+            Regex("""(?<![\p{L}\p{N}])পরের\s+(?:সোমবার|মঙ্গলবার|বুধবার|বৃহস্পতিবার|শুক্রবার|শনিবার|রবিবার)""")
+                .containsMatchIn(text)
+        val targetDow: Int? = EN_WEEKDAY_TO_CALENDAR.entries.firstOrNull { (name, _) ->
+            Regex("""\b${Regex.escape(name)}\b""").containsMatchIn(lower)
+        }?.value ?: BN_WEEKDAY_TO_CALENDAR.entries.firstOrNull { (name, _) ->
+            // Bengali weekdays carry their ে/ের suffix in the message
+            // ("শুক্রবারে মিটিং") — the optional suffix must be
+            // consumed, or the lookahead after the bare name fails.
+            Regex("""(?<![\p{L}\p{N}])${Regex.escape(name)}(?:ের|ে)?(?![\p{L}\p{N}])""")
+                .containsMatchIn(text)
+        }?.value
+        if (targetDow == null) return null
+        val offset = (targetDow - todayDow + 7) % 7
+        // Explicit "next" = the same weekday one week later, whatever
+        // today is; a bare weekday is the nearest one (today if today
+        // is that weekday).
+        return if (isNext) offset + 7 else offset
+    }
+
+    /**
+     * A3 (c) — explicit date to day offset: "15 December" /
+     * "December 15" / "15/12" (day-first, Bangladeshi convention) /
+     * "১৫ ডিসেম্বর" / "ডিসেম্বর ১৫". Year is the current year; a date
+     * that has passed this year rolls to next year. Returns null when
+     * nothing matches or the date is impossible (31 February). A
+     * "15/12" followed by a quantity unit ("1/2 kg") is a fraction,
+     * not a date — the unit guard below keeps it out.
+     */
+    private fun resolveExplicitDateOffset(text: String, now: Calendar): Int? {
+        val normalized = normalizeDigits(text)
+        val lower = normalized.lowercase(Locale.ROOT)
+        val enMonths = EN_MONTH_TO_NUMBER.keys.joinToString("|")
+        val dayMonth: Pair<Int, Int>? = run {
+            Regex("""\b(\d{1,2})\s+($enMonths)\b""").find(lower)?.let {
+                val day = it.groupValues[1].toIntOrNull() ?: return@run null
+                val month = EN_MONTH_TO_NUMBER[it.groupValues[2]] ?: return@run null
+                return@run day to month
+            }
+            Regex("""\b($enMonths)\s+(\d{1,2})\b""").find(lower)?.let {
+                val month = EN_MONTH_TO_NUMBER[it.groupValues[1]] ?: return@run null
+                val day = it.groupValues[2].toIntOrNull() ?: return@run null
+                return@run day to month
+            }
+            Regex("""(?<![\p{L}\p{N}])(\d{1,2})/(\d{1,2})(?![\p{L}\p{N}])(?!\s*(?:kg|gm?|grams?|cups?|litres?|liters?|ml|pcs|pieces?|dozen|packets?)\b)""")
+                .find(normalized)?.let {
+                    val day = it.groupValues[1].toIntOrNull() ?: return@run null
+                    val month = it.groupValues[2].toIntOrNull() ?: return@run null
+                    if (month !in 1..12) return@run null
+                    return@run day to (month - 1)
+                }
+            BN_MONTH_TO_NUMBER.entries.firstNotNullOfOrNull { (name, month) ->
+                Regex("""(?<![\p{L}\p{N}])(\d{1,2})\s*${Regex.escape(name)}(?![\p{L}\p{N}])""")
+                    .find(normalized)?.let { it.groupValues[1].toIntOrNull()?.to(month) }
+                    ?: Regex("""(?<![\p{L}\p{N}])${Regex.escape(name)}\s*(\d{1,2})(?![\p{L}\p{N}])""")
+                        .find(normalized)?.let { it.groupValues[1].toIntOrNull()?.to(month) }
+            }
+        }
+        if (dayMonth == null) return null
+        val (day, month0) = dayMonth
+        if (day !in 1..31) return null
+        val today = (now.clone() as Calendar).apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        fun offsetFor(year: Int): Int? {
+            val target = (today.clone() as Calendar).apply {
+                isLenient = false
+                set(Calendar.YEAR, year)
+                set(Calendar.MONTH, month0)
+                set(Calendar.DAY_OF_MONTH, day)
+            }
+            return try {
+                // Forces validation: an impossible date (31 February)
+                // throws under isLenient = false.
+                target.timeInMillis
+                // Step calendar days instead of dividing by 86_400_000:
+                // a DST transition makes a day 23/25 hours, and the
+                // division truncates a 10-day span across a
+                // spring-forward to 9.
+                var offset = 0
+                val cursor = today.clone() as Calendar
+                while (cursor.before(target) && offset < 400) {
+                    cursor.add(Calendar.DAY_OF_YEAR, 1); offset++
+                }
+                while (cursor.after(target) && offset > -400) {
+                    cursor.add(Calendar.DAY_OF_YEAR, -1); offset--
+                }
+                offset
+            } catch (_: Exception) {
+                null
+            }
+        }
+        val thisYear = offsetFor(today.get(Calendar.YEAR)) ?: return null
+        if (thisYear >= 0) return thisYear
+        // This year's date has passed — next year. (A 29 February that
+        // does not exist next year stays invalid and returns null.)
+        return offsetFor(today.get(Calendar.YEAR) + 1)
     }
 
     private fun formatBengaliHourWord(hour24: Int): String {
@@ -786,7 +1046,8 @@ class ClientIntentPreFilter(
         }
 
         // Day resolution — shared by every kind.
-        val dayOffset = extractRelativeDayInfo(cleaned) ?: 0
+        // A3 — the ONE resolver: relative day, weekday, explicit date.
+        val dayOffset = resolveDayOffset(cleaned, now) ?: 0
         val dayCal = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
 
         // --- Guard 1: small talk is never a creation. ---
@@ -1017,10 +1278,28 @@ class ClientIntentPreFilter(
                 eventCal
             }
             else -> { // TASK
-                eventCal.timeInMillis = now.timeInMillis
-                eventCal.add(Calendar.HOUR_OF_DAY, 2)
+                // A3 — the resolved day (weekday / explicit date /
+                // day-after-tomorrow) survives the token-less default:
+                // the old `eventCal.timeInMillis = now` reset the day
+                // to today and threw the resolution away. The +2h
+                // clock time is computed from `now` first, then placed
+                // ON the resolved day (minute 0); it rolls +1 day only
+                // when that lands in the past — the midnight-crossing
+                // case (11:30 PM + 2h = 1:00 AM tomorrow, not 1:00 AM
+                // today). A plain "call mom" behaves exactly as before.
+                val twoHoursLater = (now.clone() as Calendar).apply {
+                    add(Calendar.HOUR_OF_DAY, 2)
+                    set(Calendar.MINUTE, 0)
+                    set(Calendar.SECOND, 0)
+                    set(Calendar.MILLISECOND, 0)
+                }
+                eventCal.set(Calendar.HOUR_OF_DAY, twoHoursLater.get(Calendar.HOUR_OF_DAY))
                 eventCal.set(Calendar.MINUTE, 0)
                 eventCal.set(Calendar.SECOND, 0)
+                eventCal.set(Calendar.MILLISECOND, 0)
+                if (eventCal.timeInMillis <= now.timeInMillis) {
+                    eventCal.add(Calendar.DAY_OF_YEAR, 1)
+                }
                 eventCal
             }
         }
@@ -1166,11 +1445,328 @@ class ClientIntentPreFilter(
      *  hour does NOT create — it asks task-vs-schedule once, and the
      *  kind answer (chip or typed) creates with the stored hour.
      */
+    // ==================== A1 — cancel guard + confirm-to-delete ====================
+
+    /** A1 — cancel verbs (whole-word match only: "cancel" must not
+     *  fire on "cancellation"). */
+    private val CANCEL_VERBS_EN = listOf("cancel", "delete", "remove")
+    private val CANCEL_VERBS_BN = listOf("বাতিল", "মুছে", "বাদ দাও")
+
+    /** A1 — negations: the guard must NOT fire on any of these
+     *  ("don't cancel", "cancel করো না"). */
+    private val CANCEL_NEGATIONS_EN = listOf(
+        "don't cancel", "do not cancel", "dont cancel", "never cancel",
+        "won't cancel", "will not cancel", "not cancel",
+        "don't delete", "do not delete", "dont delete", "never delete",
+        "won't delete", "not delete",
+        "don't remove", "do not remove", "never remove", "not remove"
+    )
+    private val CANCEL_NEGATIONS_BN = listOf(
+        "করো না", "করবে না", "করব না", "করবো না", "কোরো না",
+        "মুছো না", "মুছবে না", "দিও না", "দিবে না"
+    )
+
+    /** A1 — filler words stripped from the cancel target. "it"/"them"
+     *  and "এটা"/"ওটা"/"সেটা" are pronouns, not task names: without
+     *  them "cancel it" would match any title containing "it"
+     *  ("Meeting with Rafi" contains "it" inside "with"). */
+    private val CANCEL_FILLERS_EN = listOf("the", "my", "a", "an", "please", "this", "that", "it", "them")
+    private val CANCEL_FILLERS_BN = listOf("করো", "করে", "দাও", "ফেলো", "ফেল", "দিও", "দিবে", "এটা", "ওটা", "সেটা")
+
+    /** A1 — verbs that mark an input as a FRESH command, never a name
+     *  pick: "reschedule meeting with Rafi to 6pm" must not delete
+     *  the task it names. Cancel verbs are deliberately NOT here — a
+     *  re-issued "cancel the meeting with Rafi" IS a pick. */
+    private val NAME_PICK_BLOCKED_VERBS_EN = listOf(
+        "call", "remind", "reschedule", "move", "schedule", "add",
+        "create", "buy", "book", "set", "plan", "complete", "mark",
+        "show", "list", "what", "when", "how", "why"
+    )
+    private val NAME_PICK_BLOCKED_VERBS_BN = listOf(
+        "কল", "ফোন", "মনে করিয়ে", "সরাও", "বদলাও", "দেখাও"
+    )
+
+    /**
+     * A1 — cancel guard. Runs in tryHandle after branches 12/13 (so
+     * "delete completed" and "complete by title" keep absolute
+     * precedence) and before parseIntent, so a cancel request never
+     * becomes a created task. The lookup searches ALL ACTIVE tasks
+     * from ANY day (Product Owner amendment 2026-12-04); COMPLETED
+     * tasks are excluded, as are group tasks (group content is
+     * admin-only). NOTHING is ever deleted here — a match only stores
+     * a confirm question; the delete happens in
+     * [answerCancelClarification] after an explicit yes/pick.
+     */
+    private suspend fun handleCancelGuard(cleaned: String, lower: String, userId: String): PreFilterResult? {
+        // (a) A reminder ABOUT cancelling is a reminder, not a cancel:
+        // "remind me to cancel the meeting" creates a reminder task.
+        if (REMIND_VERB_PHRASES_EN.any { lower.contains(it) } ||
+            cleaned.contains("মনে করিয়ে") || cleaned.contains("রিমাইন্ডার")
+        ) return null
+        // (b) Negation: "don't cancel", "cancel করো না" — never fire.
+        if (CANCEL_NEGATIONS_EN.any { lower.contains(it) } ||
+            CANCEL_NEGATIONS_BN.any { cleaned.contains(it) }
+        ) return null
+        // (c) Branch 12 owns "delete completed" (A7, out of scope).
+        if (lower.contains("completed") || cleaned.contains("সম্পন্ন")) return null
+        // (d) "call off" is excluded (pinned by test).
+        if (lower.contains("call off")) return null
+        // (e) A cancel verb (whole word) must be present.
+        val hasVerb = CANCEL_VERBS_EN.any {
+            Regex("""(?i)\b${Regex.escape(it)}\b""").containsMatchIn(lower)
+        } || CANCEL_VERBS_BN.any {
+            Regex("""(?<![\p{L}\p{N}])${Regex.escape(it)}(?![\p{L}\p{N}])""").containsMatchIn(cleaned)
+        }
+        if (!hasVerb) return null
+        val target = extractCancelTarget(cleaned)
+        val bn = isBengali(cleaned)
+        if (target.isBlank()) {
+            // Bare cancel ("cancel it", "বাতিল করো") — ask which task.
+            // No pending state is stored: the next message must be a
+            // fresh command, never swallowed by a stale question.
+            return PreFilterResult.Handled(
+                responseText = if (bn) "কোন টাস্কটা বাতিল করব?" else "Which task should I cancel?",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+        val active = runCatching { taskRepository.getAllTasksOnce(userId) }.getOrNull()
+            ?.filter { !it.isCompleted && it.groupId == null } ?: emptyList()
+        val matches = findCancelCandidates(target, active)
+        if (matches.isEmpty()) {
+            return PreFilterResult.Handled(
+                responseText = if (bn) "\"$target\" নামে কোনো অ্যাকটিভ টাস্ক পেলাম না।"
+                else "I couldn't find an active task called \"$target\".",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+        pendingClarification = PendingClarification(
+            kind = ParsedKind.CANCEL, title = target,
+            dayCal = null, timeToken = null, isBengali = bn,
+            priority = Priority.MEDIUM, category = null,
+            reminderAtDue = false, scheduleLocation = null,
+            scheduleType = "MEETING", kindCertain = true,
+            cancelCandidates = matches
+        )
+        return if (matches.size == 1) {
+            PreFilterResult.Handled(
+                responseText = if (bn) "\"${matches[0].title}\" বাতিল করব? হ্যাঁ বললে বাতিল করব।"
+                else "Cancel \"${matches[0].title}\"? Reply yes to confirm.",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        } else {
+            PreFilterResult.Handled(
+                responseText = buildCancelListQuestion(matches, bn),
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+    }
+
+    /** A1 — the task reference in a cancel request: the message minus
+     *  the cancel verbs and filler words. Whole-word strips only, so
+     *  "cancel" never eats the "cancel" inside "cancellation" and
+     *  "দাও" never eats the "দাও" inside "দাওয়াত". */
+    private fun extractCancelTarget(cleaned: String): String {
+        var target = cleaned
+        for (verb in CANCEL_VERBS_EN) {
+            target = target.replace(Regex("""(?i)\b${Regex.escape(verb)}\b"""), " ")
+        }
+        for (verb in CANCEL_VERBS_BN) {
+            target = target.replace(Regex("""(?<![\p{L}\p{N}])${Regex.escape(verb)}(?![\p{L}\p{N}])"""), " ")
+        }
+        for (filler in CANCEL_FILLERS_EN) {
+            target = target.replace(Regex("""(?i)\b${Regex.escape(filler)}\b"""), " ")
+        }
+        for (filler in CANCEL_FILLERS_BN) {
+            target = target.replace(Regex("""(?<![\p{L}\p{N}])${Regex.escape(filler)}(?![\p{L}\p{N}])"""), " ")
+        }
+        return target.replace(Regex("""\s+"""), " ").trim().trim(',', '.', '!', '?')
+    }
+
+    /** A1 — one normal form for cancel matching: nukta-folded,
+     *  lowercased, whitespace-collapsed. Titles and targets are
+     *  compared in this form. */
+    private fun normalizeCancelTarget(text: String): String {
+        return foldBengaliNukta(text).lowercase(Locale.ROOT)
+            .replace(Regex("""\s+"""), " ").trim().trim(',', '.', '!', '?')
+    }
+
+    /** A1 — the ACTIVE tasks a cancel target refers to. Bidirectional
+     *  contains: the target may be shorter than the title ("with
+     *  Rafi" ⊂ "Meeting with Rafi") or longer ("meeting with Rafi
+     *  tomorrow" ⊃ "Meeting with Rafi"). Blank normalized titles
+     *  never match, and a target shorter than 3 characters never
+     *  matches either — a 1-2 letter fragment ("it", "tv") matches
+     *  spuriously inside unrelated words. */
+    private fun findCancelCandidates(target: String, activeTasks: List<TaskEntity>): List<TaskEntity> {
+        val normTarget = normalizeCancelTarget(target)
+        if (normTarget.length < 3) return emptyList()
+        return activeTasks.filter { task ->
+            val normTitle = normalizeCancelTarget(task.title)
+            normTitle.isNotBlank() &&
+                (normTitle.contains(normTarget) || normTarget.contains(normTitle))
+        }
+    }
+
+    /**
+     * A1 — answers a pending cancel-confirm question. Yes deletes
+     * (only after this explicit confirmation — NEVER silently); no
+     * keeps the task; a number or a name picks one candidate. Anything
+     * else returns null so the caller clears the pending state and the
+     * message is processed normally (a fresh command is never
+     * swallowed by a stale confirm).
+     */
+    private suspend fun answerCancelClarification(
+        cleaned: String,
+        pending: PendingClarification
+    ): PreFilterResult? {
+        val candidates = pending.cancelCandidates
+        // Defensive: a cancel pending always carries candidates (a
+        // bare cancel stores no pending state at all).
+        if (candidates.isEmpty()) return null
+        val bn = pending.isBengali
+        val normalized = normalizeDigits(cleaned).trim()
+        // (1) Yes — one candidate is deleted now; several need a pick
+        // first (a bare "yes" must never delete the wrong one).
+        if (isCancelYes(normalized)) {
+            if (candidates.size == 1) {
+                return deleteCancelledTask(candidates[0], bn)
+            }
+            return PreFilterResult.Handled(
+                responseText = buildCancelListQuestion(candidates, bn),
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+        // (2) No — keep the task, with a direct reply. A definitive
+        // "no" is never re-processed: "No, don't cancel it" must not
+        // become a stray task in the catch-all.
+        if (isCancelNo(normalized)) {
+            pendingClarification = null
+            val kept = candidates.joinToString(", ") { "\"${it.title}\"" }
+            return PreFilterResult.Handled(
+                responseText = if (bn) "ঠিক আছে, $kept রেখে দিলাম — কিছু বাতিল করিনি।"
+                else "Okay, I kept $kept — nothing was cancelled.",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+        // (3) A number picks one candidate (1-based; "১" and "1." work).
+        val pickIndex = normalized.trimEnd('.', ')').toIntOrNull()
+        if (pickIndex != null && pickIndex in 1..candidates.size) {
+            return deleteCancelledTask(candidates[pickIndex - 1], bn)
+        }
+        // (4) A name picks the candidate it matches — but ONLY when
+        // the input is (mostly) a name. A fresh command that happens
+        // to name the task ("reschedule meeting with Rafi to 6pm")
+        // returns null and is processed normally instead.
+        if (normalized.length >= 3) {
+            val looksLikeFreshCommand =
+                NAME_PICK_BLOCKED_VERBS_EN.any {
+                    Regex("""(?i)\b${Regex.escape(it)}\b""").containsMatchIn(normalized)
+                } || NAME_PICK_BLOCKED_VERBS_BN.any {
+                    Regex("""(?<![\p{L}\p{N}])${Regex.escape(it)}(?![\p{L}\p{N}])""").containsMatchIn(normalized)
+                }
+            if (!looksLikeFreshCommand) {
+                val named = findCancelCandidates(normalized, candidates)
+                if (named.size == 1) return deleteCancelledTask(named[0], bn)
+                if (named.size > 1) {
+                    pendingClarification = pending.copy(cancelCandidates = named)
+                    return PreFilterResult.Handled(
+                        responseText = buildCancelListQuestion(named, bn),
+                        quickSuggestions = listOf("Show today's tasks", "Plan my day")
+                    )
+                }
+            }
+        }
+        // (5) Anything else is not an answer — clear the pending state
+        // and process the message normally.
+        return null
+    }
+
+    /** A1 — "yes" as an answer to a cancel-confirm question. Only a
+     *  bare yes ("yes", "হ্যাঁ", "ok") or a yes followed by a cancel
+     *  phrase ("yes, cancel it", "হ্যাঁ, বাতিল করো") counts. "yes,
+     *  remind me to call mom" is NOT a yes — it falls through and is
+     *  processed as a fresh command. */
+    private fun isCancelYes(normalized: String): Boolean {
+        val text = normalized.lowercase(Locale.ROOT).trim().trimEnd('.', '!', ',').trim()
+        val yesWords = listOf("yes", "yeah", "yep", "confirm", "ok", "okay", "sure", "do it", "go ahead")
+        val bnYes = listOf("হ্যাঁ", "হ্যা", "ঠিক আছে", "করো", "বাতিল করো", "হ্যাঁ করো")
+        if (text in yesWords || text in bnYes) return true
+        val first = text.split(Regex("""[\s,]+""")).firstOrNull() ?: return false
+        if (first !in yesWords && first !in bnYes) return false
+        val rest = text.removePrefix(first).trim().trimStart(',', ' ').trim()
+        if (rest.isEmpty() || rest == "please" || rest == "do it" ||
+            rest == "go ahead" || rest == "করো" || rest == "দাও"
+        ) return true
+        return CANCEL_VERBS_EN.any { rest.contains(it) } ||
+            CANCEL_VERBS_BN.any { rest.contains(it) }
+    }
+
+    /** A1 — "no" as an answer to a cancel-confirm question. A LEADING
+     *  "no" always wins: "No, the meeting with Rafi" keeps the task
+     *  (the user can re-issue the cancel with the right name). The
+     *  cost of wrongly keeping is zero; the cost of wrongly deleting
+     *  is data loss — so a leading no is never treated as a name pick. */
+    private fun isCancelNo(normalized: String): Boolean {
+        val text = normalized.lowercase(Locale.ROOT).trim().trimEnd('.', '!', ',').trim()
+        val noWords = listOf("no", "nope", "nah", "don't", "dont", "never", "cancel that", "forget it")
+        val bnNo = listOf("না", "থাক", "বাতিল করো না", "করো না", "না করো", "লাগবে না")
+        if (text in noWords || text in bnNo) return true
+        val first = text.split(Regex("""[\s,]+""")).firstOrNull() ?: return false
+        return first in noWords || first in bnNo
+    }
+
+    /** A1 — deletes the confirmed task via the existing repository
+     *  path (cancels its reminder, deletes attachments + the row).
+     *  A failed delete is reported as a failure, never as a success. */
+    private suspend fun deleteCancelledTask(task: TaskEntity, bn: Boolean): PreFilterResult {
+        pendingClarification = null
+        val deleted = runCatching { taskRepository.deleteTask(task.id) }.isSuccess
+        return if (deleted) {
+            PreFilterResult.Handled(
+                responseText = if (bn) "\"${task.title}\" বাতিল করেছি।"
+                else "Cancelled \"${task.title}\".",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        } else {
+            PreFilterResult.Handled(
+                responseText = if (bn) "\"${task.title}\" বাতিল করতে পারিনি — আবার চেষ্টা করো।"
+                else "I couldn't cancel \"${task.title}\" — please try again.",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+    }
+
+    /** A1 — the "which one?" list. The due day disambiguates
+     *  identical titles ("Meeting with Rafi (tomorrow)" vs
+     *  "(Friday)"). */
+    private fun buildCancelListQuestion(candidates: List<TaskEntity>, bn: Boolean): String {
+        val now = Calendar.getInstance()
+        val lines = StringBuilder()
+        if (bn) lines.append("একই নামে একাধিক টাস্ক পেলাম — কোনটা বাতিল করব?\n")
+        else lines.append("I found several tasks with that name — which one should I cancel?\n")
+        candidates.forEachIndexed { index, task ->
+            val dayPart = if (task.dueDateEpochMillis > 0) {
+                val dueCal = Calendar.getInstance().apply { timeInMillis = task.dueDateEpochMillis }
+                " (${if (bn) dayLabel(dueCal, now) else dayLabelEn(dueCal, now)})"
+            } else ""
+            lines.append("${index + 1}. ${task.title}$dayPart\n")
+        }
+        lines.append(if (bn) "নম্বর বা নাম লিখে জানাও।" else "Reply with the number or the name.")
+        return lines.toString().trimEnd()
+    }
+
     private suspend fun tryAnswerClarification(rawInput: String, userId: String): PreFilterResult? {
         val pending = pendingClarification ?: return null
         val cleaned = rawInput.trim()
         val lower = cleaned.lowercase(Locale.ROOT)
         val now = Calendar.getInstance()
+
+        // A1 (CANCEL) — answering a cancel-confirm question. This runs
+        // BEFORE the time/kind logic below: a cancel pending has no
+        // hour to resolve and no kind to guess.
+        if (pending.kind == ParsedKind.CANCEL) {
+            return answerCancelClarification(cleaned, pending)
+        }
 
         // (A) Awaiting a kind answer: the hour is already resolved.
         // A chip tap ("Task"/"Schedule"/"টাস্ক"/"শিডিউল") or the same
@@ -1549,14 +2145,30 @@ class ClientIntentPreFilter(
         // They run before parseIntent: a command that matches one exactly
         // never reaches the matcher.
 
-        // 5. English / Bengali: "Remind me in 30 minutes"
-        if (lower.contains("30 minute") || lower.contains("30 minutes") || cleaned.contains("৩০ মিনিট")) {
+        // 5. English / Bengali: "Remind me in 30 minutes [to ...]"
+        // A2 — full-pattern anchor: a remind verb AND the duration
+        // attached as "in 30 minutes" / "in 30 min" / "৩০ মিনিট পর(ে)"
+        // + "মনে করিয়ে". A bare "30 minute" ("a 30 minute workout
+        // at 5pm", "The meeting is 30 minutes long", "৩০ মিনিটের
+        // মিটিং") must NOT fire this branch — it falls through to
+        // normal parsing.
+        val hasRemindVerb = REMIND_VERB_PHRASES_EN.any { lower.contains(it) } ||
+            cleaned.contains("মনে করিয়ে") || cleaned.contains("রিমাইন্ডার")
+        val hasThirtyMinuteAnchor =
+            Regex("""(?i)\bin\s+30\s*(?:minutes?|mins?)\b""").containsMatchIn(cleaned) ||
+                (Regex("""(?<![\p{L}\p{N}])(?:৩০|30)\s*মিনিট\s*পর(?:ে)?(?![\p{L}\p{N}])""").containsMatchIn(cleaned) &&
+                    cleaned.contains("মনে করিয়ে"))
+        if (hasRemindVerb && hasThirtyMinuteAnchor) {
             val cal = Calendar.getInstance().apply { add(Calendar.MINUTE, 30) }
             // S3-2 — a draft, not a save: the 30-minute reminder is a
             // chat creation like any other (Q2 = (a)).
+            // A2 — the "to ..." part after the duration is the title
+            // ("remind me in 30 minutes to call mom" -> "call mom");
+            // with no title part the existing "Follow-up reminder"
+            // title is kept.
             val draft = ChatDraft(
                 kind = DraftKind.TASK,
-                title = "Follow-up reminder",
+                title = extractThirtyMinuteReminderTitle(cleaned) ?: "Follow-up reminder",
                 startEpochMillis = cal.timeInMillis,
                 priority = Priority.MEDIUM,
                 category = TaskCategory.PERSONAL,
@@ -1702,6 +2314,11 @@ class ClientIntentPreFilter(
             }
         }
 
+        // A1 — cancel guard: after branches 12/13 (their precedence
+        // is absolute), before parseIntent/catch-all, so a cancel
+        // request never becomes a created task.
+        handleCancelGuard(cleaned, lower, userId)?.let { return it }
+
         // (2) Query branches, verbatim. Shared builders below so the
         // parseIntent QUERY kinds reuse the exact same replies.
         // 2. Bengali: "আজকের সব কাজ দেখাও"
@@ -1817,11 +2434,10 @@ class ClientIntentPreFilter(
      *  Gemini rather than answering with today's schedule. */
     private fun mentionsWeekday(text: String): Boolean {
         val lower = text.lowercase(Locale.ROOT)
-        val weekdays = listOf(
-            "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার", "রবিবার",
-            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
-        )
-        return weekdays.any { lower.contains(it) }
+        // A3 — reads the same weekday maps as the resolver, so a name
+        // can never drift between the query path and the creation path.
+        return EN_WEEKDAY_TO_CALENDAR.keys.any { lower.contains(it) } ||
+            BN_WEEKDAY_TO_CALENDAR.keys.any { lower.contains(it) }
     }
 
     private suspend fun handleParsedIntentStep3(
@@ -1844,7 +2460,10 @@ class ClientIntentPreFilter(
             ParsedKind.PRIORITY_SORT ->
                 PreFilterResult.Command(PrefilterCommand.PRIORITY_SORT, cleaned)
             ParsedKind.QUERY_SCHEDULE -> {
-                if ((extractRelativeDayInfo(cleaned) ?: 0) != 0 || mentionsWeekday(cleaned)) {
+                // A3 — the resolver also covers explicit dates, so a
+                // "15 December" schedule question goes to Gemini like
+                // a weekday one (the reply builder only knows today).
+                if ((resolveDayOffset(cleaned, Calendar.getInstance()) ?: 0) != 0 || mentionsWeekday(cleaned)) {
                     PreFilterResult.Unhandled
                 } else {
                     PreFilterResult.Handled(
@@ -1854,7 +2473,8 @@ class ClientIntentPreFilter(
                 }
             }
             ParsedKind.QUERY_TASKS -> {
-                if ((extractRelativeDayInfo(cleaned) ?: 0) != 0 || mentionsWeekday(cleaned)) {
+                // A3 — same as QUERY_SCHEDULE above.
+                if ((resolveDayOffset(cleaned, Calendar.getInstance()) ?: 0) != 0 || mentionsWeekday(cleaned)) {
                     PreFilterResult.Unhandled
                 } else if (parsed.isBengali) {
                     PreFilterResult.Handled(
@@ -1906,6 +2526,10 @@ class ClientIntentPreFilter(
                     buildDraftFromParsed(parsed, eventCal, now, userId)
                 }
             }
+            // A1 — unreachable: the cancel guard in tryHandle answers
+            // directly and parseIntent never produces CANCEL. The arm
+            // exists only for exhaustiveness.
+            ParsedKind.CANCEL -> null
             ParsedKind.UNKNOWN -> null
         }
     }
@@ -1921,7 +2545,8 @@ class ClientIntentPreFilter(
         // phrases like "I am busy" or names like "Sam" are not hijacked.
         val isEventCancellation = lower.contains("cancel") || lower.contains("delete") ||
                 lower.contains("remove") || cleaned.contains("বাতিল") || cleaned.contains("মুছে")
-        val dayOffset = extractRelativeDayInfo(cleaned) ?: 0
+        // A3 — the ONE resolver: relative day, weekday, explicit date.
+        val dayOffset = resolveDayOffset(cleaned, Calendar.getInstance()) ?: 0
         val eventCal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
         val eventTimeToken = extractTimeToken(cleaned)
         val hasTimePattern = eventTimeToken != null
@@ -1933,6 +2558,9 @@ class ClientIntentPreFilter(
         if (!isEventCancellation && hasTimePattern && hasActionContext) {
             val token = eventTimeToken!!
             var fallbackTitle = cleaned
+                // A3 — "day after tomorrow" before "tomorrow": the
+                // single-word strip below would leave "day after".
+                .replace(Regex("""(?i)\bday after tomorrow\b"""), "")
                 .replace(Regex("(?i)\\b(tomorrow|today)\\b"), "")
                 .replace(Regex("\\b(আগামীকাল|আগামিকাল|কালকে|আজকে|পরশু|কাল|আজ)\\b"), " ")
                 .replace(Regex("(?i)at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?"), "")
@@ -1942,6 +2570,10 @@ class ClientIntentPreFilter(
                 .replace(Regex("^[,:\\s-]+"), "")
                 .replace(Regex("[,:\\s-]+$"), "")
                 .trim()
+            // A3 — strip weekday names and explicit dates too ("Gym
+            // session Friday 6am" -> "Gym session"), with Unicode-aware
+            // boundaries (the \b Bengali strip above never matched).
+            fallbackTitle = stripDateWords(fallbackTitle)
             if (fallbackTitle.isNotBlank() && fallbackTitle.length in 3..60) {
                 if (isBareHourToken(token, cleaned)) {
                     // Bare hour: ask, don't create (never-guess invariant).
@@ -2016,7 +2648,8 @@ class ClientIntentPreFilter(
         if (!cleaned.contains("?") && !startsWithQuestionWord && !isSmallTalk &&
             cleaned.length in 3..80 && wordCount in 1..10
         ) {
-            val dayOffset = extractRelativeDayInfo(cleaned) ?: 0
+            // A3 — the ONE resolver: relative day, weekday, explicit date.
+            val dayOffset = resolveDayOffset(cleaned, Calendar.getInstance()) ?: 0
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
             // ONE unified extraction (am/pm, Bengali টায়/টাই, daypart).
             // The +2h fallback fires ONLY when no time token exists.
@@ -2052,6 +2685,9 @@ class ClientIntentPreFilter(
                 cal.set(Calendar.MILLISECOND, 0)
             }
             var catchTitle = cleaned
+                // A3 — "day after tomorrow" before "tomorrow": the
+                // single-word strip below would leave "day after".
+                .replace(Regex("(?i)\\bday after tomorrow\\b"), "")
                 .replace(Regex("(?i)\\b(tomorrow|today)\\b"), "")
                 .replace(Regex("\\b(আগামীকাল|আগামিকাল|কালকে|আজকে|পরশু|কাল|আজ)\\b"), " ")
                 .replace(Regex("(?i)at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?"), "")
@@ -2061,6 +2697,9 @@ class ClientIntentPreFilter(
                 .replace(Regex("^[,:\\s-]+"), "")
                 .replace(Regex("[,:\\s-]+$"), "")
                 .trim()
+            // A3 — strip weekday names and explicit dates too ("Call
+            // mom on Friday" -> "Call mom").
+            catchTitle = stripDateWords(catchTitle)
             if (catchTitle.isBlank()) catchTitle = cleaned
             catchTitle = catchTitle.replaceFirstChar { it.uppercase() }
             // S3-2 — a draft, not a save. The reminder lead is the same
