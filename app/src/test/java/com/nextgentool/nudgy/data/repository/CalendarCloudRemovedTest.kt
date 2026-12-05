@@ -96,7 +96,7 @@ class CalendarCloudRemovedTest {
         assertTrue(message, condition())
     }
 
-    private fun seedRow(id: String, googleEventId: Long?, groupId: String? = null) {
+    private suspend fun seedRow(id: String, googleEventId: Long?, groupId: String? = null) {
         val start = tomorrowAt(10)
         db.calendarDao().insertEvent(
             CalendarEventEntity(
