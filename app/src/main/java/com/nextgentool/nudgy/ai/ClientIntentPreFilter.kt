@@ -414,6 +414,13 @@ class ClientIntentPreFilter(
      *  date word never survives into a stored title. */
     private fun cleanTitle(text: String, kind: ParsedKind): String {
         var cleaned = normalizeDigits(text)
+        // A3 — remove "day after tomorrow" BEFORE the token loop: the
+        // loop strips "tomorrow" on its own and would leave "day
+        // after" behind in the title ("call mom day after tomorrow"
+        // -> "call mom day after"). The same phrase is stripped again
+        // in stripDateWords below (harmless) and in the step-4 /
+        // catch-all chains, which have the same single-word strip.
+        cleaned = cleaned.replace(Regex("""(?i)\bday after tomorrow\b"""), " ")
         val tokensToRemove = listOf(
             "আগামীকাল", "আগামিকাল", "কালকে", "আজকে", "পরশু", "কাল", "আজ",
             "tomorrow", "today", "yesterday",
@@ -2427,11 +2434,10 @@ class ClientIntentPreFilter(
      *  Gemini rather than answering with today's schedule. */
     private fun mentionsWeekday(text: String): Boolean {
         val lower = text.lowercase(Locale.ROOT)
-        val weekdays = listOf(
-            "সোমবার", "মঙ্গলবার", "বুধবার", "বৃহস্পতিবার", "শুক্রবার", "শনিবার", "রবিবার",
-            "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
-        )
-        return weekdays.any { lower.contains(it) }
+        // A3 — reads the same weekday maps as the resolver, so a name
+        // can never drift between the query path and the creation path.
+        return EN_WEEKDAY_TO_CALENDAR.keys.any { lower.contains(it) } ||
+            BN_WEEKDAY_TO_CALENDAR.keys.any { lower.contains(it) }
     }
 
     private suspend fun handleParsedIntentStep3(
@@ -2552,6 +2558,9 @@ class ClientIntentPreFilter(
         if (!isEventCancellation && hasTimePattern && hasActionContext) {
             val token = eventTimeToken!!
             var fallbackTitle = cleaned
+                // A3 — "day after tomorrow" before "tomorrow": the
+                // single-word strip below would leave "day after".
+                .replace(Regex("""(?i)\bday after tomorrow\b"""), "")
                 .replace(Regex("(?i)\\b(tomorrow|today)\\b"), "")
                 .replace(Regex("\\b(আগামীকাল|আগামিকাল|কালকে|আজকে|পরশু|কাল|আজ)\\b"), " ")
                 .replace(Regex("(?i)at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?"), "")
@@ -2676,6 +2685,9 @@ class ClientIntentPreFilter(
                 cal.set(Calendar.MILLISECOND, 0)
             }
             var catchTitle = cleaned
+                // A3 — "day after tomorrow" before "tomorrow": the
+                // single-word strip below would leave "day after".
+                .replace(Regex("(?i)\\bday after tomorrow\\b"), "")
                 .replace(Regex("(?i)\\b(tomorrow|today)\\b"), "")
                 .replace(Regex("\\b(আগামীকাল|আগামিকাল|কালকে|আজকে|পরশু|কাল|আজ)\\b"), " ")
                 .replace(Regex("(?i)at\\s+\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?"), "")
