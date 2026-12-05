@@ -287,7 +287,9 @@ class CalendarRepository(
     /**
      * Deletes one Google Calendar event by provider id. Returns true only
      * when the provider actually removed a row — a 0 return means the event
-     * was already gone, and is treated as failure by callers (C14).
+     * was already gone, and is treated as failure by callers (the
+     * user-initiated deleteEvent path). The cloud REMOVED handler must
+     * never call this — D1.
      */
     private fun deleteGoogleEventById(googleEventId: Long): Boolean {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED) {
@@ -998,63 +1000,7 @@ class CalendarRepository(
                     }
                     if (snapshot != null) {
                         repoScope.launch {
-                            for (dc in snapshot.documentChanges) {
-                                when (dc.type) {
-                                    DocumentChange.Type.ADDED, DocumentChange.Type.MODIFIED -> {
-                                        val doc = dc.document
-                                        // C14(a): an event whose cloud delete is
-                                        // still pending must never be re-inserted
-                                        // by the initial snapshot (or any later one).
-                                        if (doc.id in pendingEventDeleteIds(userId)) continue
-                                        val title = doc.getString("title") ?: continue
-                                        val start = doc.getLong("startEpochMillis") ?: continue
-                                        val end = doc.getLong("endEpochMillis") ?: (start + 30 * 60 * 1000L)
-                                        val location = doc.getString("locationOrLink")
-                                        val eventType = doc.getString("eventType") ?: "EVENT"
-                                        val isAllDay = doc.getBoolean("isAllDay") ?: false
-                                        val gId = doc.getLong("googleCalendarEventId")
-                                        // A cloud doc written without the Google
-                                        // link (older payload) must not unlink a
-                                        // locally linked event — otherwise the
-                                        // export retry would duplicate it in
-                                        // Google Calendar.
-                                        val existingEvent = calendarDao.getEventById(doc.id)
-                                        val effectiveGId = gId ?: existingEvent?.googleCalendarEventId
-                                        val event = CalendarEventEntity(
-                                            id = doc.id,
-                                            userId = userId,
-                                            title = title,
-                                            startEpochMillis = start,
-                                            endEpochMillis = end,
-                                            locationOrLink = location,
-                                            eventType = eventType,
-                                            isAllDay = isAllDay,
-                                            googleCalendarEventId = effectiveGId,
-                                            isFromGoogleCalendar = doc.getBoolean("isFromGoogleCalendar") ?: existingEvent?.isFromGoogleCalendar ?: (effectiveGId != null),
-                                            // Group v1: never let a personal-collection
-                                            // upsert strip a group row's origin.
-                                            groupId = existingEvent?.groupId
-                                        )
-                                        calendarDao.insertEvent(event)
-                                    }
-                                    DocumentChange.Type.REMOVED -> {
-                                        // Group v1: a personal-doc delete must never
-                                        // remove a group row sharing the id.
-                                        val localRow = calendarDao.getEventById(dc.document.id)
-                                        if (localRow?.groupId == null) {
-                                            // C14(b): mirror deleteEvent — when the
-                                            // local row carries a Google Calendar id,
-                                            // delete that Google event too, or the
-                                            // next Google sync re-imports it as a
-                                            // brand-new event and undoes the delete.
-                                            localRow?.googleCalendarEventId?.let { gId ->
-                                                deleteGoogleEventById(gId)
-                                            }
-                                            calendarDao.deleteEventByIdForUser(userId, dc.document.id)
-                                        }
-                                    }
-                                }
-                            }
+                            applyCloudDocumentChanges(snapshot.documentChanges, userId)
                         }
                     }
                 }
@@ -1098,6 +1044,83 @@ class CalendarRepository(
                     syncPrefs().edit().putBoolean(backfillKey, true).apply()
                 } else {
                     Log.w(TAG, "Events backfill incomplete: flag left unset, will retry on next sync start")
+                }
+            }
+        }
+    }
+
+    /**
+     * D1: applies one snapshot's document changes to the local mirror.
+     * Extracted from the startCloudSync listener so unit tests can drive
+     * it without a Firebase client — the listener itself is not behind
+     * a test seam (see CalendarEventSync.kt). The ADDED/MODIFIED
+     * branches are verbatim from the listener; only the REMOVED branch
+     * changed: a cloud removal NEVER deletes the Google Calendar event.
+     *
+     * The whole list is applied (not one change at a time) so the
+     * `continue` skips in the ADDED/MODIFIED branches keep their exact
+     * meaning — one bad document never stops the rest of the snapshot.
+     */
+    internal suspend fun applyCloudDocumentChanges(
+        changes: List<DocumentChange>,
+        userId: String
+    ) {
+        for (dc in changes) {
+            when (dc.type) {
+                DocumentChange.Type.ADDED, DocumentChange.Type.MODIFIED -> {
+                    val doc = dc.document
+                    // C14(a): an event whose cloud delete is
+                    // still pending must never be re-inserted
+                    // by the initial snapshot (or any later one).
+                    if (doc.id in pendingEventDeleteIds(userId)) continue
+                    val title = doc.getString("title") ?: continue
+                    val start = doc.getLong("startEpochMillis") ?: continue
+                    val end = doc.getLong("endEpochMillis") ?: (start + 30 * 60 * 1000L)
+                    val location = doc.getString("locationOrLink")
+                    val eventType = doc.getString("eventType") ?: "EVENT"
+                    val isAllDay = doc.getBoolean("isAllDay") ?: false
+                    val gId = doc.getLong("googleCalendarEventId")
+                    // A cloud doc written without the Google
+                    // link (older payload) must not unlink a
+                    // locally linked event — otherwise the
+                    // export retry would duplicate it in
+                    // Google Calendar.
+                    val existingEvent = calendarDao.getEventById(doc.id)
+                    val effectiveGId = gId ?: existingEvent?.googleCalendarEventId
+                    val event = CalendarEventEntity(
+                        id = doc.id,
+                        userId = userId,
+                        title = title,
+                        startEpochMillis = start,
+                        endEpochMillis = end,
+                        locationOrLink = location,
+                        eventType = eventType,
+                        isAllDay = isAllDay,
+                        googleCalendarEventId = effectiveGId,
+                        isFromGoogleCalendar = doc.getBoolean("isFromGoogleCalendar") ?: existingEvent?.isFromGoogleCalendar ?: (effectiveGId != null),
+                        // Group v1: never let a personal-collection
+                        // upsert strip a group row's origin.
+                        groupId = existingEvent?.groupId
+                    )
+                    calendarDao.insertEvent(event)
+                }
+                DocumentChange.Type.REMOVED -> {
+                    // Group v1: a personal-doc delete must never
+                    // remove a group row sharing the id.
+                    val localRow = calendarDao.getEventById(dc.document.id)
+                    if (localRow?.groupId == null) {
+                        // D1: a cloud removal NEVER deletes the
+                        // Google Calendar event. The cloud doc is
+                        // not proof the Google event is gone — it
+                        // may have been deleted by account
+                        // deletion, by another device, or by
+                        // stale-reconcile — and deleting the
+                        // provider event here would destroy the
+                        // user's real calendar data (a recurring
+                        // event's whole series). The local mirror
+                        // row is all that goes.
+                        calendarDao.deleteEventByIdForUser(userId, dc.document.id)
+                    }
                 }
             }
         }
