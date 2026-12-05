@@ -235,4 +235,40 @@ class BrainDumpSplitterTest {
             BrainDumpSplitter.split("Call Tasnim")
         )
     }
+
+    // ---- Parser fixes A1/A2/A3 — splitter fold + BN weekday tokens (2026-12-04) ----
+
+    @Test
+    fun `bengali weekday splits at the conjunction`() {
+        // A3: BN weekday names are time tokens now. Without the token
+        // the left side has no time and the "আর" never splits.
+        assertEquals(
+            listOf("শুক্রবারে বাজার করো", "মাকে ফোন করো"),
+            BrainDumpSplitter.split("শুক্রবারে বাজার করো আর মাকে ফোন করো")
+        )
+    }
+
+    @Test
+    fun `precomposed daypart splits at the conjunction`() {
+        // The fold at split() entry turns the precomposed য় (U+09DF)
+        // a keyboard/STT emits into the decomposed form the
+        // BN_TIME_TOKEN literal uses — so the daypart counts as a time
+        // token and the "and" splits. The expected pieces are the
+        // decomposed spellings the app stores.
+        assertEquals(
+            listOf("buy milk", "call mom সন্ধ্যায়"),
+            BrainDumpSplitter.split("buy milk and call mom সন্ধ্যা\u09df")
+        )
+    }
+
+    @Test
+    fun `precomposed title renders identically to the decomposed spelling`() {
+        // One piece, no split: the fold normalises the precomposed য়
+        // so the stored title is byte-identical to the decomposed
+        // spelling everywhere else in the app.
+        assertEquals(
+            listOf("সন্ধ্যায় মাকে ফোন করো"),
+            BrainDumpSplitter.split("সন্ধ্যা\u09df মাকে ফোন করো")
+        )
+    }
 }

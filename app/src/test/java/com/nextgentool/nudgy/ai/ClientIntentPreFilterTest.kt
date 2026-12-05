@@ -17,6 +17,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +73,55 @@ class ClientIntentPreFilterTest {
 
     private fun hourOf(millis: Long): Int =
         Calendar.getInstance().apply { timeInMillis = millis }.get(Calendar.HOUR_OF_DAY)
+
+    // ---- Parser fixes A1/A2/A3 (2026-12-04) ----
+
+    /** Seeds an ACTIVE task via the real repository (no cloud sync in
+     *  tests — the cloud paths no-op without a signed-in user). Due
+     *  at noon so the +2h default never rolls the day. */
+    private suspend fun seedTask(title: String, dueInDays: Int = 0) =
+        tasks.createTask(
+            userId = "test-user",
+            title = title,
+            dueEpochMillis = Calendar.getInstance().apply {
+                add(Calendar.DAY_OF_YEAR, dueInDays)
+                set(Calendar.HOUR_OF_DAY, 12); set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        )
+
+    /** Whole days from today (midnight) to [millis] (midnight).
+     *  Steps calendar days instead of dividing by 86_400_000, so a
+     *  DST transition never skews the count. */
+    private fun dayOffsetOf(millis: Long): Int {
+        val cursor = Calendar.getInstance().apply {
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        val target = Calendar.getInstance().apply {
+            timeInMillis = millis
+            set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0)
+            set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+        }
+        var offset = 0
+        while (cursor.before(target) && offset < 400) {
+            cursor.add(Calendar.DAY_OF_YEAR, 1); offset++
+        }
+        while (cursor.after(target) && offset > -400) {
+            cursor.add(Calendar.DAY_OF_YEAR, -1); offset--
+        }
+        return offset
+    }
+
+    /** The Friday offset the A3 resolver must produce: the next
+     *  Friday, or today when today IS Friday — except after 22:00,
+     *  when the token-less +2h clock lands past midnight and the
+     *  draft rolls one day forward (the same backstop as a plain
+     *  "call mom" late at night). */
+    private fun expectedFridayOffset(now: Calendar): Int {
+        val base = (Calendar.FRIDAY - now.get(Calendar.DAY_OF_WEEK) + 7) % 7
+        return if (base == 0 && now.get(Calendar.HOUR_OF_DAY) >= 22) 1 else base
+    }
 
     @Test
     fun `bare hour asks AM or PM in English and creates nothing`() = runTest {
@@ -612,5 +662,345 @@ class ClientIntentPreFilterTest {
         assertTrue(result is PreFilterResult.PendingDraft)
         val draft = (result as PreFilterResult.PendingDraft).draft
         assertEquals(17, hourOf(draft.startEpochMillis))
+    }
+
+    // ---- A1 — cancel guard + confirm-to-delete (2026-12-04) ----
+
+    @Test
+    fun `cancelMeetingWithRafi_doesNotCreateTask`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val result = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Cancel \"Meeting with Rafi\""))
+        // Asked, not deleted: the task is still there, nothing new.
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Meeting with Rafi", remaining.single().title)
+    }
+
+    @Test
+    fun `cancel confirm yes deletes the task`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val asked = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        val deleted = preFilter.tryHandle("test-user", "yes", emptyList(), emptyList())
+        assertTrue(deleted is PreFilterResult.Handled)
+        assertTrue((deleted as PreFilterResult.Handled).responseText.contains("Cancelled \"Meeting with Rafi\""))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `cancel with no match creates nothing and deletes nothing`() = runTest {
+        seedTask("Buy milk")
+        val result = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("couldn't find an active task"))
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Buy milk", remaining.single().title)
+    }
+
+    @Test
+    fun `dontCancelMeeting_doesNotCancel`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val result = preFilter.tryHandle("test-user", "don't cancel meeting with Rafi", emptyList(), emptyList())
+        // The guard must NOT fire: no cancel question, no deletion.
+        if (result is PreFilterResult.Handled) {
+            assertFalse(result.responseText.contains("Cancel \"Meeting with Rafi\""))
+            assertFalse(result.responseText.contains("বাতিল করব?"))
+        }
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Meeting with Rafi", remaining.single().title)
+    }
+
+    @Test
+    fun `cancel no answer keeps the task`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val asked = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        val kept = preFilter.tryHandle("test-user", "no", emptyList(), emptyList())
+        assertTrue(kept is PreFilterResult.Handled)
+        assertTrue((kept as PreFilterResult.Handled).responseText.contains("kept"))
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `cancel finds an active task scheduled for another day`() = runTest {
+        // Amendment (Product Owner, 2026-12-04): the lookup searches
+        // ALL active tasks, not just today's.
+        seedTask("Dentist appointment", dueInDays = 3)
+        val result = preFilter.tryHandle("test-user", "cancel dentist appointment", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("Cancel \"Dentist appointment\""))
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `cancel does not find a completed task`() = runTest {
+        // Amendment: COMPLETED tasks are excluded from the lookup.
+        val done = seedTask("Meeting with Rafi", dueInDays = 1)
+        tasks.toggleTaskCompletion(done)
+        val result = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("couldn't find an active task"))
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `cancel with several matches lists them and a number pick deletes one`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        seedTask("Meeting with Rafi", dueInDays = 4)
+        val asked = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        val question = (asked as PreFilterResult.Handled).responseText
+        assertTrue(question.contains("1. Meeting with Rafi"))
+        assertTrue(question.contains("2. Meeting with Rafi"))
+        val deleted = preFilter.tryHandle("test-user", "2", emptyList(), emptyList())
+        assertTrue(deleted is PreFilterResult.Handled)
+        assertTrue((deleted as PreFilterResult.Handled).responseText.contains("Cancelled \"Meeting with Rafi\""))
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `bare cancel asks which task and stores no pending state`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val result = preFilter.tryHandle("test-user", "cancel it", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("Which task should I cancel?"))
+        // The next message is a fresh command, not a cancel answer:
+        // "buy milk" must draft a task, not hit the cancel flow.
+        val next = preFilter.tryHandle("test-user", "buy milk", emptyList(), emptyList())
+        assertTrue(next is PreFilterResult.PendingDraft)
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `branch 12 delete completed still clears only completed tasks`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val result = preFilter.tryHandle("test-user", "delete completed tasks", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("cleared"))
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Buy milk", remaining.single().title)
+    }
+
+    @Test
+    fun `branch 13 complete by title still marks the task done`() = runTest {
+        val task = seedTask("Meeting with Rafi")
+        val result = preFilter.tryHandle(
+            "test-user", "Complete task meeting with Rafi", listOf(task), emptyList()
+        )
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("Marked \"Meeting with Rafi\" as completed"))
+        val after = tasks.getAllTasksOnce("test-user").single()
+        assertTrue(after.isCompleted)
+    }
+
+    @Test
+    fun `call off does not trigger the cancel guard`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val result = preFilter.tryHandle("test-user", "call off the meeting with Rafi", emptyList(), emptyList())
+        if (result is PreFilterResult.Handled) {
+            assertFalse(result.responseText.contains("Cancel \"Meeting with Rafi\""))
+            assertFalse(result.responseText.contains("বাতিল করব?"))
+        }
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    // ---- A2 — full-pattern anchor for the 30-minute branch (2026-12-04) ----
+
+    @Test
+    fun `thirty minute branch does not fire for a 30 minute workout at 5pm`() = runTest {
+        val result = preFilter.tryHandle("test-user", "a 30 minute workout at 5pm", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(17, hourOf(draft.startEpochMillis))
+        assertTrue(draft.title.contains("workout", ignoreCase = true))
+        assertFalse(draft.title == "Follow-up reminder")
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `remind me in 30 minutes to call mom keeps the title`() = runTest {
+        val before = System.currentTimeMillis()
+        val result = preFilter.tryHandle("test-user", "remind me in 30 minutes to call mom", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals("call mom", draft.title)
+        val dueInMinutes = (draft.startEpochMillis - before) / 60_000L
+        assertTrue(dueInMinutes in 29..31)
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `remind me in 30 min alone keeps Follow-up reminder`() = runTest {
+        val before = System.currentTimeMillis()
+        val result = preFilter.tryHandle("test-user", "remind me in 30 min", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals("Follow-up reminder", draft.title)
+        val dueInMinutes = (draft.startEpochMillis - before) / 60_000L
+        assertTrue(dueInMinutes in 29..31)
+    }
+
+    @Test
+    fun `thirty minute branch does not fire when the meeting is 30 minutes long`() = runTest {
+        val result = preFilter.tryHandle("test-user", "The meeting is 30 minutes long", emptyList(), emptyList())
+        // The old branch fired on any "30 minute" substring and drafted
+        // a "Follow-up reminder" — the fix must never produce that.
+        if (result is PreFilterResult.PendingDraft) {
+            assertFalse(result.draft.title == "Follow-up reminder")
+        }
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `bengali thirty minute reminder keeps the title`() = runTest {
+        val before = System.currentTimeMillis()
+        val result = preFilter.tryHandle(
+            "test-user", "৩০ মিনিট পরে মাকে ফোন করতে মনে করিয়ে দিও", emptyList(), emptyList()
+        )
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertTrue(draft.title.contains("ফোন"))
+        assertFalse(draft.title == "Follow-up reminder")
+        val dueInMinutes = (draft.startEpochMillis - before) / 60_000L
+        assertTrue(dueInMinutes in 29..31)
+    }
+
+    @Test
+    fun `thirty minute branch does not fire for a 30 minute Bengali meeting`() = runTest {
+        val result = preFilter.tryHandle("test-user", "৩০ মিনিটের মিটিং", emptyList(), emptyList())
+        if (result is PreFilterResult.PendingDraft) {
+            assertFalse(result.draft.title == "Follow-up reminder")
+        }
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `in N hours still asks for the time instead of inventing one`() = runTest {
+        // A2 must not break the existing ask-path for "in N hours"
+        // (relative-duration parsing itself is the A13 follow-up).
+        val result = preFilter.tryHandle("test-user", "remind me in 2 hours to call mom", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("What time is"))
+        assertTrue(handled.responseText.contains("call mom"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    // ---- A3 — reorder + shared weekday/explicit-date resolver (2026-12-04) ----
+
+    @Test
+    fun `day after tomorrow resolves to plus two`() = runTest {
+        // The reorder: "day after tomorrow" must be checked BEFORE
+        // "tomorrow" (it contains "tomorrow" as a substring).
+        val result = preFilter.tryHandle("test-user", "call mom day after tomorrow", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(2, dayOffsetOf(draft.startEpochMillis))
+        assertEquals("call mom", draft.title)
+    }
+
+    @Test
+    fun `tomorrow still resolves to plus one after the reorder`() = runTest {
+        val result = preFilter.tryHandle("test-user", "call mom tomorrow", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(1, dayOffsetOf(draft.startEpochMillis))
+        assertEquals("call mom", draft.title)
+    }
+
+    @Test
+    fun `weekday Friday resolves to the next Friday or today`() = runTest {
+        // NEVER hardcode "Friday = +N days": the expected offset is
+        // computed from today's weekday (the Monday week-boundary
+        // lesson). Today-is-Friday means today (offset 0).
+        val now = Calendar.getInstance()
+        val expectedOffset = expectedFridayOffset(now)
+        val result = preFilter.tryHandle("test-user", "call mom on Friday", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(expectedOffset, dayOffsetOf(draft.startEpochMillis))
+        assertEquals("call mom", draft.title)
+    }
+
+    @Test
+    fun `weekday Saturday is stripped from the title`() = runTest {
+        val now = Calendar.getInstance()
+        val base = (Calendar.SATURDAY - now.get(Calendar.DAY_OF_WEEK) + 7) % 7
+        val expectedOffset = if (base == 0 && now.get(Calendar.HOUR_OF_DAY) >= 22) 1 else base
+        val result = preFilter.tryHandle("test-user", "call mom on Saturday", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(expectedOffset, dayOffsetOf(draft.startEpochMillis))
+        assertEquals("call mom", draft.title)
+    }
+
+    @Test
+    fun `explicit date 15 December resolves to December 15`() = runTest {
+        val now = Calendar.getInstance()
+        val thisYear = now.get(Calendar.YEAR)
+        val todayMonth = now.get(Calendar.MONTH)
+        val todayDay = now.get(Calendar.DAY_OF_MONTH)
+        // December 15 this year, rolling to next year once it has
+        // passed.
+        val dec15Passed = todayMonth == Calendar.DECEMBER && todayDay > 15
+        val expectedYear = if (dec15Passed) thisYear + 1 else thisYear
+        // Midnight-crossing backstop: on December 15 itself after
+        // 22:00 the token-less +2h clock lands past midnight, so the
+        // draft rolls one day forward (the same rule as a plain
+        // "call mom" late at night).
+        val expectedDay = if (todayMonth == Calendar.DECEMBER && todayDay == 15 &&
+            now.get(Calendar.HOUR_OF_DAY) >= 22
+        ) 16 else 15
+        val result = preFilter.tryHandle("test-user", "call mom on 15 December", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        val draftCal = Calendar.getInstance().apply { timeInMillis = draft.startEpochMillis }
+        assertEquals(expectedYear, draftCal.get(Calendar.YEAR))
+        assertEquals(Calendar.DECEMBER, draftCal.get(Calendar.MONTH))
+        assertEquals(expectedDay, draftCal.get(Calendar.DAY_OF_MONTH))
+        assertEquals("call mom", draft.title)
+    }
+
+    @Test
+    fun `bengali weekday resolves to Friday`() = runTest {
+        val now = Calendar.getInstance()
+        val expectedOffset = expectedFridayOffset(now)
+        // Tolerant by design (brief §টেস্ট): a TASK verb drafts, but
+        // if the bank routes this to the SCHEDULE no-time question,
+        // the question must name the resolved day.
+        val expectedDayLabel = when (expectedOffset) {
+            0 -> "আজ"
+            1 -> "আগামীকাল"
+            2 -> "পরশু"
+            else -> "শুক্রবার"
+        }
+        val result = preFilter.tryHandle("test-user", "শুক্রবারে মাকে ফোন করো", emptyList(), emptyList())
+        when (result) {
+            is PreFilterResult.PendingDraft -> {
+                assertEquals(expectedOffset, dayOffsetOf(result.draft.startEpochMillis))
+                assertFalse(result.draft.title.contains("শুক্রবার"))
+            }
+            is PreFilterResult.Handled -> {
+                assertTrue(result.responseText.contains(expectedDayLabel))
+            }
+            else -> fail("Expected a Friday draft or a Friday question, got $result")
+        }
+    }
+
+    @Test
+    fun `weekday schedule query still goes to Gemini`() = runTest {
+        // "What's on my schedule Friday?" is intercepted by tryHandle
+        // branch (2)-3 and answered with today's schedule, so the
+        // query test uses a phrasing that actually reaches step 3.
+        val result = preFilter.tryHandle("test-user", "Show my schedule for Friday", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
     }
 }
