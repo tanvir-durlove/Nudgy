@@ -334,7 +334,13 @@ class ClientIntentPreFilterTest {
         assertTrue(completed is PreFilterResult.Handled)
         assertTrue((completed as PreFilterResult.Handled).responseText.contains("completed"))
         assertTrue(tasks.getAllTasksOnce("test-user").single().isCompleted)
-        val cleared = preFilter.tryHandle("test-user", "clear completed tasks", emptyList(), emptyList())
+        // A7 — clearing is a two-step flow now: the first message only
+        // ASKS (the count is in the question) and deletes nothing yet.
+        val asked = preFilter.tryHandle("test-user", "clear completed tasks", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("Clear 1 completed task? Reply yes to confirm."))
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+        val cleared = preFilter.tryHandle("test-user", "yes", emptyList(), emptyList())
         assertTrue(cleared is PreFilterResult.Handled)
         assertTrue((cleared as PreFilterResult.Handled).responseText.contains("cleared"))
         assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
@@ -780,9 +786,16 @@ class ClientIntentPreFilterTest {
         seedTask("Buy milk")
         val done = seedTask("Old task")
         tasks.toggleTaskCompletion(done)
-        val result = preFilter.tryHandle("test-user", "delete completed tasks", emptyList(), emptyList())
-        assertTrue(result is PreFilterResult.Handled)
-        assertTrue((result as PreFilterResult.Handled).responseText.contains("cleared"))
+        // A7 — "delete completed tasks" asks first (the count is in
+        // the question) and deletes only on "yes"; the open task
+        // survives either way.
+        val asked = preFilter.tryHandle("test-user", "delete completed tasks", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("Clear 1 completed task? Reply yes to confirm."))
+        assertEquals(2, tasks.getAllTasksOnce("test-user").size)
+        val cleared = preFilter.tryHandle("test-user", "yes", emptyList(), emptyList())
+        assertTrue(cleared is PreFilterResult.Handled)
+        assertTrue((cleared as PreFilterResult.Handled).responseText.contains("cleared"))
         val remaining = tasks.getAllTasksOnce("test-user")
         assertEquals(1, remaining.size)
         assertEquals("Buy milk", remaining.single().title)
@@ -1000,5 +1013,468 @@ class ClientIntentPreFilterTest {
         // reaches step 3 as a query and mentions Wednesday.
         val result = preFilter.tryHandle("test-user", "প্লিজ বুধবারের ক্যালেন্ডার দেখাও", emptyList(), emptyList())
         assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    // ---- Parser polish A7/A14/A15/A16/A17 (2026-12-06) ----
+
+    // A7 — clear-completed is a confirm flow now (A1 pattern), never
+    // a silent delete. The two older tests above (`complete then
+    // clear completed removes the task`, `branch 12 delete completed
+    // still clears only completed tasks`) were rewritten to the new
+    // two-step flow; these are the new cases.
+
+    @Test
+    fun `clearCompleted_asksToConfirm_first_thenDeletesNothing`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val asked = preFilter.tryHandle("test-user", "clear completed tasks", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("Clear 1 completed task? Reply yes to confirm."))
+        // Asked, not deleted: both tasks are still there.
+        assertEquals(2, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `clearCompleted_yes_clearsOnlyCompleted`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val asked = preFilter.tryHandle("test-user", "clear completed tasks", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        val cleared = preFilter.tryHandle("test-user", "yes", emptyList(), emptyList())
+        assertTrue(cleared is PreFilterResult.Handled)
+        assertTrue((cleared as PreFilterResult.Handled).responseText.contains("cleared"))
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Buy milk", remaining.single().title)
+    }
+
+    @Test
+    fun `clearCompleted_no_keepsEverything`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val asked = preFilter.tryHandle("test-user", "clear completed tasks", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        val kept = preFilter.tryHandle("test-user", "no", emptyList(), emptyList())
+        assertTrue(kept is PreFilterResult.Handled)
+        assertTrue((kept as PreFilterResult.Handled).responseText.contains("nothing was cleared"))
+        assertEquals(2, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `dontDeleteCompleted_doesNotDelete`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val result = preFilter.tryHandle("test-user", "don't delete completed", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("nothing was cleared"))
+        assertEquals(2, tasks.getAllTasksOnce("test-user").size)
+        // No pending state was stored: a fresh command drafts normally.
+        val next = preFilter.tryHandle("test-user", "buy milk", emptyList(), emptyList())
+        assertTrue(next is PreFilterResult.PendingDraft)
+    }
+
+    @Test
+    fun `dontClearCompleted_bengali_doesNotDelete`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val result = preFilter.tryHandle("test-user", "সম্পন্ন কাজ মুছো না", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("কিছু মোছা হয়নি"))
+        assertEquals(2, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    @Test
+    fun `clearCompleted_withNoCompletedTasks_saysNothingToClear`() = runTest {
+        seedTask("Buy milk")
+        val result = preFilter.tryHandle("test-user", "clear completed tasks", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("no completed tasks to clear"))
+        assertEquals(1, tasks.getAllTasksOnce("test-user").size)
+        // No question was asked: a fresh command drafts normally.
+        val next = preFilter.tryHandle("test-user", "buy milk", emptyList(), emptyList())
+        assertTrue(next is PreFilterResult.PendingDraft)
+    }
+
+    @Test
+    fun `clearCompleted_bengaliQuestion_isBengali`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val asked = preFilter.tryHandle("test-user", "সম্পন্ন কাজ মুছুন", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("মুছে ফেলব?"))
+        assertEquals(2, tasks.getAllTasksOnce("test-user").size)
+        val cleared = preFilter.tryHandle("test-user", "হ্যাঁ", emptyList(), emptyList())
+        assertTrue(cleared is PreFilterResult.Handled)
+        assertTrue((cleared as PreFilterResult.Handled).responseText.contains("মুছে ফেলেছি"))
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Buy milk", remaining.single().title)
+    }
+
+    @Test
+    fun `clearCompleted_freshCommandAfterQuestion_isProcessedNormally`() = runTest {
+        seedTask("Buy milk")
+        val done = seedTask("Old task")
+        tasks.toggleTaskCompletion(done)
+        val asked = preFilter.tryHandle("test-user", "clear completed tasks", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        // Not a yes/no answer: the pending state clears and the new
+        // command drafts normally (A1 step 5 pin).
+        val next = preFilter.tryHandle("test-user", "call mom", emptyList(), emptyList())
+        assertTrue(next is PreFilterResult.PendingDraft)
+        val draft = (next as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertTrue(draft.title.contains("mom", ignoreCase = true))
+        assertEquals(2, tasks.getAllTasksOnce("test-user").size)
+    }
+
+    // A14 — reminder words must not leak into a call-task title, and
+    // an explicit "add task" is a TASK, not a split.
+
+    @Test
+    fun `remindMeToCallMom_titleIsCallMom`() = runTest {
+        val result = preFilter.tryHandle("test-user", "remind me to call mom", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals("call mom", draft.title)
+    }
+
+    @Test
+    fun `bengaliCallWithReminder_titleStripsReminder`() = runTest {
+        val result = preFilter.tryHandle("test-user", "মাকে কল করতে মনে করিয়ে দিও", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals("মাকে কল", draft.title)
+    }
+
+    @Test
+    fun `remindMeIn30MinutesToCallMom_stillKeepsTitle`() = runTest {
+        // A14(a) regression pin: the 30-minute path's title is
+        // untouched by the TASK strip-list change (the REMINDER strip
+        // list is unchanged).
+        val before = System.currentTimeMillis()
+        val result = preFilter.tryHandle("test-user", "remind me in 30 minutes to call mom", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals("call mom", draft.title)
+        val dueInMinutes = (draft.startEpochMillis - before) / 60_000L
+        assertTrue(dueInMinutes in 29..31)
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `midTitleRemember_isStripped_documented`() = runTest {
+        // Documented mangling: "remember" in the middle of a TASK
+        // title is stripped too ("Call mom to remember the meeting"
+        // -> "Call mom to the meeting"). Pinned so nobody "fixes" it
+        // back later — the strip list is a plain substring replace.
+        val result = preFilter.tryHandle("test-user", "Call mom to remember the meeting", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals("Call mom to the meeting", draft.title)
+    }
+
+    @Test
+    fun `addTaskSubmitReport_isTaskNotEvent`() = runTest {
+        val result = preFilter.tryHandle("test-user", "add task submit report", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals("submit report", draft.title)
+    }
+
+    @Test
+    fun `addTaskSubmitTheReport_isTaskNotSplit`() = runTest {
+        // The fix's real proof: the bank's TF-IDF let one stopword
+        // ("the") flip this to SPLIT_TASK — the explicit shortcut
+        // must win.
+        val result = preFilter.tryHandle("test-user", "add task submit the report", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals("submit the report", draft.title)
+    }
+
+    @Test
+    fun `addTaskScheduleMeeting_keepsSchedulePrecedence`() = runTest {
+        // The "add task" shortcut sits after the schedule shortcut, so
+        // an explicit schedule phrase keeps its precedence.
+        val result = preFilter.tryHandle("test-user", "add task schedule a meeting", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        assertTrue((result as PreFilterResult.Handled).responseText.contains("What time is"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `submitReportAlone_routesToSplitTask_pin`() = runTest {
+        // PIN (outside the fix scope): "submit report" alone still
+        // reaches the bank matcher, which returns SPLIT_TASK — the
+        // "add task" shortcut cannot help a message that never says
+        // "add task". Pinned so the behaviour is visible, not fixed
+        // here.
+        val result = preFilter.tryHandle("test-user", "submit report", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Command)
+        assertEquals(PrefilterCommand.SPLIT_TASK, (result as PreFilterResult.Command).command)
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    // A15 — bare "বিকাল" is a daypart now (was in no daypart list).
+
+    @Test
+    fun `bikalFiveTa_doesNotAskAmPm`() = runTest {
+        val result = preFilter.tryHandle("test-user", "বিকাল ৫টায় মাকে কল করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(17, hourOf(draft.startEpochMillis))
+        assertEquals("মাকে কল", draft.title)
+    }
+
+    @Test
+    fun `bikeleFiveTa_stillWorks`() = runTest {
+        // Control: "বিকেলে" worked before the fix too.
+        val result = preFilter.tryHandle("test-user", "বিকেলে ৫টায় মাকে কল করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(17, hourOf(draft.startEpochMillis))
+        assertEquals("মাকে কল", draft.title)
+    }
+
+    @Test
+    fun `daypartOnlyBikele_resolvesToFivePm`() = runTest {
+        // The bare-"বিকেল" map-key gap: a daypart-only "বিকেলে"
+        // used to get no time token (now+2h) — now it resolves to 17:00.
+        val result = preFilter.tryHandle("test-user", "বিকেলে মাকে কল করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(17, hourOf(draft.startEpochMillis))
+        assertEquals("মাকে কল", draft.title)
+    }
+
+    @Test
+    fun `daypartOnlyBikal_resolvesToFivePm`() = runTest {
+        val result = preFilter.tryHandle("test-user", "বিকাল মাকে কল করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(17, hourOf(draft.startEpochMillis))
+        assertEquals("মাকে কল", draft.title)
+    }
+
+    @Test
+    fun `daypartOnlySokale_stillNineAm`() = runTest {
+        // Control: "সকালে" worked before the fix too.
+        val result = preFilter.tryHandle("test-user", "সকালে মাকে কল করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(9, hourOf(draft.startEpochMillis))
+        assertEquals("মাকে কল", draft.title)
+    }
+
+    @Test
+    fun `bikalbela_titleStripped`() = runTest {
+        val result = preFilter.tryHandle("test-user", "বিকালবেলা মাকে কল করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(17, hourOf(draft.startEpochMillis))
+        assertEquals("মাকে কল", draft.title)
+    }
+
+    // A16 — a bare "am"/"pm" answers the AM/PM question. (The "5 PM"
+    // typed answer is already pinned by `clarification answer
+    // completes through the draft path` above — not duplicated here.)
+
+    @Test
+    fun `barePmAnswersAmPmQuestion`() = runTest {
+        val asked = preFilter.tryHandle("test-user", "call tasnim at 5", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("AM or PM"))
+        val drafted = preFilter.tryHandle("test-user", "pm", emptyList(), emptyList())
+        assertTrue(drafted is PreFilterResult.PendingDraft)
+        val draft = (drafted as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(17, hourOf(draft.startEpochMillis))
+    }
+
+    @Test
+    fun `bareAmAnswersAmPmQuestion`() = runTest {
+        val asked = preFilter.tryHandle("test-user", "call tasnim at 5", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        val drafted = preFilter.tryHandle("test-user", "am", emptyList(), emptyList())
+        assertTrue(drafted is PreFilterResult.PendingDraft)
+        val draft = (drafted as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(5, hourOf(draft.startEpochMillis))
+    }
+
+    @Test
+    fun `barePmWithDotsAnswers`() = runTest {
+        val asked = preFilter.tryHandle("test-user", "call tasnim at 5", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        val drafted = preFilter.tryHandle("test-user", "p.m.", emptyList(), emptyList())
+        assertTrue(drafted is PreFilterResult.PendingDraft)
+        assertEquals(17, hourOf((drafted as PreFilterResult.PendingDraft).draft.startEpochMillis))
+        // Trailing punctuation ("pm.") works the same way.
+        val askedAgain = preFilter.tryHandle("test-user", "call tasnim at 5", emptyList(), emptyList())
+        assertTrue(askedAgain is PreFilterResult.Handled)
+        val draftedAgain = preFilter.tryHandle("test-user", "pm.", emptyList(), emptyList())
+        assertTrue(draftedAgain is PreFilterResult.PendingDraft)
+        assertEquals(17, hourOf((draftedAgain as PreFilterResult.PendingDraft).draft.startEpochMillis))
+    }
+
+    @Test
+    fun `barePmInBengaliChatAnswers`() = runTest {
+        val asked = preFilter.tryHandle("test-user", "কাল ৩টায় ডাক্তার", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("সকাল নাকি বিকেল"))
+        val drafted = preFilter.tryHandle("test-user", "pm", emptyList(), emptyList())
+        assertTrue(drafted is PreFilterResult.PendingDraft)
+        assertEquals(15, hourOf((drafted as PreFilterResult.PendingDraft).draft.startEpochMillis))
+    }
+
+    @Test
+    fun `daypartWordAnswerStillWorks`() = runTest {
+        // A bare daypart word answers the AM/PM question too: the
+        // question is about 5 o'clock, so "বিকেল" means 17:00.
+        val asked = preFilter.tryHandle("test-user", "কাল ৫টায় ডাক্তার", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("সকাল নাকি বিকেল"))
+        val drafted = preFilter.tryHandle("test-user", "বিকেল", emptyList(), emptyList())
+        assertTrue(drafted is PreFilterResult.PendingDraft)
+        assertEquals(17, hourOf((drafted as PreFilterResult.PendingDraft).draft.startEpochMillis))
+    }
+
+    // A17 — an impossible time is named and asked again, never
+    // silently dropped or normalised.
+
+    @Test
+    fun `remindMeAt25_00_namesInvalidTimeAndAsks`() = runTest {
+        val result = preFilter.tryHandle("test-user", "remind me at 25:00", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("25:00"))
+        assertTrue(handled.responseText.contains("isn't a valid time"))
+        assertTrue(handled.responseText.contains("\"Reminder\""))
+        assertNull(handled.createdTask)
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `remindMeAt25_00_bengali`() = runTest {
+        val result = preFilter.tryHandle("test-user", "২৫:০০-এ মনে করিয়ে দিও", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("২৫:০০ বৈধ সময় নয়"))
+        assertFalse(handled.responseText.contains("রিমাইন্ডার"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `callMomAt25_00_asksInsteadOfDefaulting`() = runTest {
+        val result = preFilter.tryHandle("test-user", "call mom at 25:00", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("25:00"))
+        assertTrue(handled.responseText.contains("isn't a valid time"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `remindMeAt24_00_isInvalid`() = runTest {
+        // 24:00 is invalid — midnight is 00:00 / 12 AM (PO decision 3).
+        val result = preFilter.tryHandle("test-user", "remind me at 24:00", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("24:00"))
+        assertTrue(handled.responseText.contains("isn't a valid time"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `remindMeAt13_60_isInvalid`() = runTest {
+        val result = preFilter.tryHandle("test-user", "remind me at 13:60", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("13:60"))
+        assertTrue(handled.responseText.contains("isn't a valid time"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `remindMeAt25pm_isInvalid`() = runTest {
+        val result = preFilter.tryHandle("test-user", "remind me at 25pm", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("25pm"))
+        assertTrue(handled.responseText.contains("isn't a valid time"))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `remindMeAt23_59_isValid`() = runTest {
+        // Control: 23:59 is a real time and drafts as-is.
+        val result = preFilter.tryHandle("test-user", "remind me at 23:59", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.REMINDER, draft.kind)
+        assertEquals(23, hourOf(draft.startEpochMillis))
+        assertEquals(59, Calendar.getInstance().apply { timeInMillis = draft.startEpochMillis }.get(Calendar.MINUTE))
+    }
+
+    @Test
+    fun `remindMeAt12_30_isValid`() = runTest {
+        // Control: 12:30 is a real time and drafts as-is.
+        val result = preFilter.tryHandle("test-user", "remind me at 12:30", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.REMINDER, draft.kind)
+        assertEquals(12, hourOf(draft.startEpochMillis))
+        assertEquals(30, Calendar.getInstance().apply { timeInMillis = draft.startEpochMillis }.get(Calendar.MINUTE))
+    }
+
+    @Test
+    fun `buyMilkWithoutTime_stillDefaultsToPlusTwoHours`() = runTest {
+        // A time-less "buy milk" still defaults to now+2h — the A17
+        // invalid-time question fires ONLY when a wrong time exists.
+        // (The older `bare to-do buy milk...` test pins the draft;
+        // this one pins the +2h hour.)
+        val before = System.currentTimeMillis()
+        val result = preFilter.tryHandle("test-user", "buy milk", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        val expectedHour = Calendar.getInstance().apply { timeInMillis = before; add(Calendar.HOUR_OF_DAY, 2) }
+            .get(Calendar.HOUR_OF_DAY)
+        assertEquals(expectedHour, hourOf(draft.startEpochMillis))
+        assertEquals(0, Calendar.getInstance().apply { timeInMillis = draft.startEpochMillis }.get(Calendar.MINUTE))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `bareInvalidTimeAlone_createsNoTask`() = runTest {
+        val result = preFilter.tryHandle("test-user", "25:00", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `invalidTimeAnswer_thenValidTime_completes`() = runTest {
+        val asked = preFilter.tryHandle("test-user", "remind me at 25:00", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue((asked as PreFilterResult.Handled).responseText.contains("isn't a valid time"))
+        val drafted = preFilter.tryHandle("test-user", "5 PM", emptyList(), emptyList())
+        assertTrue(drafted is PreFilterResult.PendingDraft)
+        val draft = (drafted as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.REMINDER, draft.kind)
+        assertEquals(17, hourOf(draft.startEpochMillis))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
     }
 }

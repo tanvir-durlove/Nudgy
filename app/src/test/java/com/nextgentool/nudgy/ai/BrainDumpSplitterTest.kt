@@ -271,4 +271,17 @@ class BrainDumpSplitterTest {
             BrainDumpSplitter.split("সন্ধ্যা\u09df মাকে ফোন করো")
         )
     }
+
+    // ---- Parser polish A15 — bare "বিকাল" is a time token (2026-12-06) ----
+
+    @Test
+    fun `bikalDaypart_splitsAtConjunction`() {
+        // A15: "বিকাল" joined BN_TIME_TOKEN, so the left side of the
+        // comma has a time and the time-conjunction rule splits.
+        // Without the token neither side would count as timed.
+        assertEquals(
+            listOf("বিকাল মিটিং", "সকালে বাজার"),
+            BrainDumpSplitter.split("বিকাল মিটিং, সকালে বাজার")
+        )
+    }
 }

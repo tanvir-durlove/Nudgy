@@ -8,6 +8,7 @@ import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.MemoryRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.data.repository.toBengaliDigits
 import com.nextgentool.nudgy.ui.screens.ChatActionType
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -135,6 +136,10 @@ enum class ParsedKind {
      *  produced by parseIntent: the cancel branch in tryHandle stores
      *  it directly as a PendingClarification kind. */
     CANCEL,
+    /** A7 — a clear-completed request ("clear completed tasks").
+     *  Never produced by parseIntent: branch 12 in tryHandle stores
+     *  it directly as a PendingClarification kind. */
+    CLEAR_COMPLETED,
     /** Sprint 3-7 — a split command ("ভেঙে দাও" / "break this down"). */
     SPLIT,
     /** Sprint 3-7 — an auto-schedule command ("দিনটা সাজাও" / "plan my day"). */
@@ -268,7 +273,8 @@ class ClientIntentPreFilter(
     // দুপুরে 12 PM, বিকেলে/বিকালে 5 PM, সন্ধ্যায় 7 PM, রাতে 9 PM.
     private val bengaliDaypartHour = mapOf(
         "সকালে" to 9, "সকাল" to 9, "দুপুরে" to 12, "দুপুর" to 12,
-        "বিকালে" to 17, "বিকেলে" to 17, "সন্ধ্যায়" to 19, "সন্ধ্যা" to 19,
+        "বিকালে" to 17, "বিকেলে" to 17, "বিকাল" to 17, "বিকেল" to 17,
+        "সন্ধ্যায়" to 19, "সন্ধ্যা" to 19,
         "রাতে" to 21, "রাত" to 21
     )
 
@@ -281,7 +287,8 @@ class ClientIntentPreFilter(
             lower.contains("ভোর") -> "ভোর"
             lower.contains("সকালে") || lower.contains("সকাল") -> "সকাল"
             lower.contains("দুপুরে") || lower.contains("দুপুর") -> "দুপুর"
-            lower.contains("বিকালে") || lower.contains("বিকেলে") || lower.contains("বিকেল") -> "বিকেল"
+            lower.contains("বিকালে") || lower.contains("বিকেলে") || lower.contains("বিকেল") ||
+                lower.contains("বিকাল") -> "বিকেল"
             lower.contains("সন্ধ্যায়") || lower.contains("সন্ধ্যা") -> "সন্ধ্যা"
             lower.contains("রাতে") || lower.contains("রাত") -> "রাত"
             else -> null
@@ -426,6 +433,11 @@ class ClientIntentPreFilter(
             "tomorrow", "today", "yesterday",
             "সকালে", "দুপুরে", "বিকালে", "বিকেলে", "সন্ধ্যায়", "রাতে",
             "সকাল", "দুপুর", "বিকেল", "সন্ধ্যা", "রাত", "ভোর",
+            // A15 — bare "বিকাল" and the "বেলা" forms: the lookaround
+            // below never matches "সকাল" inside "সকালবেলা", so the
+            // full forms must be listed (longer forms first).
+            "বিকাল", "সকালবেলা", "দুপুরবেলা", "বিকালবেলা", "বিকেলবেলা",
+            "সন্ধ্যাবেলা", "রাতবেলা", "ভোরবেলা",
             "morning", "afternoon", "evening", "night"
         )
         for (token in tokensToRemove) {
@@ -467,7 +479,22 @@ class ClientIntentPreFilter(
             )
             ParsedKind.TASK -> listOf(
                 "টাস্ক", "task", "করতে হবে", "করতে", "করো", "করব", "করার",
-                "বানাও", "অ্যাড করো", "add", "তৈরি করো", "সেট করো", "রাখো"
+                "বানাও", "অ্যাড করো", "add", "তৈরি করো", "সেট করো", "রাখো",
+                // A14(a) — the reminder words, so a call-task title
+                // never keeps them ("remind me to call mom" -> "call
+                // mom"). Longer phrases first: the strip is a plain
+                // substring replace, so "remind me" would otherwise
+                // eat "remind me to" and leave "to" behind. Only the
+                // call shortcut can deliver these words to a TASK
+                // title (the reminder shortcut catches every other
+                // "remind me" input first), so the blast radius is
+                // that shortcut. Documented mangling: "remember" in
+                // the middle of a title is stripped too ("Call mom to
+                // remember the meeting" -> "Call mom to the meeting").
+                "remind me to", "don't forget to", "remember to",
+                "remind me", "don't forget", "remember", "রিমাইন্ডার",
+                "মনে করিয়ে দিও", "মনে করিয়ে দিবে", "মনে করিয়ে দাও",
+                "মনে করিয়ে"
             )
             ParsedKind.REMINDER -> listOf(
                 "মনে করিয়ে দিও", "মনে করিয়ে দিবে", "মনে করিয়ে", "রিমাইন্ডার",
@@ -1129,11 +1156,32 @@ class ClientIntentPreFilter(
         if (explicitReminderPhrases.any { lower.contains(it) || cleaned.contains(it) }) {
             val title = cleanTitle(cleaned, ParsedKind.REMINDER)
             return ParsedIntent(
-                kind = ParsedKind.REMINDER, title = title.ifBlank { "রিমাইন্ডার" },
+                kind = ParsedKind.REMINDER, title = title.ifBlank { if (bn) "রিমাইন্ডার" else "Reminder" },
                 dayCal = dayCal, timeToken = timeToken,
                 isBareHour = isBareHourToken(timeToken, cleaned),
                 confidence = 1.0, isBengali = bn, priority = priority,
                 category = category, reminderAtDue = true,
+                scheduleLocation = null, scheduleType = "MEETING"
+            )
+        }
+
+        // --- Shortcut: explicit "add task" (A14(b)). ---
+        // "add task submit the report" must be a TASK, not a SPLIT:
+        // the bank's TF-IDF lets one stopword ("the") flip the top
+        // intent to SPLIT_TASK. An explicit "add task" is a certain
+        // TASK — but it sits AFTER the reminder shortcut above, so an
+        // explicit schedule/reminder phrase keeps its precedence
+        // ("add task schedule a meeting" stays SCHEDULE).
+        if (lower.contains("add task") || lower.contains("add a task") ||
+            cleaned.contains("টাস্ক অ্যাড করো") || cleaned.contains("টাস্ক যোগ করো")
+        ) {
+            val title = cleanTitle(cleaned, ParsedKind.TASK)
+            return ParsedIntent(
+                kind = ParsedKind.TASK, title = title.ifBlank { "New Task" },
+                dayCal = dayCal, timeToken = timeToken,
+                isBareHour = isBareHourToken(timeToken, cleaned),
+                confidence = 1.0, isBengali = bn, priority = priority,
+                category = category, reminderAtDue = false,
                 scheduleLocation = null, scheduleType = "MEETING"
             )
         }
@@ -1305,6 +1353,40 @@ class ClientIntentPreFilter(
         }
     }
 
+    /**
+     * A17 — finds an IMPOSSIBLE time in the message, if any. Returns
+     * the token in the user's own spelling ("২৫:০০", "25pm"), or null.
+     * (a) HH:MM with hour > 23 or minute > 59 ("25:00", "24:00",
+     * "13:60", "২৫:০০"). (b) A bare hour + am/pm with hour > 12
+     * ("25pm", "13 pm"). H:MM + am/pm is NOT flagged ("13:00 PM"
+     * reads as 13:00 in 24h) — the minute part is guarded by the ":"
+     * lookbehind, so "30 PM" inside "13:30 PM" never matches.
+     * Bengali digits are matched directly (the caller gets the
+     * original spelling back); the lookarounds are Unicode-aware,
+     * never \b. The extractor's military regex already rejects
+     * these shapes — this detector names them instead of dropping
+     * them silently.
+     */
+    private fun findInvalidTimeToken(cleaned: String): String? {
+        val hhmm = Regex("""(?<![\p{L}\p{N}:])([০-৯0-9]{1,2}):([০-৯0-9]{2})(?![\p{L}\p{N}])""")
+        for (match in hhmm.findAll(cleaned)) {
+            val hour = normalizeDigits(match.groupValues[1]).toIntOrNull()
+            val minute = normalizeDigits(match.groupValues[2]).toIntOrNull()
+            if (hour != null && minute != null && (hour > 23 || minute > 59)) {
+                return match.value
+            }
+        }
+        val bareAmpm = Regex(
+            """(?<![\p{L}\p{N}:])([০-৯0-9]{1,2})\s*(am|pm|a\.m\.|p\.m\.)(?![\p{L}\p{N}])""",
+            RegexOption.IGNORE_CASE
+        )
+        for (match in bareAmpm.findAll(cleaned)) {
+            val hour = normalizeDigits(match.groupValues[1]).toIntOrNull()
+            if (hour != null && hour > 12) return match.value
+        }
+        return null
+    }
+
     // ==================== Clarification (never-guess) ====================
 
     // NOTE: the day + hour words are computed PER LANGUAGE below.
@@ -1347,8 +1429,16 @@ class ClientIntentPreFilter(
      *  of inventing one. The chips are common hours; tapping one
      *  answers through tryAnswerClarification (am/pm, or a
      *  daypart-qualified hour), and any typed time works the same way.
-     *  No hour is ever defaulted here. */
-    private fun buildNoTimeQuestion(parsed: ParsedIntent, now: Calendar): PreFilterResult.Handled {
+     *  No hour is ever defaulted here.
+     *
+     *  A17 — [invalidTime] names the impossible time the user gave
+     *  ("25:00"): the question leads with it instead of silently
+     *  dropping it. Null keeps the plain no-time question. */
+    private fun buildNoTimeQuestion(
+        parsed: ParsedIntent,
+        now: Calendar,
+        invalidTime: String? = null
+    ): PreFilterResult.Handled {
         val day = dayLabel(parsed.dayCal ?: now, now)
         val diffDays = ((run {
             val d = (parsed.dayCal ?: now).clone() as Calendar
@@ -1369,9 +1459,17 @@ class ClientIntentPreFilter(
                 .format((parsed.dayCal ?: now).time)
         }
         val question = if (parsed.isBengali) {
-            "\"${parsed.title}\" $day কয়টায়? সময়টা লিখে জানাও — যেমন ৫টায় বিকেলে।"
+            if (invalidTime != null) {
+                "\"$invalidTime\" বৈধ সময় নয় — ঘণ্টা ০–২৩ আর মিনিট ০–৫৯-এর মধ্যে হতে হয়। \"${parsed.title}\" $day কয়টায়? সময়টা লিখে জানাও — যেমন ৫টায় বিকেলে।"
+            } else {
+                "\"${parsed.title}\" $day কয়টায়? সময়টা লিখে জানাও — যেমন ৫টায় বিকেলে।"
+            }
         } else {
-            "What time is \"${parsed.title}\" $dayEn? Reply with a time — for example, 5 PM."
+            if (invalidTime != null) {
+                "\"$invalidTime\" isn't a valid time — hours run 0–23 and minutes 0–59. What time is \"${parsed.title}\" $dayEn? Reply with a time — for example, 5 PM."
+            } else {
+                "What time is \"${parsed.title}\" $dayEn? Reply with a time — for example, 5 PM."
+            }
         }
         val chips = if (parsed.isBengali) {
             // টায় forms, not bare টা: "৫টা বিকেলে" parses as daypart-only
@@ -1465,6 +1563,32 @@ class ClientIntentPreFilter(
         "করো না", "করবে না", "করব না", "করবো না", "কোরো না",
         "মুছো না", "মুছবে না", "দিও না", "দিবে না"
     )
+
+    /** A7 — negations of a clear-completed request. The guard runs
+     *  BEFORE the branch-12 trigger (see tryHandle), so a negated
+     *  phrasing that does not match the trigger ("মুছো না" vs the
+     *  trigger "মুছুন") still gets the kept-it reply instead of
+     *  falling through to the catch-all as a task. Bengali entries
+     *  only count together with "সম্পন্ন" — a bare "করো না" must
+     *  never hijack an unrelated message. */
+    private val CLEAR_COMPLETED_NEGATIONS_EN = listOf(
+        "don't delete completed", "do not delete completed", "dont delete completed",
+        "never delete completed", "won't delete completed", "not delete completed",
+        "don't clear completed", "do not clear completed", "dont clear completed",
+        "never clear completed", "not clear completed",
+        "don't remove completed", "do not remove completed"
+    )
+    private val CLEAR_COMPLETED_NEGATIONS_BN = listOf(
+        "মুছো না", "মুছবে না", "ফেলো না", "করো না", "কোরো না"
+    )
+
+    /** A7 — true when the message negates a clear-completed request
+     *  ("don't delete completed", "সম্পন্ন কাজ মুছো না"). */
+    private fun isClearCompletedNegation(cleaned: String, lower: String): Boolean {
+        if (CLEAR_COMPLETED_NEGATIONS_EN.any { lower.contains(it) }) return true
+        return cleaned.contains("সম্পন্ন") &&
+            CLEAR_COMPLETED_NEGATIONS_BN.any { cleaned.contains(it) }
+    }
 
     /** A1 — filler words stripped from the cancel target. "it"/"them"
      *  and "এটা"/"ওটা"/"সেটা" are pronouns, not task names: without
@@ -1755,6 +1879,76 @@ class ClientIntentPreFilter(
         return lines.toString().trimEnd()
     }
 
+    /** A7 — "yes" as an answer to a clear-completed confirm
+     *  question. Reuses [isCancelYes] (a language yes/no detector,
+     *  not cancel-specific) with ONE exception: "বাতিল করো" /
+     *  "cancel it" is ambiguous as an answer here — cancel the clear,
+     *  or clear it? — so it never counts as a yes. It falls through
+     *  to null and is processed as a fresh command instead. The same
+     *  applies to "হ্যাঁ, বাতিল করো" / "yes, cancel it", where the
+     *  action phrase is the ambiguous one. */
+    private fun isClearCompletedYes(normalized: String): Boolean {
+        val text = normalized.lowercase(Locale.ROOT).trim().trimEnd('.', '!', ',').trim()
+        val ambiguous = listOf("বাতিল করো", "cancel it")
+        if (text in ambiguous) return false
+        val first = text.split(Regex("""[\s,]+""")).firstOrNull()
+        if (first in listOf("yes", "yeah", "yep", "হ্যাঁ", "হ্যা")) {
+            val rest = text.removePrefix(first).trim().trimStart(',', ' ').trim()
+            if (rest in ambiguous) return false
+        }
+        return isCancelYes(normalized)
+    }
+
+    /**
+     * A7 — answers a pending clear-completed confirm question. Yes
+     * clears (only after this explicit confirmation — NEVER
+     * silently); no keeps everything; anything else returns null so
+     * the caller clears the pending state and the message is
+     * processed normally (a fresh command is never swallowed by a
+     * stale confirm).
+     */
+    private suspend fun answerClearCompletedClarification(
+        cleaned: String,
+        pending: PendingClarification,
+        userId: String
+    ): PreFilterResult? {
+        val bn = pending.isBengali
+        val normalized = normalizeDigits(cleaned).trim()
+        // (1) Yes — clear now. A failed clear is reported as a
+        // failure, never as a success.
+        if (isClearCompletedYes(normalized)) {
+            pendingClarification = null
+            val cleared = runCatching { taskRepository.clearCompletedTasks(userId) }.isSuccess
+            return if (cleared) {
+                PreFilterResult.Handled(
+                    responseText = if (bn) "হয়ে গেছে! সব সম্পন্ন টাস্ক মুছে ফেলেছি।"
+                    else "Done! All completed tasks have been cleared from your task list.",
+                    quickSuggestions = listOf("Show today's tasks", "Plan my day")
+                )
+            } else {
+                PreFilterResult.Handled(
+                    responseText = if (bn) "সম্পন্ন টাস্ক মুছতে পারিনি — আবার চেষ্টা করো।"
+                    else "I couldn't clear your completed tasks — please try again.",
+                    quickSuggestions = listOf("Show today's tasks", "Plan my day")
+                )
+            }
+        }
+        // (2) No — keep everything, with a direct reply. A definitive
+        // "no" is never re-processed: "No, don't clear it" must not
+        // become a stray task in the catch-all.
+        if (isCancelNo(normalized)) {
+            pendingClarification = null
+            return PreFilterResult.Handled(
+                responseText = if (bn) "ঠিক আছে, সম্পন্ন টাস্কগুলো রেখে দিলাম — কিছু মোছা হয়নি।"
+                else "Okay, I kept your completed tasks — nothing was cleared.",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+        // (3) Anything else is not an answer — clear the pending state
+        // and process the message normally.
+        return null
+    }
+
     private suspend fun tryAnswerClarification(rawInput: String, userId: String): PreFilterResult? {
         val pending = pendingClarification ?: return null
         val cleaned = rawInput.trim()
@@ -1766,6 +1960,13 @@ class ClientIntentPreFilter(
         // hour to resolve and no kind to guess.
         if (pending.kind == ParsedKind.CANCEL) {
             return answerCancelClarification(cleaned, pending)
+        }
+
+        // A7 (CLEAR_COMPLETED) — answering a clear-completed confirm
+        // question. Same position as CANCEL: no hour to resolve, no
+        // kind to guess.
+        if (pending.kind == ParsedKind.CLEAR_COMPLETED) {
+            return answerClearCompletedClarification(cleaned, pending, userId)
         }
 
         // (A) Awaiting a kind answer: the hour is already resolved.
@@ -1799,6 +2000,22 @@ class ClientIntentPreFilter(
 
         val pendingHour = hourOfDay(pending.timeToken ?: "") ?: 12
 
+        // A16 — a bare "am"/"pm" answers the AM/PM question. The
+        // am/pm regex below needs a number, so "pm" alone fell
+        // through to Unhandled and the user was stuck. Dots are
+        // stripped first ("p.m." -> "pm", "pm." -> "pm"). Only when
+        // a pending hour exists (pending.timeToken != null) — a bare
+        // "pm" to a no-time question has nothing to apply to.
+        val bareAmpmHour: Int? = if (pending.timeToken == null) null else run {
+            val bareText = cleaned.trim().lowercase(Locale.ROOT)
+                .trimEnd('.', '!', '?', ',').replace(".", "")
+            when (bareText) {
+                "am" -> if (pendingHour % 12 == 0) 0 else pendingHour % 12
+                "pm" -> if (pendingHour % 12 == 0) 12 else pendingHour % 12 + 12
+                else -> null
+            }
+        }
+
         val token = extractTimeToken(cleaned)
         val tokenHour = token?.let { hourOfDay(it) }
         val hasMarker = token != null && !isBareHourToken(token, cleaned)
@@ -1813,6 +2030,7 @@ class ClientIntentPreFilter(
         }
 
         val resolvedHour: Int? = when {
+            bareAmpmHour != null -> bareAmpmHour
             ampmHour != null -> ampmHour
             tokenHour != null && daypart != null -> applyDaypartToHour(daypart, tokenHour)
             tokenHour != null && hasMarker -> tokenHour // 24h form, e.g. "15:00"
@@ -2113,8 +2331,11 @@ class ClientIntentPreFilter(
     }
 
     // Bengali time-of-day words and hour tokens, stripped from generated
-    // titles in the verbatim fallback branches (15/16).
-    private val BENGALI_DAYPART_REGEX = Regex("(সকালে|দুপুরে|বিকেলে|বিকালে|সন্ধ্যা(?:\u09df|\u09af\u09bc)|সন্ধ্যাবেলা|রাতে)")
+    // titles in the verbatim fallback branches (15/16). A15 — longer
+    // forms first ("বিকেলে" before "বিকেল"): the alternation matches
+    // leftmost-first, so a short form would otherwise match inside a
+    // longer one and leave its suffix behind.
+    private val BENGALI_DAYPART_REGEX = Regex("(সকালে|সকালবেলা|দুপুরে|দুপুরবেলা|বিকেলে|বিকালে|বিকেলবেলা|বিকেল|সন্ধ্যা(?:\u09df|\u09af\u09bc)|সন্ধ্যাবেলা|রাতে|রাতবেলা|ভোরবেলা)")
     private val BENGALI_TIME_TOKEN_REGEX = Regex("[০-৯0-9]{1,2}(?::[০-৯0-9]{2})?\\s*(?:\u099f\u09be(?:\u09df|\u09af\u09bc|\u0987))")
 
     suspend fun tryHandle(
@@ -2289,11 +2510,52 @@ class ClientIntentPreFilter(
         }
 
         // 12. Clear completed tasks: "Clear completed tasks" / "সম্পন্ন কাজ মুছুন"
-        if (lower.contains("clear completed") || lower.contains("delete completed") || cleaned.contains("সম্পন্ন কাজ মুছুন")) {
-            taskRepository.clearCompletedTasks(userId)
+        // A7 — never delete silently. A negation ("don't delete
+        // completed", "সম্পন্ন কাজ মুছো না") keeps everything with a
+        // direct reply; otherwise ask first (new CLEAR_COMPLETED
+        // confirm, A1 pattern) and delete only on an explicit yes.
+        // The negation guard runs BEFORE the trigger, so a negated
+        // phrasing that does not match the trigger ("মুছো না" vs
+        // "মুছুন") still gets the kept-it reply.
+        if (isClearCompletedNegation(cleaned, lower)) {
+            val bn = isBengali(cleaned)
             return PreFilterResult.Handled(
-                responseText = "Done! All completed tasks have been cleared from your task list.",
-                quickSuggestions = listOf("Show today's tasks", "Plan my day", "Find free time")
+                responseText = if (bn) "ঠিক আছে, সম্পন্ন টাস্কগুলো রেখে দিলাম — কিছু মোছা হয়নি।"
+                else "Okay, I kept your completed tasks — nothing was cleared.",
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
+            )
+        }
+        if (lower.contains("clear completed") || lower.contains("delete completed") || cleaned.contains("সম্পন্ন কাজ মুছুন")) {
+            val bn = isBengali(cleaned)
+            val completedCount = runCatching { taskRepository.getAllTasksOnce(userId) }.getOrNull()
+                ?.count { it.isCompleted } ?: 0
+            if (completedCount == 0) {
+                // Nothing to clear — answer directly, ask nothing.
+                return PreFilterResult.Handled(
+                    responseText = if (bn) "কোনো সম্পন্ন টাস্ক নেই — মোছার মতো কিছু নেই।"
+                    else "You have no completed tasks to clear.",
+                    quickSuggestions = listOf("Show today's tasks", "Plan my day")
+                )
+            }
+            // A7 — the count is in the question (PO decision 1): the
+            // user sees exactly how much will be deleted.
+            val countText = if (bn) completedCount.toBengaliDigits() else completedCount.toString()
+            pendingClarification = PendingClarification(
+                kind = ParsedKind.CLEAR_COMPLETED, title = "",
+                dayCal = null, timeToken = null, isBengali = bn,
+                priority = Priority.MEDIUM, category = null,
+                reminderAtDue = false, scheduleLocation = null,
+                scheduleType = "MEETING", kindCertain = true
+            )
+            return PreFilterResult.Handled(
+                responseText = if (bn) {
+                    if (completedCount == 1) "১টা সম্পন্ন টাস্ক মুছে ফেলব? হ্যাঁ বললে মুছে ফেলব।"
+                    else "${countText}টা সম্পন্ন টাস্ক মুছে ফেলব? হ্যাঁ বললে মুছে ফেলব।"
+                } else {
+                    if (completedCount == 1) "Clear 1 completed task? Reply yes to confirm."
+                    else "Clear $completedCount completed tasks? Reply yes to confirm."
+                },
+                quickSuggestions = listOf("Show today's tasks", "Plan my day")
             )
         }
 
@@ -2447,6 +2709,30 @@ class ClientIntentPreFilter(
         todayTasks: List<TaskEntity>,
         events: List<CalendarEventEntity>
     ): PreFilterResult? {
+        // A17 — an impossible time ("25:00", "25pm") is never silently
+        // dropped or normalized: name it and ask again. This runs
+        // FIRST, before any resolve — whether or not a (valid) token
+        // was extracted. Only creation kinds: a bare "25:00" parses
+        // to UNKNOWN and is handled by the catch-all guard (Unhandled),
+        // and a query must not be derailed by a bad time.
+        if (parsed.kind == ParsedKind.TASK || parsed.kind == ParsedKind.SCHEDULE ||
+            parsed.kind == ParsedKind.REMINDER
+        ) {
+            val invalidTime = findInvalidTimeToken(cleaned)
+            if (invalidTime != null) {
+                val now = Calendar.getInstance()
+                pendingClarification = PendingClarification(
+                    kind = parsed.kind, title = parsed.title,
+                    dayCal = parsed.dayCal, timeToken = parsed.timeToken,
+                    isBengali = parsed.isBengali, priority = parsed.priority,
+                    category = parsed.category, reminderAtDue = parsed.reminderAtDue,
+                    scheduleLocation = parsed.scheduleLocation,
+                    scheduleType = parsed.scheduleType,
+                    kindCertain = parsed.kindCertain
+                )
+                return buildNoTimeQuestion(parsed, now, invalidTime)
+            }
+        }
         // (3) parseIntent — bank matcher + unified time/title/reply.
         return when (parsed.kind) {
             // Sprint 3-7 — a recognised Sprint 3 command: hand the raw
@@ -2530,6 +2816,10 @@ class ClientIntentPreFilter(
             // directly and parseIntent never produces CANCEL. The arm
             // exists only for exhaustiveness.
             ParsedKind.CANCEL -> null
+            // A7 — unreachable: branch 12 in tryHandle answers
+            // directly and parseIntent never produces CLEAR_COMPLETED.
+            // The arm exists only for exhaustiveness.
+            ParsedKind.CLEAR_COMPLETED -> null
             ParsedKind.UNKNOWN -> null
         }
     }
@@ -2574,6 +2864,38 @@ class ClientIntentPreFilter(
             // session Friday 6am" -> "Gym session"), with Unicode-aware
             // boundaries (the \b Bengali strip above never matched).
             fallbackTitle = stripDateWords(fallbackTitle)
+            // A17 — an impossible time ("25pm" -> token "25:00 PM",
+            // "২৫টায়" -> "25 টা") reaches step 4 only through the
+            // am/pm or Bengali-টা extractors, which have no hour
+            // bound: the draft would otherwise be created with the
+            // time Calendar normalises (25 -> 1 AM next day). Ask
+            // again instead, exactly like the step-3 check — the
+            // question's title is the fallback title. (The brief
+            // says "at the start" of this function; the title only
+            // exists once fallbackTitle is built, so the guard sits
+            // here, before any draft is created.)
+            val invalidTime = findInvalidTimeToken(cleaned)
+            if (invalidTime != null) {
+                val bn = isBengali(cleaned)
+                pendingClarification = PendingClarification(
+                    kind = ParsedKind.SCHEDULE, title = fallbackTitle,
+                    dayCal = eventCal, timeToken = token, isBengali = bn,
+                    priority = Priority.MEDIUM, category = null,
+                    reminderAtDue = false, scheduleLocation = "Personal",
+                    scheduleType = "EVENT"
+                )
+                return buildNoTimeQuestion(
+                    ParsedIntent(
+                        kind = ParsedKind.SCHEDULE, title = fallbackTitle,
+                        dayCal = eventCal, timeToken = token,
+                        confidence = 1.0, isBengali = bn,
+                        priority = Priority.MEDIUM, category = null,
+                        reminderAtDue = false, scheduleLocation = "Personal",
+                        scheduleType = "EVENT"
+                    ),
+                    Calendar.getInstance(), invalidTime
+                )
+            }
             if (fallbackTitle.isNotBlank() && fallbackTitle.length in 3..60) {
                 if (isBareHourToken(token, cleaned)) {
                     // Bare hour: ask, don't create (never-guess invariant).
@@ -2648,6 +2970,18 @@ class ClientIntentPreFilter(
         if (!cleaned.contains("?") && !startsWithQuestionWord && !isSmallTalk &&
             cleaned.length in 3..80 && wordCount in 1..10
         ) {
+            // A17 — a message that is ONLY an impossible time
+            // ("25:00") must not become a task named "25:00": nothing
+            // else was said, so there is nothing to create. Strip the
+            // invalid token (plus a bare "at" / "-এ" around it); if
+            // nothing remains, the message was only the token.
+            val invalidTime = findInvalidTimeToken(cleaned)
+            if (invalidTime != null) {
+                val rest = cleaned.replace(invalidTime, " ")
+                    .replace(Regex("(?i)\\bat\\b"), " ")
+                    .trim().trim(' ', ',', ':', '-', '।', '.', '?', '!', 'এ')
+                if (rest.isEmpty()) return PreFilterResult.Unhandled
+            }
             // A3 — the ONE resolver: relative day, weekday, explicit date.
             val dayOffset = resolveDayOffset(cleaned, Calendar.getInstance()) ?: 0
             val cal = Calendar.getInstance().apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
