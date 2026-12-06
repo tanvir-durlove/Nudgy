@@ -75,7 +75,17 @@ class AuthManager(
     // production — Firebase.auth is used. Unit tests pass a Mockito
     // mock so deleteAccount can run its signed-in path (Robolectric
     // runs no FirebaseApp, so the real auth is always null there).
-    authOverride: FirebaseAuth? = null
+    authOverride: FirebaseAuth? = null,
+    // S3 PR-1 test seam: clearing credential state suspends on the
+    // CredentialManager binder, which has no implementation under
+    // Robolectric — deleteAccount's success path hung forever in CI
+    // (runs 1278-1282: the abort path completes, the success path
+    // never reaches onComplete) at clearCredentialState. Nullable
+    // lambda, null in production (the real clear runs); tests pass a
+    // no-op. Same nullable-param pattern as accountDeleteRemote and
+    // authOverride. Both call sites (sign-out and delete-account) go
+    // through [clearCredentialState] so they can never drift apart.
+    private val clearCredentialStateOverride: (suspend () -> Unit)? = null
 ) {
     // Nullable: Firebase is unavailable when google-services.json is absent (e.g. CI builds).
     private val auth: FirebaseAuth? = authOverride ?: try {
@@ -111,6 +121,17 @@ class AuthManager(
     // left isLoading stuck on "Deleting…". This scope lives as long as
     // the AuthManager, so sign-out cannot cancel the deletion.
     private val deleteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * Clears the saved credential state (sign-out and account
+     * deletion). The override (S3 PR-1 test seam) runs instead of the
+     * real binder call when one is injected; production always runs
+     * the real clear.
+     */
+    private suspend fun clearCredentialState() {
+        clearCredentialStateOverride?.invoke()
+            ?: credentialManager.clearCredentialState(ClearCredentialStateRequest())
+    }
 
     init {
         val isGuest = prefs.getBoolean(KEY_IS_GUEST, false)
@@ -511,7 +532,7 @@ class AuthManager(
                 Log.e(TAG, "Failed to clear local group data on sign-out", e)
             }
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                clearCredentialState()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to clear credential state", e)
             } finally {
@@ -611,7 +632,7 @@ class AuthManager(
                     }
                     user.delete().await()
                 }
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                clearCredentialState()
                 prefs.edit().clear().putBoolean(KEY_EXPLICITLY_SIGNED_OUT, true).apply()
                 // C5: also drop the BYOK key (lives in "nudgy_settings",
                 // not the auth prefs cleared above).
