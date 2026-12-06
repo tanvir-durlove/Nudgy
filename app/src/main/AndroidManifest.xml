@@ -13,6 +13,19 @@
 
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
+    <!-- A5 — Android 11+ package visibility: the voice paths need
+         these services visible, or isRecognitionAvailable() returns
+         false and the TTS engine never binds. Intent-signature form
+         (not <package>): any provider (Google, Samsung, …) matches. -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.RecognitionService" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
+    </queries>
+
     <application
         android:name=".NudgyApplication"
         android:allowBackup="true"
