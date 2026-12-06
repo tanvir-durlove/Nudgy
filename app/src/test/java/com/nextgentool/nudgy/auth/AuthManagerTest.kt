@@ -113,6 +113,45 @@ class AuthManagerTest {
     }
 
     /**
+     * Seeds one group through the fake's own create path (group doc +
+     * code doc + creator member doc + creator mirror). The mirror
+     * carries groupId/groupName/code — exactly what
+     * deleteOwnedGroupsAndClearTraces reads from it.
+     */
+    private suspend fun FakeGroupRemoteGateway.seedGroup(
+        groupId: String,
+        name: String,
+        code: String,
+        creatorId: String,
+        creatorName: String
+    ) {
+        createGroupDocs(
+            groupId,
+            mapOf("name" to name, "creatorUid" to creatorId, "code" to code),
+            code,
+            mapOf("groupId" to groupId),
+            mapOf("uid" to creatorId, "displayName" to creatorName),
+            mapOf("groupId" to groupId, "groupName" to name, "code" to code)
+        )
+    }
+
+    /** Seeds one non-creator member (member doc + mirror) in a group. */
+    private suspend fun FakeGroupRemoteGateway.seedMember(
+        groupId: String,
+        name: String,
+        code: String,
+        userId: String,
+        displayName: String
+    ) {
+        joinMemberDocs(
+            groupId,
+            userId,
+            mapOf("uid" to userId, "displayName" to displayName),
+            mapOf("groupId" to groupId, "groupName" to name, "code" to code)
+        )
+    }
+
+    /**
      * Pumps the test scheduler until [done] is true. The delete runs on
      * deleteScope with real-IO hops, so advanceUntilIdle alone can
      * return while an IO thread is still working — the short real
@@ -137,95 +176,73 @@ class AuthManagerTest {
     @Test
     fun `deleteAccount with groups cleans up own groups and traces in other groups`() =
         deleteTest {
-            val fakeGroups = FakeGroupRemoteGateway().apply {
-                // Own group A (creator user-1) with a shared list,
-                // item and comment, plus a second member.
-                createGroupDoc("ga", "Group A", "user-1", "Creator", "AAAAAA")
-                members.getOrPut("ga") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                members.getOrPut("ga") { mutableMapOf() }["user-2"] =
-                    mutableMapOf("displayName" to "Bob", "joinedAt" to 2L)
-                mirrors.getOrPut("user-1") { mutableMapOf() }["ga"] =
-                    mutableMapOf("groupId" to "ga", "groupName" to "Group A", "code" to "AAAAAA")
-                mirrors.getOrPut("user-2") { mutableMapOf() }["ga"] =
-                    mutableMapOf("groupId" to "ga", "groupName" to "Group A", "code" to "AAAAAA")
-                codes["AAAAAA"] = mutableMapOf("groupId" to "ga")
-                seedSharedList(
-                    "ga", "l-a",
-                    mapOf(
-                        "name" to "Groceries", "createdByUid" to "user-1",
-                        "createdByName" to "Creator"
-                    )
+            val fakeGroups = FakeGroupRemoteGateway()
+            // Own group A (creator user-1) with a shared list,
+            // item and comment, plus a second member.
+            fakeGroups.seedGroup("ga", "Group A", "AAAAAA", "user-1", "Creator")
+            fakeGroups.seedMember("ga", "Group A", "AAAAAA", "user-2", "Bob")
+            fakeGroups.seedSharedList(
+                "ga", "l-a",
+                mapOf(
+                    "name" to "Groceries", "createdByUid" to "user-1",
+                    "createdByName" to "Creator"
                 )
-                seedSharedListItem(
-                    "ga", "l-a", "si-a",
-                    mapOf("text" to "Milk", "addedByUid" to "user-1", "addedByName" to "Creator")
-                )
-                seedSharedListComment(
-                    "si-a", "c-a",
-                    mapOf("authorUid" to "user-1", "authorName" to "Creator", "text" to "Buy 2L")
-                )
-                // Own group B (creator user-1) with 501 activity docs.
-                createGroupDoc("gb", "Group B", "user-1", "Creator", "BBBBBB")
-                members.getOrPut("gb") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                mirrors.getOrPut("user-1") { mutableMapOf() }["gb"] =
-                    mutableMapOf("groupId" to "gb", "groupName" to "Group B", "code" to "BBBBBB")
-                codes["BBBBBB"] = mutableMapOf("groupId" to "gb")
-                repeat(501) { i ->
-                    activity.getOrPut("gb") { mutableMapOf() }["a-$i"] = mutableMapOf(
-                        "actorUid" to "user-1", "type" to "task_created",
-                        "createdAt" to System.currentTimeMillis()
-                    )
-                }
-                // Other group C (creator user-2, user-1 joined):
-                // user-1's traces — own comment, own list, own
-                // completedBy.
-                createGroupDoc("gc", "Group C", "user-2", "Creator", "CCCCCC")
-                members.getOrPut("gc") { mutableMapOf() }["user-2"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                members.getOrPut("gc") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Member", "joinedAt" to 2L)
-                mirrors.getOrPut("user-2") { mutableMapOf() }["gc"] =
-                    mutableMapOf("groupId" to "gc", "groupName" to "Group C", "code" to "CCCCCC")
-                mirrors.getOrPut("user-1") { mutableMapOf() }["gc"] =
-                    mutableMapOf("groupId" to "gc", "groupName" to "Group C", "code" to "CCCCCC")
-                codes["CCCCCC"] = mutableMapOf("groupId" to "gc")
-                seedSharedList(
-                    "gc", "l-mine",
-                    mapOf(
-                        "name" to "My list", "createdByUid" to "user-1",
-                        "createdByName" to "Member"
-                    )
-                )
-                seedSharedListItem(
-                    "gc", "l-mine", "si-mine",
-                    mapOf("text" to "Eggs", "addedByUid" to "user-1", "addedByName" to "Member")
-                )
-                seedSharedList(
-                    "gc", "l-theirs",
-                    mapOf(
-                        "name" to "Their list", "createdByUid" to "user-2",
-                        "createdByName" to "Creator"
-                    )
-                )
-                seedSharedListItem(
-                    "gc", "l-theirs", "si-theirs",
-                    mapOf("text" to "Bread", "addedByUid" to "user-2", "addedByName" to "Creator")
-                )
-                seedSharedListComment(
-                    "si-theirs", "c-mine",
-                    mapOf("authorUid" to "user-1", "authorName" to "Member", "text" to "Whole wheat")
-                )
-                seedItem(
-                    "gc", "i-1",
-                    mapOf(
-                        "kind" to "TASK", "title" to "Homework",
-                        "completedBy" to listOf("user-1"), "completedCount" to 1L,
-                        "updatedAt" to System.currentTimeMillis()
-                    )
+            )
+            fakeGroups.seedSharedListItem(
+                "ga", "l-a", "si-a",
+                mapOf("text" to "Milk", "addedByUid" to "user-1", "addedByName" to "Creator")
+            )
+            fakeGroups.seedSharedListComment(
+                "si-a", "c-a",
+                mapOf("authorUid" to "user-1", "authorName" to "Creator", "text" to "Buy 2L")
+            )
+            // Own group B (creator user-1) with 501 activity docs.
+            fakeGroups.seedGroup("gb", "Group B", "BBBBBB", "user-1", "Creator")
+            repeat(501) { i ->
+                fakeGroups.activity.getOrPut("gb") { mutableMapOf() }["a-$i"] = mutableMapOf(
+                    "actorUid" to "user-1", "type" to "task_created",
+                    "createdAt" to System.currentTimeMillis()
                 )
             }
+            // Other group C (creator user-2, user-1 joined):
+            // user-1's traces — own comment, own list, own
+            // completedBy.
+            fakeGroups.seedGroup("gc", "Group C", "CCCCCC", "user-2", "Creator")
+            fakeGroups.seedMember("gc", "Group C", "CCCCCC", "user-1", "Member")
+            fakeGroups.seedSharedList(
+                "gc", "l-mine",
+                mapOf(
+                    "name" to "My list", "createdByUid" to "user-1",
+                    "createdByName" to "Member"
+                )
+            )
+            fakeGroups.seedSharedListItem(
+                "gc", "l-mine", "si-mine",
+                mapOf("text" to "Eggs", "addedByUid" to "user-1", "addedByName" to "Member")
+            )
+            fakeGroups.seedSharedList(
+                "gc", "l-theirs",
+                mapOf(
+                    "name" to "Their list", "createdByUid" to "user-2",
+                    "createdByName" to "Creator"
+                )
+            )
+            fakeGroups.seedSharedListItem(
+                "gc", "l-theirs", "si-theirs",
+                mapOf("text" to "Bread", "addedByUid" to "user-2", "addedByName" to "Creator")
+            )
+            fakeGroups.seedSharedListComment(
+                "si-theirs", "c-mine",
+                mapOf("authorUid" to "user-1", "authorName" to "Member", "text" to "Whole wheat")
+            )
+            fakeGroups.seedItem(
+                "gc", "i-1",
+                mapOf(
+                    "kind" to "TASK", "title" to "Homework",
+                    "completedBy" to listOf("user-1"), "completedCount" to 1L,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            )
             val remote = FakeAccountDeleteRemote(fakeGroups = fakeGroups)
             val user = mockUser("user-1")
             val manager = createManager(mockAuth(user), fakeGroups, remote)
@@ -285,21 +302,10 @@ class AuthManagerTest {
             // gone, so getGroupFields returns null and the retry must
             // delete the rest instead of aborting (the §1.8 retry
             // semantics — GROUP_NOT_FOUND means "already deleted").
-            val fakeGroups = FakeGroupRemoteGateway().apply {
-                createGroupDoc("ga", "Group A", "user-1", "Creator", "AAAAAA")
-                members.getOrPut("ga") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                mirrors.getOrPut("user-1") { mutableMapOf() }["ga"] =
-                    mutableMapOf("groupId" to "ga", "groupName" to "Group A", "code" to "AAAAAA")
-                codes["AAAAAA"] = mutableMapOf("groupId" to "ga")
-                groups.remove("ga") // already gone in an earlier attempt
-                createGroupDoc("gb", "Group B", "user-1", "Creator", "BBBBBB")
-                members.getOrPut("gb") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                mirrors.getOrPut("user-1") { mutableMapOf() }["gb"] =
-                    mutableMapOf("groupId" to "gb", "groupName" to "Group B", "code" to "BBBBBB")
-                codes["BBBBBB"] = mutableMapOf("groupId" to "gb")
-            }
+            val fakeGroups = FakeGroupRemoteGateway()
+            fakeGroups.seedGroup("ga", "Group A", "AAAAAA", "user-1", "Creator")
+            fakeGroups.groups.remove("ga") // already gone in an earlier attempt
+            fakeGroups.seedGroup("gb", "Group B", "BBBBBB", "user-1", "Creator")
             val remote = FakeAccountDeleteRemote(fakeGroups = fakeGroups)
             val user = mockUser("user-1")
             val manager = createManager(mockAuth(user), fakeGroups, remote)
@@ -329,25 +335,11 @@ class AuthManagerTest {
             // is what the purge has left to do — the own group's
             // mirror dies inside its own cascade.
             val log = mutableListOf<String>()
-            val fakeGroups = FakeGroupRemoteGateway().apply {
-                callLog = log
-                createGroupDoc("ga", "Group A", "user-1", "Creator", "AAAAAA")
-                members.getOrPut("ga") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                mirrors.getOrPut("user-1") { mutableMapOf() }["ga"] =
-                    mutableMapOf("groupId" to "ga", "groupName" to "Group A", "code" to "AAAAAA")
-                codes["AAAAAA"] = mutableMapOf("groupId" to "ga")
-                createGroupDoc("gc", "Group C", "user-2", "Creator", "CCCCCC")
-                members.getOrPut("gc") { mutableMapOf() }["user-2"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                members.getOrPut("gc") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Member", "joinedAt" to 2L)
-                mirrors.getOrPut("user-2") { mutableMapOf() }["gc"] =
-                    mutableMapOf("groupId" to "gc", "groupName" to "Group C", "code" to "CCCCCC")
-                mirrors.getOrPut("user-1") { mutableMapOf() }["gc"] =
-                    mutableMapOf("groupId" to "gc", "groupName" to "Group C", "code" to "CCCCCC")
-                codes["CCCCCC"] = mutableMapOf("groupId" to "gc")
-            }
+            val fakeGroups = FakeGroupRemoteGateway()
+            fakeGroups.callLog = log
+            fakeGroups.seedGroup("ga", "Group A", "AAAAAA", "user-1", "Creator")
+            fakeGroups.seedGroup("gc", "Group C", "CCCCCC", "user-2", "Creator")
+            fakeGroups.seedMember("gc", "Group C", "CCCCCC", "user-1", "Member")
             val remote = FakeAccountDeleteRemote(fakeGroups = fakeGroups, callLog = log)
             val user = mockUser("user-1")
             val manager = createManager(mockAuth(user), fakeGroups, remote)
@@ -373,21 +365,10 @@ class AuthManagerTest {
             // stays intact so the user can retry. The first group is
             // already deleted (no rollback — documented); the retry
             // then deletes the rest and returns Ok.
-            val fakeGroups = FakeGroupRemoteGateway().apply {
-                createGroupDoc("ga", "Group A", "user-1", "Creator", "AAAAAA")
-                members.getOrPut("ga") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                mirrors.getOrPut("user-1") { mutableMapOf() }["ga"] =
-                    mutableMapOf("groupId" to "ga", "groupName" to "Group A", "code" to "AAAAAA")
-                codes["AAAAAA"] = mutableMapOf("groupId" to "ga")
-                createGroupDoc("gb", "Group B", "user-1", "Creator", "BBBBBB")
-                members.getOrPut("gb") { mutableMapOf() }["user-1"] =
-                    mutableMapOf("displayName" to "Creator", "joinedAt" to 1L)
-                mirrors.getOrPut("user-1") { mutableMapOf() }["gb"] =
-                    mutableMapOf("groupId" to "gb", "groupName" to "Group B", "code" to "BBBBBB")
-                codes["BBBBBB"] = mutableMapOf("groupId" to "gb")
-                failDeleteGroupOnceForGroup = "gb"
-            }
+            val fakeGroups = FakeGroupRemoteGateway()
+            fakeGroups.seedGroup("ga", "Group A", "AAAAAA", "user-1", "Creator")
+            fakeGroups.seedGroup("gb", "Group B", "BBBBBB", "user-1", "Creator")
+            fakeGroups.failDeleteGroupOnceForGroup = "gb"
             val remote = FakeAccountDeleteRemote(fakeGroups = fakeGroups)
             val user = mockUser("user-1")
             val manager = createManager(mockAuth(user), fakeGroups, remote)

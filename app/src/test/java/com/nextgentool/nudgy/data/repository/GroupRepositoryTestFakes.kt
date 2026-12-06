@@ -690,8 +690,9 @@ class FakeAccountDeleteRemote(
 
     override suspend fun deleteMembership(uid: String, groupId: String) {
         callLog?.add("purge:$groupId")
-        fakeGroups.deleteMembershipMirror(uid, groupId)
-        fakeGroups.deleteMemberDoc(groupId, uid)
+        // deleteMemberDocs removes the member doc AND the mirror —
+        // exactly the purge AuthManager performs.
+        fakeGroups.deleteMemberDocs(groupId, uid)
     }
 
     override suspend fun deleteUserDoc(uid: String) {
