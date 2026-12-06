@@ -140,6 +140,11 @@ enum class ParsedKind {
      *  Never produced by parseIntent: branch 12 in tryHandle stores
      *  it directly as a PendingClarification kind. */
     CLEAR_COMPLETED,
+    /** A9(b) — a bare small-talk phrase ("hi", "thanks", "হাই").
+     *  Produced by Guard 1 in parseIntent (exact match only, after
+     *  trimming trailing punctuation); the step-3 dispatch answers
+     *  it locally with [smallTalkReply] — no Gemini turn, no LLM call. */
+    SMALL_TALK,
     /** Sprint 3-7 — a split command ("ভেঙে দাও" / "break this down"). */
     SPLIT,
     /** Sprint 3-7 — an auto-schedule command ("দিনটা সাজাও" / "plan my day"). */
@@ -1013,6 +1018,28 @@ class ClientIntentPreFilter(
         "শুভ রাত্রি", "আসসালামু আলাইকুম", "সালাম"
     )
 
+    // A9(b) — the local small-talk replies (the WHOLE list, not just
+    // greetings: "thanks"/"bye"/"ok" also wasted a Gemini turn
+    // before). Language follows the prefilter's bn flag, like the
+    // other local replies. The EN greeting/thanks lines are the old
+    // getLocalFallback lines; the BN lines are new.
+    private fun smallTalkReply(talkText: String, isBengali: Boolean): String {
+        return when (talkText) {
+            "thanks", "thank you", "ধন্যবাদ" -> if (isBengali) {
+                "স্বাগতম! এভাবেই চালিয়ে যাও।"
+            } else {
+                "You're welcome! Keep that daily rhythm going."
+            }
+            "bye", "goodbye" -> if (isBengali) {
+                "বিদায়! আবার দেখা হবে।"
+            } else {
+                "Goodbye! See you soon — your tasks will be right here."
+            }
+            "ok", "okay" -> if (isBengali) "ঠিক আছে!" else "Got it!"
+            else -> if (isBengali) "হাই! আজ কী করতে চাও?" else "Hey there! Ready to get things done today?"
+        }
+    }
+
     // A8 — question words match by WORD, not by prefix: bare
     // startsWith("কি") hijacked "কিনতে" and startsWith("who")
     // hijacked "wholesale", so task-like inputs became questions
@@ -1122,9 +1149,15 @@ class ClientIntentPreFilter(
         val dayCal = (now.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, dayOffset) }
 
         // --- Guard 1: small talk is never a creation. ---
+        // A9(b) — exact match ONLY, after trimming trailing
+        // punctuation ("hi!", "hi,", "হাই!"). A greeting PREFIX
+        // ("hi, add a task...", "okay, add a task...") must NOT
+        // match — it would swallow a real command. Those stay
+        // Unhandled and reach the LLM (or the "add task" shortcut).
         val normalizedForTalk = lower.trim()
-        if (smallTalkPhrases.any { normalizedForTalk == it || normalizedForTalk.startsWith("$it ") }) {
-            return ParsedIntent(ParsedKind.UNKNOWN, "", null, null, false, 0.0, bn, Priority.MEDIUM, null, false, null, "meeting")
+        val talkText = normalizedForTalk.trimEnd('.', '!', '?', ',', '।').trim()
+        if (smallTalkPhrases.any { talkText == it }) {
+            return ParsedIntent(ParsedKind.SMALL_TALK, talkText, null, null, false, 0.0, bn, Priority.MEDIUM, null, false, null, "meeting")
         }
         // --- Guard 2: questions are never creations. ---
         // A8 — word-boundary start, not bare startsWith: "কিনতে"
@@ -2883,6 +2916,18 @@ class ClientIntentPreFilter(
             // directly and parseIntent never produces CLEAR_COMPLETED.
             // The arm exists only for exhaustiveness.
             ParsedKind.CLEAR_COMPLETED -> null
+            // A9(b) — a bare small-talk phrase: answer locally, no
+            // Gemini turn, no LLM call. The reply comes from the
+            // small-talk map; quick suggestions mirror the query
+            // replies so the user can continue from here.
+            ParsedKind.SMALL_TALK -> PreFilterResult.Handled(
+                responseText = smallTalkReply(parsed.title, parsed.isBengali),
+                quickSuggestions = if (parsed.isBengali) {
+                    listOf("দিনের প্ল্যান", "ফাঁকা সময়", "নতুন কাজ")
+                } else {
+                    listOf("Plan my day", "Find free time", "Show today's tasks")
+                }
+            )
             ParsedKind.UNKNOWN -> null
         }
     }

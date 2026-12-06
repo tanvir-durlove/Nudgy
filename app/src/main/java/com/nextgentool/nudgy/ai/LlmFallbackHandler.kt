@@ -34,7 +34,9 @@ import javax.inject.Inject
  * 6. [LlmStructuredOutput.parse] + validate → a single validated
  *    task/event becomes a [ChatDraft] for the preview card; anything
  *    else is a plain-text reply. ANY validation failure → plain text,
- *    NEVER a save. Sprint 3-5: when [handleSplit] passes a
+ *    NEVER a save. A9(a): an Invalid result ALSO refunds the LOCAL
+ *    turn (the model broke the JSON contract); the server turn is
+ *    NOT refunded (same documented limit as step 5). Sprint 3-5: when [handleSplit] passes a
  *    [SplitParent], a validated `split_task` becomes a SUBTASK_SPLIT
  *    draft instead (the parent is known); a task/event answer in that
  *    context is the wrong shape and degrades to its plain-text reply.
@@ -325,9 +327,19 @@ class LlmFallbackHandler @Inject constructor(
             is LlmStructuredResult.ReplyOnly -> LlmFallbackResult.Reply(
                 parsed.reply.ifBlank { failedReply }
             )
-            is LlmStructuredResult.Invalid -> LlmFallbackResult.Reply(
-                parsed.reply.ifBlank { failedReply }
-            )
+            is LlmStructuredResult.Invalid -> {
+                // A9(a) — the model broke the JSON contract: no usable
+                // answer came back, so the local turn is refunded,
+                // exactly like the null case in step 5. Unconditional:
+                // a non-blank reply is shown as consolation text AND
+                // the turn is refunded. The server turn is NOT refunded
+                // (same documented limit as step 5 — the rules forbid
+                // a client-side decrement).
+                ChatTurnCap.refundTurn(
+                    context, config.freeTurnsPerDay, config.maxRewardedTurnsPerDay
+                )
+                LlmFallbackResult.Reply(parsed.reply.ifBlank { failedReply })
+            }
         }
     }
 

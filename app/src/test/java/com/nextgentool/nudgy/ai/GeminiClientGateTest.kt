@@ -150,4 +150,35 @@ class GeminiClientGateTest {
             .edit().putString("custom_gemini_api_key", "   ").apply()
         assertTrue(!client.hasCustomKey())
     }
+
+    // ---- A9(b) — the local fallback matches whole words, not substrings ----
+
+    @Test
+    fun `this inside a word does not greet in the local fallback`() =
+        kotlinx.coroutines.test.runTest {
+            // "this" contains "hi" — the old bare contains() greeted
+            // here. Word-boundary matching must answer with the
+            // generic fallback instead.
+            val text = client.generateNudgyResponse("this is my task", centralEnabled = false)
+            assertTrue(text.contains("couldn't process"))
+            assertTrue(!text.contains("Ready to get things done"))
+        }
+
+    @Test
+    fun `othello does not greet`() =
+        kotlinx.coroutines.test.runTest {
+            // "Othello" contains "hello" as a substring.
+            val text = client.generateNudgyResponse("Othello", centralEnabled = false)
+            assertTrue(text.contains("couldn't process"))
+            assertTrue(!text.contains("Ready to get things done"))
+        }
+
+    @Test
+    fun `thanksgiving does not thank`() =
+        kotlinx.coroutines.test.runTest {
+            // "thanksgiving" contains "thank" as a substring.
+            val text = client.generateNudgyResponse("thanksgiving dinner", centralEnabled = false)
+            assertTrue(text.contains("couldn't process"))
+            assertTrue(!text.contains("You're welcome"))
+        }
 }
