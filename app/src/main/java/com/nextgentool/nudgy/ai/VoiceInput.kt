@@ -41,5 +41,20 @@ interface VoiceInput {
         onError: (VoiceInputError) -> Unit = {}
     )
 
+    /**
+     * A10 — whether the recognizer on this phone supports
+     * [languageCode] ("en-US" / "bn-BD"). The result is tri-state:
+     * true = supported, false = not supported, null = unknown (the
+     * check never answered — the caller must fail OPEN and listen in
+     * the requested language; the mic never dies waiting for a check).
+     * The default answers null synchronously (no check available);
+     * [VoiceAssistantManager] answers from the platform's
+     * ACTION_GET_LANGUAGE_DETAILS broadcast, and the test fake
+     * answers from a canned set.
+     */
+    fun checkLanguageSupported(languageCode: String, onResult: (Boolean?) -> Unit) {
+        onResult(null)
+    }
+
     fun stopListening()
 }
