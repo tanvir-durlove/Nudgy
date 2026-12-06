@@ -798,7 +798,9 @@ class GroupRepositoryTest {
         assertTrue(fake.sharedComments["si-theirs"].isNullOrEmpty())
         val swept = fake.items[other.groupId]?.get("i-1")
         assertEquals(emptyList<String>(), swept?.get("completedBy"))
-        assertEquals(0L, swept?.get("completedCount"))
+        // completedCount is written back as an Int by completionToFields
+        // (List.size), so compare as a Number, not as a Long.
+        assertEquals(0L, (swept?.get("completedCount") as? Number)?.toLong())
         checkNotNull(db.groupDao().getGroupById(other.groupId))
     }
 

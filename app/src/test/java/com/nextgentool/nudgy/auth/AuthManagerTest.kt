@@ -11,14 +11,7 @@ import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.repository.FakeAccountDeleteRemote
 import com.nextgentool.nudgy.data.repository.FakeGroupRemoteGateway
 import com.nextgentool.nudgy.data.repository.GroupRepository
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.advanceUntilIdle
-import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runTest
-import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -40,14 +33,16 @@ import org.robolectric.annotation.Config
  * always null there and the signed-in path could never run without
  * the authOverride seam.
  *
- * deleteAccount runs in AuthManager's own deleteScope (Main.immediate),
- * so the tests set Main to the test dispatcher (the
- * SettingsViewModelTest vmTest pattern) and pump it until the
- * onSuccess/onError callback fires — the IO hops run on real threads,
- * so the wait loop interleaves advanceUntilIdle with a short real
- * sleep, the same drain trick CalendarSyncDedupTest uses.
+ * deleteAccount runs in AuthManager's own deleteScope
+ * (Dispatchers.Main.immediate) on the REAL main dispatcher, and the
+ * tests pump Robolectric's main looper until the onSuccess/onError
+ * callback fires (see [awaitDeleteCompletion]) — the IO hops run on
+ * real threads, so the wait loop interleaves looper pumps with a
+ * short real sleep, the same drain trick CalendarSyncDedupTest uses.
+ * An earlier version routed Main through a test dispatcher (the
+ * SettingsViewModelTest vmTest pattern) and every test timed out —
+ * the delete coroutine never ran under the test scheduler.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
 class AuthManagerTest {
@@ -73,19 +68,19 @@ class AuthManagerTest {
             .edit().clear().apply()
     }
 
-    /** runTest with Main on the test dispatcher (vmTest pattern). */
-    private fun deleteTest(block: suspend TestScope.() -> Unit) = runTest {
-        val testDispatcher = StandardTestDispatcher(testScheduler)
-        Dispatchers.setMain(testDispatcher)
-        try {
-            block()
-        } finally {
-            // Drain real-thread IO before resetMain (PR #128 pattern):
-            // the delete coroutine resumes onto Main from IO threads.
-            Thread.sleep(500)
-            Dispatchers.resetMain()
-        }
-    }
+    /**
+     * Plain runBlocking — NO test Main dispatcher. deleteAccount runs
+     * in AuthManager's own deleteScope (Dispatchers.Main.immediate),
+     * and routing Main.immediate through a test dispatcher left the
+     * delete coroutine stranded in run 1279 (all four tests timed out
+     * at 10s even though the same repository call completes fine in
+     * GroupRepositoryTest): the launch / Main resumptions never ran
+     * under the test scheduler. With the real main dispatcher the
+     * delete posts to Robolectric's main looper, which
+     * [awaitDeleteCompletion] pumps. Real-IO hops run on real
+     * threads, as in production.
+     */
+    private fun deleteTest(block: suspend () -> Unit) = runBlocking { block() }
 
     private fun mockUser(uid: String): FirebaseUser {
         val user = Mockito.mock(FirebaseUser::class.java)
@@ -154,20 +149,17 @@ class AuthManagerTest {
     }
 
     /**
-     * Pumps the test scheduler until [done] is true. The delete runs on
-     * deleteScope with real-IO hops, so advanceUntilIdle alone can
-     * return while an IO thread is still working — the short real
-     * sleep lets those threads land, then the next pump runs the
-     * Main resumption and the callback. The main looper is pumped
-     * too: user.delete().await() registers its Task listener on the
-     * main thread, and Robolectric's paused looper would otherwise
-     * never fire it — every AuthManagerTest failed on the 10s timeout
-     * until this pump was added (run 1278).
+     * Pumps Robolectric's main looper until [done] is true. The delete
+     * coroutine lives on Dispatchers.Main.immediate (the real main
+     * dispatcher now — see [deleteTest]), so its launch and every Main
+     * resumption post to the paused main looper; idle() runs them on
+     * this thread, and the short real sleep lets the IO hops land in
+     * between. This also pumps the Task listener behind
+     * user.delete().await(), which is registered on the main thread.
      */
-    private suspend fun TestScope.awaitDeleteCompletion(done: () -> Boolean) {
+    private fun awaitDeleteCompletion(done: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000L
         while (!done()) {
-            advanceUntilIdle()
             shadowOf(Looper.getMainLooper()).idle()
             if (done()) break
             if (System.currentTimeMillis() > deadline) {
@@ -175,7 +167,6 @@ class AuthManagerTest {
             }
             Thread.sleep(50)
         }
-        advanceUntilIdle()
         shadowOf(Looper.getMainLooper()).idle()
     }
 
@@ -295,7 +286,10 @@ class AuthManagerTest {
             assertTrue(fakeGroups.sharedComments["si-theirs"].isNullOrEmpty())
             val swept = fakeGroups.items["gc"]?.get("i-1")
             assertEquals(emptyList<String>(), swept?.get("completedBy"))
-            assertEquals(0L, swept?.get("completedCount"))
+            // completedCount is written back as an Int by
+            // completionToFields (List.size), so compare as a Number,
+            // not as a Long — assertEquals(0L, ...) fails on the type.
+            assertEquals(0L, (swept?.get("completedCount") as? Number)?.toLong())
             // The user's own subcollections and user doc are gone.
             assertNull(remote.userDocs["user-1"])
             assertTrue(remote.purgedSubcollections.contains("user-1/tasks"))
