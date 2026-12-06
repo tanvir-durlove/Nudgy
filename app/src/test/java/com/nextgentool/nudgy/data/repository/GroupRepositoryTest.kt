@@ -698,6 +698,11 @@ class GroupRepositoryTest {
     fun `deleteOwnedGroupsAndClearTraces deletes own groups and clears traces in other groups`() = runTest {
         // Own group A: shared list + item + comment, plus a second member.
         val ownA = createTestGroup(name = "Own A")
+        // The local row must go first: joinGroup treats a present
+        // local row as "re-join = no-op" and writes NO member doc or
+        // mirror (staleCodeJoinAfterSignOut test) — without this the
+        // "second member" below would be vacuous.
+        db.groupDao().deleteGroupById(ownA.groupId)
         repo.joinGroup("user-2", "Bob", ownA.code)
         fake.seedSharedList(
             ownA.groupId, "l-a",
@@ -722,6 +727,9 @@ class GroupRepositoryTest {
         }
         // Other group C (creator user-2, user-1 joined): user-1's traces.
         val other = createTestGroup(creatorId = "user-2", name = "Other")
+        // Same no-op trap as Own A: drop the local row first so the
+        // join really writes user-1's member doc + mirror.
+        db.groupDao().deleteGroupById(other.groupId)
         repo.joinGroup("user-1", "Member", other.code)
         fake.seedSharedList(
             other.groupId, "l-mine",
@@ -804,6 +812,11 @@ class GroupRepositoryTest {
         // local row as "left on another device", so enumeration must
         // come from the mirror UNION local rows, not the mirror alone.
         val group = createTestGroup()
+        // Drop the local row first so the join really writes user-2's
+        // member doc + mirror (otherwise joinGroup no-ops on the
+        // present local row and the "mirrors already gone" premise
+        // below would be vacuous for user-2).
+        db.groupDao().deleteGroupById(group.groupId)
         repo.joinGroup("user-2", "Bob", group.code)
         fake.mirrors["user-1"]?.remove(group.groupId)
         fake.mirrors["user-2"]?.remove(group.groupId)

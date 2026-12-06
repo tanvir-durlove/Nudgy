@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.auth
 
 import android.content.Context
+import android.os.Looper
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.android.gms.tasks.Tasks
@@ -28,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
@@ -156,12 +158,17 @@ class AuthManagerTest {
      * deleteScope with real-IO hops, so advanceUntilIdle alone can
      * return while an IO thread is still working — the short real
      * sleep lets those threads land, then the next pump runs the
-     * Main resumption and the callback.
+     * Main resumption and the callback. The main looper is pumped
+     * too: user.delete().await() registers its Task listener on the
+     * main thread, and Robolectric's paused looper would otherwise
+     * never fire it — every AuthManagerTest failed on the 10s timeout
+     * until this pump was added (run 1278).
      */
     private suspend fun TestScope.awaitDeleteCompletion(done: () -> Boolean) {
         val deadline = System.currentTimeMillis() + 10_000L
         while (!done()) {
             advanceUntilIdle()
+            shadowOf(Looper.getMainLooper()).idle()
             if (done()) break
             if (System.currentTimeMillis() > deadline) {
                 error("deleteAccount did not complete within 10s")
@@ -169,6 +176,7 @@ class AuthManagerTest {
             Thread.sleep(50)
         }
         advanceUntilIdle()
+        shadowOf(Looper.getMainLooper()).idle()
     }
 
     // ------------------------------------------------------------ S3 PR-1: account deletion
