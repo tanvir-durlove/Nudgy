@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.NoCredentialException
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.repository.GroupRepository
+import com.nextgentool.nudgy.data.repository.GroupResult
 import android.content.Intent
 import android.provider.Settings
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -26,7 +27,6 @@ import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.UserProfileChangeRequest
 import com.google.firebase.auth.auth
-import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -64,14 +64,42 @@ class AuthManager(
     // unit tests can still construct AuthManager(context) directly; in
     // production Hilt always provides it, and sign-out without it logs
     // a warning instead of clearing group data.
-    private val groupRepository: GroupRepository? = null
+    private val groupRepository: GroupRepository? = null,
+    // S3 PR-1 test seam: the Firestore operations account deletion
+    // needs ([AccountDeleteRemote]). Nullable with a null default so
+    // unit tests can inject a fake and drive deleteAccount end to
+    // end; in production Hilt always uses the real Firestore
+    // implementation. Same nullable-param pattern as groupRepository.
+    private val accountDeleteRemote: AccountDeleteRemote? = null,
+    // S3 PR-1 test seam: the signed-in FirebaseAuth. Null in
+    // production — Firebase.auth is used. Unit tests pass a Mockito
+    // mock so deleteAccount can run its signed-in path (Robolectric
+    // runs no FirebaseApp, so the real auth is always null there).
+    authOverride: FirebaseAuth? = null,
+    // S3 PR-1 test seam: clearing credential state suspends on the
+    // CredentialManager binder, which has no implementation under
+    // Robolectric — deleteAccount's success path hung forever in CI
+    // (runs 1278-1282: the abort path completes, the success path
+    // never reaches onComplete) at clearCredentialState. Nullable
+    // lambda, null in production (the real clear runs); tests pass a
+    // no-op. Same nullable-param pattern as accountDeleteRemote and
+    // authOverride. Both call sites (sign-out and delete-account) go
+    // through [clearCredentialState] so they can never drift apart.
+    private val clearCredentialStateOverride: (suspend () -> Unit)? = null
 ) {
     // Nullable: Firebase is unavailable when google-services.json is absent (e.g. CI builds).
-    private val auth: FirebaseAuth? = try {
+    private val auth: FirebaseAuth? = authOverride ?: try {
         Firebase.auth
     } catch (e: Exception) {
         Log.w(TAG, "FirebaseAuth unavailable: ${e.message}")
         null
+    }
+    // S3 PR-1: resolved lazily — the Firestore implementation reads
+    // the database id from resources, which must never be touched on
+    // the guest path or in tests that inject a fake.
+    private val deleteRemote: AccountDeleteRemote by lazy {
+        accountDeleteRemote
+            ?: FirestoreAccountDeleteRemote(context.getString(R.string.firestore_database_id))
     }
     private val credentialManager: CredentialManager = CredentialManager.create(context)
     private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
@@ -93,6 +121,17 @@ class AuthManager(
     // left isLoading stuck on "Deleting…". This scope lives as long as
     // the AuthManager, so sign-out cannot cancel the deletion.
     private val deleteScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * Clears the saved credential state (sign-out and account
+     * deletion). The override (S3 PR-1 test seam) runs instead of the
+     * real binder call when one is injected; production always runs
+     * the real clear.
+     */
+    private suspend fun clearCredentialState() {
+        clearCredentialStateOverride?.invoke()
+            ?: credentialManager.clearCredentialState(ClearCredentialStateRequest())
+    }
 
     init {
         val isGuest = prefs.getBoolean(KEY_IS_GUEST, false)
@@ -493,7 +532,7 @@ class AuthManager(
                 Log.e(TAG, "Failed to clear local group data on sign-out", e)
             }
             try {
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                clearCredentialState()
             } catch (e: Exception) {
                 Log.e(TAG, "Failed to clear credential state", e)
             } finally {
@@ -533,14 +572,31 @@ class AuthManager(
         deleteScope.launch {
             try {
                 val uid = user.uid
-                val dbId = context.getString(R.string.firestore_database_id)
-                val db = FirebaseFirestore.getInstance(dbId)
-                val userDocRef = db.collection("users").document(uid)
 
                 withContext(Dispatchers.IO) {
-                    purgeFirestoreSubcollection(userDocRef.collection("tasks"))
-                    purgeFirestoreSubcollection(userDocRef.collection("memories"))
-                    purgeFirestoreSubcollection(userDocRef.collection("events"))
+                    // S3 PR-1 — own groups FIRST (D3 cascade via
+                    // GroupRepository), before the membership purge
+                    // below: the cascade reads and the trace cleanup
+                    // both need the user to still be a member —
+                    // purging membership first would DENY the
+                    // cascade's subcollection reads (all require
+                    // isGroupMember). B1: any failure aborts the
+                    // deletion here, the account stays intact, retry
+                    // is possible. Without a GroupRepository (direct
+                    // construction in unit tests only — Hilt always
+                    // injects it) the group cleanup is skipped and
+                    // the rest of the purge runs as before.
+                    if (groupRepository != null) {
+                        when (val result = groupRepository.deleteOwnedGroupsAndClearTraces(uid)) {
+                            is GroupResult.Ok -> Unit
+                            is GroupResult.Err -> throw IllegalStateException(
+                                "Account deletion aborted: group cleanup failed (${result.error})"
+                            )
+                        }
+                    }
+                    deleteRemote.purgeUserSubcollection(uid, "tasks")
+                    deleteRemote.purgeUserSubcollection(uid, "memories")
+                    deleteRemote.purgeUserSubcollection(uid, "events")
                     // Also remove the user's membership entries from every
                     // group (via the groupMemberships mirror) and the mirror
                     // itself. No "chats" purge: nothing in the app uses
@@ -551,12 +607,12 @@ class AuthManager(
                     // deleting it (allow delete: if false) so the daily cap
                     // cannot be reset by deleting the counter; the docs
                     // become unreachable once the account is gone.
-                    purgeGroupMemberships(db, uid)
+                    purgeGroupMemberships(uid)
                     // B1: the user-doc delete must fail loudly too. If it
                     // throws, deleteAccount aborts before user.delete()
                     // (and before the local purge below), leaving the
                     // account intact so the user can retry when back online.
-                    userDocRef.delete().await()
+                    deleteRemote.deleteUserDoc(uid)
                     purgeLocalData(uid)
                 }
 
@@ -576,7 +632,7 @@ class AuthManager(
                     }
                     user.delete().await()
                 }
-                credentialManager.clearCredentialState(ClearCredentialStateRequest())
+                clearCredentialState()
                 prefs.edit().clear().putBoolean(KEY_EXPLICITLY_SIGNED_OUT, true).apply()
                 // C5: also drop the BYOK key (lives in "nudgy_settings",
                 // not the auth prefs cleared above).
@@ -665,37 +721,17 @@ class AuthManager(
         }
     }
 
-    private suspend fun purgeFirestoreSubcollection(collection: CollectionReference) {
-        // B1: failures must NOT be swallowed. A failed purge aborts the
-        // whole deletion (see deleteAccount) so the account stays intact
-        // and the user can retry. Swallowing here used to orphan the
-        // user's Firestore data forever once user.delete() ran, because
-        // a re-signed-in user gets a new uid and can never satisfy
-        // isOwner(oldUid) again.
-        try {
-            val snapshot = collection.get().await()
-            for (doc in snapshot.documents) {
-                doc.reference.delete().await()
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "Subcollection purge error (${collection.path}): ${e.message}")
-            throw e
-        }
-    }
-
     // Delete-account purge: remove the user's member doc from every group
     // they belong to, then the groupMemberships mirror docs themselves.
     // The mirror is read first (owner read is allowed); each member-doc
     // delete is a self-delete (allowed by the members rule). Deleting a
     // missing doc is a no-op success, so a stale mirror entry cannot fail
     // the purge. Any real failure rethrows (B1) and aborts the deletion.
-    private suspend fun purgeGroupMemberships(db: FirebaseFirestore, uid: String) {
-        val mirror = db.collection("users").document(uid).collection("groupMemberships")
-        val snapshot = mirror.get().await()
-        for (doc in snapshot.documents) {
-            val gid = doc.id
-            db.collection("groups").document(gid).collection("members").document(uid).delete().await()
-            doc.reference.delete().await()
+    // S3 PR-1: runs AFTER the own-group cascade (deleteAccount) — the
+    // cascade needs the user to still be a member.
+    private suspend fun purgeGroupMemberships(uid: String) {
+        for (gid in deleteRemote.listMembershipGroupIds(uid)) {
+            deleteRemote.deleteMembership(uid, gid)
         }
     }
 

@@ -1247,6 +1247,138 @@ class GroupRepository(
         }
 
     /**
+     * S3 PR-1 — account-deletion cleanup, group part. Deletes every
+     * group the user created (via [deleteGroup], the D3 cascade — now
+     * including shared lists) and clears the user's traces in groups
+     * they did not create (own comments, own lists/items, own
+     * completedBy entries). Activity entries in other groups stay —
+     * group history, by the PO's decision.
+     *
+     * Runs BEFORE AuthManager's membership purge: the cascade reads
+     * and the trace cleanup both need the user to still be a member —
+     * purging membership first would DENY the cascade's subcollection
+     * reads (all require isGroupMember). Returns Err on the first
+     * failure (B1: the account deletion aborts, the account stays
+     * intact, retry is possible). GROUP_NOT_FOUND for one group means
+     * "already deleted in an earlier attempt" — skip it and continue,
+     * so a retry never sticks on a group that is already gone.
+     *
+     * Enumeration is the mirror UNION local rows: the mirror is the
+     * only way to find groups the user never opened the Groups tab
+     * for, and local rows are the only way to find a group whose
+     * mirrors were already deleted by a failed D3 final batch
+     * (restoreGroupsFromMirror would purge exactly those rows as
+     * "left on another device", so it must NOT run here — a missing
+     * local row is rebuilt from the group fields instead).
+     */
+    suspend fun deleteOwnedGroupsAndClearTraces(userId: String): GroupResult<Unit> =
+        withContext(Dispatchers.IO) {
+            if (userId == AuthManager.GUEST_USER_ID) {
+                return@withContext GroupResult.Ok(Unit)
+            }
+            try {
+                val mirrors = remote.getMembershipMirrors(userId)
+                val mirrorByGroupId = mirrors.mapNotNull { mirror ->
+                    val gid = mirror["groupId"] as? String ?: return@mapNotNull null
+                    gid to mirror
+                }.toMap()
+                val candidateIds = mirrorByGroupId.keys + groupDao.getGroupIdsOnce()
+                for (groupId in candidateIds) {
+                    val fields = remote.getGroupFields(groupId)
+                    if (fields == null) {
+                        // Group doc gone (deleted in an earlier attempt,
+                        // or a stale mirror): nothing to delete here.
+                        // The membership purge that follows removes the
+                        // stale mirror.
+                        continue
+                    }
+                    if (fields["creatorUid"] as? String == userId) {
+                        ensureLocalGroupRow(userId, groupId, fields, mirrorByGroupId[groupId])
+                        when (val result = deleteGroup(userId, groupId)) {
+                            is GroupResult.Ok -> Unit
+                            is GroupResult.Err -> {
+                                if (result.error == GroupError.GROUP_NOT_FOUND) {
+                                    // Already deleted in an earlier
+                                    // attempt — move on.
+                                    continue
+                                }
+                                return@withContext result
+                            }
+                        }
+                    } else {
+                        clearTracesInOtherGroup(groupId, userId)
+                    }
+                }
+                GroupResult.Ok(Unit)
+            } catch (e: Exception) {
+                Log.w(TAG, "deleteOwnedGroupsAndClearTraces failed: ${e.message}")
+                GroupResult.Err(GroupError.DELETE_GROUP_FAILED)
+            }
+        }
+
+    /**
+     * S3 PR-1 — rebuilds the local row [deleteGroup] needs, from the
+     * group doc's fields (mirror as fallback for name/code). Without
+     * it, deleting from Settings — where the user may never have
+     * opened the Groups tab — would fail every own group with
+     * GROUP_NOT_FOUND. The row is transient: deleteGroup purges it
+     * right after the cascade.
+     */
+    private suspend fun ensureLocalGroupRow(
+        userId: String,
+        groupId: String,
+        fields: Map<String, Any?>,
+        mirror: Map<String, Any?>?
+    ) {
+        if (groupDao.getGroupById(groupId) != null) return
+        val name = mirror?.get("groupName") as? String
+            ?: fields["name"] as? String ?: ""
+        val code = mirror?.get("code") as? String
+            ?: fields["code"] as? String ?: ""
+        groupDao.insertGroup(
+            GroupEntity(
+                groupId = groupId,
+                name = name,
+                code = code,
+                creatorUid = userId,
+                joinedAtEpochMillis = System.currentTimeMillis()
+            )
+        )
+    }
+
+    /**
+     * S3 PR-1 — clears the user's traces in a group they did not
+     * create: their uid out of items' completedBy (reuses
+     * [sweepLeaverCompletions], bounded by the poll query limit —
+     * past 50 docs the remainder is PR-2's trigger job), whole lists
+     * they created, items they added, and comments they wrote.
+     * Activity entries stay (group history, PO decision). Throws on
+     * failure — the caller aborts the deletion (B1).
+     */
+    private suspend fun clearTracesInOtherGroup(groupId: String, uid: String) {
+        sweepLeaverCompletions(groupId, uid)
+        for (list in remote.getSharedLists(groupId)) {
+            if (list.createdByUid == uid) {
+                remote.deleteSharedListDocs(groupId, list.id)
+                continue
+            }
+            val items = remote.querySharedListItemsSince(groupId, list.id, 0L)
+            for (item in items) {
+                if (item.addedByUid == uid) {
+                    remote.deleteSharedListItemDocs(groupId, list.id, item.id)
+                    continue
+                }
+                val comments = remote.querySharedListCommentsSince(groupId, list.id, item.id, 0L)
+                for (comment in comments) {
+                    if (comment.authorUid == uid) {
+                        remote.deleteSharedListComment(groupId, list.id, item.id, comment.id)
+                    }
+                }
+            }
+        }
+    }
+
+    /**
      * Restores groups from the membership mirror after a fresh install or a
      * new-device sign-in. Room is wiped on uninstall, and startGroupSync only
      * knows local group ids — without this, groups that still exist in

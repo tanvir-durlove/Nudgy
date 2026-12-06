@@ -4,7 +4,6 @@ import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentChange
-import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -128,21 +127,26 @@ interface GroupRemoteGateway {
 
     /**
      * The creator delete cascade, in order: items, then notices, then
-     * activity, then members (except the creator's own doc), then
-     * mirrors, then the code doc, then — in ONE final atomic batch —
-     * the creator's own member doc + the group doc LAST (the code-doc
-     * and mirror delete rules read the group doc). Chunked at 400
-     * writes per batch (Firestore caps a batch at 500). Sprint 5-4:
-     * notices are deleted too — the v1 cascade left the notices
-     * subcollection orphaned (subcollections survive their parent
-     * doc's deletion); spec §10 item 9 requires them gone.
-     * Sprint 5-5: same for the activity history. D3: the creator's
-     * member doc shares the final batch with the group doc — either
-     * both commit or neither does, so a mid-cascade failure can never
-     * leave the creator a non-member of a still-living group (every
-     * retry would die on the members query). Each subcollection is
-     * read a page at a time (500) until empty — a single capped read
-     * silently orphaned docs past 500 under the deleted group doc.
+     * activity, then shared lists (lists, their items, their comments),
+     * then members (except the creator's own doc), then mirrors, then
+     * the code doc, then — in ONE final atomic batch — the creator's
+     * own member doc + the group doc LAST (the code-doc and mirror
+     * delete rules read the group doc). Chunked at 400 writes per
+     * batch (Firestore caps a batch at 500). Sprint 5-4: notices are
+     * deleted too — the v1 cascade left the notices subcollection
+     * orphaned (subcollections survive their parent doc's deletion);
+     * spec §10 item 9 requires them gone. Sprint 5-5: same for the
+     * activity history. D3: the creator's member doc shares the final
+     * batch with the group doc — either both commit or neither does,
+     * so a mid-cascade failure can never leave the creator a
+     * non-member of a still-living group (every retry would die on
+     * the members query). Each subcollection is read a page at a time
+     * (500) until empty — a single capped read silently orphaned
+     * docs past 500 under the deleted group doc. S3 PR-1: shared
+     * lists join the cascade — the D3 cascade never deleted them, so
+     * an ordinary group delete orphaned every list, item and comment
+     * (their delete rules read the group doc, so an orphan can never
+     * be deleted again).
      * [creatorUid] is the group's creator (the caller already
      * verified it); it selects which member doc is held back.
      */
@@ -529,6 +533,12 @@ class FirestoreGroupRemoteGateway(
         deleteSubcollectionPages(groupRef.collection("items"))
         deleteSubcollectionPages(groupRef.collection("notices"))
         deleteSubcollectionPages(groupRef.collection("activity"))
+        // S3 step 0 — shared lists: every list, its items, their
+        // comments. The D3 cascade never deleted them, so an ordinary
+        // group delete orphaned them under the deleted group doc
+        // (their delete rules read the group doc). Paginated like the
+        // other subcollections; each list doc dies after its children.
+        deleteSharedListsForGroup(groupId)
         val memberIds = deleteSubcollectionPages(membersRef, exclude = setOf(creatorUid))
         val mirrorRefs = memberIds.map { uid ->
             fs.collection("users").document(uid)
@@ -590,6 +600,30 @@ class FirestoreGroupRemoteGateway(
             }
         }
         return seen
+    }
+
+    /**
+     * Deletes every shared list of a group: each list, its items,
+     * their comments — a page of lists at a time, each list via
+     * [deleteSharedListDocs] (which itself pages items and comments).
+     * The list docs die after their children, and the group doc (still
+     * alive — the cascade deletes it last) keeps every delete rule
+     * passing while this runs.
+     */
+    private suspend fun deleteSharedListsForGroup(groupId: String) {
+        var rounds = 0
+        while (true) {
+            val listIds = sharedListsRef(groupId).limit(DELETE_PAGE_SIZE.toLong())
+                .get().await().documents.map { it.id }
+            if (listIds.isEmpty()) break
+            for (listId in listIds) {
+                deleteSharedListDocs(groupId, listId)
+            }
+            rounds++
+            check(rounds <= MAX_DELETE_ROUNDS) {
+                "deleteGroupDocs: too many shared-list pages in groups/$groupId"
+            }
+        }
     }
 
     override suspend fun queryItemsSince(groupId: String, lastSeenMs: Long): List<GroupItemDoc> =
@@ -703,23 +737,28 @@ class FirestoreGroupRemoteGateway(
     override suspend fun deleteSharedListDocs(groupId: String, listId: String) {
         val fs = firestore()
         val listRef = sharedListsRef(groupId).document(listId)
-        val itemIds = listRef.collection("items")
-            .limit(500).get().await().documents.map { it.id }
-        val deleteRefs = mutableListOf<DocumentReference>()
-        for (itemId in itemIds) {
-            val commentIds = listRef.collection("items").document(itemId)
-                .collection("comments")
-                .limit(500).get().await().documents.map { it.id }
-            deleteRefs += commentIds.map {
-                listRef.collection("items").document(itemId)
-                    .collection("comments").document(it)
+        val itemsRef = listRef.collection("items")
+        // Comments first, one page of items at a time: an item doc must
+        // never die with live comments under it — their delete rule
+        // reads the group doc, so orphaned comments could never be
+        // deleted again. Paginated (S3 PR-1): the old single capped
+        // read silently orphaned items past 500, the same D3 failure
+        // the group cascade already fixed for its own subcollections.
+        var rounds = 0
+        while (true) {
+            val itemIds = itemsRef.limit(DELETE_PAGE_SIZE.toLong())
+                .get().await().documents.map { it.id }
+            if (itemIds.isEmpty()) break
+            for (itemId in itemIds) {
+                deleteSubcollectionPages(itemsRef.document(itemId).collection("comments"))
             }
-        }
-        deleteRefs += itemIds.map { listRef.collection("items").document(it) }
-        for (chunk in deleteRefs.chunked(400)) {
             val batch = fs.batch()
-            for (ref in chunk) batch.delete(ref)
+            for (itemId in itemIds) batch.delete(itemsRef.document(itemId))
             batch.commit().await()
+            rounds++
+            check(rounds <= MAX_DELETE_ROUNDS) {
+                "deleteSharedListDocs: too many item pages in ${itemsRef.path}"
+            }
         }
         // List doc LAST: its items are already gone, so a mid-flight
         // failure leaves an empty list, never orphaned items.

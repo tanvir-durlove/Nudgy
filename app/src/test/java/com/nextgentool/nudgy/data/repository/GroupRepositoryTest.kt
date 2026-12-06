@@ -607,11 +607,11 @@ class GroupRepositoryTest {
             group.groupId, "i-1",
             mapOf("kind" to "TASK", "title" to "Homework")
         )
-        // Fail after step 5 (mirrors): items, notices, activity, other
-        // members and mirrors are gone, but the code doc, the creator's
-        // member doc and the group doc remain — the creator is still a
-        // member, so the retry must succeed.
-        fake.failDeleteGroupAfterSteps = 5
+        // Fail after step 6 (mirrors): items, notices, activity,
+        // shared lists, other members and mirrors are gone, but the
+        // code doc, the creator's member doc and the group doc remain
+        // — the creator is still a member, so the retry must succeed.
+        fake.failDeleteGroupAfterSteps = 6
         val first = repo.deleteGroup("user-1", group.groupId)
         assertTrue(first is GroupResult.Err)
         // Half-deleted state, exactly as the failure left it.
@@ -663,6 +663,171 @@ class GroupRepositoryTest {
         assertTrue(repo.deleteGroup("user-1", group.groupId) is GroupResult.Ok)
         assertTrue(fake.activity[group.groupId].isNullOrEmpty())
         assertTrue(fake.groups.isEmpty())
+    }
+
+    // ---------------------------------------------------------------- S3 PR-1: shared-lists cascade + owned-group cleanup
+
+    @Test
+    fun `deleteGroup removes shared lists, their items and comments too`() = runTest {
+        val group = createTestGroup()
+        fake.seedSharedList(
+            group.groupId, "l-1",
+            mapOf("name" to "Groceries", "createdByUid" to "user-1", "createdByName" to "Creator")
+        )
+        fake.seedSharedListItem(
+            group.groupId, "l-1", "si-1",
+            mapOf("text" to "Milk", "addedByUid" to "user-1", "addedByName" to "Creator")
+        )
+        fake.seedSharedListComment(
+            "si-1", "c-1",
+            mapOf("authorUid" to "user-1", "authorName" to "Creator", "text" to "Buy 2L")
+        )
+        // Before S3 PR-1 the cascade never touched sharedLists, so an
+        // ordinary group delete orphaned the list, its items and its
+        // comments under the deleted group doc (their delete rules read
+        // the group doc, so they could never be deleted again).
+        assertTrue(repo.deleteGroup("user-1", group.groupId) is GroupResult.Ok)
+        assertTrue(fake.groups.isEmpty())
+        assertTrue(fake.sharedLists[group.groupId].isNullOrEmpty())
+        assertTrue(fake.sharedItems[group.groupId].isNullOrEmpty())
+        assertTrue(fake.sharedComments["si-1"].isNullOrEmpty())
+        assertNull(db.groupDao().getGroupById(group.groupId))
+    }
+
+    @Test
+    fun `deleteOwnedGroupsAndClearTraces deletes own groups and clears traces in other groups`() = runTest {
+        // Own group A: shared list + item + comment, plus a second member.
+        val ownA = createTestGroup(name = "Own A")
+        // The local row must go first: joinGroup treats a present
+        // local row as "re-join = no-op" and writes NO member doc or
+        // mirror (staleCodeJoinAfterSignOut test) — without this the
+        // "second member" below would be vacuous.
+        db.groupDao().deleteGroupById(ownA.groupId)
+        repo.joinGroup("user-2", "Bob", ownA.code)
+        fake.seedSharedList(
+            ownA.groupId, "l-a",
+            mapOf("name" to "Groceries", "createdByUid" to "user-1", "createdByName" to "Creator")
+        )
+        fake.seedSharedListItem(
+            ownA.groupId, "l-a", "si-a",
+            mapOf("text" to "Milk", "addedByUid" to "user-1", "addedByName" to "Creator")
+        )
+        fake.seedSharedListComment(
+            "si-a", "c-a",
+            mapOf("authorUid" to "user-1", "authorName" to "Creator", "text" to "Buy 2L")
+        )
+        // Own group B: 501 activity docs (the D3 pagination case).
+        val ownB = createTestGroup(name = "Own B")
+        val activityDocs = fake.activity.getOrPut(ownB.groupId) { mutableMapOf() }
+        repeat(501) { i ->
+            activityDocs["a-$i"] = mutableMapOf(
+                "actorUid" to "user-1", "type" to "task_created",
+                "createdAt" to System.currentTimeMillis()
+            )
+        }
+        // Other group C (creator user-2, user-1 joined): user-1's traces.
+        val other = createTestGroup(creatorId = "user-2", name = "Other")
+        // Same no-op trap as Own A: drop the local row first so the
+        // join really writes user-1's member doc + mirror.
+        db.groupDao().deleteGroupById(other.groupId)
+        repo.joinGroup("user-1", "Member", other.code)
+        fake.seedSharedList(
+            other.groupId, "l-mine",
+            mapOf("name" to "My list", "createdByUid" to "user-1", "createdByName" to "Member")
+        )
+        fake.seedSharedListItem(
+            other.groupId, "l-mine", "si-mine",
+            mapOf("text" to "Eggs", "addedByUid" to "user-1", "addedByName" to "Member")
+        )
+        fake.seedSharedList(
+            other.groupId, "l-theirs",
+            mapOf("name" to "Their list", "createdByUid" to "user-2", "createdByName" to "Creator")
+        )
+        fake.seedSharedListItem(
+            other.groupId, "l-theirs", "si-mine",
+            mapOf("text" to "Eggs", "addedByUid" to "user-1", "addedByName" to "Member")
+        )
+        fake.seedSharedListItem(
+            other.groupId, "l-theirs", "si-theirs",
+            mapOf("text" to "Bread", "addedByUid" to "user-2", "addedByName" to "Creator")
+        )
+        fake.seedSharedListComment(
+            "si-theirs", "c-mine",
+            mapOf("authorUid" to "user-1", "authorName" to "Member", "text" to "Whole wheat")
+        )
+        fake.seedItem(
+            other.groupId, "i-1",
+            mapOf(
+                "kind" to "TASK", "title" to "Homework",
+                "completedBy" to listOf("user-1"), "completedCount" to 1L,
+                "updatedAt" to System.currentTimeMillis()
+            )
+        )
+
+        assertTrue(repo.deleteOwnedGroupsAndClearTraces("user-1") is GroupResult.Ok)
+
+        // Own groups: gone remotely (docs, codes, members, mirrors,
+        // subcollections including shared lists) and locally.
+        assertNull(fake.groups[ownA.groupId])
+        assertNull(fake.groups[ownB.groupId])
+        assertNull(fake.codes[ownA.code])
+        assertNull(fake.codes[ownB.code])
+        assertTrue(fake.members[ownA.groupId].isNullOrEmpty())
+        assertTrue(fake.members[ownB.groupId].isNullOrEmpty())
+        assertNull(fake.mirrors["user-1"]?.get(ownA.groupId))
+        assertNull(fake.mirrors["user-1"]?.get(ownB.groupId))
+        assertNull(fake.mirrors["user-2"]?.get(ownA.groupId))
+        assertTrue(fake.sharedLists[ownA.groupId].isNullOrEmpty())
+        assertTrue(fake.sharedItems[ownA.groupId].isNullOrEmpty())
+        assertTrue(fake.sharedComments["si-a"].isNullOrEmpty())
+        assertTrue(fake.activity[ownB.groupId].isNullOrEmpty())
+        assertNull(db.groupDao().getGroupById(ownA.groupId))
+        assertNull(db.groupDao().getGroupById(ownB.groupId))
+
+        // Other group: alive, membership intact — but user-1's traces
+        // are gone. The list user-1 created is gone whole; the list
+        // user-2 created stays, minus user-1's item and comment; the
+        // completedBy sweep removed user-1.
+        assertTrue(fake.groups.containsKey(other.groupId))
+        assertTrue(fake.members[other.groupId]?.containsKey("user-1") == true)
+        assertTrue(fake.mirrors["user-1"]?.containsKey(other.groupId) == true)
+        assertNull(fake.sharedLists[other.groupId]?.get("l-mine"))
+        assertTrue(fake.sharedLists[other.groupId]?.containsKey("l-theirs") == true)
+        assertNull(fake.sharedItems[other.groupId]?.get("l-theirs")?.get("si-mine"))
+        assertTrue(fake.sharedItems[other.groupId]?.get("l-theirs")?.containsKey("si-theirs") == true)
+        assertTrue(fake.sharedComments["si-theirs"].isNullOrEmpty())
+        val swept = fake.items[other.groupId]?.get("i-1")
+        assertEquals(emptyList<String>(), swept?.get("completedBy"))
+        // completedCount is written back as an Int by completionToFields
+        // (List.size), so compare as a Number, not as a Long.
+        assertEquals(0L, (swept?.get("completedCount") as? Number)?.toLong())
+        checkNotNull(db.groupDao().getGroupById(other.groupId))
+    }
+
+    @Test
+    fun `deleteOwnedGroupsAndClearTraces retries a group whose mirrors are already gone`() = runTest {
+        // The D3 final-batch failure window: the cascade deleted the
+        // mirrors (and the other members, and the code doc) and then
+        // died before the final batch — the group doc and the creator's
+        // member doc are alive, the local row is alive, but no mirror
+        // exists. restoreGroupsFromMirror would purge exactly this
+        // local row as "left on another device", so enumeration must
+        // come from the mirror UNION local rows, not the mirror alone.
+        val group = createTestGroup()
+        // Drop the local row first so the join really writes user-2's
+        // member doc + mirror (otherwise joinGroup no-ops on the
+        // present local row and the "mirrors already gone" premise
+        // below would be vacuous for user-2).
+        db.groupDao().deleteGroupById(group.groupId)
+        repo.joinGroup("user-2", "Bob", group.code)
+        fake.mirrors["user-1"]?.remove(group.groupId)
+        fake.mirrors["user-2"]?.remove(group.groupId)
+        assertTrue(fake.groups.containsKey(group.groupId))
+        checkNotNull(db.groupDao().getGroupById(group.groupId))
+
+        assertTrue(repo.deleteOwnedGroupsAndClearTraces("user-1") is GroupResult.Ok)
+        assertTrue(fake.groups.isEmpty())
+        assertNull(db.groupDao().getGroupById(group.groupId))
     }
 
     // ---------------------------------------------------------------- S5-2: creator-only writes (Q3=(b))
