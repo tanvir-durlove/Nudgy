@@ -66,9 +66,12 @@ object BrainDumpSplitter {
 
     // Bengali time tokens: clock (`৩টায়`, `9টা`), dayparts, day words,
     // weekday names (A3 — so a weekday list splits like a day-word list).
+    // A15 — longer daypart forms first ("বিকেলে" before "বিকেল"): the
+    // alternation matches leftmost-first, so a short form would
+    // otherwise match inside a longer one and leave its suffix behind.
     private val BN_TIME_TOKEN = Regex(
         """[০-৯0-9]{1,2}(?::[০-৯0-9]{2})?\s*টা""" +
-            """|সকালে|দুপুরে|বিকেলে|বিকালে|সন্ধ্যায়|সন্ধ্যাবেলা|রাতে""" +
+            """|সকালে|সকালবেলা|দুপুরে|দুপুরবেলা|বিকেলে|বিকালে|বিকেলবেলা|বিকেল|বিকালবেলা|বিকাল|সন্ধ্যায়|সন্ধ্যাবেলা|রাতে|রাতবেলা|ভোরবেলা""" +
             """|আগামীকাল|আগামিকাল|পরশু|কালকে|কাল|আজকে|আজ""" +
             """|সোমবার|মঙ্গলবার|বুধবার|বৃহস্পতিবার|শুক্রবার|শনিবার|রবিবার"""
     )
