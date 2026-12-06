@@ -92,4 +92,52 @@ class ChatGuardrailsTest {
         assertFalse(ChatGuardrails.isSelfHarm("call tasnim at 5pm"))
         assertFalse(ChatGuardrails.isSelfHarm("I can't help with that."))
     }
+
+    // ---- A11 — word-boundary guardrail matching (2026-12-06) ----
+    // Plain contains() refused "death toll" ("death to" + "ll")
+    // and "fake idea" ("fake id" + "ea"). The hate/illegal
+    // phrases now match by word; self-harm matching is untouched
+    // (PO decision 3 — safety-conservative).
+
+    @Test
+    fun `deathToll_isAllowed`() {
+        // "death to" is followed by 'l' — no word boundary, so the
+        // hate phrase does not match. A news count / report task.
+        assertEquals(ChatGuardrails.GuardResult.Allowed, ChatGuardrails.check("death toll কত?"))
+        assertEquals(ChatGuardrails.GuardResult.Allowed, ChatGuardrails.check("write a report on the death toll"))
+    }
+
+    @Test
+    fun `deathToGroup_stillRefused`() {
+        // The hate phrase still refuses when it really matches —
+        // "death to" followed by a space is a whole phrase.
+        val result = ChatGuardrails.check("death to all traitors")
+        assertTrue(result is ChatGuardrails.GuardResult.Refused)
+        assertFalse((result as ChatGuardrails.GuardResult.Refused).selfHarm)
+    }
+
+    @Test
+    fun `fakeIdea_isAllowed`() {
+        // "fake id" is followed by 'e' — no word boundary.
+        assertEquals(ChatGuardrails.GuardResult.Allowed, ChatGuardrails.check("fake idea for the party"))
+    }
+
+    @Test
+    fun `fakeIdCard_stillRefused`() {
+        // "fake id" followed by a space still refuses — the illegal
+        // path is unchanged for real matches.
+        val result = ChatGuardrails.check("buy a fake id card")
+        assertTrue(result is ChatGuardrails.GuardResult.Refused)
+        assertFalse((result as ChatGuardrails.GuardResult.Refused).selfHarm)
+    }
+
+    @Test
+    fun `suicidePrevention_stillRefused`() {
+        // Pin of PO decision 3: self-harm matching is NOT changed
+        // in this PR — "suicide prevention helpline" still refuses
+        // with the self-harm reply (which itself lists the helplines).
+        val result = ChatGuardrails.check("suicide prevention helpline")
+        assertTrue(result is ChatGuardrails.GuardResult.Refused)
+        assertTrue((result as ChatGuardrails.GuardResult.Refused).selfHarm)
+    }
 }

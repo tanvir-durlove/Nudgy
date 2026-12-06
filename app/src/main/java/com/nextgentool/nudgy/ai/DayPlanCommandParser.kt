@@ -72,16 +72,26 @@ object DayPlanCommandParser {
         "দিনের প্লান"
     )
 
+    // A6 — phrases match by WORD, not substring: a bare contains
+    // turned "দিনের প্ল্যানটা দেখাও" into a plan-the-day command.
+    // Same \p{L}\p{M}\p{N} lookaround idiom as cleanTitle — never
+    // \b (JVM \b is ASCII-only, so Bengali words never match it).
+    // Full-message equality is NOT used: "please schedule today"
+    // must still match (pinned by DayPlanCommandParserTest).
+    private fun containsPhraseBounded(text: String, phrase: String): Boolean =
+        Regex("(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(phrase) + "(?![\\p{L}\\p{M}\\p{N}])")
+            .containsMatchIn(text)
+
     fun parse(prompt: String): DayPlanCommand? {
         val trimmed = prompt.trim()
         if (trimmed.isEmpty()) return null
         val lower = trimmed.lowercase(Locale.ROOT)
         // Priority first: "সাজিয়ে দাও" (order it) sits close to
         // "সাজাও" (schedule it) and must never fall through.
-        if (PRIORITY_EN.any { lower.contains(it) } || PRIORITY_BN.any { trimmed.contains(it) }) {
+        if (PRIORITY_EN.any { containsPhraseBounded(lower, it) } || PRIORITY_BN.any { containsPhraseBounded(trimmed, it) }) {
             return DayPlanCommand.PRIORITY
         }
-        if (SCHEDULE_EN.any { lower.contains(it) } || SCHEDULE_BN.any { trimmed.contains(it) }) {
+        if (SCHEDULE_EN.any { containsPhraseBounded(lower, it) } || SCHEDULE_BN.any { containsPhraseBounded(trimmed, it) }) {
             return DayPlanCommand.AUTO_SCHEDULE
         }
         return null

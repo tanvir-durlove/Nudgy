@@ -1504,4 +1504,279 @@ class ClientIntentPreFilterTest {
         assertEquals(17, hourOf(draft.startEpochMillis))
         assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
     }
+
+    // ---- A6 — focus is phrase-gated, not a bare word (2026-12-06) ----
+
+    @Test
+    fun `focusMusic_isNotAFocusBlock`() = runTest {
+        // "ফোকাস" alone must not block focus time — listening to
+        // focus music is a task, not a calendar block.
+        val result = preFilter.tryHandle("test-user", "ফোকাস মিউজিক শুনতে হবে", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertFalse(draft.kind == DraftKind.FOCUS_EVENT)
+    }
+
+    @Test
+    fun `improveFocus_isNotAFocusBlock`() = runTest {
+        val result = preFilter.tryHandle("test-user", "ফোকাস বাড়াতে হবে", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+    }
+
+    @Test
+    fun `focusTimePhrase_stillBlocksFocus`() = runTest {
+        val result = preFilter.tryHandle("test-user", "ফোকাস টাইম যোগ করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        assertEquals(DraftKind.FOCUS_EVENT, (result as PreFilterResult.PendingDraft).draft.kind)
+    }
+
+    @Test
+    fun `focusBlockPhrase_stillBlocksFocus`() = runTest {
+        val result = preFilter.tryHandle("test-user", "ফোকাস ব্লক করো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        assertEquals(DraftKind.FOCUS_EVENT, (result as PreFilterResult.PendingDraft).draft.kind)
+    }
+
+    @Test
+    fun `focusSlotPhrase_stillBlocksFocus`() = runTest {
+        val result = preFilter.tryHandle("test-user", "ফোকাসের সময় দাও", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        assertEquals(DraftKind.FOCUS_EVENT, (result as PreFilterResult.PendingDraft).draft.kind)
+    }
+
+    // ---- A8 — question words match by word, not by prefix (2026-12-06) ----
+
+    @Test
+    fun `kinteHobe_isATaskNotAQuestion`() = runTest {
+        // "কিনতে" starts with "কি" but is not a question — buying
+        // milk is a task. Guard 2 must not hijack it (it used to
+        // go UNKNOWN -> Unhandled and waste a Gemini turn).
+        val result = preFilter.tryHandle("test-user", "কিনতে হবে দুধ", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertTrue(draft.title.contains("দুধ"))
+    }
+
+    @Test
+    fun `cake_isATaskNotAQuestion`() = runTest {
+        // "কেক" starts with "কে" but is not a question.
+        val result = preFilter.tryHandle("test-user", "কেক বানাতে হবে", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertTrue(draft.title.contains("কেক"))
+    }
+
+    @Test
+    fun `kichuKinte_isATask`() = runTest {
+        val result = preFilter.tryHandle("test-user", "কিছু কিনতে হবে", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        assertEquals(DraftKind.TASK, (result as PreFilterResult.PendingDraft).draft.kind)
+    }
+
+    @Test
+    fun `kenakata_isATask`() = runTest {
+        val result = preFilter.tryHandle("test-user", "কেনাকাটা করতে হবে", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        assertEquals(DraftKind.TASK, (result as PreFilterResult.PendingDraft).draft.kind)
+    }
+
+    @Test
+    fun `kokhono_isNotAQuestion`() = runTest {
+        // "কখনো" (sometime) starts with "কখন" but is not a
+        // question — the ো (Mc) after "কখন" is a word part, and the
+        // \p{M} boundary in startsWithWord catches exactly that.
+        val result = preFilter.tryHandle("test-user", "কখনো বাজারে যাবো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        assertEquals(DraftKind.TASK, (result as PreFilterResult.PendingDraft).draft.kind)
+    }
+
+    @Test
+    fun `konoKaj_isNotAQuestion`() = runTest {
+        // "কোনো" (some) starts with "কোন" but is not a question.
+        // It must not be Unhandled via Guard 2 (a TASK draft or the
+        // statement path — at least the question guard no longer
+        // blocks it).
+        val result = preFilter.tryHandle("test-user", "কোনো কাজ থাকলে বলো", emptyList(), emptyList())
+        assertFalse(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `kontaKinbo_stillAQuestion`() = runTest {
+        // "কোনটা" IS a real question word (explicit entry) — it
+        // still routes to the question path, not a task draft.
+        val result = preFilter.tryHandle("test-user", "কোনটা কিনবো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `kivabe_stillAQuestion`() = runTest {
+        val result = preFilter.tryHandle("test-user", "কিভাবে করবো", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `kiKhobor_stillAQuestion`() = runTest {
+        // Standalone "কি" + space is still a question.
+        val result = preFilter.tryHandle("test-user", "কি খবর", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `keAsche_stillAQuestion`() = runTest {
+        val result = preFilter.tryHandle("test-user", "কে আসছে?", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `wholesale_isNotAQuestion`() = runTest {
+        // "wholesale" starts with "who" but is not a question.
+        // Guard 2 must not block it — whatever the matcher /
+        // catch-all does with it, it is not a question (not
+        // Unhandled via the question guard).
+        val result = preFilter.tryHandle("test-user", "wholesale price জানাও", emptyList(), emptyList())
+        assertFalse(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `whatever_isNotAQuestion`() = runTest {
+        // "whatever" starts with "what" but is not a question.
+        val result = preFilter.tryHandle("test-user", "whatever you want করো", emptyList(), emptyList())
+        assertFalse(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `doMyHomework_isATask`() = runTest {
+        // "do my homework" is an imperative, not a question — bare
+        // "do " is no longer in the question list (only pronoun
+        // forms like "do you " are).
+        val result = preFilter.tryHandle("test-user", "do my homework", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        assertEquals(DraftKind.TASK, (result as PreFilterResult.PendingDraft).draft.kind)
+    }
+
+    @Test
+    fun `doYouHaveMilk_stillAQuestion`() = runTest {
+        // "do you " (pronoun form) is still a real question.
+        val result = preFilter.tryHandle("test-user", "do you have milk", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `whomDidYouMeet_stillAQuestion`() = runTest {
+        // "whom" is an explicit entry — "who" + boundary would miss it.
+        val result = preFilter.tryHandle("test-user", "whom did you meet", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    @Test
+    fun `whatTimeIsIt_stillAQuestion`() = runTest {
+        val result = preFilter.tryHandle("test-user", "what time is it", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Unhandled)
+    }
+
+    // ---- A11 — priority/category match by word, not substring (2026-12-06) ----
+    // These assert ONLY draft priority/category — titles and hours
+    // are already pinned by the existing tests for the same inputs.
+
+    @Test
+    fun `highway_isNotHighPriority`() = runTest {
+        // NOTE: the brief's input "take the highway at 5" carries a
+        // bare hour, which asks AM/PM instead of drafting — "5pm"
+        // keeps the same word ("highway") and produces the draft
+        // whose priority is the point of this test.
+        val result = preFilter.tryHandle("test-user", "take the highway at 5pm", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.Priority.MEDIUM, draft.priority)
+    }
+
+    @Test
+    fun `workout_isNotWorkCategory`() = runTest {
+        val result = preFilter.tryHandle("test-user", "30 minute workout at 5pm", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.TaskCategory.PERSONAL, draft.category)
+    }
+
+    @Test
+    fun `homework_isStudyCategory`() = runTest {
+        // "homework" no longer matches "work" (boundary) — and it is
+        // STUDY, not PERSONAL: the new explicit entry.
+        val result = preFilter.tryHandle("test-user", "do my homework", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.TaskCategory.STUDY, draft.category)
+    }
+
+    @Test
+    fun `facebook_isNotStudyCategory`() = runTest {
+        // "facebook" contains "book" as a substring — boundary
+        // matching must not call it STUDY.
+        val result = preFilter.tryHandle("test-user", "post on facebook", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.TaskCategory.PERSONAL, draft.category)
+    }
+
+    @Test
+    fun `projector_isNotWorkCategory`() = runTest {
+        // "projector" contains "project" as a substring.
+        val result = preFilter.tryHandle("test-user", "buy a projector", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.TaskCategory.PERSONAL, draft.category)
+    }
+
+    @Test
+    fun `urgent_stillHighPriority`() = runTest {
+        // Whole-word "urgent" still means HIGH (regression pin).
+        val result = preFilter.tryHandle("test-user", "urgent: pay the bill", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.Priority.HIGH, draft.priority)
+    }
+
+    @Test
+    fun `urgently_stillHighPriority`() = runTest {
+        // "urgently" is the new explicit entry — "urgent" alone
+        // would no longer match inside it.
+        val result = preFilter.tryHandle("test-user", "urgently pay the bill", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.Priority.HIGH, draft.priority)
+    }
+
+    @Test
+    fun `realWork_stillWorkCategory`() = runTest {
+        // Whole-word "work" still means WORK (regression pin).
+        val result = preFilter.tryHandle("test-user", "finish the work report", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.TaskCategory.WORK, draft.category)
+    }
+
+    @Test
+    fun `classroom_isStudyCategory`() = runTest {
+        // NOTE: the brief's input "classroom setup at 9" carries a
+        // bare hour, which asks AM/PM instead of drafting — "9am"
+        // keeps the same word ("classroom") and produces the draft.
+        val result = preFilter.tryHandle("test-user", "classroom setup at 9am", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(com.nextgentool.nudgy.data.model.TaskCategory.STUDY, draft.category)
+    }
 }
