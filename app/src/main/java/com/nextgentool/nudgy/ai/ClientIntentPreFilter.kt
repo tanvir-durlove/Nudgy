@@ -1891,7 +1891,7 @@ class ClientIntentPreFilter(
         val text = normalized.lowercase(Locale.ROOT).trim().trimEnd('.', '!', ',').trim()
         val ambiguous = listOf("বাতিল করো", "cancel it")
         if (text in ambiguous) return false
-        val first = text.split(Regex("""[\s,]+""")).firstOrNull()
+        val first = text.split(Regex("""[\s,]+""")).firstOrNull() ?: return false
         if (first in listOf("yes", "yeah", "yep", "হ্যাঁ", "হ্যা")) {
             val rest = text.removePrefix(first).trim().trimStart(',', ' ').trim()
             if (rest in ambiguous) return false
@@ -2888,7 +2888,7 @@ class ClientIntentPreFilter(
                     ParsedIntent(
                         kind = ParsedKind.SCHEDULE, title = fallbackTitle,
                         dayCal = eventCal, timeToken = token,
-                        confidence = 1.0, isBengali = bn,
+                        isBareHour = false, confidence = 1.0, isBengali = bn,
                         priority = Priority.MEDIUM, category = null,
                         reminderAtDue = false, scheduleLocation = "Personal",
                         scheduleType = "EVENT"
