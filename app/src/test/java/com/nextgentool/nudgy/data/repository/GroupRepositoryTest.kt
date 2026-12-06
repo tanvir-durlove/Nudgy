@@ -597,6 +597,74 @@ class GroupRepositoryTest {
         assertNull(db.groupDao().getGroupById(group.groupId))
     }
 
+    // ---------------------------------------------------------------- D3: group delete retry
+
+    @Test
+    fun `deleteGroup mid-cascade failure leaves the creator a member, retry succeeds`() = runTest {
+        val group = createTestGroup()
+        repo.joinGroup("user-2", "Bob", group.code)
+        fake.seedItem(
+            group.groupId, "i-1",
+            mapOf("kind" to "TASK", "title" to "Homework")
+        )
+        // Fail after step 5 (mirrors): items, notices, activity, other
+        // members and mirrors are gone, but the code doc, the creator's
+        // member doc and the group doc remain — the creator is still a
+        // member, so the retry must succeed.
+        fake.failDeleteGroupAfterSteps = 5
+        val first = repo.deleteGroup("user-1", group.groupId)
+        assertTrue(first is GroupResult.Err)
+        // Half-deleted state, exactly as the failure left it.
+        assertTrue(fake.items[group.groupId].isNullOrEmpty())
+        assertTrue(fake.members[group.groupId]?.containsKey("user-1") == true)
+        assertFalse(fake.groups[group.groupId].isNullOrEmpty())
+        // Retry: the creator is still a member, so the cascade re-reads
+        // and finishes — group doc gone, everything gone, local purged.
+        val retried = repo.deleteGroup("user-1", group.groupId)
+        assertTrue(retried is GroupResult.Ok)
+        assertTrue(fake.groups.isEmpty())
+        assertTrue(fake.codes.isEmpty())
+        assertTrue(fake.members[group.groupId].isNullOrEmpty())
+        assertNull(fake.mirrors["user-1"]?.get(group.groupId))
+        assertNull(db.groupDao().getGroupById(group.groupId))
+    }
+
+    @Test
+    fun `deleteGroup deletes the creator member doc only in the final batch with the group doc`() = runTest {
+        val group = createTestGroup()
+        repo.joinGroup("user-2", "Bob", group.code)
+        fake.seedItem(
+            group.groupId, "i-1",
+            mapOf("kind" to "TASK", "title" to "Homework")
+        )
+        assertTrue(repo.deleteGroup("user-1", group.groupId) is GroupResult.Ok)
+        val creatorMemberPath = "groups/${group.groupId}/members/user-1"
+        val groupPath = "groups/${group.groupId}"
+        // The creator's member doc appears in exactly one batch — the
+        // last — together with the group doc, never earlier.
+        val batchesWithCreator = fake.deleteBatches.filter { creatorMemberPath in it }
+        assertEquals(1, batchesWithCreator.size)
+        assertEquals(listOf(creatorMemberPath, groupPath), fake.deleteBatches.last())
+        assertEquals(batchesWithCreator.single(), fake.deleteBatches.last())
+    }
+
+    @Test
+    fun `deleteGroup removes more than 500 activity docs`() = runTest {
+        val group = createTestGroup()
+        val activityDocs = fake.activity.getOrPut(group.groupId) { mutableMapOf() }
+        val before = activityDocs.size
+        repeat(501) { i ->
+            activityDocs["a-$i"] = mutableMapOf(
+                "actorUid" to "user-1", "type" to "task_created",
+                "createdAt" to System.currentTimeMillis()
+            )
+        }
+        assertEquals(before + 501, fake.activity[group.groupId]?.size)
+        assertTrue(repo.deleteGroup("user-1", group.groupId) is GroupResult.Ok)
+        assertTrue(fake.activity[group.groupId].isNullOrEmpty())
+        assertTrue(fake.groups.isEmpty())
+    }
+
     // ---------------------------------------------------------------- S5-2: creator-only writes (Q3=(b))
 
     @Test
