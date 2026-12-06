@@ -279,12 +279,19 @@ class AuthManagerTest {
             assertTrue(fakeGroups.sharedItems["ga"].isNullOrEmpty())
             assertTrue(fakeGroups.sharedComments["si-a"].isNullOrEmpty())
             assertTrue(fakeGroups.activity["gb"].isNullOrEmpty())
-            // Other group: alive, membership intact, user-1's traces
-            // gone — own list deleted whole, the other's list keeps
-            // only user-2's item, own comment and completedBy swept.
+            // Other group: alive, other members intact — but user-1
+            // is gone from it entirely: their member doc and mirror
+            // are removed by the membership purge (step 2 of
+            // deleteAccount — the brief's test 1 requires "own member
+            // docs + mirrors gone in ALL groups"), and their traces
+            // are gone too — own list deleted whole, the other's list
+            // keeps only user-2's item, own comment and completedBy
+            // swept.
             assertTrue(fakeGroups.groups.containsKey("gc"))
-            assertTrue(fakeGroups.members["gc"]?.containsKey("user-1") == true)
-            assertTrue(fakeGroups.mirrors["user-1"]?.containsKey("gc") == true)
+            assertTrue(fakeGroups.members["gc"]?.containsKey("user-2") == true)
+            assertTrue(fakeGroups.mirrors["user-2"]?.containsKey("gc") == true)
+            assertTrue(fakeGroups.members["gc"]?.containsKey("user-1") != true)
+            assertNull(fakeGroups.mirrors["user-1"]?.get("gc"))
             assertNull(fakeGroups.sharedLists["gc"]?.get("l-mine"))
             assertTrue(fakeGroups.sharedLists["gc"]?.containsKey("l-theirs") == true)
             assertNull(fakeGroups.sharedItems["gc"]?.get("l-theirs")?.get("si-mine"))
