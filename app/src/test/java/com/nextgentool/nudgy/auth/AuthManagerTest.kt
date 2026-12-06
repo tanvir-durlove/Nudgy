@@ -313,7 +313,20 @@ class AuthManagerTest {
                 onComplete = { onSuccessCalled = true },
                 onError = { onErrorCalled = true }
             )
-            awaitDeleteCompletion { onSuccessCalled || onErrorCalled }
+            // BISECTION (round 5): the probe's inline loop completed
+            // this exact flow in 0.16s while awaitDeleteCompletion
+            // times out at 10s — same pump, same setup. Inline the
+            // probe's loop here to find out whether the helper or the
+            // mock is the difference.
+            val bisectDeadline = System.currentTimeMillis() + 10_000L
+            while (!onErrorCalled && !onSuccessCalled) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (onErrorCalled || onSuccessCalled) break
+                if (System.currentTimeMillis() > bisectDeadline) {
+                    error("BISECT deleteAccount did not complete within 10s")
+                }
+                Thread.sleep(50)
+            }
 
             assertTrue(onSuccessCalled)
             assertFalse(onErrorCalled)
@@ -442,7 +455,17 @@ class AuthManagerTest {
                 onComplete = { onSuccessCalled = true },
                 onError = { onErrorCalled = true }
             )
-            awaitDeleteCompletion { onSuccessCalled || onErrorCalled }
+            // BISECTION (round 5): same inline loop as the probe,
+            // which completed this exact flow in 0.16s.
+            val bisectDeadline = System.currentTimeMillis() + 10_000L
+            while (!onErrorCalled && !onSuccessCalled) {
+                shadowOf(Looper.getMainLooper()).idle()
+                if (onErrorCalled || onSuccessCalled) break
+                if (System.currentTimeMillis() > bisectDeadline) {
+                    error("BISECT deleteAccount did not complete within 10s")
+                }
+                Thread.sleep(50)
+            }
 
             assertTrue(onErrorCalled)
             assertFalse(onSuccessCalled)
