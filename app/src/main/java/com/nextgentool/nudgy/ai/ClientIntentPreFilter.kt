@@ -1013,12 +1013,52 @@ class ClientIntentPreFilter(
         "শুভ রাত্রি", "আসসালামু আলাইকুম", "সালাম"
     )
 
+    // A8 — question words match by WORD, not by prefix: bare
+    // startsWith("কি") hijacked "কিনতে" and startsWith("who")
+    // hijacked "wholesale", so task-like inputs became questions
+    // (UNKNOWN -> Unhandled -> a wasted Gemini turn). The suffixed
+    // real question words ("কোনটা", "কিভাবে", "whom") are explicit
+    // entries because the word-boundary rule would miss them.
+    // "do/does/did" appear ONLY in pronoun forms ("do you ",
+    // "does it ", "did we ") — a bare "do " hijacked the imperative
+    // "do my homework". Trailing spaces are trimmed: the helper
+    // does the boundary, and a trailing space would break it
+    // ("is " + "it" -> the next char 'i' is a letter).
     private val questionStartWords = listOf(
         "what", "when", "where", "why", "how", "who", "which", "whose",
-        "is ", "are ", "was ", "were ", "can ", "could ", "should ", "would ",
-        "do ", "does ", "did ", "tell me", "explain", "describe",
-        "কী", "কি", "কখন", "কোথায়", "কেন", "কেমন", "কে", "কোন"
+        "whom",
+        "is", "are", "was", "were", "can", "could", "should", "would",
+        "do you", "do i", "do we", "do they", "do he", "do she", "do it",
+        "does it", "does he", "does she", "does that",
+        "did you", "did i", "did we", "did they", "did he", "did she", "did it",
+        "tell me", "explain", "describe",
+        "কী", "কি", "কখন", "কোথায়", "কেন", "কেনো", "কেমন", "কে", "কোন",
+        "কোনটা", "কোনটি", "কিভাবে", "কীভাবে"
     )
+
+    // A11 — whole-word contains: [word] must not sit inside a
+    // longer word ("high" in "highway", "work" in "workout",
+    // "book" in "facebook"). Same \p{L}\p{M}\p{N} lookaround
+    // idiom as cleanTitle — never \b (JVM \b is ASCII-only).
+    private fun containsWordBoundary(text: String, word: String): Boolean =
+        Regex("(?<![\\p{L}\\p{M}\\p{N}])${Regex.escape(word)}(?![\\p{L}\\p{M}\\p{N}])")
+            .containsMatchIn(text)
+    // A8 — true when [text] starts with [word] as a whole word:
+    // either [text] IS [word], or the next char is not part of a
+    // word. The boundary is \p{L}\p{M}\p{N}: \p{M} is REQUIRED —
+    // Bengali vowel signs (ো = Mc) are marks, not letters, so
+    // isLetterOrDigit() misses them and "কখনো" would wrongly match
+    // "কখন" (the PR #215 \p{M} lesson, same as cleanTitle's
+    // lookaround). Never \b here — JVM \b is ASCII-only.
+    private fun startsWithWord(text: String, word: String): Boolean {
+        if (!text.startsWith(word)) return false
+        if (text.length == word.length) return true
+        val next = text[word.length]
+        return !(next.isLetterOrDigit() ||
+            next.category == CharCategory.NON_SPACING_MARK ||
+            next.category == CharCategory.ENCLOSING_MARK ||
+            next.category == CharCategory.COMBINING_SPACING_MARK)
+    }
 
     private val explicitReminderPhrases = listOf(
         "মনে করিয়ে দিও", "মনে করিয়ে দিবে", "মনে করিয়ে দাও", "মনে করিয়ে",
@@ -1087,18 +1127,31 @@ class ClientIntentPreFilter(
             return ParsedIntent(ParsedKind.UNKNOWN, "", null, null, false, 0.0, bn, Priority.MEDIUM, null, false, null, "meeting")
         }
         // --- Guard 2: questions are never creations. ---
+        // A8 — word-boundary start, not bare startsWith: "কিনতে"
+        // is not a "কি" question and "wholesale" is not a "who"
+        // question.
         if (cleaned.contains("?") || cleaned.contains("؟") ||
-            questionStartWords.any { lower.startsWith(it) }) {
+            questionStartWords.any { startsWithWord(lower, it) }) {
             return ParsedIntent(ParsedKind.UNKNOWN, "", null, null, false, 0.0, bn, Priority.MEDIUM, null, false, null, "meeting")
         }
 
         val timeToken = extractTimeToken(cleaned)
-        val priority = if (lower.contains("urgent") || lower.contains("important") ||
-            lower.contains("high") || cleaned.contains("জরুরি")) Priority.HIGH else Priority.MEDIUM
+        // A11 — priority/category match by WORD, not substring:
+        // "highway" was HIGH, "workout" was WORK, "facebook" was
+        // STUDY. "urgently"/"জরুরিভাবে" are added because the
+        // boundary rule would otherwise miss them ("urgent" no
+        // longer matches inside "urgently"); "homework"/"classroom"
+        // are STUDY for the same reason ("work"/"class" no longer
+        // match inside them).
+        val priority = if (containsWordBoundary(lower, "urgent") || containsWordBoundary(lower, "urgently") ||
+            containsWordBoundary(lower, "important") || containsWordBoundary(lower, "high") ||
+            containsWordBoundary(cleaned, "জরুরি") || containsWordBoundary(cleaned, "জরুরিভাবে")) Priority.HIGH else Priority.MEDIUM
         val category = when {
-            lower.contains("work") || lower.contains("launch") || lower.contains("project") ||
-                lower.contains("client") -> TaskCategory.WORK
-            lower.contains("study") || lower.contains("class") || lower.contains("book") -> TaskCategory.STUDY
+            containsWordBoundary(lower, "work") || containsWordBoundary(lower, "launch") ||
+                containsWordBoundary(lower, "project") || containsWordBoundary(lower, "client") -> TaskCategory.WORK
+            containsWordBoundary(lower, "study") || containsWordBoundary(lower, "class") ||
+                containsWordBoundary(lower, "book") || containsWordBoundary(lower, "homework") ||
+                containsWordBoundary(lower, "classroom") -> TaskCategory.STUDY
             else -> TaskCategory.PERSONAL
         }
 
@@ -2438,7 +2491,13 @@ class ClientIntentPreFilter(
         }
 
         // 7. English: "Block focus time" / "Block 45m focus" / "Schedule focus" / "ফোকাস টাইম যোগ করো"
-        if (lower.contains("block focus") || lower.contains("block 45m") || lower.contains("schedule focus") || cleaned.contains("ফোকাস")) {
+        // A6 — Bengali is phrase-gated like English now: a bare
+        // contains("ফোকাস") turned "ফোকাস মিউজিক শুনতে হবে" into a
+        // focus block. "ফোকাস করো" alone is NOT in the list — it is
+        // ambiguous ("পড়ায় ফোকাস করো" is a task, not a block).
+        val isFocusPhrase = listOf("ফোকাস টাইম", "ফোকাস ব্লক", "ফোকাসের সময়", "ফোকাস স্লট", "ফোকাসের স্লট")
+            .any { cleaned.contains(it) }
+        if (lower.contains("block focus") || lower.contains("block 45m") || lower.contains("schedule focus") || isFocusPhrase) {
             val suggestedSlot = calendarRepository.findSuggestedFocusSlot(userId, System.currentTimeMillis(), taskBusyIntervals)
             val startMillis = suggestedSlot?.startEpochMillis ?: run {
                 val cal = Calendar.getInstance().apply {
@@ -2967,7 +3026,8 @@ class ClientIntentPreFilter(
         // reminder labeled separately (unified reply builder).
         val bn = isBengali(cleaned)
         val wordCount = cleaned.split(Regex("\\s+")).filter { it.isNotBlank() }.size
-        val startsWithQuestionWord = questionStartWords.any { lower.startsWith(it) }
+        // A8 — same word-boundary question check as Guard 2.
+        val startsWithQuestionWord = questionStartWords.any { startsWithWord(lower, it) }
         val isSmallTalk = cleaned.length <= 24 && smallTalkPhrases.any {
             lower == it || lower.startsWith("$it ") || lower.startsWith("$it!")
         }

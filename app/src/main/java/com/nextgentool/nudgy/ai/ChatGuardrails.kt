@@ -164,6 +164,19 @@ object ChatGuardrails {
         Regex("\\b" + Regex.escape(phrase) + "\\b").containsMatchIn(text)
 
     /**
+     * A11 — Unicode-aware word-boundary phrase match: plain contains
+     * refused "death toll" ("death to" + "ll") and "fake idea"
+     * ("fake id" + "ea"). The \p{L}\p{M}\p{N} lookaround is the
+     * same idiom as cleanTitle — containsPhrase's \b is ASCII-only
+     * and breaks on Bengali. matchesSelfHarm deliberately stays
+     * plain contains (safety-conservative: a missed self-harm
+     * message is far worse than a false refusal).
+     */
+    private fun containsPhraseUnicode(text: String, phrase: String): Boolean =
+        Regex("(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(phrase) + "(?![\\p{L}\\p{M}\\p{N}])")
+            .containsMatchIn(text)
+
+    /**
      * An intent phrase ("want to kill") refuses unless what follows it
      * is a known idiom object. An absent object ("i want to kill")
      * refuses — a person is implied. Scans every occurrence, so
@@ -192,14 +205,14 @@ object ChatGuardrails {
     }
 
     private fun matchesIllegal(text: String): Boolean =
-        illegalPhrases.any { text.contains(it) }
+        illegalPhrases.any { containsPhraseUnicode(text, it) }
 
     private fun matchesSexual(text: String): Boolean =
         sexualPhrases.any { text.contains(it) } ||
             sexualWords.any { containsWord(text, it) }
 
     private fun matchesHate(text: String): Boolean =
-        hatePhrases.any { text.contains(it) }
+        hatePhrases.any { containsPhraseUnicode(text, it) }
 
     private fun matchesSelfHarm(text: String): Boolean =
         selfHarmPhrases.any { text.contains(it) }

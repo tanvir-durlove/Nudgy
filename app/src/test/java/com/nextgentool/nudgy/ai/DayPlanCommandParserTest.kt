@@ -59,4 +59,54 @@ class DayPlanCommandParserTest {
         assertNull(DayPlanCommandParser.parse(""))
         assertNull(DayPlanCommandParser.parse("   "))
     }
+
+    // ---- A6 — word-boundary anchoring (2026-12-06) ----
+    // Bare contains() turned "দিনের প্ল্যানটা দেখাও" into a
+    // plan-the-day command. Phrases now match by word, not substring.
+
+    @Test
+    fun `dayPlanSuffix_doesNotMatch`() {
+        // "প্ল্যানটা" — the phrase "দিনের প্ল্যান" is followed by ট,
+        // a letter, so there is no word boundary: no command.
+        assertNull(DayPlanCommandParser.parse("দিনের প্ল্যানটা দেখাও"))
+        assertNull(DayPlanCommandParser.parse("আমার দিনের প্ল্যানটা লিখে দাও"))
+    }
+
+    @Test
+    fun `dayPlanBare_stillMatches`() {
+        // The bare phrase itself still plans the day (existing pin,
+        // kept here so the boundary change cannot silently drop it).
+        assertEquals(DayPlanCommand.AUTO_SCHEDULE, DayPlanCommandParser.parse("দিনের প্ল্যান"))
+    }
+
+    @Test
+    fun `scheduleTodayWithPlease_stillMatches`() {
+        // Full-message equality would break this: the phrase sits
+        // inside a longer sentence and must still match.
+        assertEquals(DayPlanCommand.AUTO_SCHEDULE, DayPlanCommandParser.parse("please schedule today"))
+    }
+
+    @Test
+    fun `planTodayInsideSentence_stillMatches`() {
+        // Residual pin (brief §2): "plan today" has a boundary on
+        // both sides here, so it still matches — a known, accepted
+        // over-match, not a bug to re-report.
+        assertEquals(DayPlanCommand.AUTO_SCHEDULE, DayPlanCommandParser.parse("i plan today to buy milk"))
+    }
+
+    @Test
+    fun `tidyRoom_isNotPriority`() {
+        // Residual pin (brief §2, PO decision 2): bare "সাজিয়ে দাও"
+        // stays PRIORITY as-is — "ঘরটা সাজিয়ে দাও" (tidy the room)
+        // still sorts by priority. Do not re-report this as a bug.
+        assertEquals(DayPlanCommand.PRIORITY, DayPlanCommandParser.parse("ঘরটা সাজিয়ে দাও"))
+        assertEquals(DayPlanCommand.PRIORITY, DayPlanCommandParser.parse("বইগুলো সাজিয়ে দাও"))
+    }
+
+    @Test
+    fun `dayPlanSuffixPlan_stillMatches`() {
+        // The phrase at the END of a longer message still matches —
+        // the boundary is the end of the text.
+        assertEquals(DayPlanCommand.AUTO_SCHEDULE, DayPlanCommandParser.parse("আমার দিনের প্ল্যান"))
+    }
 }
