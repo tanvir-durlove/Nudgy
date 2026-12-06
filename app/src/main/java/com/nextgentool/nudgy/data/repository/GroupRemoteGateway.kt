@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.data.repository
 
 import android.util.Log
 import com.google.firebase.Timestamp
+import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
@@ -127,15 +128,25 @@ interface GroupRemoteGateway {
 
     /**
      * The creator delete cascade, in order: items, then notices, then
-     * activity, then members, then mirrors, then the code doc, then the
-     * group doc LAST (the code-doc and mirror delete rules read the
-     * group doc). Chunked at 400 writes per batch (Firestore caps a
-     * batch at 500). Sprint 5-4: notices are deleted too — the v1
-     * cascade left the notices subcollection orphaned (subcollections
-     * survive their parent doc's deletion); spec §10 item 9 requires
-     * them gone. Sprint 5-5: same for the activity history.
+     * activity, then members (except the creator's own doc), then
+     * mirrors, then the code doc, then — in ONE final atomic batch —
+     * the creator's own member doc + the group doc LAST (the code-doc
+     * and mirror delete rules read the group doc). Chunked at 400
+     * writes per batch (Firestore caps a batch at 500). Sprint 5-4:
+     * notices are deleted too — the v1 cascade left the notices
+     * subcollection orphaned (subcollections survive their parent
+     * doc's deletion); spec §10 item 9 requires them gone.
+     * Sprint 5-5: same for the activity history. D3: the creator's
+     * member doc shares the final batch with the group doc — either
+     * both commit or neither does, so a mid-cascade failure can never
+     * leave the creator a non-member of a still-living group (every
+     * retry would die on the members query). Each subcollection is
+     * read a page at a time (500) until empty — a single capped read
+     * silently orphaned docs past 500 under the deleted group doc.
+     * [creatorUid] is the group's creator (the caller already
+     * verified it); it selects which member doc is held back.
      */
-    suspend fun deleteGroupDocs(groupId: String, code: String?)
+    suspend fun deleteGroupDocs(groupId: String, code: String?, creatorUid: String)
 
     /** Items changed since [lastSeenMs], with the 60s overlap window applied here (never in the caller). */
     suspend fun queryItemsSince(groupId: String, lastSeenMs: Long): List<GroupItemDoc>
@@ -503,40 +514,82 @@ class FirestoreGroupRemoteGateway(
             .limit(limit)
             .get().await().documents.map { it.id }
 
-    override suspend fun deleteGroupDocs(groupId: String, code: String?) {
+    override suspend fun deleteGroupDocs(groupId: String, code: String?, creatorUid: String) {
         val fs = firestore()
         val groupRef = fs.collection("groups").document(groupId)
-        val memberIds = groupRef.collection("members")
-            .limit(500).get().await().documents.map { it.id }
-        val itemIds = groupRef.collection("items")
-            .limit(500).get().await().documents.map { it.id }
-        val noticeIds = groupRef.collection("notices")
-            .limit(500).get().await().documents.map { it.id }
-        // Sprint 5-5: the activity history lives under the group doc,
-        // so the cascade deletes it too — spec §7 item 9 (delete
-        // removes everything) covers history as well.
-        val activityIds = groupRef.collection("activity")
-            .limit(500).get().await().documents.map { it.id }
-        val itemRefs = itemIds.map { groupRef.collection("items").document(it) }
-        val noticeRefs = noticeIds.map { groupRef.collection("notices").document(it) }
-        val activityRefs = activityIds.map { groupRef.collection("activity").document(it) }
-        val memberRefs = memberIds.map { groupRef.collection("members").document(it) }
+        val membersRef = groupRef.collection("members")
+        // D3 step 2 — paginated cascade: each subcollection is read a
+        // page at a time and deleted before the next page is read.
+        // The old single .limit(500) read silently left docs past 500
+        // orphaned under the deleted group doc (the delete rules read
+        // the group doc, so an orphan can never be deleted again).
+        // The creator's own member doc is held back from the members
+        // pages (D3 step 1, below) — it does not keep the loop alive:
+        // a page with no deletable ids ends it.
+        deleteSubcollectionPages(groupRef.collection("items"))
+        deleteSubcollectionPages(groupRef.collection("notices"))
+        deleteSubcollectionPages(groupRef.collection("activity"))
+        val memberIds = deleteSubcollectionPages(membersRef, exclude = setOf(creatorUid))
         val mirrorRefs = memberIds.map { uid ->
             fs.collection("users").document(uid)
                 .collection("groupMemberships").document(groupId)
         }
-        for (refs in listOf(itemRefs, noticeRefs, activityRefs, memberRefs, mirrorRefs)) {
-            for (chunk in refs.chunked(400)) {
-                val batch = fs.batch()
-                for (ref in chunk) batch.delete(ref)
-                batch.commit().await()
-            }
+        for (chunk in mirrorRefs.chunked(400)) {
+            val batch = fs.batch()
+            for (ref in chunk) batch.delete(ref)
+            batch.commit().await()
         }
         if (code != null) {
             fs.collection("groupCodes").document(code).delete().await()
         }
-        // Group doc LAST: the code-doc and mirror delete rules read it.
-        groupRef.delete().await()
+        // D3 step 1 — the creator's member doc and the group doc die
+        // in ONE atomic batch: either both commit or neither does.
+        // Any earlier failure leaves the creator still a member, so a
+        // retry (idempotent re-read + re-delete) works; the
+        // "lost membership but the group doc is alive" state — where
+        // every retry dies on the members query because the creator is
+        // no longer a member — can no longer occur. Group doc still
+        // LAST: the code-doc and mirror delete rules read it.
+        val finalBatch = fs.batch()
+        finalBatch.delete(membersRef.document(creatorUid))
+        finalBatch.delete(groupRef)
+        finalBatch.commit().await()
+    }
+
+    /**
+     * Deletes every doc in [collection] a page at a time: read up to
+     * [DELETE_PAGE_SIZE] ids, delete them (chunked at 400 per batch),
+     * repeat until a page comes back empty. Pages are re-read after
+     * each delete round, so no doc is skipped. [exclude] ids are never
+     * deleted (the creator's member doc — held back for the final
+     * batch of [deleteGroupDocs]) and do not keep the loop alive.
+     * Returns every id seen, including excluded ones — the caller
+     * needs the full member list for the mirrors. Fails loudly past
+     * [MAX_DELETE_ROUNDS] instead of looping forever.
+     */
+    private suspend fun deleteSubcollectionPages(
+        collection: CollectionReference,
+        exclude: Set<String> = emptySet()
+    ): List<String> {
+        val seen = mutableListOf<String>()
+        var rounds = 0
+        while (true) {
+            val ids = collection.limit(DELETE_PAGE_SIZE.toLong())
+                .get().await().documents.map { it.id }
+            seen += ids
+            val toDelete = ids.filter { it !in exclude }
+            if (toDelete.isEmpty()) break
+            for (chunk in toDelete.chunked(400)) {
+                val batch = collection.firestore.batch()
+                for (id in chunk) batch.delete(collection.document(id))
+                batch.commit().await()
+            }
+            rounds++
+            check(rounds <= MAX_DELETE_ROUNDS) {
+                "deleteGroupDocs: too many pages in ${collection.path}"
+            }
+        }
+        return seen
     }
 
     override suspend fun queryItemsSince(groupId: String, lastSeenMs: Long): List<GroupItemDoc> =
@@ -877,5 +930,9 @@ class FirestoreGroupRemoteGateway(
         const val NOTICE_QUERY_LIMIT = 100L
         /** Activity history page: newest first, one screenful and a half. */
         const val ACTIVITY_QUERY_LIMIT = 50L
+        /** D3: delete-cascade page size — one Firestore read per round. */
+        const val DELETE_PAGE_SIZE = 500
+        /** D3: delete-cascade round cap (100 rounds = 50,000 docs) — fails loudly, never loops forever. */
+        const val MAX_DELETE_ROUNDS = 100
     }
 }

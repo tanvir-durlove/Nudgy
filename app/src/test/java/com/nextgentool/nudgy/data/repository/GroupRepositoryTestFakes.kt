@@ -49,6 +49,17 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
     var createGroupDocsCalls = 0
     var joinMemberDocsCalls = 0
     var writeMembershipMirrorCalls = 0
+    // D3 — delete-cascade observability + failure injection. The fake
+    // mirrors the production cascade's step order (items, notices,
+    // activity, other members, mirrors, code doc, final batch:
+    // creator member doc + group doc) and records every batch it
+    // "commits" in [deleteBatches] as doc paths, so tests can assert
+    // the order and the final batch. [failDeleteGroupAfterSteps]
+    // throws after N steps have run (once), building the half-deleted
+    // state a mid-cascade failure leaves behind. Pages are 500 ids,
+    // chunks 400 — same as production.
+    val deleteBatches = mutableListOf<List<String>>()
+    var failDeleteGroupAfterSteps: Int? = null
 
     private var codeCheckCount = 0
 
@@ -274,18 +285,99 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         return items[groupId]?.keys?.take(limit.toInt()) ?: emptyList()
     }
 
-    override suspend fun deleteGroupDocs(groupId: String, code: String?) {
+    override suspend fun deleteGroupDocs(groupId: String, code: String?, creatorUid: String) {
         maybeThrow()
-        items.remove(groupId)
-        // Sprint 5-4: the real cascade deletes notices too (the v1
-        // cascade left them orphaned); mirror it here.
-        notices.remove(groupId)
-        // Sprint 5-5: same for the activity history.
-        activity.remove(groupId)
-        val memberIds = members.remove(groupId)?.keys?.toList() ?: emptyList()
-        for (uid in memberIds) mirrors[uid]?.remove(groupId)
-        if (code != null) codes.remove(code)
+        // D3: step-based mirror of the production cascade. The failure
+        // point is checked BEFORE each step runs, so "fail after N
+        // steps" means steps 1..N committed and step N+1 never ran —
+        // including the final batch: failing there commits nothing,
+        // because a batch is atomic.
+        var completedSteps = 0
+        fun checkFailPoint() {
+            if (failDeleteGroupAfterSteps == completedSteps) {
+                failDeleteGroupAfterSteps = null
+                throw RuntimeException(
+                    "D3 test injection: fail after $completedSteps delete steps"
+                )
+            }
+        }
+        // 1. items — paginated like production (500/page, 400-chunks).
+        deletePagedDocs(groupId, "items", items[groupId]?.keys?.toList() ?: emptyList()) { id ->
+            items[groupId]?.remove(id)
+        }
+        completedSteps++
+        checkFailPoint()
+        // 2. notices.
+        deletePagedDocs(groupId, "notices", notices[groupId]?.keys?.toList() ?: emptyList()) { id ->
+            notices[groupId]?.remove(id)
+        }
+        completedSteps++
+        checkFailPoint()
+        // 3. activity history.
+        deletePagedDocs(
+            groupId, "activity", activity[groupId]?.keys?.toList() ?: emptyList()
+        ) { id ->
+            activity[groupId]?.remove(id)
+        }
+        completedSteps++
+        checkFailPoint()
+        // 4. other members — the creator's own doc is held back for
+        // the final batch, exactly like production.
+        val memberIds = members[groupId]?.keys?.toList() ?: emptyList()
+        deletePagedDocs(groupId, "members", memberIds.filter { it != creatorUid }) { uid ->
+            members[groupId]?.remove(uid)
+        }
+        completedSteps++
+        checkFailPoint()
+        // 5. mirrors (every member, including the creator — the group
+        // doc still exists, so the mirror delete rule passes).
+        for (chunk in memberIds.chunked(400)) {
+            deleteBatches.add(chunk.map { "users/$it/groupMemberships/$groupId" })
+            chunk.forEach { mirrors[it]?.remove(groupId) }
+        }
+        completedSteps++
+        checkFailPoint()
+        // 6. code doc.
+        if (code != null) {
+            deleteBatches.add(listOf("groupCodes/$code"))
+            codes.remove(code)
+        }
+        completedSteps++
+        checkFailPoint()
+        // 7. final batch: creator's member doc + group doc together.
+        // Atomic — either both go or neither does. No fail-point
+        // check after this step: failing the final batch means it
+        // never ran (the check before it throws first).
+        deleteBatches.add(
+            listOf("groups/$groupId/members/$creatorUid", "groups/$groupId")
+        )
+        members[groupId]?.remove(creatorUid)
         groups.remove(groupId)
+        completedSteps++
+    }
+
+    /**
+     * Deletes [ids] in 500-id pages, each page in 400-chunks,
+     * recording each chunk as one batch of doc paths in
+     * [deleteBatches] — the same shape as the production cascade, so
+     * the 500-cap fix is exercised (501 docs take two pages) and the
+     * batch order is observable.
+     */
+    private fun deletePagedDocs(
+        groupId: String,
+        collection: String,
+        ids: List<String>,
+        deleteOne: (String) -> Unit
+    ) {
+        var remaining = ids
+        while (remaining.isNotEmpty()) {
+            val page = remaining.take(500)
+            remaining = remaining.drop(500)
+            for (chunk in page.chunked(400)) {
+                deleteBatches.add(chunk.map { "groups/$groupId/$collection/$it" })
+                chunk.forEach(deleteOne)
+            }
+        }
     }
 
     override suspend fun queryItemsSince(groupId: String, lastSeenMs: Long): List<GroupItemDoc> {

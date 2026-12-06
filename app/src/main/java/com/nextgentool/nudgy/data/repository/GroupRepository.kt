@@ -1215,8 +1215,12 @@ class GroupRepository(
     /**
      * Creator delete cascade. Order matters: the code-doc and mirror
      * delete rules read the group doc, so the group doc is deleted
-     * LAST. Local purge runs only after the full remote cascade
-     * succeeds, so a partial failure leaves local state consistent.
+     * LAST. D3: the creator's own member doc shares the final atomic
+     * batch with the group doc — any earlier failure leaves the
+     * creator still a member, so a retry works instead of dying on
+     * the members query. Local purge runs only after the full remote
+     * cascade succeeds, so a partial failure leaves local state
+     * consistent.
      */
     suspend fun deleteGroup(userId: String, groupId: String): GroupResult<Unit> =
         withContext(Dispatchers.IO) {
@@ -1230,7 +1234,10 @@ class GroupRepository(
             }
             try {
                 val code = remote.getGroupFields(groupId)?.get("code") as? String
-                remote.deleteGroupDocs(groupId, code)
+                // D3: userId is the verified creator here (checked
+                // above) — the cascade holds the creator's member doc
+                // back for the final atomic batch with the group doc.
+                remote.deleteGroupDocs(groupId, code, userId)
                 purgeLocalGroup(userId, groupId)
                 GroupResult.Ok(Unit)
             } catch (e: Exception) {
