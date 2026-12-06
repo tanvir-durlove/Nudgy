@@ -250,7 +250,13 @@ class LlmFallbackHandlerTest {
         val result = newHandler().handleUnhandled(userId, "what is the meaning of life?")
         assertTrue(result is LlmFallbackResult.Reply)
         assertEquals("I tried to add it.", (result as LlmFallbackResult.Reply).text)
-        assertEquals(1, freeTurnsUsed()) // The turn was spent; the answer is plain text.
+        // A9(a) — REWRITTEN: Invalid now refunds the local turn (the
+        // model broke the JSON contract, so no usable answer came
+        // back). Was: freeTurnsUsed() == 1 ("the turn was spent").
+        // The server turn is still spent (its transaction already
+        // committed — the documented limit).
+        assertEquals(0, freeTurnsUsed())
+        assertEquals(1, server.calls)
     }
 
     @Test
@@ -285,6 +291,78 @@ class LlmFallbackHandlerTest {
         assertEquals(0, freeTurnsUsed())
         assertEquals(1, server.calls)
         assertEquals(1, gemini.restCalls)
+    }
+
+    // ---- A9(a) — an Invalid structured answer refunds the local turn ----
+
+    @Test
+    fun `invalid structured output refunds the local turn`() = runTest {
+        setByokKey()
+        // Blank title + blank reply: the model broke the JSON contract.
+        gemini.restResponse =
+            """{"action": "create_tasks", "tasks": [{"title": "", "due": null}], "reply": ""}"""
+        val result = newHandler().handleUnhandled(userId, "what is the meaning of life?")
+        assertTrue(result is LlmFallbackResult.Reply)
+        assertTrue((result as LlmFallbackResult.Reply).text.contains("didn't quite catch"))
+        // The local turn is refunded; the server turn is NOT (its
+        // transaction already committed — the documented limit).
+        assertEquals(0, freeTurnsUsed())
+        assertEquals(1, server.calls)
+        assertEquals(1, gemini.restCalls)
+    }
+
+    @Test
+    fun `invalid structured output with a model reply still refunds the local turn`() = runTest {
+        setByokKey()
+        // Empty tasks + a non-blank reply: Invalid, but the model's
+        // text is shown as consolation — AND the turn is refunded.
+        // The refund never depends on the reply being blank.
+        gemini.restResponse =
+            """{"action": "create_tasks", "tasks": [], "reply": "I can't do that"}"""
+        val result = newHandler().handleUnhandled(userId, "what is the meaning of life?")
+        assertTrue(result is LlmFallbackResult.Reply)
+        assertEquals("I can't do that", (result as LlmFallbackResult.Reply).text)
+        assertEquals(0, freeTurnsUsed())
+        assertEquals(1, server.calls)
+    }
+
+    @Test
+    fun `invalid split output refunds the local turn`() = runTest {
+        setByokKey()
+        // A blank subtask title makes the split Invalid — the split
+        // path goes through the same handler, so it refunds too.
+        gemini.restResponse =
+            """{"action": "split_task", "subtasks": [{"title": "Buy flour"}, {"title": ""}], "reply": "I tried to split it."}"""
+        val result = newHandler().handleSplit(userId, splitParent, "break down Plan Diwali party")
+        assertTrue(result is LlmFallbackResult.Reply)
+        assertEquals("I tried to split it.", (result as LlmFallbackResult.Reply).text)
+        assertEquals(0, freeTurnsUsed())
+        assertEquals(1, server.calls)
+    }
+
+    @Test
+    fun `guest invalid output refunds the local turn`() = runTest {
+        setByokKey()
+        gemini.restResponse =
+            """{"action": "create_tasks", "tasks": [{"title": "", "due": null}], "reply": ""}"""
+        val result = newHandler().handleUnhandled(AuthManager.GUEST_USER_ID, "what is the meaning of life?")
+        assertTrue(result is LlmFallbackResult.Reply)
+        assertEquals(0, freeTurnsUsed())
+        assertEquals(0, server.calls)
+        assertEquals(1, gemini.restCalls)
+    }
+
+    @Test
+    fun `valid ReplyOnly still spends the turn`() = runTest {
+        setByokKey()
+        // Prose is a valid answer: the model DID answer, so the turn
+        // stays spent. Only a broken contract refunds.
+        gemini.restResponse = """{"action": "none", "reply": "Just chatting here."}"""
+        val result = newHandler().handleUnhandled(userId, "what is the meaning of life?")
+        assertTrue(result is LlmFallbackResult.Reply)
+        assertEquals("Just chatting here.", (result as LlmFallbackResult.Reply).text)
+        assertEquals(1, freeTurnsUsed())
+        assertEquals(1, server.calls)
     }
 
     @Test
@@ -450,7 +528,12 @@ class LlmFallbackHandlerTest {
         val result = newHandler().handleSplit(userId, splitParent, "break down Plan Diwali party")
         assertTrue(result is LlmFallbackResult.Reply)
         assertEquals("I tried to split it.", (result as LlmFallbackResult.Reply).text)
-        assertEquals(1, freeTurnsUsed()) // The turn was spent; the answer is plain text.
+        // A9(a) — REWRITTEN: Invalid now refunds the local turn (the
+        // model broke the JSON contract). Was: freeTurnsUsed() == 1
+        // ("the turn was spent"). The server turn is still spent
+        // (its transaction already committed — the documented limit).
+        assertEquals(0, freeTurnsUsed())
+        assertEquals(1, server.calls)
     }
 
     @Test

@@ -1679,6 +1679,159 @@ class ClientIntentPreFilterTest {
         assertTrue(result is PreFilterResult.Unhandled)
     }
 
+    // ---- A9(b) — bare small talk answers locally, no Gemini turn (2026-12-06) ----
+    // Guard 1 matches small-talk phrases EXACTLY (after trimming
+    // trailing punctuation) and the step-3 dispatch answers them from
+    // the local reply map — a bare "hi" never reaches the LLM.
+
+    @Test
+    fun `bareHi_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "hi", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Ready to get things done"))
+    }
+
+    @Test
+    fun `hiWithExclamation_isHandledLocally`() = runTest {
+        // Trailing punctuation is trimmed before the exact match.
+        val result = preFilter.tryHandle("test-user", "hi!", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Ready to get things done"))
+    }
+
+    @Test
+    fun `hello_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "hello", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Ready to get things done"))
+    }
+
+    @Test
+    fun `hey_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "hey", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Ready to get things done"))
+    }
+
+    @Test
+    fun `goodMorning_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "good morning", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Ready to get things done"))
+    }
+
+    @Test
+    fun `bengaliHai_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "হাই", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("আজ কী করতে চাও"))
+    }
+
+    @Test
+    fun `salam_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "আসসালামু আলাইকুম", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("আজ কী করতে চাও"))
+    }
+
+    @Test
+    fun `thanks_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "thanks", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("You're welcome"))
+    }
+
+    @Test
+    fun `thankYou_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "thank you", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("You're welcome"))
+    }
+
+    @Test
+    fun `bye_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "bye", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Goodbye!"))
+    }
+
+    @Test
+    fun `ok_isHandledLocally`() = runTest {
+        val result = preFilter.tryHandle("test-user", "ok", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("Got it!"))
+    }
+
+    @Test
+    fun `thisIsMyTask_doesNotGreet`() = runTest {
+        // "this" contains "hi" — but only as a substring. The real
+        // bank matcher routes it to QUERY_SCHEDULE (today's schedule),
+        // which is a matcher near-miss pinned here, NOT a greeting
+        // and NOT this PR's scope to fix.
+        val result = preFilter.tryHandle("test-user", "this is my task", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertFalse(handled.responseText.contains("Ready to get things done"))
+    }
+
+    @Test
+    fun `hiCommaAddTask_stillReachesLlm`() = runTest {
+        // A greeting PREFIX must not swallow the command. The exact-
+        // only Guard 1 does not match "hi, add a task..." — the
+        // message keeps going and the A14(b) "add task" shortcut
+        // drafts the task. (The name keeps the brief's intent — the
+        // command survives the greeting — but the real path is the
+        // shortcut, not the LLM.)
+        val result = preFilter.tryHandle("test-user", "hi, add a task to buy milk", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertTrue(draft.title.contains("buy milk"))
+    }
+
+    @Test
+    fun `okayAddTask_isNotSwallowedByGreeting`() = runTest {
+        // Same as above for "okay, ...": the ack word must not eat
+        // the command that follows it.
+        val result = preFilter.tryHandle("test-user", "okay, add a task to buy milk", emptyList(), emptyList())
+        assertTrue(result is PreFilterResult.PendingDraft)
+        val draft = (result as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertTrue(draft.title.contains("buy milk"))
+    }
+
+    @Test
+    fun `history_doesNotGreet`() = runTest {
+        // "history" contains "hi" as a substring — it must never be
+        // answered with the greeting.
+        val result = preFilter.tryHandle("test-user", "history", emptyList(), emptyList())
+        assertFalse(
+            result is PreFilterResult.Handled &&
+                (result as PreFilterResult.Handled).responseText.contains("Ready to get things done")
+        )
+    }
+
+    @Test
+    fun `high_doesNotGreet`() = runTest {
+        // "high" starts with "hi" — same substring trap as "history".
+        val result = preFilter.tryHandle("test-user", "high", emptyList(), emptyList())
+        assertFalse(
+            result is PreFilterResult.Handled &&
+                (result as PreFilterResult.Handled).responseText.contains("Ready to get things done")
+        )
+    }
+
     // ---- A11 — priority/category match by word, not substring (2026-12-06) ----
     // These assert ONLY draft priority/category — titles and hours
     // are already pinned by the existing tests for the same inputs.

@@ -400,16 +400,26 @@ open class GeminiClient(private val context: Context? = null) {
         }
     }
 
+    // A9(b) — whole-word contains: [word] must not sit inside a
+    // longer word ("hi" in "this", "thank" in "thanksgiving",
+    // "help" in "helpful", "hello" in "Othello"). Same \p{L}\p{M}\p{N}
+    // lookaround idiom as cleanTitle — never \b (JVM \b is
+    // ASCII-only). A small private helper here: the prefilter's
+    // containsWordBoundary is private to that class.
+    private fun containsWordBoundary(text: String, word: String): Boolean =
+        Regex("(?<![\\p{L}\\p{M}\\p{N}])${Regex.escape(word)}(?![\\p{L}\\p{M}\\p{N}])")
+            .containsMatchIn(text)
+
     private fun getLocalFallback(prompt: String): String {
         val lower = prompt.lowercase()
         return when {
             prompt.any { it in '\u0980'..'\u09FF' } ->
                 "দুঃখিত, এই মুহূর্তে উত্তর দিতে পারছি না — সংযোগে সমস্যা হচ্ছে। আবার চেষ্টা করুন, অথবা + বাটন দিয়ে সরাসরি টাস্ক যোগ করুন।"
-            lower.contains("hello") || lower.contains("hi") ->
+            containsWordBoundary(lower, "hello") || containsWordBoundary(lower, "hi") ->
                 "Hey there! Ready to get things done today?"
-            lower.contains("thank") ->
+            containsWordBoundary(lower, "thank") ->
                 "You're welcome! Keep that daily rhythm going."
-            lower.contains("help") ->
+            containsWordBoundary(lower, "help") ->
                 "I can organize your tasks, schedule meetings, find open focus blocks, and nudge you on time."
             else ->
                 "Sorry, I couldn't process that just now — my connection didn't respond. Please try again, or use the + button to add a task directly."

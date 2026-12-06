@@ -624,8 +624,13 @@ class ChatViewModelTest {
             viewModel.sendMessage("hello")
             val messages = viewModel.messages.first { it.size == 3 }
             assertTrue(messages[1].senderIsUser)
-            assertTrue(messages[2].text.contains("didn't quite catch"))
+            // A9(b) — REWRITTEN: bare small talk is answered LOCALLY
+            // now (no Gemini turn, no LLM call). Was: the message
+            // went Unhandled → LLM fallback ("didn't quite catch").
+            assertTrue(messages[2].text.contains("Ready to get things done"))
             assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(0, recordingGemini.restCalls)
             assertEquals(1, fakeSound.playCount)
         } finally {
             resetMainAfterDrain()
@@ -641,8 +646,13 @@ class ChatViewModelTest {
             viewModel.messages.first { it.size == 1 } // welcome seeded
             viewModel.sendMessage("হ্যালো")
             val messages = viewModel.messages.first { it.size == 3 }
-            assertTrue(messages[2].text.contains("বুঝতে পারিনি"))
+            // A9(b) — REWRITTEN: bare Bengali small talk is answered
+            // LOCALLY now (no Gemini turn, no LLM call). Was: the
+            // message went Unhandled → LLM fallback ("বুঝতে পারিনি").
+            assertTrue(messages[2].text.contains("আজ কী করতে চাও"))
             assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(0, recordingGemini.restCalls)
         } finally {
             resetMainAfterDrain()
         }
@@ -709,6 +719,80 @@ class ChatViewModelTest {
             // handler test pins that side of the limit).
             assertEquals(0, freeTurnsUsed())
             assertEquals(1, recordingGemini.restCalls)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    // ---- A9(a) — Invalid structured output refunds the turn ----
+
+    @Test
+    fun `invalid Gemini output on an unhandled message refunds the turn`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            setByokKey()
+            // Blank title + blank reply: the model broke the JSON
+            // contract (Invalid), so the local turn is refunded.
+            recordingGemini.restResponse =
+                """{"action": "create_tasks", "tasks": [{"title": "", "due": null}], "reply": ""}"""
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("what is the meaning of life?")
+            val messages = viewModel.messages.first { it.size == 3 }
+            assertTrue(messages[2].text.contains("didn't quite catch"))
+            assertNull(viewModel.pendingDraft.value)
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(1, recordingGemini.restCalls)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    // ---- A9(b) — bare small talk answers locally, zero cap ----
+
+    @Test
+    fun `bare hi answers locally with zero cap consumed`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            // BYOK is set on purpose: without a key the handler would
+            // spend no turn anyway, so the key is what makes this a
+            // real proof that no Gemini call happens.
+            setByokKey()
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("hi")
+            val messages = viewModel.messages.first { it.size == 3 }
+            assertTrue(messages[1].senderIsUser)
+            assertTrue(messages[2].text.contains("Ready to get things done"))
+            assertNull(viewModel.pendingDraft.value)
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(0, recordingGemini.restCalls)
+            assertEquals(0, recordingGemini.aiLogicCalls)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `bare hi in Bengali answers locally`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            setByokKey()
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.sendMessage("হাই")
+            val messages = viewModel.messages.first { it.size == 3 }
+            assertTrue(messages[2].text.contains("আজ কী করতে চাও"))
+            assertNull(viewModel.pendingDraft.value)
+            assertTrue(taskRepository.getAllTasksOnce(userId).isEmpty())
+            assertEquals(0, freeTurnsUsed())
+            assertEquals(0, recordingGemini.restCalls)
+            assertEquals(0, recordingGemini.aiLogicCalls)
         } finally {
             resetMainAfterDrain()
         }
