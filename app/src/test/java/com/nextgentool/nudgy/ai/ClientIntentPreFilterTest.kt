@@ -1335,21 +1335,35 @@ class ClientIntentPreFilterTest {
         val asked = preFilter.tryHandle("test-user", "কাল ৩টায় ডাক্তার", emptyList(), emptyList())
         assertTrue(asked is PreFilterResult.Handled)
         assertTrue((asked as PreFilterResult.Handled).responseText.contains("সকাল নাকি বিকেল"))
-        val drafted = preFilter.tryHandle("test-user", "pm", emptyList(), emptyList())
+        // The kind is only a matcher guess (SCHEDULE_CREATE 0.465),
+        // so the hour answer asks task-vs-schedule once before
+        // drafting — the `guessed kind clarification...` pin pattern.
+        val kindAsked = preFilter.tryHandle("test-user", "pm", emptyList(), emptyList())
+        assertTrue(kindAsked is PreFilterResult.Handled)
+        assertTrue((kindAsked as PreFilterResult.Handled).responseText.contains("টাস্ক নাকি শিডিউল?"))
+        val drafted = preFilter.tryHandle("test-user", "টাস্ক", emptyList(), emptyList())
         assertTrue(drafted is PreFilterResult.PendingDraft)
-        assertEquals(15, hourOf((drafted as PreFilterResult.PendingDraft).draft.startEpochMillis))
+        val draft = (drafted as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(15, hourOf(draft.startEpochMillis))
     }
 
     @Test
     fun `daypartWordAnswerStillWorks`() = runTest {
         // A bare daypart word answers the AM/PM question too: the
-        // question is about 5 o'clock, so "বিকেল" means 17:00.
+        // question is about 5 o'clock, so "বিকেল" means 17:00. Same
+        // matcher-guess kind question as above before drafting.
         val asked = preFilter.tryHandle("test-user", "কাল ৫টায় ডাক্তার", emptyList(), emptyList())
         assertTrue(asked is PreFilterResult.Handled)
         assertTrue((asked as PreFilterResult.Handled).responseText.contains("সকাল নাকি বিকেল"))
-        val drafted = preFilter.tryHandle("test-user", "বিকেল", emptyList(), emptyList())
+        val kindAsked = preFilter.tryHandle("test-user", "বিকেল", emptyList(), emptyList())
+        assertTrue(kindAsked is PreFilterResult.Handled)
+        assertTrue((kindAsked as PreFilterResult.Handled).responseText.contains("টাস্ক নাকি শিডিউল?"))
+        val drafted = preFilter.tryHandle("test-user", "টাস্ক", emptyList(), emptyList())
         assertTrue(drafted is PreFilterResult.PendingDraft)
-        assertEquals(17, hourOf((drafted as PreFilterResult.PendingDraft).draft.startEpochMillis))
+        val draft = (drafted as PreFilterResult.PendingDraft).draft
+        assertEquals(DraftKind.TASK, draft.kind)
+        assertEquals(17, hourOf(draft.startEpochMillis))
     }
 
     // A17 — an impossible time is named and asked again, never
@@ -1372,7 +1386,11 @@ class ClientIntentPreFilterTest {
         val result = preFilter.tryHandle("test-user", "২৫:০০-এ মনে করিয়ে দিও", emptyList(), emptyList())
         assertTrue(result is PreFilterResult.Handled)
         val handled = result as PreFilterResult.Handled
-        assertTrue(handled.responseText.contains("২৫:০০ বৈধ সময় নয়"))
+        // Two separate contains: the question wraps the token in
+        // quotes ("২৫:০০" বৈধ সময় নয়), so the unquoted phrase
+        // "২৫:০০ বৈধ সময় নয়" never appears as one substring.
+        assertTrue(handled.responseText.contains("২৫:০০"))
+        assertTrue(handled.responseText.contains("বৈধ সময় নয়"))
         assertFalse(handled.responseText.contains("রিমাইন্ডার"))
         assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
     }
@@ -1460,8 +1478,17 @@ class ClientIntentPreFilterTest {
 
     @Test
     fun `bareInvalidTimeAlone_createsNoTask`() = runTest {
+        // NOTE (brief correction): a bare "25:00" does NOT parse to
+        // UNKNOWN — the bank matcher returns REMINDER 0.63 (best doc
+        // "২৫ মিনিট পরে মনে করিয়ে দিও"), so the step-3 invalid-time
+        // question fires instead of Unhandled. Nothing is created
+        // either way: the question asks for a valid time, no draft.
         val result = preFilter.tryHandle("test-user", "25:00", emptyList(), emptyList())
-        assertTrue(result is PreFilterResult.Unhandled)
+        assertTrue(result is PreFilterResult.Handled)
+        val handled = result as PreFilterResult.Handled
+        assertTrue(handled.responseText.contains("25:00"))
+        assertTrue(handled.responseText.contains("isn't a valid time"))
+        assertNull(handled.createdTask)
         assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
     }
 

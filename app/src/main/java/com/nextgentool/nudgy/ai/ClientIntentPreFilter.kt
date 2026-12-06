@@ -445,11 +445,15 @@ class ClientIntentPreFilter(
             // \bTOKEN\b never matches a Bengali word and the date word
             // survives into the title (S1-1 CI failure, 2026-11-16:
             // "Bengali date word is stripped from the title"). The
-            // \p{L}/\p{N} lookarounds are the same "not next to a letter
-            // or digit" boundary, Unicode-aware on BOTH Android and JVM.
-            // Do NOT re-add the (?U) flag — it was the suspect behind the
+            // \p{L}/\p{M}/\p{N} lookarounds are the same "not next to
+            // a letter or digit" boundary, Unicode-aware on BOTH Android
+            // and JVM. \p{M} is REQUIRED, not optional: Bengali vowel
+            // signs (ি, ী, ু, ে, ...) are Mn (marks), not L — without
+            // it "কাল" matches inside "বিকাল" (বি = ব + ি) and the
+            // title becomes "বি মাকে কল" (A15 CI round 2). Do NOT
+            // re-add the (?U) flag — it was the suspect behind the
             // 2026-11-11 chat failure.
-            cleaned = cleaned.replace(Regex("(?i)(?<![\\p{L}\\p{N}])${Regex.escape(token)}(?![\\p{L}\\p{N}])"), " ")
+            cleaned = cleaned.replace(Regex("(?i)(?<![\\p{L}\\p{M}\\p{N}])${Regex.escape(token)}(?![\\p{L}\\p{M}\\p{N}])"), " ")
         }
         cleaned = cleaned.replace(Regex("""\b\d{1,2}(:\d{2})?\s*(am|pm|a\.m\.|p\.m\.)\b""", RegexOption.IGNORE_CASE), " ")
         // Bare English hour: "at 5" / "at 5:30" is a time token, never
@@ -2335,7 +2339,7 @@ class ClientIntentPreFilter(
     // forms first ("বিকেলে" before "বিকেল"): the alternation matches
     // leftmost-first, so a short form would otherwise match inside a
     // longer one and leave its suffix behind.
-    private val BENGALI_DAYPART_REGEX = Regex("(সকালে|সকালবেলা|দুপুরে|দুপুরবেলা|বিকেলে|বিকালে|বিকেলবেলা|বিকেল|সন্ধ্যা(?:\u09df|\u09af\u09bc)|সন্ধ্যাবেলা|রাতে|রাতবেলা|ভোরবেলা)")
+    private val BENGALI_DAYPART_REGEX = Regex("(সকালে|সকালবেলা|দুপুরে|দুপুরবেলা|বিকেলে|বিকালে|বিকেলবেলা|বিকেল|বিকালবেলা|বিকাল|সন্ধ্যা(?:\u09df|\u09af\u09bc)|সন্ধ্যাবেলা|রাতে|রাতবেলা|ভোরবেলা)")
     private val BENGALI_TIME_TOKEN_REGEX = Regex("[০-৯0-9]{1,2}(?::[০-৯0-9]{2})?\\s*(?:\u099f\u09be(?:\u09df|\u09af\u09bc|\u0987))")
 
     suspend fun tryHandle(
