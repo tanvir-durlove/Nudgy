@@ -12,6 +12,7 @@ import com.nextgentool.nudgy.data.repository.FakeAccountDeleteRemote
 import com.nextgentool.nudgy.data.repository.FakeGroupRemoteGateway
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -168,6 +169,66 @@ class AuthManagerTest {
             Thread.sleep(50)
         }
         shadowOf(Looper.getMainLooper()).idle()
+    }
+
+    // ------------------------------------------------------------ DIAGNOSTIC (temporary — remove once the hang is found)
+    //
+    // Runs 1278–1280: all four deleteAccount tests time out at 10s,
+    // even the partial-failure one (which never reaches user.delete()
+    // or purgeLocalData), while the same repository call completes
+    // fine in GroupRepositoryTest. These two probes locate the stall:
+    // probe 1 calls the repository directly in THIS class (runBlocking,
+    // this db/fake setup); probe 2 reports how far deleteAccount got
+    // (cascade ran? user.delete() called? callback fired?) via its
+    // failure message.
+
+    @Test
+    fun `diagnostic probe repo call completes in this class`() = deleteTest {
+        val fakeGroups = FakeGroupRemoteGateway()
+        fakeGroups.seedGroup("ga", "Group A", "AAAAAA", "user-1", "Creator")
+        fakeGroups.seedGroup("gb", "Group B", "BBBBBB", "user-1", "Creator")
+        repo = GroupRepository(context, db, fakeGroups)
+        val result = withTimeout(5_000L) {
+            repo!!.deleteOwnedGroupsAndClearTraces("user-1")
+        }
+        assertTrue(result is com.nextgentool.nudgy.data.repository.GroupResult.Ok)
+        assertNull(fakeGroups.groups["ga"])
+        assertNull(fakeGroups.groups["gb"])
+    }
+
+    @Test
+    fun `diagnostic probe deleteAccount stage`() = deleteTest {
+        val fakeGroups = FakeGroupRemoteGateway()
+        fakeGroups.seedGroup("ga", "Group A", "AAAAAA", "user-1", "Creator")
+        fakeGroups.seedGroup("gb", "Group B", "BBBBBB", "user-1", "Creator")
+        fakeGroups.failDeleteGroupOnceForGroup = "gb"
+        val remote = FakeAccountDeleteRemote(fakeGroups = fakeGroups)
+        var userDeleteCalled = false
+        val user = Mockito.mock(FirebaseUser::class.java)
+        Mockito.`when`(user.uid).thenReturn("user-1")
+        Mockito.`when`(user.delete()).thenAnswer {
+            userDeleteCalled = true
+            Tasks.forResult(null)
+        }
+        val manager = createManager(mockAuth(user), fakeGroups, remote)
+        var onErrorCalled = false
+        var onSuccessCalled = false
+        manager.deleteAccount(
+            onComplete = { onSuccessCalled = true },
+            onError = { onErrorCalled = true }
+        )
+        val deadline = System.currentTimeMillis() + 3_000L
+        while (!onErrorCalled && !onSuccessCalled && System.currentTimeMillis() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            Thread.sleep(50)
+        }
+        error(
+            "PROBE gaGone=${fakeGroups.groups["ga"] == null} " +
+                "gbAlive=${fakeGroups.groups.containsKey("gb")} " +
+                "userDeleteCalled=$userDeleteCalled " +
+                "onError=$onErrorCalled onSuccess=$onSuccessCalled " +
+                "isLoading=${manager.isLoading.value}"
+        )
     }
 
     // ------------------------------------------------------------ S3 PR-1: account deletion
