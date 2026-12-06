@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.data.repository
 
+import com.nextgentool.nudgy.auth.AccountDeleteRemote
 import java.util.UUID
 
 /**
@@ -51,15 +52,26 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
     var writeMembershipMirrorCalls = 0
     // D3 — delete-cascade observability + failure injection. The fake
     // mirrors the production cascade's step order (items, notices,
-    // activity, other members, mirrors, code doc, final batch:
-    // creator member doc + group doc) and records every batch it
-    // "commits" in [deleteBatches] as doc paths, so tests can assert
+    // activity, shared lists, other members, mirrors, code doc, final
+    // batch: creator member doc + group doc) and records every batch
+    // it "commits" in [deleteBatches] as doc paths, so tests can assert
     // the order and the final batch. [failDeleteGroupAfterSteps]
     // throws after N steps have run (once), building the half-deleted
     // state a mid-cascade failure leaves behind. Pages are 500 ids,
     // chunks 400 — same as production.
     val deleteBatches = mutableListOf<List<String>>()
     var failDeleteGroupAfterSteps: Int? = null
+    // S3 PR-1 — fail the NEXT deleteGroupDocs call for one group id
+    // (once), so a partial-failure test can let the first group
+    // succeed and the second fail. [failDeleteGroupAfterSteps] cannot
+    // do that: it fires on the first cascade it sees.
+    var failDeleteGroupOnceForGroup: String? = null
+    // S3 PR-1 — shared call log (set by the test): the fake appends
+    // "deleteGroupDocs:<gid>" here, and FakeAccountDeleteRemote
+    // appends its membership purges to the same list, so the
+    // account-deletion order test can prove the cascade ran before
+    // the membership purge.
+    var callLog: MutableList<String>? = null
 
     private var codeCheckCount = 0
 
@@ -287,6 +299,16 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
 
     override suspend fun deleteGroupDocs(groupId: String, code: String?, creatorUid: String) {
         maybeThrow()
+        // S3 PR-1 — per-group one-shot failure (see
+        // failDeleteGroupOnceForGroup): the partial-failure test lets
+        // the first group succeed and fails the second.
+        if (failDeleteGroupOnceForGroup == groupId) {
+            failDeleteGroupOnceForGroup = null
+            throw RuntimeException(
+                "S3 test injection: fail deleteGroupDocs for $groupId"
+            )
+        }
+        callLog?.add("deleteGroupDocs:$groupId")
         // D3: step-based mirror of the production cascade. The failure
         // point is checked BEFORE each step runs, so "fail after N
         // steps" means steps 1..N committed and step N+1 never ran —
@@ -321,7 +343,18 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         }
         completedSteps++
         checkFailPoint()
-        // 4. other members — the creator's own doc is held back for
+        // 4. shared lists (S3 step 0) — every list, its items, their
+        // comments. One batch per list doc (the fake's
+        // deleteSharedListDocs deletes the whole subtree, like the
+        // paginated production version at these sizes).
+        val listIds = sharedLists[groupId]?.keys?.toList() ?: emptyList()
+        for (listId in listIds) {
+            deleteBatches.add(listOf("groups/$groupId/sharedLists/$listId"))
+            deleteSharedListDocs(groupId, listId)
+        }
+        completedSteps++
+        checkFailPoint()
+        // 5. other members — the creator's own doc is held back for
         // the final batch, exactly like production.
         val memberIds = members[groupId]?.keys?.toList() ?: emptyList()
         deletePagedDocs(groupId, "members", memberIds.filter { it != creatorUid }) { uid ->
@@ -329,7 +362,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         }
         completedSteps++
         checkFailPoint()
-        // 5. mirrors (every member, including the creator — the group
+        // 6. mirrors (every member, including the creator — the group
         // doc still exists, so the mirror delete rule passes).
         for (chunk in memberIds.chunked(400)) {
             deleteBatches.add(chunk.map { "users/$it/groupMemberships/$groupId" })
@@ -337,14 +370,14 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         }
         completedSteps++
         checkFailPoint()
-        // 6. code doc.
+        // 7. code doc.
         if (code != null) {
             deleteBatches.add(listOf("groupCodes/$code"))
             codes.remove(code)
         }
         completedSteps++
         checkFailPoint()
-        // 7. final batch: creator's member doc + group doc together.
+        // 8. final batch: creator's member doc + group doc together.
         // Atomic — either both go or neither does. No fail-point
         // check after this step: failing the final batch means it
         // never ran (the check before it throws first).
@@ -622,5 +655,50 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
                 ?.sortedByDescending { it.createdAtEpochMillis } ?: emptyList()
         )
         return { list.remove(onNotices) }
+    }
+}
+
+/**
+ * S3 PR-1 — fake [AccountDeleteRemote] for AuthManagerTest. Wraps a
+ * [FakeGroupRemoteGateway] (the group side) and keeps the user doc +
+ * subcollection purges in plain maps, so deleteAccount can run end to
+ * end with no FirebaseApp. [userDocs] starts with the deleting user's
+ * doc present (deleteUserDoc removes it); [purgedSubcollections]
+ * records every "uid/collection" purge in call order. [callLog], when
+ * set, is the shared log with the gateway's deleteGroupDocs entries —
+ * the order test proves the cascade ran before the membership purge.
+ * [failDeleteUserDoc] makes deleteUserDoc throw once (B1 abort-path
+ * material for a future test).
+ */
+class FakeAccountDeleteRemote(
+    val fakeGroups: FakeGroupRemoteGateway = FakeGroupRemoteGateway(),
+    var callLog: MutableList<String>? = null
+) : AccountDeleteRemote {
+
+    val userDocs = mutableMapOf<String, MutableMap<String, Any?>>(
+        "user-1" to mutableMapOf("displayName" to "Creator", "email" to "user-1@example.com")
+    )
+    val purgedSubcollections = mutableListOf<String>()
+    var failDeleteUserDoc: Boolean = false
+
+    override suspend fun purgeUserSubcollection(uid: String, collection: String) {
+        purgedSubcollections.add("$uid/$collection")
+    }
+
+    override suspend fun listMembershipGroupIds(uid: String): List<String> =
+        fakeGroups.getMembershipMirrors(uid).mapNotNull { it["groupId"] as? String }
+
+    override suspend fun deleteMembership(uid: String, groupId: String) {
+        callLog?.add("purge:$groupId")
+        fakeGroups.deleteMembershipMirror(uid, groupId)
+        fakeGroups.deleteMemberDoc(groupId, uid)
+    }
+
+    override suspend fun deleteUserDoc(uid: String) {
+        if (failDeleteUserDoc) {
+            failDeleteUserDoc = false
+            throw RuntimeException("S3 test injection: fail deleteUserDoc for $uid")
+        }
+        userDocs.remove(uid)
     }
 }
