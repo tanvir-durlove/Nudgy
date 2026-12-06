@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -73,6 +74,25 @@ class SettingsPreferencesTest {
             SettingsPreferences.LANGUAGE_BENGALI,
             SettingsPreferences(prefs).language.value
         )
+    }
+
+    @Test
+    fun `voice language defaults to null when nothing is stored`() {
+        assertNull(store.voiceLanguageCode.value)
+    }
+
+    @Test
+    fun `setVoiceLanguage persists and emits, and a rebuilt store reads it back`() {
+        store.setVoiceLanguage("bn-BD")
+        assertEquals("bn-BD", store.voiceLanguageCode.value)
+        assertEquals("bn-BD", prefs.getString("voice_language", null))
+        assertEquals(
+            "bn-BD",
+            SettingsPreferences(prefs).voiceLanguageCode.value
+        )
+        store.setVoiceLanguage("en-US")
+        assertEquals("en-US", store.voiceLanguageCode.value)
+        assertEquals("en-US", prefs.getString("voice_language", null))
     }
 
     @Test

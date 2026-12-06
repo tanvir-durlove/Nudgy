@@ -309,18 +309,52 @@ class ChatViewModel @Inject constructor(
      * toggle lives in the ViewModel (not the bar) so it survives
      * rotation and is shared by the sheet and the full chat (same
      * ViewModel), and so [startVoice] always hears in the picked
-     * language. Default English — Bengali is one tap away.
+     * language.
+     *
+     * A10 — the choice now persists ([SettingsPreferences.KEY_VOICE_LANGUAGE]):
+     * a stored choice wins; with nothing stored the app language
+     * decides the default (Bengali UI -> Bengali voice), so a
+     * Bengali-first user is not asked to flip the toggle on every
+     * launch; with no preferences at all the default is English, as
+     * before. The toggle still only flips in memory mid-session —
+     * a running dump session keeps its language until the next one.
      */
-    private val _voiceLanguage = MutableStateFlow(ChatVoiceLanguage.ENGLISH)
+    private val _voiceLanguage = MutableStateFlow(resolveInitialVoiceLanguage())
     val voiceLanguage: StateFlow<ChatVoiceLanguage> = _voiceLanguage.asStateFlow()
 
-    /** Flips the voice toggle EN <-> বাংলা. */
+    private fun resolveInitialVoiceLanguage(): ChatVoiceLanguage {
+        val prefs = settingsPreferences ?: return ChatVoiceLanguage.ENGLISH
+        return when (prefs.voiceLanguageCode.value) {
+            ChatVoiceLanguage.BENGALI.code -> ChatVoiceLanguage.BENGALI
+            ChatVoiceLanguage.ENGLISH.code -> ChatVoiceLanguage.ENGLISH
+            else -> if (prefs.language.value == SettingsPreferences.LANGUAGE_BENGALI) {
+                ChatVoiceLanguage.BENGALI
+            } else {
+                ChatVoiceLanguage.ENGLISH
+            }
+        }
+    }
+
+    /** Flips the voice toggle EN <-> বাংলা, and persists the choice. */
     fun toggleVoiceLanguage() {
         _voiceLanguage.value = when (_voiceLanguage.value) {
             ChatVoiceLanguage.ENGLISH -> ChatVoiceLanguage.BENGALI
             ChatVoiceLanguage.BENGALI -> ChatVoiceLanguage.ENGLISH
         }
+        settingsPreferences?.setVoiceLanguage(_voiceLanguage.value.code)
     }
+
+    /**
+     * A10 — true while a voice start is waiting on the language
+     * availability check ([VoiceInput.checkLanguageSupported]). The
+     * check is async in production (ordered broadcast) but
+     * synchronous through the test fake; either way the session only
+     * starts in the check's callback, once, and only while the start
+     * is still wanted — a Stop tap in between ([stopVoice]) clears
+     * the flag, so a late answer cannot open a session the user
+     * already cancelled.
+     */
+    private var voiceStartPending = false
 
     /** Sprint 3-4 — true while a brain-dump session is open. The mic
      *  button shows Stop while this is true even between utterances
@@ -1126,15 +1160,52 @@ class ChatViewModel @Inject constructor(
      * today; the S3-7 toggle passes "bn-BD"). A second tap while a
      * session is open is a no-op — the mic button calls [stopVoice]
      * to end it.
+     *
+     * A10 — before the session starts, the recognizer is asked
+     * whether it supports [languageCode] ([VoiceInput.checkLanguageSupported]).
+     * Supported (or unknown — the check never answered) starts in
+     * the requested language; unsupported starts in en-US instead
+     * (the mic never dies on a missing language pack) and posts a
+     * one-line note saying so, in the requested language. The check
+     * is async in production, so the session opens in its callback;
+     * [voiceStartPending] guards the window (a Stop tap cancels it).
      */
     fun startVoice(languageCode: String = "en-US") {
-        if (_isBrainDumpActive.value) return
-        brainDumpSession.start()
-        brainDumpLanguageCode = languageCode
-        _isBrainDumpActive.value = true
-        _brainDumpTranscript.value = ""
-        listenOnce(languageCode)
+        if (_isBrainDumpActive.value || voiceStartPending) return
+        voiceStartPending = true
+        voiceInput.checkLanguageSupported(languageCode) { supported ->
+            if (!voiceStartPending) return@checkLanguageSupported
+            voiceStartPending = false
+            if (_isBrainDumpActive.value) return@checkLanguageSupported
+            val effectiveCode =
+                if (supported == false) ChatVoiceLanguage.ENGLISH.code else languageCode
+            if (supported == false) {
+                viewModelScope.launch {
+                    postAssistantMessage(voiceLanguageFallbackNote(languageCode))
+                }
+            }
+            brainDumpSession.start()
+            brainDumpLanguageCode = effectiveCode
+            _isBrainDumpActive.value = true
+            _brainDumpTranscript.value = ""
+            listenOnce(effectiveCode)
+        }
     }
+
+    /**
+     * A10 — the one-line note when the phone has no voice data for
+     * the requested language and the session falls back to English.
+     * In the requested language, so a Bengali user reads it in
+     * Bengali. The generic "কিছু শুনতে পাইনি" wording is untouched
+     * (a separate banked item) — this note is only about the
+     * missing language pack.
+     */
+    private fun voiceLanguageFallbackNote(requestedCode: String): String =
+        if (requestedCode == ChatVoiceLanguage.BENGALI.code) {
+            "এই ফোনে বাংলা ভয়েস ডেটা নেই — ইংরেজিতে শুনছি।"
+        } else {
+            "This phone has no Bengali voice data — listening in English."
+        }
 
     /** One recognizer start inside the open dump session. The
      *  callbacks below restart it after every utterance (the loop)
@@ -1182,6 +1253,10 @@ class ChatViewModel @Inject constructor(
      * recognizer (defensive; the mic always starts a session now).
      */
     fun stopVoice() {
+        // A10 — a Stop tap also cancels a voice start still waiting
+        // on the language check, so its late answer cannot open a
+        // session after the user already stopped.
+        voiceStartPending = false
         if (!_isBrainDumpActive.value) {
             voiceInput.stopListening()
             return

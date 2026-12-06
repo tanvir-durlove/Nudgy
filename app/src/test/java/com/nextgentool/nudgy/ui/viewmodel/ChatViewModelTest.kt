@@ -116,6 +116,21 @@ class ChatViewModelTest {
         private var onResult: ((String) -> Unit)? = null
         private var onError: ((VoiceInputError) -> Unit)? = null
 
+        // A10 — the canned answer to the language-availability check:
+        // a set of supported codes (exact match), or null to mean the
+        // broadcast never answered — the ViewModel must fail OPEN and
+        // listen in the requested language. The callback fires
+        // synchronously, so startVoice stays synchronous in tests.
+        var supportedLanguages: Set<String>? = null
+        var languageCheckCalls = 0
+        var lastCheckedLanguageCode: String? = null
+
+        override fun checkLanguageSupported(languageCode: String, onResult: (Boolean?) -> Unit) {
+            languageCheckCalls++
+            lastCheckedLanguageCode = languageCode
+            onResult(supportedLanguages?.contains(languageCode))
+        }
+
         override fun startListening(
             languageCode: String,
             onResult: (String) -> Unit,
@@ -306,7 +321,10 @@ class ChatViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun newViewModel(fakeAuth: GroupAuth? = null) = ChatViewModel(
+    private fun newViewModel(
+        fakeAuth: GroupAuth? = null,
+        settingsPreferences: SettingsPreferences? = SettingsPreferences.from(context)
+    ) = ChatViewModel(
         chatRepository, preFilter, taskRepository, calendarRepository,
         fakeVoice, fakeSound,
         LlmFallbackHandler(
@@ -322,7 +340,7 @@ class ChatViewModelTest {
         fakeRewarded,
         PlanDayUseCase(),
         fakeAuth,
-        SettingsPreferences.from(context)
+        settingsPreferences
     ).also { viewModelStore.put("chat", it) }
 
     private fun setByokKey() {
@@ -2349,6 +2367,172 @@ class ChatViewModelTest {
             // Local parse only, no LLM turn spent.
             assertEquals(0, freeTurnsUsed())
             assertEquals(0, recordingGemini.restCalls)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    // ---- A10 — voice language persists, defaults from the app
+    // language, and falls back when bn-BD data is missing ----
+
+    @Test
+    fun `voice language persists across ViewModel recreation`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val first = newViewModel()
+            first.toggleVoiceLanguage()
+            assertEquals(ChatVoiceLanguage.BENGALI, first.voiceLanguage.value)
+            // A new ViewModel on the same store reads the stored
+            // choice back — before A10 it always came back ENGLISH.
+            val second = newViewModel()
+            assertEquals(ChatVoiceLanguage.BENGALI, second.voiceLanguage.value)
+            assertEquals("bn-BD", second.voiceLanguage.value.code)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `voice language defaults from the app language when nothing is stored`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            SettingsPreferences.from(context).setLanguage(SettingsPreferences.LANGUAGE_BENGALI)
+            val viewModel = newViewModel()
+            assertEquals(ChatVoiceLanguage.BENGALI, viewModel.voiceLanguage.value)
+            assertEquals("bn-BD", viewModel.voiceLanguage.value.code)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `voice language defaults to English when the app language is English and nothing is stored`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            SettingsPreferences.from(context).setLanguage(SettingsPreferences.LANGUAGE_ENGLISH)
+            val viewModel = newViewModel()
+            assertEquals(ChatVoiceLanguage.ENGLISH, viewModel.voiceLanguage.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `stored voice choice wins over the app language`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val store = SettingsPreferences.from(context)
+            store.setLanguage(SettingsPreferences.LANGUAGE_ENGLISH)
+            store.setVoiceLanguage("bn-BD")
+            val viewModel = newViewModel()
+            // An explicit toggle choice beats the app language.
+            assertEquals(ChatVoiceLanguage.BENGALI, viewModel.voiceLanguage.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `toggle writes the stored voice choice`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            viewModel.toggleVoiceLanguage()
+            assertEquals(
+                "bn-BD",
+                context.getSharedPreferences("nudgy_settings", Context.MODE_PRIVATE)
+                    .getString("voice_language", null)
+            )
+            assertEquals("bn-BD", SettingsPreferences.from(context).voiceLanguageCode.value)
+            viewModel.toggleVoiceLanguage()
+            assertEquals(
+                "en-US",
+                context.getSharedPreferences("nudgy_settings", Context.MODE_PRIVATE)
+                    .getString("voice_language", null)
+            )
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `voice language defaults to English when preferences are absent`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel(settingsPreferences = null)
+            assertEquals(ChatVoiceLanguage.ENGLISH, viewModel.voiceLanguage.value)
+            // The toggle still flips in memory without a store.
+            viewModel.toggleVoiceLanguage()
+            assertEquals(ChatVoiceLanguage.BENGALI, viewModel.voiceLanguage.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `bengali available keeps bn-BD listening`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            fakeVoice.supportedLanguages = setOf("bn-BD", "en-US")
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.toggleVoiceLanguage()
+            viewModel.startVoice(viewModel.voiceLanguage.value.code)
+            assertEquals(1, fakeVoice.languageCheckCalls)
+            assertEquals("bn-BD", fakeVoice.lastCheckedLanguageCode)
+            assertEquals("bn-BD", fakeVoice.lastLanguageCode)
+            assertTrue(viewModel.isBrainDumpActive.value)
+            // No fallback note was posted.
+            testScheduler.advanceUntilIdle()
+            assertEquals(1, viewModel.messages.value.size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `bengali missing falls back to en-US and posts the fallback note`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            fakeVoice.supportedLanguages = setOf("en-US")
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.toggleVoiceLanguage()
+            viewModel.startVoice(viewModel.voiceLanguage.value.code)
+            // The mic does not die on the missing language pack — it
+            // listens in English instead.
+            assertEquals("en-US", fakeVoice.lastLanguageCode)
+            assertTrue(viewModel.isBrainDumpActive.value)
+            val messages = viewModel.messages.first { it.size == 2 }
+            assertTrue(messages[1].text.contains("বাংলা ভয়েস ডেটা নেই"))
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `availability check failing open keeps listening in the toggle language`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            val viewModel = newViewModel()
+            // Null means the check never answered — fail open.
+            fakeVoice.supportedLanguages = null
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            viewModel.toggleVoiceLanguage()
+            viewModel.startVoice(viewModel.voiceLanguage.value.code)
+            assertEquals("bn-BD", fakeVoice.lastLanguageCode)
+            assertTrue(viewModel.isBrainDumpActive.value)
+            testScheduler.advanceUntilIdle()
+            assertEquals(1, viewModel.messages.value.size)
         } finally {
             resetMainAfterDrain()
         }

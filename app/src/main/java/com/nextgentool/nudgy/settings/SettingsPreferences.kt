@@ -55,6 +55,20 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
     /** "en" default; "bn" when S6-2 wires the Bengali setting. */
     val language: StateFlow<String> = _language.asStateFlow()
 
+    private val _voiceLanguageCode = MutableStateFlow(
+        prefs.getString(KEY_VOICE_LANGUAGE, null)
+    )
+
+    /**
+     * A10 — the voice toggle's stored choice ("en-US" / "bn-BD"), or
+     * null until the user flips the toggle once. The ChatViewModel
+     * reads it at construction: a stored choice wins; with nothing
+     * stored the app language decides the default (Bengali UI ->
+     * Bengali voice). The store itself does not default it — a null
+     * here must stay distinguishable from an explicit choice.
+     */
+    val voiceLanguageCode: StateFlow<String?> = _voiceLanguageCode.asStateFlow()
+
     private val _hasSeenOnboarding = MutableStateFlow(
         prefs.getBoolean(KEY_HAS_SEEN_ONBOARDING, false)
     )
@@ -175,6 +189,12 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         prefs.edit().putString(KEY_LANGUAGE, code).apply()
     }
 
+    fun setVoiceLanguage(code: String) {
+        if (code == _voiceLanguageCode.value) return
+        _voiceLanguageCode.value = code
+        prefs.edit().putString(KEY_VOICE_LANGUAGE, code).apply()
+    }
+
     fun setHasSeenOnboarding(seen: Boolean) {
         if (seen == _hasSeenOnboarding.value) return
         _hasSeenOnboarding.value = seen
@@ -191,6 +211,7 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         const val PREFS_NAME = "nudgy_settings"
         const val KEY_THEME_MODE = "theme_mode"
         const val KEY_LANGUAGE = "language"
+        const val KEY_VOICE_LANGUAGE = "voice_language"
         const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
         const val KEY_HAS_SEEN_CHAT_TIP = "has_seen_chat_tip"
         const val KEY_MORNING_BRIEF = "morning_brief_enabled"
