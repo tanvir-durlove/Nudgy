@@ -32,6 +32,48 @@ interface CalendarEventSync {
 
     /** Awaited delete of one event doc; true only when the delete completed. */
     suspend fun deleteEventAwaited(userId: String, eventId: String): Boolean
+
+    /**
+     * D2 — awaited write of one event tombstone
+     * (`users/{uid}/eventTombstones/{tombstoneId}`, where the id is the
+     * deleted event's document id). True only when the write completed.
+     * A tombstone means "this occurrence was deliberately deleted — a
+     * later import must not resurrect it" (Google sync lag can
+     * otherwise re-upload a doc another device just deleted).
+     */
+    suspend fun writeTombstoneAwaited(userId: String, tombstoneId: String, startEpochMillis: Long): Boolean
+
+    /** D2 — awaited list of tombstones: document id → occurrence start. */
+    suspend fun listTombstonesAwaited(userId: String): Map<String, Long>
+
+    /** D2 — awaited delete of one tombstone (pruning); true on success. */
+    suspend fun deleteTombstoneAwaited(userId: String, tombstoneId: String): Boolean
+}
+
+/**
+ * D2 — the Firestore payload for one event, extracted so unit tests
+ * can prove what goes to the cloud without a Firebase client.
+ *
+ * The device-specific provider row id (`googleCalendarEventId`) is
+ * deliberately NOT in the payload: it is a per-device row id, and a
+ * foreign id in a cloud doc is what let another device trust it as
+ * its own provider key. The doc id (event.id) carries the
+ * cross-device identity now (stable-key scheme).
+ */
+internal fun buildEventPayload(event: CalendarEventEntity): Map<String, Any> {
+    val payload = hashMapOf<String, Any>(
+        "id" to event.id,
+        "userId" to event.userId,
+        "title" to event.title,
+        "startEpochMillis" to event.startEpochMillis,
+        "endEpochMillis" to event.endEpochMillis,
+        "eventType" to event.eventType,
+        "isAllDay" to event.isAllDay,
+        "updatedAt" to FieldValue.serverTimestamp()
+    )
+    if (event.locationOrLink != null) payload["locationOrLink"] = event.locationOrLink
+    payload["isFromGoogleCalendar"] = event.isFromGoogleCalendar
+    return payload
 }
 
 class RealCalendarEventSync(
@@ -54,24 +96,11 @@ class RealCalendarEventSync(
         return try {
             val dbId = context.getString(R.string.firestore_database_id)
             val firestore = FirebaseFirestore.getInstance(dbId)
-            val payload = hashMapOf<String, Any>(
-                "id" to event.id,
-                "userId" to event.userId,
-                "title" to event.title,
-                "startEpochMillis" to event.startEpochMillis,
-                "endEpochMillis" to event.endEpochMillis,
-                "eventType" to event.eventType,
-                "isAllDay" to event.isAllDay,
-                "updatedAt" to FieldValue.serverTimestamp()
-            )
-            if (event.locationOrLink != null) payload["locationOrLink"] = event.locationOrLink
-            event.googleCalendarEventId?.let { payload["googleCalendarEventId"] = it }
-            payload["isFromGoogleCalendar"] = event.isFromGoogleCalendar
             firestore.collection("users")
                 .document(userId)
                 .collection("events")
                 .document(event.id)
-                .set(payload, SetOptions.merge())
+                .set(buildEventPayload(event), SetOptions.merge())
                 .await()
             true
         } catch (e: Exception) {
@@ -94,6 +123,67 @@ class RealCalendarEventSync(
             true
         } catch (e: Exception) {
             Log.w(TAG, "Delete event from Firestore failed: ${e.message}")
+            false
+        }
+    }
+
+    override suspend fun writeTombstoneAwaited(userId: String, tombstoneId: String, startEpochMillis: Long): Boolean {
+        if (userId == com.nextgentool.nudgy.auth.AuthManager.GUEST_USER_ID) return true
+        return try {
+            val dbId = context.getString(R.string.firestore_database_id)
+            val firestore = FirebaseFirestore.getInstance(dbId)
+            firestore.collection("users")
+                .document(userId)
+                .collection("eventTombstones")
+                .document(tombstoneId)
+                .set(
+                    mapOf(
+                        "startEpochMillis" to startEpochMillis,
+                        "deletedAt" to FieldValue.serverTimestamp()
+                    ),
+                    SetOptions.merge()
+                )
+                .await()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Write event tombstone failed: ${e.message}")
+            false
+        }
+    }
+
+    override suspend fun listTombstonesAwaited(userId: String): Map<String, Long> {
+        if (userId == com.nextgentool.nudgy.auth.AuthManager.GUEST_USER_ID) return emptyMap()
+        return try {
+            val dbId = context.getString(R.string.firestore_database_id)
+            val firestore = FirebaseFirestore.getInstance(dbId)
+            val snapshot = firestore.collection("users")
+                .document(userId)
+                .collection("eventTombstones")
+                .get()
+                .await()
+            // A tombstone without a start can never be pruned by the
+            // sync-window rule — keep it rather than drop it.
+            snapshot.documents.associate { it.id to (it.getLong("startEpochMillis") ?: Long.MAX_VALUE) }
+        } catch (e: Exception) {
+            Log.w(TAG, "List event tombstones failed: ${e.message}")
+            emptyMap()
+        }
+    }
+
+    override suspend fun deleteTombstoneAwaited(userId: String, tombstoneId: String): Boolean {
+        if (userId == com.nextgentool.nudgy.auth.AuthManager.GUEST_USER_ID) return true
+        return try {
+            val dbId = context.getString(R.string.firestore_database_id)
+            val firestore = FirebaseFirestore.getInstance(dbId)
+            firestore.collection("users")
+                .document(userId)
+                .collection("eventTombstones")
+                .document(tombstoneId)
+                .delete()
+                .await()
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "Delete event tombstone failed: ${e.message}")
             false
         }
     }

@@ -434,6 +434,18 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
     }
 }
 
+val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // D2: one nullable column, no backfill — pre-D2 rows get NULL
+        // and the next Google sync heals them (matches by the old
+        // provider row id, attaches the stable key, renames the row id
+        // to the stable-key scheme). The column MUST match
+        // CalendarEventEntity.googleEventUid exactly (TEXT, nullable) —
+        // Room validates the migrated schema against the entities on open.
+        db.execSQL("ALTER TABLE `calendar_events` ADD COLUMN `googleEventUid` TEXT")
+    }
+}
+
 @Database(
     entities = [
         TaskEntity::class,
@@ -457,7 +469,7 @@ val MIGRATION_15_16 = object : Migration(15, 16) {
         SharedListCommentEntity::class,
         PlanDayEntity::class
     ],
-    version = 16,
+    version = 17,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -495,7 +507,7 @@ abstract class NudgyDatabase : RoomDatabase() {
                     NudgyDatabase::class.java,
                     "nudgy_local_db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
                     // Public-launch policy (revisited from the pre-launch
                     // note): destructive fallback is RETIRED from v5.
                     // Every distributed install is v4 (1.0.2 was the first
