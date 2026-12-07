@@ -2755,19 +2755,38 @@ class ChatViewModelTest {
 
     // ---- A12 — unfinished Q&A resets on account change (2026-12-06) ----
 
-    /** Starts the ViewModel signed in as [userId] ("Ayesha") while the
-     *  stored fallback is guest, so a later auth emission of null (or
-     *  another user) is a real uid flip. Mirrors the flip test above:
-     *  prefs hold GUEST before construction, the fake auth already
-     *  emits the signed-in user. */
-    private fun signedInFakeAuth() = FlipGroupAuth().also {
-        it.userStateFlow.value =
+    /** Starts the ViewModel as guest (the proven flip-test pattern)
+     *  and flips it to the signed-in user [userId] ("Ayesha"). The
+     *  ViewModel is deliberately NOT created with the auth already
+     *  emitting the signed-in user: then the collector AND the init
+     *  welcome-seed would both seed a welcome for that user and the
+     *  messages list would hold two welcomes, so the exact-size
+     *  waits below would resolve early or never (CI round 1: 6 of
+     *  these 7 tests failed exactly that way). Starting guest seeds
+     *  exactly one welcome per user. */
+    private suspend fun startAsSignedInUser(fakeAuth: FlipGroupAuth): ChatViewModel {
+        val viewModel = newViewModel(fakeAuth)
+        viewModel.messages.first { it.size == 1 } // guest welcome
+        fakeAuth.userStateFlow.value =
             NudgyUser(uid = userId, displayName = "Ayesha", email = "ayesha@example.com")
+        viewModel.user.first { it.uid == userId && !it.isGuest }
+        return viewModel
     }
 
     private fun startAsGuest() {
         context.getSharedPreferences("nudgy_auth_prefs", Context.MODE_PRIVATE)
             .edit().putString("active_user_id", AuthManager.GUEST_USER_ID).apply()
+    }
+
+    /** Waits for the new user's reply to a just-sent message. The
+     *  wait is content-based (the sent text as a user message, in a
+     *  3-message list): after a flip the messages flow may still show
+     *  the old user's 3-message list, so a bare size wait would
+     *  resolve on the stale list before the new user's reply lands. */
+    private suspend fun waitForReply(viewModel: ChatViewModel, sentText: String) {
+        viewModel.messages.first { list ->
+            list.size == 3 && list.any { it.senderIsUser && it.text == sentText }
+        }
     }
 
     @Test
@@ -2777,10 +2796,8 @@ class ChatViewModelTest {
         try {
             startAsGuest()
             seedTask("Meeting with Rafi", at(1, 12))
-            val fakeAuth = signedInFakeAuth()
-            val viewModel = newViewModel(fakeAuth)
-            viewModel.user.first { it.uid == userId && !it.isGuest }
-            viewModel.messages.first { it.size == 1 } // A's welcome seeded
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
             viewModel.sendMessage("cancel meeting with Rafi")
             viewModel.messages.first { it.size == 3 }
             assertTrue(preFilter.hasPendingClarification())
@@ -2792,7 +2809,7 @@ class ChatViewModelTest {
             // The guest's "হ্যাঁ" is an ordinary message now: A's task
             // survives and no cancel-success reply appears.
             viewModel.sendMessage("হ্যাঁ")
-            viewModel.messages.first { it.size == 3 }
+            waitForReply(viewModel, "হ্যাঁ")
             val remaining = taskRepository.getAllTasksOnce(userId)
             assertEquals(1, remaining.size)
             assertEquals("Meeting with Rafi", remaining.single().title)
@@ -2815,10 +2832,8 @@ class ChatViewModelTest {
                 userId = otherUserId, title = "Old report B", dueEpochMillis = at(0, 12)
             )
             taskRepository.toggleTaskCompletion(doneB)
-            val fakeAuth = signedInFakeAuth()
-            val viewModel = newViewModel(fakeAuth)
-            viewModel.user.first { it.uid == userId && !it.isGuest }
-            viewModel.messages.first { it.size == 1 } // A's welcome seeded
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
             viewModel.sendMessage("delete completed")
             viewModel.messages.first { it.size == 3 }
             assertTrue(preFilter.hasPendingClarification())
@@ -2831,7 +2846,7 @@ class ChatViewModelTest {
             // B's "হ্যাঁ" is an ordinary message: B's own completed
             // tasks survive — and so do A's.
             viewModel.sendMessage("হ্যাঁ")
-            viewModel.messages.first { it.size == 3 }
+            waitForReply(viewModel, "হ্যাঁ")
             val remainingB = taskRepository.getAllTasksOnce(otherUserId)
             assertEquals(1, remainingB.size)
             assertTrue(remainingB.single().isCompleted)
@@ -2850,10 +2865,8 @@ class ChatViewModelTest {
         try {
             startAsGuest()
             val otherUserId = "test-user-2"
-            val fakeAuth = signedInFakeAuth()
-            val viewModel = newViewModel(fakeAuth)
-            viewModel.user.first { it.uid == userId && !it.isGuest }
-            viewModel.messages.first { it.size == 1 } // A's welcome seeded
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
             viewModel.sendMessage("call mom at 5")
             viewModel.messages.first { it.size == 3 }
             assertTrue(preFilter.hasPendingClarification())
@@ -2864,7 +2877,7 @@ class ChatViewModelTest {
             assertFalse(preFilter.hasPendingClarification())
             // B's "pm" must not build a draft from A's title.
             viewModel.sendMessage("pm")
-            viewModel.messages.first { it.size == 3 }
+            waitForReply(viewModel, "pm")
             assertNull(viewModel.pendingDraft.value)
             assertTrue(taskRepository.getAllTasksOnce(otherUserId).isEmpty())
         } finally {
@@ -2878,10 +2891,8 @@ class ChatViewModelTest {
         Dispatchers.setMain(testDispatcher)
         try {
             startAsGuest()
-            val fakeAuth = signedInFakeAuth()
-            val viewModel = newViewModel(fakeAuth)
-            viewModel.user.first { it.uid == userId && !it.isGuest }
-            viewModel.messages.first { it.size == 1 } // A's welcome seeded
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
             viewModel.sendMessage("call tasnim at 5pm")
             viewModel.messages.first { it.size == 3 }
             assertNotNull(viewModel.pendingDraft.value)
@@ -2902,9 +2913,8 @@ class ChatViewModelTest {
         Dispatchers.setMain(testDispatcher)
         try {
             startAsGuest()
-            val fakeAuth = signedInFakeAuth()
-            val viewModel = newViewModel(fakeAuth)
-            viewModel.user.first { it.uid == userId && !it.isGuest }
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
             typedMultiSend(viewModel, "Call Tasnim, Call Mom, Call Rahul")
             assertEquals(3, viewModel.pendingBrainDumpDrafts.value.size)
             assertTrue(viewModel.pendingBrainDumpIsTypedSplit.value)
@@ -2925,15 +2935,13 @@ class ChatViewModelTest {
         Dispatchers.setMain(testDispatcher)
         try {
             startAsGuest()
-            val fakeAuth = signedInFakeAuth()
-            val viewModel = newViewModel(fakeAuth)
-            viewModel.user.first { it.uid == userId && !it.isGuest }
             seedTask("Overdue report", at(-1, 18))
             seedTask("Morning email", at(0, 9))
             seedTask("Urgent fix", at(0, 15), priority = Priority.HIGH)
             seedTask("Routine review", at(0, 15))
             seedTask("Read article", TaskRepository.NO_DUE_DATE, priority = Priority.LOW)
-            viewModel.messages.first { it.size == 1 } // A's welcome seeded
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
             viewModel.sendMessage("what should I do first?")
             viewModel.messages.first { it.size == 3 }
             assertNotNull(viewModel.pendingPriorityOrder.value)
