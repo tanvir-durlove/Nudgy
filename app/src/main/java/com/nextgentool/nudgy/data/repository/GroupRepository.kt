@@ -1035,7 +1035,11 @@ class GroupRepository(
         withContext(Dispatchers.IO) {
             try {
                 val fresh = remote.getMemberFields(groupId).map { (docId, fields) ->
-                    memberFromDoc(fields["uid"] as? String ?: docId, fields)
+                    // S5: trust the doc id, never the uid field — a forged
+                    // field uid (another member's) must not create a row
+                    // under that uid. The rules now pin data.uid to the
+                    // writer too; this is the read-side half.
+                    memberFromDoc(docId, fields)
                 }.sortedBy { it.displayName.lowercase() }
                 groupMemberDao.replaceMembers(
                     groupId,

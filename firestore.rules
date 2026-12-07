@@ -145,20 +145,42 @@ service cloud.firestore {
       // the payload; a write without a matching code is denied, so the
       // code can no longer be bypassed by writing the member doc
       // directly. A missing code doc (wrong code) denies via the get().
+      // S5: the member doc's data fields are validated too. The doc-path
+      // uid alone is not enough: the app reads the uid FIELD
+      // (GroupRepository.refreshGroupMembers), so a forged field uid
+      // (another member's — e.g. the creator's) would put a second row
+      // under that uid in the member list and hijack name attribution
+      // (first-match uid->name lookups). The field uid must equal the
+      // writer's own uid, the field set is closed, and displayName must
+      // be a non-empty string of at most 200 chars. displayName is NOT
+      // matched against request.auth.token.name: the app writes the
+      // email local-part when Firebase displayName is null, and a
+      // Profile Edit can leave the client's token stale — either would
+      // deny legitimate joins / fan-out.
       allow create: if request.auth != null && uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'displayName', 'code', 'joinedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 200
         && 'code' in request.resource.data
         && request.resource.data.code is string
-        && get(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid;
+        && get(/databases/$(database)/documents/groupCodes/$(request.resource.data.code)).data.groupId == gid
+        && request.resource.data.joinedAt is timestamp;
       allow delete: if request.auth != null && (uid == request.auth.uid ||
         get(/databases/$(database)/documents/groups/$(gid)).data.creatorUid == request.auth.uid);
       // Step 2-2 (Profile Edit): a member may update ONLY their own
       // displayName — no other member-doc field may change, and nobody
       // may update another member's doc. The displayName must stay a
-      // string; the app rejects a blank name before writing.
+      // string; the app rejects a blank name before writing. S5: the
+      // same non-empty / <= 200 limit as on create, so a blank or
+      // multi-KB name cannot be written directly either.
       allow update: if request.auth != null && uid == request.auth.uid
         && request.resource.data.diff(resource.data)
           .affectedKeys().hasOnly(['displayName'])
-        && request.resource.data.displayName is string;
+        && request.resource.data.displayName is string
+        && request.resource.data.displayName.size() > 0
+        && request.resource.data.displayName.size() <= 200;
     }
 
     match /groups/{gid}/items/{itemId} {
