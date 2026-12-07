@@ -1942,4 +1942,83 @@ class ClientIntentPreFilterTest {
         val draft = (result as PreFilterResult.PendingDraft).draft
         assertEquals(com.nextgentool.nudgy.data.model.TaskCategory.STUDY, draft.category)
     }
+
+    // ---- A12 — 24-hour expiry on a pending clarification (2026-12-06) ----
+
+    /** Seats the stored pending with a forged age (via the test seam)
+     *  so the expiry check is testable without waiting. Fails the test
+     *  if no pending is stored — every expiry test stores one first. */
+    private fun ageStoredPending(hoursAgo: Long) {
+        val stored = preFilter.pendingClarificationForTest()
+        assertNotNull(stored)
+        preFilter.setPendingClarificationForTest(
+            stored!!.copy(createdAtEpochMillis = System.currentTimeMillis() - hoursAgo * 60 * 60 * 1000L)
+        )
+    }
+
+    @Test
+    fun `expiredPending_isNotAnswered`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val asked = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue(preFilter.hasPendingClarification())
+        // 25 hours old: past the 24-hour expiry.
+        ageStoredPending(25)
+        val answered = preFilter.tryHandle("test-user", "yes", emptyList(), emptyList())
+        // The stale question is never answered: the task survives, the
+        // pending is gone, and "yes" is processed as a fresh message.
+        assertFalse(preFilter.hasPendingClarification())
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Meeting with Rafi", remaining.single().title)
+        if (answered is PreFilterResult.Handled) {
+            assertFalse(answered.responseText.contains("Cancelled \"Meeting with Rafi\""))
+        }
+    }
+
+    @Test
+    fun `freshPending_isStillAnswered`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val asked = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        // 1 hour old: well inside the 24-hour expiry — the question
+        // still answers exactly as before.
+        ageStoredPending(1)
+        val deleted = preFilter.tryHandle("test-user", "yes", emptyList(), emptyList())
+        assertTrue(deleted is PreFilterResult.Handled)
+        assertTrue((deleted as PreFilterResult.Handled).responseText.contains("Cancelled \"Meeting with Rafi\""))
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `expiredAmPm_isNotAnswered`() = runTest {
+        val asked = preFilter.tryHandle("test-user", "call mom at 5", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue(preFilter.hasPendingClarification())
+        // 25 hours old: the AM/PM answer must not build a draft from
+        // the stale title — "5 PM" is processed as a fresh message.
+        ageStoredPending(25)
+        val answered = preFilter.tryHandle("test-user", "5 PM", emptyList(), emptyList())
+        assertFalse(preFilter.hasPendingClarification())
+        if (answered is PreFilterResult.PendingDraft) {
+            assertFalse(answered.draft.title.contains("call mom", ignoreCase = true))
+        }
+        assertTrue(tasks.getAllTasksOnce("test-user").isEmpty())
+    }
+
+    @Test
+    fun `resetPendingState_clearsTheQuestion`() = runTest {
+        seedTask("Meeting with Rafi", dueInDays = 1)
+        val asked = preFilter.tryHandle("test-user", "cancel meeting with Rafi", emptyList(), emptyList())
+        assertTrue(asked is PreFilterResult.Handled)
+        assertTrue(preFilter.hasPendingClarification())
+        // The reset entry the ChatViewModel calls on a uid flip.
+        preFilter.clearPendingClarification()
+        assertFalse(preFilter.hasPendingClarification())
+        // "yes" afterwards is an ordinary message: nothing is deleted.
+        preFilter.tryHandle("test-user", "yes", emptyList(), emptyList())
+        val remaining = tasks.getAllTasksOnce("test-user")
+        assertEquals(1, remaining.size)
+        assertEquals("Meeting with Rafi", remaining.single().title)
+    }
 }
