@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.SemanticsActions
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -400,6 +401,56 @@ class CalendarScreenTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("calendar_month_grid").assertExists()
         composeRule.onNodeWithTag("calendar_week_strip").assertDoesNotExist()
+    }
+
+    /**
+     * The Sunday-wrap bug (device report 2026-12-06): the strip's 7
+     * day columns had intrinsic width in a SpaceBetween Row between
+     * two 48dp chevrons — on a 360dp screen they needed ~287dp for
+     * ~228dp, so the last column (Sunday) soft-wrapped both its
+     * texts ("Sun" → "Su/n", "22" → "2/2"). The fix gives every
+     * column weight(1f) and single-line texts. assertExists cannot
+     * catch this — soft-wrap leaves the semantics text unchanged —
+     * only the layout result's lineCount can.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h1000dp")
+    fun `week strip day headers render on one line`() {
+        composeRule.setContent { CalendarScreen(events = emptyList()) }
+        composeRule.onNodeWithTag("calendar_view_week").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("calendar_week_strip").assertExists()
+
+        // The strip shows this week, Monday first — computed from
+        // today, never hardcoded (weekday-proof).
+        val monday = startOfWeekMillis(System.currentTimeMillis())
+        val dayFormat = SimpleDateFormat("EEE", Locale.getDefault())
+        val dayNames = (0 until 7).map { offset ->
+            dayFormat.format(Date(monday + offset * 24 * 60 * 60_000L))
+        }
+        val dayNumbers = (0 until 7).map { offset ->
+            val cal = Calendar.getInstance().apply {
+                timeInMillis = monday + offset * 24 * 60 * 60_000L
+            }
+            "${cal.get(Calendar.DAY_OF_MONTH)}"
+        }
+        // The Texts live inside clickable Columns, so read them from
+        // the unmerged tree (the TodayScreenS7Test textColor pattern).
+        (dayNames + dayNumbers).forEach { text ->
+            val results = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(text, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+                    it(results)
+                }
+            assertTrue(
+                "expected '$text' to exist on the strip",
+                results.isNotEmpty()
+            )
+            assertTrue(
+                "expected '$text' on one line, got ${results.map { it.lineCount }}",
+                results.all { it.lineCount == 1 }
+            )
+        }
     }
 
     @Test

@@ -810,6 +810,7 @@ fun CalendarScreen(
 
                         Column(
                             modifier = Modifier
+                                .weight(1f)
                                 .clip(MaterialTheme.shapes.large)
                                 .background(if (isSelected) MaterialTheme.colorScheme.inverseSurface else Color.Transparent)
                                 .clickable {
@@ -819,11 +820,14 @@ fun CalendarScreen(
                                     linkHighlight = null
                                     onSelectDay(day.epochMillis)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 12.dp),
+                                .padding(horizontal = 4.dp, vertical = 12.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
                                 text = day.dayOfWeek,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 12.sp,
                                     color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.8f) else NudgyMuted
@@ -832,6 +836,8 @@ fun CalendarScreen(
                             Spacer(modifier = Modifier.height(6.dp))
                             Text(
                                 text = "${day.dayOfMonth}",
+                                maxLines = 1,
+                                softWrap = false,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal
