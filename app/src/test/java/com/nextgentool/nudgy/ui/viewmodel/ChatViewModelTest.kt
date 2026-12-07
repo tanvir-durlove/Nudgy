@@ -2752,4 +2752,234 @@ class ChatViewModelTest {
             resetMainAfterDrain()
         }
     }
+
+    // ---- A12 — unfinished Q&A resets on account change (2026-12-06) ----
+
+    /** Starts the ViewModel as guest (the proven flip-test pattern)
+     *  and flips it to the signed-in user [userId] ("Ayesha"). The
+     *  ViewModel is deliberately NOT created with the auth already
+     *  emitting the signed-in user: then the collector AND the init
+     *  welcome-seed would both seed a welcome for that user and the
+     *  messages list would hold two welcomes, so the exact-size
+     *  waits below would resolve early or never (CI round 1: 6 of
+     *  these 7 tests failed exactly that way). Starting guest seeds
+     *  exactly one welcome per user. */
+    private suspend fun startAsSignedInUser(fakeAuth: FlipGroupAuth): ChatViewModel {
+        val viewModel = newViewModel(fakeAuth)
+        viewModel.messages.first { it.size == 1 } // guest welcome
+        fakeAuth.userStateFlow.value =
+            NudgyUser(uid = userId, displayName = "Ayesha", email = "ayesha@example.com")
+        viewModel.user.first { it.uid == userId && !it.isGuest }
+        return viewModel
+    }
+
+    private fun startAsGuest() {
+        context.getSharedPreferences("nudgy_auth_prefs", Context.MODE_PRIVATE)
+            .edit().putString("active_user_id", AuthManager.GUEST_USER_ID).apply()
+    }
+
+    /** Waits for the new user's reply to a just-sent message. The
+     *  wait is content-based (the sent text as a user message, in a
+     *  3-message list): after a flip the messages flow may still show
+     *  the old user's 3-message list, so a bare size wait would
+     *  resolve on the stale list before the new user's reply lands. */
+    private suspend fun waitForReply(viewModel: ChatViewModel, sentText: String) {
+        viewModel.messages.first { list ->
+            list.size == 3 && list.any { it.senderIsUser && it.text == sentText }
+        }
+    }
+
+    @Test
+    fun `pendingCancel_doesNotSurviveSignOut`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            startAsGuest()
+            seedTask("Meeting with Rafi", at(1, 12))
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
+            viewModel.sendMessage("cancel meeting with Rafi")
+            viewModel.messages.first { it.size == 3 }
+            assertTrue(preFilter.hasPendingClarification())
+            viewModel.isThinking.first { !it }
+            // Sign out: the auth flow emits null, the fallback is guest.
+            fakeAuth.userStateFlow.value = null
+            viewModel.user.first { it.isGuest }
+            assertFalse(preFilter.hasPendingClarification())
+            // The guest's "হ্যাঁ" is an ordinary message now: A's task
+            // survives and no cancel-success reply appears.
+            viewModel.sendMessage("হ্যাঁ")
+            waitForReply(viewModel, "হ্যাঁ")
+            val remaining = taskRepository.getAllTasksOnce(userId)
+            assertEquals(1, remaining.size)
+            assertEquals("Meeting with Rafi", remaining.single().title)
+            assertTrue(viewModel.messages.value.none { it.text.contains("Cancelled") })
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `pendingClearCompleted_doesNotSurviveUserFlip`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            startAsGuest()
+            val otherUserId = "test-user-2"
+            val doneA = seedTask("Old report A", at(0, 12))
+            taskRepository.toggleTaskCompletion(doneA)
+            val doneB = taskRepository.createTask(
+                userId = otherUserId, title = "Old report B", dueEpochMillis = at(0, 12)
+            )
+            taskRepository.toggleTaskCompletion(doneB)
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
+            viewModel.sendMessage("delete completed")
+            viewModel.messages.first { it.size == 3 }
+            assertTrue(preFilter.hasPendingClarification())
+            viewModel.isThinking.first { !it }
+            // Flip to B: A's confirm question must die with the flip.
+            fakeAuth.userStateFlow.value =
+                NudgyUser(uid = otherUserId, displayName = "Bilal", email = "bilal@example.com")
+            viewModel.user.first { it.uid == otherUserId }
+            assertFalse(preFilter.hasPendingClarification())
+            // B's "হ্যাঁ" is an ordinary message: B's own completed
+            // tasks survive — and so do A's.
+            viewModel.sendMessage("হ্যাঁ")
+            waitForReply(viewModel, "হ্যাঁ")
+            val remainingB = taskRepository.getAllTasksOnce(otherUserId)
+            assertEquals(1, remainingB.size)
+            assertTrue(remainingB.single().isCompleted)
+            val remainingA = taskRepository.getAllTasksOnce(userId)
+            assertEquals(1, remainingA.size)
+            assertTrue(remainingA.single().isCompleted)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `pendingAmPm_doesNotSurviveUserFlip`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            startAsGuest()
+            val otherUserId = "test-user-2"
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
+            viewModel.sendMessage("call mom at 5")
+            viewModel.messages.first { it.size == 3 }
+            assertTrue(preFilter.hasPendingClarification())
+            viewModel.isThinking.first { !it }
+            fakeAuth.userStateFlow.value =
+                NudgyUser(uid = otherUserId, displayName = "Bilal", email = "bilal@example.com")
+            viewModel.user.first { it.uid == otherUserId }
+            assertFalse(preFilter.hasPendingClarification())
+            // B's "pm" must not build a draft from A's title.
+            viewModel.sendMessage("pm")
+            waitForReply(viewModel, "pm")
+            assertNull(viewModel.pendingDraft.value)
+            assertTrue(taskRepository.getAllTasksOnce(otherUserId).isEmpty())
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `pendingDraftCard_clearedOnFlip`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            startAsGuest()
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
+            viewModel.sendMessage("call tasnim at 5pm")
+            viewModel.messages.first { it.size == 3 }
+            assertNotNull(viewModel.pendingDraft.value)
+            assertNotNull(viewModel.pendingDraftMessageId.value)
+            viewModel.isThinking.first { !it }
+            fakeAuth.userStateFlow.value = null
+            viewModel.user.first { it.isGuest }
+            assertNull(viewModel.pendingDraft.value)
+            assertNull(viewModel.pendingDraftMessageId.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `pendingBrainDumpDrafts_clearedOnFlip`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            startAsGuest()
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
+            typedMultiSend(viewModel, "Call Tasnim, Call Mom, Call Rahul")
+            assertEquals(3, viewModel.pendingBrainDumpDrafts.value.size)
+            assertTrue(viewModel.pendingBrainDumpIsTypedSplit.value)
+            viewModel.isThinking.first { !it }
+            fakeAuth.userStateFlow.value = null
+            viewModel.user.first { it.isGuest }
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+            assertFalse(viewModel.pendingBrainDumpIsTypedSplit.value)
+            assertNull(viewModel.pendingBrainDumpMessageId.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `pendingPriorityOrder_clearedOnFlip`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            startAsGuest()
+            seedTask("Overdue report", at(-1, 18))
+            seedTask("Morning email", at(0, 9))
+            seedTask("Urgent fix", at(0, 15), priority = Priority.HIGH)
+            seedTask("Routine review", at(0, 15))
+            seedTask("Read article", TaskRepository.NO_DUE_DATE, priority = Priority.LOW)
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = startAsSignedInUser(fakeAuth)
+            viewModel.sendMessage("what should I do first?")
+            viewModel.messages.first { it.size == 3 }
+            assertNotNull(viewModel.pendingPriorityOrder.value)
+            viewModel.isThinking.first { !it }
+            fakeAuth.userStateFlow.value = null
+            viewModel.user.first { it.isGuest }
+            assertNull(viewModel.pendingPriorityOrder.value)
+            assertNull(viewModel.pendingPriorityMessageId.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `sameUserReLogin_keepsPending`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            startAsGuest()
+            val fakeAuth = FlipGroupAuth()
+            val viewModel = newViewModel(fakeAuth)
+            viewModel.messages.first { it.size == 1 } // guest welcome
+            viewModel.sendMessage("call mom at 5")
+            viewModel.messages.first { it.size == 3 }
+            assertTrue(preFilter.hasPendingClarification())
+            viewModel.isThinking.first { !it }
+            // The same uid re-emitted (guest auth re-emission): the
+            // collector's equality guard returns early, so the pending
+            // question survives — the reset runs only on a real flip.
+            fakeAuth.userStateFlow.value =
+                NudgyUser(uid = AuthManager.GUEST_USER_ID, displayName = "", email = "", isGuest = true)
+            testScheduler.advanceUntilIdle()
+            assertTrue(preFilter.hasPendingClarification())
+            viewModel.sendMessage("pm")
+            viewModel.messages.first { it.size == 5 }
+            assertNotNull(viewModel.pendingDraft.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
 }

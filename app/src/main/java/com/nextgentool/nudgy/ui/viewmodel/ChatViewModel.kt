@@ -481,6 +481,15 @@ class ChatViewModel @Inject constructor(
                     val newUser =
                         if (authUser == null || authUser.isGuest) fallbackUser else authUser
                     if (newUser == userFlow.value) return@collect
+                    // A12 — the previous user's unfinished Q&A must not
+                    // survive into the new user: clear the prefilter's
+                    // pending clarification and every pending draft /
+                    // plan / priority state BEFORE the new user takes
+                    // over, so the new user's first message can never
+                    // answer the old user's question. Chat history is
+                    // NOT touched — it is per-user Room and flips via
+                    // flatMapLatest on its own.
+                    resetPendingChatState()
                     userFlow.value = newUser
                     runCatching {
                         chatRepository.checkAndSeedWelcomeMessage(newUser.uid, "")
@@ -497,6 +506,32 @@ class ChatViewModel @Inject constructor(
         }
         // Sprint 3-4 — the rewarded entry starts from a fresh snapshot.
         refreshCapState()
+    }
+
+    /** A12 — clears every piece of unfinished Q&A state when the uid
+     *  changes (sign-out, sign-in, account delete → guest flip, in
+     *  either direction). The prefilter's pending clarification is the
+     *  dangerous one — a typed "হ্যাঁ" / "5 PM" would otherwise answer
+     *  the previous user's question — and the pending draft / plan /
+     *  priority states are the same Activity-scoped in-memory state.
+     *  Chat history is deliberately NOT cleared: it lives in per-user
+     *  Room and the old user gets it back on return. Mirrors the
+     *  clearing [sendMessage] does for a new message. Runs on the
+     *  userFlow collector (same viewModelScope as sendMessage), before
+     *  [userFlow] takes the new value, so no message of the new user
+     *  can be processed against the old pending state. */
+    private fun resetPendingChatState() {
+        preFilter.clearPendingClarification()
+        _pendingDraft.value = null
+        _pendingDraftMessageId.value = null
+        _pendingBrainDumpDrafts.value = emptyList()
+        _pendingBrainDumpMessageId.value = null
+        _pendingBrainDumpIsTypedSplit.value = false
+        _pendingPlanDrafts.value = emptyList()
+        _pendingPlanMessageId.value = null
+        _pendingPriorityOrder.value = null
+        _pendingPriorityIsBengali.value = false
+        _pendingPriorityMessageId.value = null
     }
 
     /** Sprint 3-4 — re-reads the cap counters (Remote Config limits).

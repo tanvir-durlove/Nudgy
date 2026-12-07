@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ai
 
 import android.content.res.AssetManager
+import androidx.annotation.VisibleForTesting
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
@@ -195,7 +196,11 @@ data class PendingClarification(
     /** A1 — cancel flow: the ACTIVE tasks the user may confirm
      *  deleting, in the order listed in the question. Empty for every
      *  other kind. */
-    val cancelCandidates: List<TaskEntity> = emptyList()
+    val cancelCandidates: List<TaskEntity> = emptyList(),
+    /** A12 — epoch millis when the question was asked. A pending
+     *  older than [PENDING_EXPIRY_MILLIS] is never answered — tryHandle
+     *  step (0) clears it and processes the message normally. */
+    val createdAtEpochMillis: Long = System.currentTimeMillis()
 )
 
 class ClientIntentPreFilter(
@@ -227,6 +232,29 @@ class ClientIntentPreFilter(
 
     fun clearPendingClarification() {
         pendingClarification = null
+    }
+
+    /** A12 — test seam for the 24-hour expiry: seats a pending
+     *  clarification (e.g. one built with an old
+     *  [PendingClarification.createdAtEpochMillis]) so the expiry
+     *  check in tryHandle step (0) is testable without waiting.
+     *  Production code never calls this. */
+    @VisibleForTesting
+    internal fun setPendingClarificationForTest(pending: PendingClarification?) {
+        pendingClarification = pending
+    }
+
+    /** A12 — test seam: reads the stored pending clarification (null
+     *  when none is stored). Production code never calls this. */
+    @VisibleForTesting
+    internal fun pendingClarificationForTest(): PendingClarification? = pendingClarification
+
+    companion object {
+        /** A12 — a pending clarification older than this is never
+         *  answered: tryHandle step (0) clears it and processes the
+         *  message normally. 24 hours: today's question can be
+         *  answered today, yesterday's cannot. */
+        const val PENDING_EXPIRY_MILLIS: Long = 24 * 60 * 60 * 1000L
     }
 
     private fun formatTime(millis: Long): String =
@@ -2446,10 +2474,19 @@ class ClientIntentPreFilter(
 
         // (0) Pending clarification first. An answer completes the stored
         // creation; anything else clears it and is processed normally.
+        // A12 — a stale question is never answered: a pending older
+        // than PENDING_EXPIRY_MILLIS is cleared and the message is
+        // processed normally, so an answer days later cannot create a
+        // task in the past (or delete another user's task).
         if (pendingClarification != null) {
-            val answer = tryAnswerClarification(cleaned, userId)
-            if (answer != null) return answer
-            pendingClarification = null
+            val pending = pendingClarification!!
+            if (System.currentTimeMillis() - pending.createdAtEpochMillis > PENDING_EXPIRY_MILLIS) {
+                pendingClarification = null
+            } else {
+                val answer = tryAnswerClarification(cleaned, userId)
+                if (answer != null) return answer
+                pendingClarification = null
+            }
         }
 
         // (1) Precise non-creation branches, verbatim from the old parser.
