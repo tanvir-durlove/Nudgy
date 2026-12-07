@@ -56,7 +56,11 @@ service cloud.firestore {
       return data.userId == request.auth.uid &&
         data.title is string &&
         data.title.size() > 0 &&
-        data.title.size() <= 200;
+        data.title.size() <= 200 &&
+        // D2: the device provider row id is per-device — it must never
+        // reach a cloud doc (a foreign id let another device trust it
+        // as its own provider key). Diff only; NOT deployed in this PR.
+        !('googleCalendarEventId' in data);
     }
 
     function isGroupMember(gid) {

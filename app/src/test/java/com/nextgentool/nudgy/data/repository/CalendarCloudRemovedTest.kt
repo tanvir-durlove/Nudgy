@@ -207,7 +207,7 @@ class CalendarCloudRemovedTest {
     fun `staleReconcile_doesNotDeleteGoogleEvent`() = runTest {
         val start = tomorrowAt(10)
         provider.addEvent(
-            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L)
+            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L, syncId = "sync-42")
         )
         assertEquals(1, repository.syncGoogleCalendar(TEST_USER_ID))
         assertEquals(1, db.calendarDao().getAllEventsOnce(TEST_USER_ID).size)
@@ -220,7 +220,7 @@ class CalendarCloudRemovedTest {
         assertEquals(0, db.calendarDao().getAllEventsOnce(TEST_USER_ID).size)
         assertEquals(0, provider.deleteAttempts)
         awaitCondition("expected the Firestore doc to be deleted") {
-            fakeSync.deletes.contains(googleImportId(42L, start))
+            fakeSync.deletes.contains(googleImportIdForStableKey("sync-42", start))
         }
     }
 }

@@ -26,6 +26,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import java.security.MessageDigest
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -57,6 +58,58 @@ data class ConflictResult(
  */
 fun googleImportId(googleEventId: Long, startEpochMillis: Long): String =
     "gcal-$googleEventId-$startEpochMillis"
+
+/**
+ * D2 — deterministic id for an imported Google occurrence under the
+ * stable-key scheme. The stable key (not the device provider row id)
+ * is the cross-device identity, so the same occurrence imported on
+ * two devices lands on the same local row and the same Firestore
+ * doc. Kept separate from [googleImportId] so the old scheme stays
+ * recognisable (see [isOldSchemeDocId]) until the sweep removes it.
+ * A stable key is never expected to contain '/', but a '/' would
+ * break the Firestore document path — it is replaced defensively.
+ */
+fun googleImportIdForStableKey(stableKey: String, startEpochMillis: Long): String =
+    "gcal-${stableKey.replace('/', '-')}-$startEpochMillis"
+
+/**
+ * D2 — the cross-device stable key for one Google occurrence.
+ * Priority (decided from the probe: _SYNC_ID 72/72 = 100% on the
+ * user's phone, UID_2445 0/72 = 0%):
+ * 1. `_SYNC_ID` — Google's per-account sync id for the event.
+ * 2. `UID_2445` — the iCalendar UID, when the event has one.
+ * 3. A composite of (title, start, end, account type) hashed with
+ *    SHA-256 (first 16 hex chars) — the fallback of last resort for
+ *    the neither-case. The calendarId is device-local and must NEVER
+ *    be used here; accountType (e.g. "com.google") is the stable
+ *    part of the calendar identity.
+ */
+fun resolveStableKey(
+    syncId: String?,
+    uid2445: String?,
+    title: String,
+    startEpochMillis: Long,
+    endEpochMillis: Long,
+    accountType: String?
+): String {
+    if (!syncId.isNullOrBlank()) return syncId
+    if (!uid2445.isNullOrBlank()) return uid2445
+    val digest = MessageDigest.getInstance("SHA-256")
+        .digest("$title|$startEpochMillis|$endEpochMillis|${accountType ?: ""}".toByteArray(Charsets.UTF_8))
+    return "cmp-" + digest.take(8).joinToString("") { "%02x".format(it) }
+}
+
+/**
+ * D2 — true when a document id has the OLD import scheme
+ * `gcal-<providerRowId>-<start>` (both parts numeric). A new-scheme
+ * id (`gcal-<stableKey>-<start>`) is false — unless the stable key
+ * itself is purely numeric, which Google's _SYNC_ID / UID_2445
+ * values are not (they carry letters/underscores). Used only by the
+ * one-time old-doc sweep, which deletes ONLY superseded docs, so a
+ * false positive can never delete a standalone doc.
+ */
+internal fun isOldSchemeDocId(id: String): Boolean =
+    id.matches(Regex("^gcal-\\d+-\\d+$"))
 
 /** Marker written into an exported event's Google description (§7). */
 fun exportMarker(localId: String): String = "[nudgy:$localId]"
@@ -245,12 +298,18 @@ class CalendarRepository(
      * so the same Google occurrence could sit in Room as two (or more)
      * rows with different ids. The sweep groups Google-linked rows by
      * (googleCalendarEventId, startEpochMillis) and merges each group
-     * into ONE row under the deterministic id
-     * `gcal-<googleId>-<start>`: the keeper is renamed (delete + insert
-     * under the new id — Room ids are the primary key, there is no
-     * rename), the extras are deleted locally AND their Firestore docs
-     * are deleted, and the keeper's Firestore doc is uploaded under the
-     * deterministic id. The Google event itself is NEVER touched.
+     * into ONE row under the deterministic id: the keeper is renamed
+     * (delete + insert under the new id — Room ids are the primary
+     * key, there is no rename), the extras are deleted locally AND
+     * their Firestore docs are deleted, and the keeper's Firestore
+     * doc is uploaded under the deterministic id. The Google event
+     * itself is NEVER touched.
+     *
+     * D2: the rename target is the STABLE-KEY id when the keeper
+     * already carries a stable key (`googleEventUid`), else the old
+     * row-id id (the import loop heals that row to the stable-key id
+     * on the next sync). Group rows are never imported rows, so they
+     * are untouched; unlinked rows are untouched.
      *
      * Runs once per user (prefs flag). Group rows are never imported
      * rows, so they are untouched; unlinked rows are untouched.
@@ -263,23 +322,101 @@ class CalendarRepository(
         val groups = rows.groupBy { it.googleCalendarEventId!! to it.startEpochMillis }
             .filterValues { it.size > 1 }
         for ((key, dupes) in groups) {
-            val deterministicId = googleImportId(key.first, key.second)
+            // D2: the rename target is the stable-key id when any dupe
+            // already carries a stable key, else the old row-id id.
+            // (Dupes of one occurrence share the key in practice —
+            // same event, same _SYNC_ID — so the first uid is the key.)
+            val anyUid = dupes.firstNotNullOfOrNull { it.googleEventUid }
+            val deterministicId = if (anyUid != null) {
+                googleImportIdForStableKey(anyUid, key.second)
+            } else {
+                googleImportId(key.first, key.second)
+            }
             // Keeper: prefer the row that already has the deterministic
-            // id; otherwise the earliest-created row (stable choice).
-            val keeper = dupes.firstOrNull { it.id == deterministicId } ?: dupes.first()
+            // id; otherwise a row carrying the stable key (so the rename
+            // keeps id and uid in agreement); otherwise the
+            // earliest-created row (stable choice).
+            val keeper = dupes.firstOrNull { it.id == deterministicId }
+                ?: dupes.firstOrNull { it.googleEventUid != null }
+                ?: dupes.first()
             val extras = dupes.filter { it.id != keeper.id }
             if (keeper.id != deterministicId) {
                 val renamed = keeper.copy(id = deterministicId)
                 calendarDao.deleteEventByIdForUser(userId, keeper.id)
                 calendarDao.insertEvent(renamed)
                 syncEventToFirestore(userId, renamed)
-                deleteEventFromFirestore(userId, keeper.id)
+                deleteEventFromFirestore(userId, keeper.id, keeper.startEpochMillis)
             }
             for (extra in extras) {
                 calendarDao.deleteEventByIdForUser(userId, extra.id)
-                deleteEventFromFirestore(userId, extra.id)
+                deleteEventFromFirestore(userId, extra.id, extra.startEpochMillis)
             }
             Log.i(TAG, "De-dup sweep merged ${dupes.size} rows for Google event ${key.first} into $deterministicId")
+        }
+        syncPrefs().edit().putBoolean(flagKey, true).apply()
+    }
+
+    /**
+     * D2 — heals a row to the stable-key scheme: attaches the stable
+     * key from the remote occurrence and renames the row id to
+     * `gcal-<stableKey>-<start>`. The old local row is deleted and
+     * its cloud doc is deleted (and tombstoned, so a lagging import
+     * never resurrects it); the healed row is uploaded under the new
+     * id. The Google event itself is never touched. When the row
+     * already has the deterministic id the rename is skipped — the
+     * REPLACE insert attaches the key in place. Callers only invoke
+     * this for imported rows (never for marker-linked app-created
+     * rows, whose UUID id is the marker the next import links to).
+     */
+    private suspend fun healLegacyRow(userId: String, local: CalendarEventEntity, remoteEvent: CalendarEventEntity): CalendarEventEntity {
+        val stableKey = remoteEvent.googleEventUid ?: return local
+        val deterministicId = googleImportIdForStableKey(stableKey, remoteEvent.startEpochMillis)
+        val healed = local.copy(
+            id = deterministicId,
+            googleEventUid = stableKey,
+            googleCalendarEventId = remoteEvent.googleCalendarEventId,
+            isFromGoogleCalendar = true
+        )
+        if (local.id != deterministicId) {
+            calendarDao.deleteEventByIdForUser(userId, local.id)
+            deleteEventFromFirestore(userId, local.id, local.startEpochMillis)
+        }
+        calendarDao.insertEvent(healed)
+        syncEventToFirestore(userId, healed)
+        return healed
+    }
+
+    /**
+     * D2 (decision 4) — one-time sweep of old-scheme cloud docs,
+     * at the end of the first sync after this build. Only a doc that
+     * has been SUPERSEDED is deleted: a new-scheme row for the same
+     * (googleCalendarEventId, start) occurrence exists locally. A
+     * standalone old-scheme row is never touched here — it is the
+     * only cloud copy, and the import loop heals it (rename to the
+     * stable-key id) when its occurrence is seen, or reconcile
+     * removes it when its occurrence is gone from Google. The
+     * Google event itself is never touched.
+     *
+     * Runs once per user (prefs flag). The flag is set even when
+     * nothing was swept, so a later duplicate (created after this
+     * sync) is left to the dedup sweep + import heal instead.
+     */
+    private suspend fun sweepOldSchemeDocsOnce(userId: String) {
+        val flagKey = "gcal_old_scheme_sweep_done_$userId"
+        if (syncPrefs().getBoolean(flagKey, false)) return
+        val rows = calendarDao.getAllEventsOnce(userId)
+            .filter { it.googleCalendarEventId != null && it.groupId == null }
+        val groups = rows.groupBy { it.googleCalendarEventId!! to it.startEpochMillis }
+            .filterValues { it.size > 1 }
+        for ((key, dupes) in groups) {
+            val keeper = dupes.firstOrNull { it.googleEventUid != null } ?: continue
+            for (extra in dupes) {
+                if (extra.id == keeper.id) continue
+                if (!isOldSchemeDocId(extra.id)) continue
+                calendarDao.deleteEventByIdForUser(userId, extra.id)
+                deleteEventFromFirestore(userId, extra.id, extra.startEpochMillis)
+                Log.i(TAG, "Old-scheme sweep deleted superseded doc ${extra.id} for Google event ${key.first}")
+            }
         }
         syncPrefs().edit().putBoolean(flagKey, true).apply()
     }
@@ -427,13 +564,45 @@ class CalendarRepository(
         // deleted events simply have no instances in this view, and the
         // reconciliation below keys off their absence.
         try {
-            // Remote occurrences, keyed by (google event id, occurrence start)
-            // so each occurrence of a recurring series is tracked separately.
-            val remote = LinkedHashMap<Pair<Long, Long>, CalendarEventEntity>()
+            // D2 — tombstones: occurrences this user (or another
+            // device) deliberately deleted. A tombstoned doc id is
+            // never re-created by the import, and the listener skips
+            // it too (see startCloudSync). Entries whose occurrence
+            // start is older than the sync window are pruned — the
+            // window only reaches back 7 days, so an older occurrence
+            // can never be re-imported.
+            val tombstoneStarts = try {
+                eventSync.listTombstonesAwaited(userId)
+            } catch (e: Exception) {
+                Log.w(TAG, "List event tombstones failed: ${e.message}")
+                emptyMap()
+            }
+            val tombstoneCutoff = now - (7 * 24 * 60 * 60 * 1000L)
+            val tombstonedDocIds = tombstoneStarts
+                .filterValues { it >= tombstoneCutoff }
+                .keys
+            for ((tombstoneId, tombstoneStart) in tombstoneStarts) {
+                if (tombstoneStart < tombstoneCutoff) {
+                    eventSync.deleteTombstoneAwaited(userId, tombstoneId)
+                }
+            }
+
+            // D2 — the stable key's composite fallback needs the
+            // calendar's account type; calendarId is device-local
+            // and must never be used as a key.
+            val accountTypeByCalendarId =
+                providerGateway.queryCalendars().associate { it.id to it.accountType }
+
+            // Remote occurrences, keyed by (stable key, occurrence
+            // start) so each occurrence of a recurring series is
+            // tracked separately — and so the same occurrence on two
+            // devices is the same key (the device provider row id is
+            // NOT a key: it differs per device).
+            val remote = LinkedHashMap<Pair<String, Long>, CalendarEventEntity>()
             // Sprint 2-1 (§7): marker local ids, keyed the same way —
             // the Google description of our own exports carries
             // [nudgy:<localId>], which links the occurrence to its row.
-            val markerByKey = HashMap<Pair<Long, Long>, String>()
+            val markerByKey = HashMap<Pair<String, Long>, String>()
             for (instance in providerGateway.queryInstances(searchStart, searchEnd)) {
                 val gId = instance.googleEventId
                 val rawTitle = instance.title ?: "Untitled Event"
@@ -442,11 +611,22 @@ class CalendarRepository(
                 if (end <= start) end = start + (45 * 60 * 1000L)
                 val loc = instance.location
                 val isAllDay = instance.allDay
+                // D2: the stable key for this occurrence — _SYNC_ID,
+                // else UID_2445, else the composite fallback.
+                val stableKey = resolveStableKey(
+                    instance.syncId,
+                    instance.uid2445,
+                    rawTitle,
+                    start,
+                    end,
+                    accountTypeByCalendarId[instance.calendarId]
+                )
+                val occurrenceKey = stableKey to start
                 parseExportMarker(instance.description)?.let { markerId ->
-                    markerByKey[gId to start] = markerId
+                    markerByKey[occurrenceKey] = markerId
                 }
 
-                remote[gId to start] = CalendarEventEntity(
+                remote[occurrenceKey] = CalendarEventEntity(
                     id = "",
                     userId = userId,
                     title = rawTitle,
@@ -456,7 +636,8 @@ class CalendarRepository(
                     eventType = if (rawTitle.contains("Focus", ignoreCase = true) || rawTitle.contains("Deep work", ignoreCase = true)) "FOCUS_TIME" else "MEETING",
                     isAllDay = isAllDay,
                     googleCalendarEventId = gId,
-                    isFromGoogleCalendar = true
+                    isFromGoogleCalendar = true,
+                    googleEventUid = stableKey
                 )
             }
 
@@ -470,7 +651,14 @@ class CalendarRepository(
             dedupImportedRowsOnce(userId)
 
             val existingEvents = calendarDao.getAllEventsFlow(userId).first()
-            val existingByKey = existingEvents
+            // D2: match by stable key first; the (gId, start) map is
+            // the upgrade fallback for pre-D2 rows that have no stable
+            // key yet — a match there heals the row (attaches the key,
+            // renames the id) instead of duplicating it.
+            val existingByStableKey = existingEvents
+                .filter { it.googleEventUid != null }
+                .associateBy { it.googleEventUid!! to it.startEpochMillis }
+            val existingByGId = existingEvents
                 .filter { it.googleCalendarEventId != null }
                 .associateBy { it.googleCalendarEventId!! to it.startEpochMillis }
             val existingById = existingEvents.associateBy { it.id }
@@ -488,8 +676,14 @@ class CalendarRepository(
                     // Our own export (marker in the Google description):
                     // link to the local row it belongs to, or re-create
                     // that row when the app crashed before the insert.
+                    // The marker id IS the row id — it is never renamed
+                    // (the marker is what links the next import to it).
                     val linked = existingById[markerId]
                     if (linked == null) {
+                        // D2: never resurrect a deliberately deleted
+                        // occurrence — the Google event may still carry
+                        // the marker when its provider delete failed.
+                        if (markerId in tombstonedDocIds) continue
                         val recovered = remoteEvent.copy(id = markerId)
                         calendarDao.insertEvent(recovered)
                         syncEventToFirestore(userId, recovered)
@@ -498,9 +692,18 @@ class CalendarRepository(
                     }
                     local = if (linked.googleCalendarEventId == null) {
                         val attached = linked.copy(
-                            googleCalendarEventId = key.first,
-                            isFromGoogleCalendar = true
+                            googleCalendarEventId = remoteEvent.googleCalendarEventId,
+                            isFromGoogleCalendar = true,
+                            googleEventUid = remoteEvent.googleEventUid
                         )
+                        calendarDao.insertEvent(attached)
+                        syncEventToFirestore(userId, attached)
+                        attached
+                    } else if (linked.googleEventUid == null) {
+                        // D2: already linked, but no stable key yet —
+                        // attach it (id untouched: the marker id is
+                        // the row id).
+                        val attached = linked.copy(googleEventUid = remoteEvent.googleEventUid)
                         calendarDao.insertEvent(attached)
                         syncEventToFirestore(userId, attached)
                         attached
@@ -508,9 +711,29 @@ class CalendarRepository(
                         linked
                     }
                 } else {
-                    local = existingByKey[key]
+                    // D2: stable-key match first; a gId match heals a
+                    // pre-D2 row (attach the key, rename the id to the
+                    // stable-key scheme) instead of importing a
+                    // duplicate. A stable-key match whose id is not
+                    // the stable-key id (marker-detached row) heals
+                    // the same way.
+                    val matched = existingByStableKey[key]
+                        ?: existingByGId[remoteEvent.googleCalendarEventId!! to key.second]
+                    local = matched?.let { row ->
+                        val deterministicId = googleImportIdForStableKey(key.first, key.second)
+                        if (row.googleEventUid == null || row.id != deterministicId) {
+                            healLegacyRow(userId, row, remoteEvent)
+                        } else {
+                            row
+                        }
+                    }
                 }
                 if (local == null) {
+                    // D2: a tombstoned occurrence is never re-created —
+                    // it was deliberately deleted (Google sync lag can
+                    // otherwise resurrect it on another device).
+                    val deterministicId = googleImportIdForStableKey(key.first, key.second)
+                    if (deterministicId in tombstonedDocIds) continue
                     // Legacy dedupe only against UNLINKED local events (e.g.
                     // exported before ids were tracked). A different Google
                     // event that merely shares title+minute is never swallowed.
@@ -523,7 +746,7 @@ class CalendarRepository(
                     if (!legacyDup) {
                         // Sprint 2-1 (§7): deterministic id — the same
                         // occurrence imported twice lands on the same row.
-                        val newEntity = remoteEvent.copy(id = googleImportId(key.first, key.second))
+                        val newEntity = remoteEvent.copy(id = deterministicId)
                         calendarDao.insertEvent(newEntity)
                         syncEventToFirestore(userId, newEntity)
                         syncedCount++
@@ -557,14 +780,22 @@ class CalendarRepository(
             // window whose occurrence no longer exists on the device calendar
             // was deleted (or its series was deleted) in Google Calendar —
             // remove it here too. Rows outside the window are never touched.
+            // D2: a row is stale only when BOTH its stable key and its
+            // provider row id are absent from the remote view — the
+            // upgrade transition leaves rows whose one key is stale
+            // while the other still proves the occurrence exists.
             if (hasSyncedBefore) {
+                val remoteGIdKeys = remote.values
+                    .mapNotNull { it.googleCalendarEventId?.let { gId -> gId to it.startEpochMillis } }
+                    .toSet()
                 existingEvents.filter { local ->
                     local.googleCalendarEventId != null &&
                     local.startEpochMillis in searchStart..searchEnd &&
-                    (local.googleCalendarEventId!! to local.startEpochMillis) !in remote.keys
+                    (local.googleEventUid to local.startEpochMillis) !in remote.keys &&
+                    (local.googleCalendarEventId!! to local.startEpochMillis) !in remoteGIdKeys
                 }.forEach { stale ->
                     calendarDao.deleteEventByIdForUser(userId, stale.id)
-                    deleteEventFromFirestore(userId, stale.id)
+                    deleteEventFromFirestore(userId, stale.id, stale.startEpochMillis)
                 }
             }
             // Export retry: app-created events that never reached Google
@@ -601,6 +832,10 @@ class CalendarRepository(
             } catch (e: Exception) {
                 Log.e(TAG, "Export retry failed: ${e.message}")
             }
+            // D2 (decision 4): one-time sweep of superseded old-scheme
+            // cloud docs — only after a successful import + reconcile,
+            // so the new-scheme rows it compares against are current.
+            sweepOldSchemeDocsOnce(userId)
             syncPrefs().edit().putBoolean(syncSeenKey, true).apply()
         } catch (e: Exception) {
             Log.e(TAG, "Error syncing Google Calendar into Nudgy: ${e.message}")
@@ -656,9 +891,16 @@ class CalendarRepository(
      * export to Google Calendar and does NOT sync to Firestore —
      * the rows are the user's own data coming back, and re-exporting
      * them would duplicate the user's Google calendar entries and
-     * cloud rows. The stored googleCalendarEventId /
-     * isFromGoogleCalendar values are restored as-is, so the next
-     * sync heals the link.
+     * cloud rows.
+     *
+     * D2 (chain 4): a restored `googleCalendarEventId` is another
+     * device's provider row id — never trust it on this device. When
+     * the backup carries a stable key (`googleEventUid`), the row id
+     * is nulled and the next import re-attaches it by stable key.
+     * Without a stable key the row id stays: reconcile heals it on
+     * the next sync (deletes the row if its (gId, start) is absent),
+     * and nulling it instead would strand the row unlinked (the
+     * export retry would then duplicate it in Google Calendar).
      */
     suspend fun restoreEvents(events: List<CalendarEventEntity>): RestoreCounts =
         withContext(Dispatchers.IO) {
@@ -669,7 +911,12 @@ class CalendarRepository(
                     skipped++
                     continue
                 }
-                calendarDao.insertEvent(event)
+                val sanitized = if (event.googleEventUid != null && event.googleCalendarEventId != null) {
+                    event.copy(googleCalendarEventId = null)
+                } else {
+                    event
+                }
+                calendarDao.insertEvent(sanitized)
                 inserted++
             }
             RestoreCounts(inserted = inserted, skipped = skipped)
@@ -814,7 +1061,9 @@ class CalendarRepository(
         val effectiveUserId = userId ?: target?.userId
         if (effectiveUserId != null) {
             calendarDao.deleteEventByIdForUser(effectiveUserId, eventId)
-            deleteEventFromFirestore(effectiveUserId, eventId)
+            // D2: the cloud doc is tombstoned on delete (start from the
+            // local row when known) so a lagging import never resurrects it.
+            deleteEventFromFirestore(effectiveUserId, eventId, target?.startEpochMillis)
         } else {
             calendarDao.deleteEventById(eventId)
         }
@@ -987,6 +1236,17 @@ class CalendarRepository(
         // additionally skips any id still pending (see below).
         repoScope.launch {
             drainPendingEventDeletes(userId)
+            // D2: load the tombstone set before the listener attaches,
+            // so its initial snapshot cannot resurrect a deliberately
+            // deleted event. The set is a snapshot — a tombstone written
+            // after this point is enforced by the import's own load on
+            // the next sync (and by the pending-delete skip below).
+            val tombstonedDocIds = try {
+                eventSync.listTombstonesAwaited(userId).keys
+            } catch (e: Exception) {
+                Log.w(TAG, "List event tombstones failed: ${e.message}")
+                emptySet()
+            }
             try {
                 val dbId = context.getString(R.string.firestore_database_id)
                 val firestore = FirebaseFirestore.getInstance(dbId)
@@ -1000,7 +1260,7 @@ class CalendarRepository(
                     }
                     if (snapshot != null) {
                         repoScope.launch {
-                            applyCloudDocumentChanges(snapshot.documentChanges, userId)
+                            applyCloudDocumentChanges(snapshot.documentChanges, userId, tombstonedDocIds)
                         }
                     }
                 }
@@ -1057,13 +1317,19 @@ class CalendarRepository(
      * branches are verbatim from the listener; only the REMOVED branch
      * changed: a cloud removal NEVER deletes the Google Calendar event.
      *
+     * D2: the ADDED/MODIFIED branches no longer trust a
+     * `googleCalendarEventId` field in the doc (a device row id —
+     * D2a); the local link is preserved as-is. Tombstoned doc ids
+     * are skipped (see [tombstonedDocIds]).
+     *
      * The whole list is applied (not one change at a time) so the
      * `continue` skips in the ADDED/MODIFIED branches keep their exact
      * meaning — one bad document never stops the rest of the snapshot.
      */
     internal suspend fun applyCloudDocumentChanges(
         changes: List<DocumentChange>,
-        userId: String
+        userId: String,
+        tombstonedDocIds: Set<String> = emptySet()
     ) {
         for (dc in changes) {
             when (dc.type) {
@@ -1073,20 +1339,25 @@ class CalendarRepository(
                     // still pending must never be re-inserted
                     // by the initial snapshot (or any later one).
                     if (doc.id in pendingEventDeleteIds(userId)) continue
+                    // D2: a tombstoned doc was deliberately deleted —
+                    // never re-insert it (Google sync lag can
+                    // otherwise resurrect it on another device).
+                    if (doc.id in tombstonedDocIds) continue
                     val title = doc.getString("title") ?: continue
                     val start = doc.getLong("startEpochMillis") ?: continue
                     val end = doc.getLong("endEpochMillis") ?: (start + 30 * 60 * 1000L)
                     val location = doc.getString("locationOrLink")
                     val eventType = doc.getString("eventType") ?: "EVENT"
                     val isAllDay = doc.getBoolean("isAllDay") ?: false
-                    val gId = doc.getLong("googleCalendarEventId")
-                    // A cloud doc written without the Google
-                    // link (older payload) must not unlink a
-                    // locally linked event — otherwise the
-                    // export retry would duplicate it in
-                    // Google Calendar.
+                    // D2a: the cloud payload no longer carries
+                    // googleCalendarEventId (a device row id) — the
+                    // local link is preserved as-is, never overwritten
+                    // from a foreign doc. A cloud doc written without
+                    // the Google link (older payload) must not unlink
+                    // a locally linked event — otherwise the export
+                    // retry would duplicate it in Google Calendar.
                     val existingEvent = calendarDao.getEventById(doc.id)
-                    val effectiveGId = gId ?: existingEvent?.googleCalendarEventId
+                    val effectiveGId = existingEvent?.googleCalendarEventId
                     val event = CalendarEventEntity(
                         id = doc.id,
                         userId = userId,
@@ -1150,7 +1421,15 @@ class CalendarRepository(
     private suspend fun uploadEventToFirestore(userId: String, event: CalendarEventEntity): Boolean =
         eventSync.uploadEventAwaited(userId, event)
 
-    private fun deleteEventFromFirestore(userId: String, eventId: String) {
+    /**
+     * D2: [tombstoneStartEpochMillis] is the deleted occurrence's
+     * start — when given, a tombstone is written after the cloud
+     * delete succeeds, so a lagging Google import (or the cloud
+     * listener's initial snapshot) never resurrects the doc. When
+     * null (no local row was known) no tombstone is written — the
+     * doc is still deleted.
+     */
+    private fun deleteEventFromFirestore(userId: String, eventId: String, tombstoneStartEpochMillis: Long? = null) {
         if (userId == com.nextgentool.nudgy.auth.AuthManager.GUEST_USER_ID) return
         // C14(a): record the pending delete in the same step as the local
         // delete (this runs synchronously on the caller's IO thread, before
@@ -1161,6 +1440,11 @@ class CalendarRepository(
             // Sprint 2-1: the Firestore delete goes through the seam.
             if (eventSync.deleteEventAwaited(userId, eventId)) {
                 removePendingEventDelete(userId, eventId)
+                if (tombstoneStartEpochMillis != null) {
+                    if (!eventSync.writeTombstoneAwaited(userId, eventId, tombstoneStartEpochMillis)) {
+                        Log.w(TAG, "Write event tombstone failed: $eventId")
+                    }
+                }
             } else {
                 Log.w(TAG, "Delete event from Firestore failed: $eventId")
             }

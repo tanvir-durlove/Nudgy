@@ -197,6 +197,9 @@ private fun CalendarEventEntity.writeSchedule(writer: JsonWriter) {
     writer.nameLong("googleCalendarEventId", googleCalendarEventId)
     writer.nameBoolean("isFromGoogleCalendar", isFromGoogleCalendar)
     writer.nameString("groupId", groupId)
+    // D2: the stable key travels with the backup so a restore on a
+    // new device can re-link by stable key (see restoreEvents).
+    writer.nameString("googleEventUid", googleEventUid)
     writer.endObject()
 }
 
@@ -367,6 +370,7 @@ private fun JsonReader.readSchedule(): CalendarEventEntity {
     var googleCalendarEventId: Long? = null
     var isFromGoogleCalendar: Boolean = false
     var groupId: String? = null
+    var googleEventUid: String? = null
     while (hasNext()) {
         when (nextName()) {
             "id" -> id = nextNullableString()
@@ -380,6 +384,7 @@ private fun JsonReader.readSchedule(): CalendarEventEntity {
             "googleCalendarEventId" -> googleCalendarEventId = nextNullableLong()
             "isFromGoogleCalendar" -> isFromGoogleCalendar = nextNullableBoolean() ?: false
             "groupId" -> groupId = nextNullableString()
+            "googleEventUid" -> googleEventUid = nextNullableString()
             else -> skipValue()
         }
     }
@@ -395,7 +400,8 @@ private fun JsonReader.readSchedule(): CalendarEventEntity {
         isAllDay = isAllDay,
         googleCalendarEventId = googleCalendarEventId,
         isFromGoogleCalendar = isFromGoogleCalendar,
-        groupId = groupId
+        groupId = groupId,
+        googleEventUid = googleEventUid
     )
 }
 

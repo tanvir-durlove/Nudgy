@@ -96,7 +96,15 @@ data class CalendarEventEntity(
     // Group feature (v5): null for personal events. A non-null groupId marks
     // a group schedule — it must never be exported to Google Calendar and
     // never be uploaded via the personal sync path (see CalendarRepository).
-    val groupId: String? = null
+    val groupId: String? = null,
+    // D2: cross-device stable key for the Google event — _SYNC_ID,
+    // else UID_2445, else a composite fallback (see resolveStableKey).
+    // The device-specific provider row id (googleCalendarEventId) must
+    // never be used as a cross-device key; this column is the one the
+    // doc id, reconcile and dedup key off. Null for rows imported
+    // before D2 (healed on the next sync) and for app-created rows
+    // until their first import attaches it.
+    val googleEventUid: String? = null
 )
 
 @Entity(

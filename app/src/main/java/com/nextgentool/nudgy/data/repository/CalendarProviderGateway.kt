@@ -13,6 +13,12 @@ import java.util.TimeZone
  * DESCRIPTION is included: Sprint 2-1 (§7) writes the `[nudgy:<id>]`
  * marker into exported events' descriptions, and the import parses it
  * to link (or re-create) the local row.
+ *
+ * D2: [syncId] / [uid2445] are the event's cross-device stable
+ * identity from the Events table (_SYNC_ID / UID_2445). The Instances
+ * view has neither, so the real gateway fetches them with a batched
+ * Events lookup (see fetchEventStableKeys). Either may be null — the
+ * repository resolves the stable key with a composite fallback.
  */
 data class ProviderInstance(
     val googleEventId: Long,
@@ -22,7 +28,9 @@ data class ProviderInstance(
     val location: String?,
     val allDay: Boolean,
     val calendarId: Long,
-    val description: String?
+    val description: String?,
+    val syncId: String? = null,
+    val uid2445: String? = null
 )
 
 /** One row of the device calendar's Calendars list. */
@@ -138,11 +146,65 @@ class RealCalendarProviderGateway(
                     )
                 }
                 rows
+            }?.let { rows ->
+                // D2: attach the stable keys (one batched Events lookup
+                // for the whole window — the Instances view has neither
+                // _SYNC_ID nor UID_2445). A failed lookup leaves the
+                // fields null and the repository falls back to the
+                // composite key; it never fails the sync.
+                val keys = fetchEventStableKeys(rows.map { it.googleEventId }.distinct())
+                rows.map { row ->
+                    val (syncId, uid) = keys[row.googleEventId] ?: (null to null)
+                    row.copy(syncId = syncId, uid2445 = uid)
+                }
             } ?: emptyList()
         } catch (e: Exception) {
             Log.e(TAG, "Error querying calendar instances: ${e.message}")
             emptyList()
         }
+    }
+
+    /**
+     * D2 — the Events-table side of the stable key. Instances has no
+     * UID_2445 / _SYNC_ID; both live on the Events row. Batched
+     * `_ID IN (...)` lookup, 100 ids per query (SQLite variable
+     * limit is ~999; 100 is safe). Returns event id → (syncId, uid2445).
+     *
+     * NOTE the constant: it is [CalendarContract.Events._SYNC_ID]
+     * (SyncColumns) — `Events.SYNC_ID` does not exist (the probe
+     * build failed its first CI round on exactly this).
+     */
+    private fun fetchEventStableKeys(eventIds: List<Long>): Map<Long, Pair<String?, String?>> {
+        if (eventIds.isEmpty()) return emptyMap()
+        val result = mutableMapOf<Long, Pair<String?, String?>>()
+        for (chunk in eventIds.chunked(100)) {
+            val selection =
+                "${CalendarContract.Events._ID} IN (${chunk.joinToString(",") { "?" }})"
+            val args = chunk.map { it.toString() }.toTypedArray()
+            val projection = arrayOf(
+                CalendarContract.Events._ID,
+                CalendarContract.Events._SYNC_ID,
+                CalendarContract.Events.UID_2445
+            )
+            try {
+                context.contentResolver.query(
+                    CalendarContract.Events.CONTENT_URI, projection, selection, args, null
+                )?.use { cursor ->
+                    val idIndex = cursor.getColumnIndex(CalendarContract.Events._ID)
+                    val syncIndex = cursor.getColumnIndex(CalendarContract.Events._SYNC_ID)
+                    val uidIndex = cursor.getColumnIndex(CalendarContract.Events.UID_2445)
+                    while (cursor.moveToNext()) {
+                        if (idIndex < 0) continue
+                        result[cursor.getLong(idIndex)] =
+                            (if (syncIndex >= 0) cursor.getString(syncIndex) else null) to
+                            (if (uidIndex >= 0) cursor.getString(uidIndex) else null)
+                    }
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error querying event stable keys: ${e.message}")
+            }
+        }
+        return result
     }
 
     override fun queryCalendars(): List<ProviderCalendar> {

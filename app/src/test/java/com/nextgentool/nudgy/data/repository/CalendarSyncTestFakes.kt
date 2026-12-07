@@ -13,7 +13,11 @@ data class FakeGoogleEvent(
     var end: Long,
     var location: String? = null,
     var description: String? = null,
-    var allDay: Boolean = false
+    var allDay: Boolean = false,
+    /** D2 — the event's _SYNC_ID (stable key, primary). */
+    var syncId: String? = null,
+    /** D2 — the event's UID_2445 (stable key, fallback). */
+    var uid2445: String? = null
 )
 
 /**
@@ -89,7 +93,9 @@ class FakeCalendarProviderGateway : CalendarProviderGateway {
                         location = it.location,
                         allDay = it.allDay,
                         calendarId = it.calendarId,
-                        description = it.description
+                        description = it.description,
+                        syncId = it.syncId,
+                        uid2445 = it.uid2445
                     )
                 }
         }
@@ -158,6 +164,13 @@ class FakeCalendarEventSync : CalendarEventSync {
     val deletes: MutableList<String> =
         Collections.synchronizedList(mutableListOf())
 
+    /** D2 — tombstones written, in-memory (doc id → occurrence start). */
+    val tombstones: MutableMap<String, Long> =
+        Collections.synchronizedMap(mutableMapOf())
+    /** D2 — tombstones pruned, in call order. */
+    val deletedTombstones: MutableList<String> =
+        Collections.synchronizedList(mutableListOf())
+
     override suspend fun uploadEventAwaited(userId: String, event: CalendarEventEntity): Boolean {
         uploads.add(event)
         return true
@@ -165,6 +178,19 @@ class FakeCalendarEventSync : CalendarEventSync {
 
     override suspend fun deleteEventAwaited(userId: String, eventId: String): Boolean {
         deletes.add(eventId)
+        return true
+    }
+
+    override suspend fun writeTombstoneAwaited(userId: String, tombstoneId: String, startEpochMillis: Long): Boolean {
+        tombstones[tombstoneId] = startEpochMillis
+        return true
+    }
+
+    override suspend fun listTombstonesAwaited(userId: String): Map<String, Long> = tombstones.toMap()
+
+    override suspend fun deleteTombstoneAwaited(userId: String, tombstoneId: String): Boolean {
+        tombstones.remove(tombstoneId)
+        deletedTombstones.add(tombstoneId)
         return true
     }
 }

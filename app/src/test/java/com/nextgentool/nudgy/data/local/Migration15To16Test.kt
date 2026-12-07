@@ -481,7 +481,7 @@ class Migration15To16Test {
         // Opening with the v16 entities + MIGRATION_15_16 runs the
         // migration and validates the whole schema. Any mismatch throws here.
         return Room.databaseBuilder(context, NudgyDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_15_16)
+            .addMigrations(MIGRATION_15_16, MIGRATION_16_17)
             .allowMainThreadQueries()
             .build()
     }

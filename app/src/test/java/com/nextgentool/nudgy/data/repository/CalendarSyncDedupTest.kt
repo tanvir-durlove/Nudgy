@@ -113,17 +113,18 @@ class CalendarSyncDedupTest {
     fun `two concurrent syncs import one occurrence exactly once`() = runTest {
         val start = tomorrowAt(10)
         provider.addEvent(
-            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L)
+            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L, syncId = "sync-42")
         )
         val first = async { repository.syncGoogleCalendar(userId) }
         val second = async { repository.syncGoogleCalendar(userId) }
         assertEquals(1, first.await() + second.await())
         val rows = db.calendarDao().getAllEventsOnce(userId)
         assertEquals(1, rows.size)
-        assertEquals(googleImportId(42L, start), rows.single().id)
+        // D2: the row id is the stable-key id, not the row-id id.
+        assertEquals(googleImportIdForStableKey("sync-42", start), rows.single().id)
         assertEquals(42L, rows.single().googleCalendarEventId)
         awaitCondition("expected exactly one Firestore upload") { fakeSync.uploads.size == 1 }
-        assertEquals(googleImportId(42L, start), fakeSync.uploads.single().id)
+        assertEquals(googleImportIdForStableKey("sync-42", start), fakeSync.uploads.single().id)
         assertEquals(0, provider.insertAttempts)
     }
 
@@ -133,7 +134,7 @@ class CalendarSyncDedupTest {
     fun `same occurrence on two devices uploads to one Firestore doc`() = runTest {
         val start = tomorrowAt(10)
         provider.addEvent(
-            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L)
+            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L, syncId = "sync-42")
         )
         // Device B: its own local DB and its own sync fake, same user.
         val dbB = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
@@ -149,7 +150,8 @@ class CalendarSyncDedupTest {
             awaitCondition("device B upload") { fakeSyncB.uploads.size == 1 }
             val docA = fakeSync.uploads.single().id
             val docB = fakeSyncB.uploads.single().id
-            assertEquals(googleImportId(42L, start), docA)
+            // D2: both devices land on the same stable-key doc.
+            assertEquals(googleImportIdForStableKey("sync-42", start), docA)
             assertEquals(docA, docB)
         } finally {
             dbB.close()
@@ -256,12 +258,13 @@ class CalendarSyncDedupTest {
             )
         )
         provider.addEvent(
-            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L)
+            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L, syncId = "sync-42")
         )
         repository.syncGoogleCalendar(userId)
         val rows = dao.getAllEventsOnce(userId)
         assertEquals(1, rows.size)
-        assertEquals(googleImportId(42L, start), rows.single().id)
+        // D2: the merged row is healed to the stable-key id by the import.
+        assertEquals(googleImportIdForStableKey("sync-42", start), rows.single().id)
         assertEquals(42L, rows.single().googleCalendarEventId)
         // The Google event was never touched by the sweep.
         assertEquals(0, provider.insertAttempts)
@@ -286,7 +289,7 @@ class CalendarSyncDedupTest {
     fun `provider delete removes the local row on next sync and it does not come back`() = runTest {
         val start = tomorrowAt(10)
         provider.addEvent(
-            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L)
+            FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = start + 60 * 60 * 1000L, syncId = "sync-42")
         )
         repository.syncGoogleCalendar(userId)
         assertEquals(1, db.calendarDao().getAllEventsOnce(userId).size)
@@ -295,7 +298,7 @@ class CalendarSyncDedupTest {
         repository.syncGoogleCalendar(userId)
         assertEquals(0, db.calendarDao().getAllEventsOnce(userId).size)
         awaitCondition("expected the Firestore doc to be deleted") {
-            fakeSync.deletes.contains(googleImportId(42L, start))
+            fakeSync.deletes.contains(googleImportIdForStableKey("sync-42", start))
         }
         // A third sync does not bring it back.
         repository.syncGoogleCalendar(userId)
@@ -334,9 +337,9 @@ class CalendarSyncDedupTest {
     fun `failed provider update keeps the local edit and retries on next sync`() = runTest {
         val start = tomorrowAt(10)
         val end = start + 60 * 60 * 1000L
-        provider.addEvent(FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = end))
+        provider.addEvent(FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = end, syncId = "sync-42"))
         repository.syncGoogleCalendar(userId)
-        val rowId = googleImportId(42L, start)
+        val rowId = googleImportIdForStableKey("sync-42", start)
         provider.failUpdates = true
         val ok = repository.updateEvent(userId, rowId, "Design review — moved", start, end, null, "MEETING")
         assertFalse(ok)
@@ -360,9 +363,9 @@ class CalendarSyncDedupTest {
     fun `successful provider update applies immediately`() = runTest {
         val start = tomorrowAt(10)
         val end = start + 60 * 60 * 1000L
-        provider.addEvent(FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = end))
+        provider.addEvent(FakeGoogleEvent(id = 42L, title = "Design review", start = start, end = end, syncId = "sync-42"))
         repository.syncGoogleCalendar(userId)
-        val rowId = googleImportId(42L, start)
+        val rowId = googleImportIdForStableKey("sync-42", start)
         val ok = repository.updateEvent(userId, rowId, "Design review — moved", start, end, null, "MEETING")
         assertTrue(ok)
         assertEquals("Design review — moved", provider.eventById(42L)?.title)
