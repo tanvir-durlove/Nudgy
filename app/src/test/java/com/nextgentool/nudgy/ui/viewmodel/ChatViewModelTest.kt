@@ -2821,6 +2821,30 @@ class ChatViewModelTest {
         }
     }
 
+    /**
+     * Waits for the pending-draft message ID to land, 10s-bounded with a
+     * diagnostic fail — the ID is set only after the draft-preview message
+     * insert returns (postSingleDraft), so asserting it right after
+     * `messages.first { size == 3 }` races with the ViewModel continuation
+     * that sets it (proof run 1324 failed this way). pendingDraftMessageId
+     * is a plain hot StateFlow, so no collector is needed here (unlike
+     * waitForReply's stateIn messages flow).
+     */
+    private suspend fun TestScope.waitForDraftMessageId(viewModel: ChatViewModel) {
+        val deadline = System.currentTimeMillis() + 10_000
+        while (System.currentTimeMillis() < deadline) {
+            if (viewModel.pendingDraftMessageId.value != null) return
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            testScheduler.advanceUntilIdle()
+            Thread.sleep(50) // Let real-thread Room IO advance.
+        }
+        fail(
+            "waitForDraftMessageId timed out: " +
+                "pendingDraft=${viewModel.pendingDraft.value} " +
+                "pendingDraftMessageId=${viewModel.pendingDraftMessageId.value}"
+        )
+    }
+
     @Test
     fun `pendingCancel_doesNotSurviveSignOut`() = runTest {
         val testDispatcher = StandardTestDispatcher(testScheduler)
@@ -2937,6 +2961,10 @@ class ChatViewModelTest {
             val viewModel = startAsSignedInUser(fakeAuth)
             viewModel.sendMessage("call tasnim at 5pm")
             viewModel.messages.first { it.size == 3 }
+            // Wait for the asserted state itself, not the proxy signal:
+            // the message ID is set only after the draft-preview insert
+            // returns, so messages.size == 3 can land first (run 1324).
+            waitForDraftMessageId(viewModel)
             assertNotNull(viewModel.pendingDraft.value)
             assertNotNull(viewModel.pendingDraftMessageId.value)
             viewModel.isThinking.first { !it }
