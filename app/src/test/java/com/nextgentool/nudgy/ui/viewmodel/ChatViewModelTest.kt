@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.ui.viewmodel
 
 import android.app.Activity
 import android.content.Context
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
@@ -41,7 +42,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -51,11 +54,13 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import java.util.Calendar
 
@@ -2782,10 +2787,37 @@ class ChatViewModelTest {
      *  wait is content-based (the sent text as a user message, in a
      *  3-message list): after a flip the messages flow may still show
      *  the old user's 3-message list, so a bare size wait would
-     *  resolve on the stale list before the new user's reply lands. */
-    private suspend fun waitForReply(viewModel: ChatViewModel, sentText: String) {
-        viewModel.messages.first { list ->
-            list.size == 3 && list.any { it.senderIsUser && it.text == sentText }
+     *  resolve on the stale list before the new user's reply lands.
+     *  10s-bounded (healthy replies land in ~1s): if it times out it
+     *  fails with the stuck state (messages + isThinking) instead of
+     *  stalling until runTest's 60s default with an opaque error. */
+    private suspend fun TestScope.waitForReply(viewModel: ChatViewModel, sentText: String) {
+        // Hold a collector on messages for the whole wait: messages is
+        // stateIn(WhileSubscribed(5_000)), so polling .value without a
+        // subscriber lets advanceUntilIdle() fast-forward virtual time
+        // past the 5s grace, stop the upstream, and freeze .value at the
+        // old user's list — the reply can then never appear (run 1317
+        // failed all three waitForReply users this way). The collector
+        // keeps the upstream alive, exactly as the old messages.first
+        // did; the 10s wall-clock bound + diagnostic fail stay.
+        val collectJob = launch { viewModel.messages.collect { /* hold the subscription; values are read via .value below */ } }
+        try {
+            val deadline = System.currentTimeMillis() + 10_000
+            while (System.currentTimeMillis() < deadline) {
+                if (viewModel.messages.value.any { it.senderIsUser && it.text == sentText }
+                    && viewModel.messages.value.size == 3
+                ) return
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                testScheduler.advanceUntilIdle()
+                Thread.sleep(50) // Let real-thread Room IO advance.
+            }
+            fail(
+                "waitForReply timed out for '$sentText': " +
+                    "messages=${viewModel.messages.value.map { it.text }} " +
+                    "isThinking=${viewModel.isThinking.value}"
+            )
+        } finally {
+            collectJob.cancel()
         }
     }
 
@@ -2842,6 +2874,11 @@ class ChatViewModelTest {
             fakeAuth.userStateFlow.value =
                 NudgyUser(uid = otherUserId, displayName = "Bilal", email = "bilal@example.com")
             viewModel.user.first { it.uid == otherUserId }
+            // Drain the flip boundary before sending: B is a brand-new
+            // user, so the welcome-seed + flatMapLatest switch + post-flip
+            // writes race here, and the reply wait has stalled on it.
+            testScheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertFalse(preFilter.hasPendingClarification())
             // B's "হ্যাঁ" is an ordinary message: B's own completed
             // tasks survive — and so do A's.
@@ -2874,6 +2911,11 @@ class ChatViewModelTest {
             fakeAuth.userStateFlow.value =
                 NudgyUser(uid = otherUserId, displayName = "Bilal", email = "bilal@example.com")
             viewModel.user.first { it.uid == otherUserId }
+            // Drain the flip boundary before sending: B is a brand-new
+            // user, so the welcome-seed + flatMapLatest switch + post-flip
+            // writes race here, and the reply wait has stalled on it.
+            testScheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             assertFalse(preFilter.hasPendingClarification())
             // B's "pm" must not build a draft from A's title.
             viewModel.sendMessage("pm")
