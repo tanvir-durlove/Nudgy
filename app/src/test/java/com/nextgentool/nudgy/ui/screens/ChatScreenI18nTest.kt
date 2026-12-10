@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
@@ -61,7 +62,19 @@ class ChatScreenI18nTest {
         val base: Context = ApplicationProvider.getApplicationContext()
         val localeContext = if (inBengaliLocale) AppLocale.wrap(base, SettingsPreferences.LANGUAGE_BENGALI) else base
         composeRule.setContent {
-            CompositionLocalProvider(LocalContext provides localeContext) {
+            CompositionLocalProvider(
+                LocalContext provides localeContext,
+                // i18n follow-up PR-2 — ChatInputBar's mic permission
+                // launcher (rememberLauncherForActivityResult) resolves
+                // its owner via findOwner(LocalContext.current): the
+                // locale wrap above is based on the APPLICATION context,
+                // whose wrapper chain holds no ActivityResultRegistryOwner,
+                // so composition crashes without this. The rule's real
+                // ComponentActivity is the owner (same one SmokeTest gets
+                // implicitly, because it never overrides LocalContext).
+                // The launcher is never launched in these tests.
+                LocalActivityResultRegistryOwner provides composeRule.activity
+            ) {
                 ChatScreen(
                     user = testUser,
                     messages = messages,
