@@ -22,10 +22,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.domain.usecase.WeeklyReview
 import com.nextgentool.nudgy.domain.usecase.WeeklyReviewStats
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
@@ -92,12 +95,12 @@ fun WeeklyReviewScreenContent(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
             }
             Text(
-                text = "Weekly review",
+                text = stringResource(R.string.settings_section_weekly_review),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
@@ -107,7 +110,7 @@ fun WeeklyReviewScreenContent(
         Spacer(modifier = Modifier.height(16.dp))
         if (review == null) {
             Text(
-                text = "Loading this week's review…",
+                text = stringResource(R.string.weekly_review_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
@@ -115,8 +118,11 @@ fun WeeklyReviewScreenContent(
             // The summary line: completed count + focus minutes +
             // streaks, from the same data as the card below.
             Text(
-                text = "This week you finished ${review.finished.size} " +
-                    if (review.finished.size == 1) "task." else "tasks.",
+                text = pluralStringResource(
+                    R.plurals.weekly_review_summary,
+                    review.finished.size,
+                    review.finished.size
+                ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted,
                 modifier = Modifier.testTag("weekly_review_summary")

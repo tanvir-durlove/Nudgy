@@ -199,6 +199,41 @@
     <string name="today_anytime">Anytime</string>
     <string name="today_no_due_date">No due date</string>
     <string name="today_no_date">No date</string>
+    <!-- i18n follow-up PR-1 — Today screen strings. -->
+    <string name="today_hero_title">Make today count.</string>
+    <string name="today_hero_date_line">%1$s · %2$d of %3$d done</string>
+    <string name="today_plan_my_day">Plan my day</string>
+    <string name="today_quick_add_label">QUICK ADD — DUE TODAY</string>
+    <string name="today_quick_add_hint">New tasks land in your Timeline below, right away.</string>
+    <string name="today_carry_over_hint">Carry-over is never automatic — you choose.</string>
+    <string name="today_carry_over_move_all">Move to today</string>
+    <string name="today_carry_over_choose_in_plan">Choose in Plan</string>
+    <string name="today_carry_over_move">Move</string>
+    <string name="today_my_day_meta">Picked in Plan this morning</string>
+    <string name="today_plan_nudge_title">Plan your day?</string>
+    <string name="today_plan_nudge_open">Open Plan</string>
+    <string name="today_timeline_title">Timeline</string>
+    <string name="today_timeline_meta">Tasks + calendar, read-only events</string>
+    <string name="today_timeline_done_format">%1$s · Done</string>
+    <string name="today_timeline_event_meta">Event · %1$s – %2$s</string>
+    <string name="today_now_line">NOW · %1$s</string>
+    <string name="today_done_this_week">Done this week</string>
+    <string name="today_missed">Missed</string>
+    <string name="today_see_full_statistics">See full statistics</string>
+    <string name="today_more_in_nudgy">More in Nudgy</string>
+    <string name="today_more_focus_timer">Focus timer</string>
+    <string name="today_more_focus_subtitle">25-minute Pomodoro</string>
+    <string name="today_more_habits_subtitle">Streaks that stick</string>
+    <string name="today_more_matrix_subtitle">Urgent vs important</string>
+    <string name="today_donut_of_my_day">of My Day</string>
+    <string name="today_timeline_no_estimate">No estimate — shown as a point, not a block</string>
+    <string name="today_weekly_review_intro">What finished, what was missed, what slipped this week.</string>
+    <string name="today_weekly_finished">Finished</string>
+    <string name="today_weekly_nothing_finished">Nothing finished yet</string>
+    <string name="today_weekly_nothing_missed">Nothing missed</string>
+    <string name="today_weekly_slipped">Slipped</string>
+    <string name="today_weekly_nothing_slipped">Nothing slipped</string>
+    <string name="today_weekly_current_streak">Current streak</string>
 
     <!-- Tasks screen headers -->
     <string name="tasks_search_hint">Search tasks…</string>
@@ -329,6 +364,17 @@
     <string name="common_close">Close</string>
     <string name="common_save">Save</string>
     <string name="common_add_task">+ Add task</string>
+    <!-- i18n follow-up PR-1 — shared labels created once for all batches. -->
+    <string name="common_edit">Edit</string>
+    <string name="common_done">Done</string>
+    <string name="common_ok">OK</string>
+    <string name="common_apply">Apply</string>
+    <string name="common_add">Add</string>
+    <string name="common_reminder">Reminder</string>
+    <string name="common_clear">Clear</string>
+    <string name="common_remove_item">Remove %1$s</string>
+    <string name="common_mark_not_done">Mark as not done</string>
+    <string name="common_no_tasks_here">No tasks here</string>
 
     <!-- Focus -->
     <string name="focus_title">Focus</string>
@@ -410,6 +456,11 @@
     <string name="templates_priority_medium">Med</string>
     <string name="templates_priority_low">Low</string>
     <string name="templates_remove_task">Remove task</string>
+    <!-- i18n follow-up PR-1 (D-1) — the prototype's names for the 3
+         built-in templates, locale-aware (EN here, Bengali in bn). -->
+    <string name="templates_builtin_daily_routine">Daily Routine</string>
+    <string name="templates_builtin_study">Study</string>
+    <string name="templates_builtin_work">Work</string>
 
     <!-- Groups member fallback (PR-1 §4.3: ViewModel no longer substitutes "Member") -->
 
@@ -605,6 +656,14 @@
     <string name="task_detail_save_reminder">Save reminder</string>
     <string name="task_detail_reminder_intro">Time-based reminders. (Location-based reminders are not part of this design.)</string>
 
+    <!-- i18n follow-up PR-1 — residual tail (WeeklyReview / Privacy /
+         Shell / SettingsDialogs / NavHost). -->
+    <string name="weekly_review_loading">Loading this week\'s review…</string>
+    <string name="privacy_last_updated">Last updated: %1$s</string>
+    <string name="shell_soon">Soon</string>
+    <string name="settings_delete_memory">Delete memory</string>
+    <string name="quick_chat_title">Quick Chat</string>
+
     <!-- Shared duration / streak plurals (i18n PR-1 §4.1–§4.2) -->
     <plurals name="duration_minutes">
         <item quantity="one">%1$d min</item>
@@ -629,5 +688,10 @@
     <plurals name="streak_days">
         <item quantity="one">%1$d day</item>
         <item quantity="other">%1$d days</item>
+    </plurals>
+    <!-- i18n follow-up PR-1 — WeeklyReview summary line. -->
+    <plurals name="weekly_review_summary">
+        <item quantity="one">This week you finished %1$d task.</item>
+        <item quantity="other">This week you finished %1$d tasks.</item>
     </plurals>
 </resources>

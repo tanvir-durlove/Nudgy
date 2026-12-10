@@ -85,6 +85,7 @@ import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.QuickAddTask
 import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
+import com.nextgentool.nudgy.ui.components.streakDaysLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
@@ -215,7 +216,12 @@ fun TodayScreen(
     val todayLabel = SimpleDateFormat("EEEE, MMM d", Locale.getDefault())
         .format(Date())
     val heroDateLine = if (uiState.todayTotal > 0) {
-        "$todayLabel · ${uiState.doneCount} of ${uiState.todayTotal} done"
+        stringResource(
+            R.string.today_hero_date_line,
+            todayLabel,
+            uiState.doneCount,
+            uiState.todayTotal
+        )
     } else {
         todayLabel
     }
@@ -244,7 +250,7 @@ fun TodayScreen(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Make today count.",
+                            text = stringResource(R.string.today_hero_title),
                             fontSize = 24.sp,
                             fontWeight = FontWeight.Black,
                             color = NudgyCharcoal
@@ -286,7 +292,7 @@ fun TodayScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = "Plan my day", color = Color.White)
+                        Text(text = stringResource(R.string.today_plan_my_day), color = Color.White)
                     }
                     Button(
                         onClick = onFocusClick,
@@ -301,7 +307,7 @@ fun TodayScreen(
                         shape = CircleShape,
                         modifier = Modifier.testTag("focus_button")
                     ) {
-                        Text(text = "Focus", color = NudgyCharcoal)
+                        Text(text = stringResource(R.string.focus_title), color = NudgyCharcoal)
                     }
                 }
             }
@@ -323,7 +329,7 @@ fun TodayScreen(
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
-                    text = "QUICK ADD — DUE TODAY",
+                    text = stringResource(R.string.today_quick_add_label),
                     fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyMuted,
@@ -348,7 +354,7 @@ fun TodayScreen(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "New tasks land in your Timeline below, right away.",
+                    text = stringResource(R.string.today_quick_add_hint),
                     fontSize = 12.sp,
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp)
@@ -368,7 +374,7 @@ fun TodayScreen(
             )
             GhostButton(
                 icon = Icons.Filled.GridView,
-                text = "Templates",
+                text = stringResource(R.string.templates_title),
                 onClick = onTemplatesClick,
                 testTag = "templates_button",
                 modifier = Modifier.weight(1f)
@@ -422,7 +428,7 @@ fun TodayScreen(
                             color = colorResource(R.color.nudgy_ink)
                         )
                         Text(
-                            text = "Carry-over is never automatic — you choose.",
+                            text = stringResource(R.string.today_carry_over_hint),
                             fontSize = 13.sp,
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 2.dp)
@@ -447,15 +453,15 @@ fun TodayScreen(
                                     .defaultMinSize(minHeight = 38.dp)
                                     .testTag("carry_over_move_all")
                             ) {
-                                Text(text = "Move to today", fontSize = 14.sp, color = Color.White)
+                                Text(text = stringResource(R.string.today_carry_over_move_all), fontSize = 14.sp, color = Color.White)
                             }
                             GhostSmallButton(
-                                text = "Choose in Plan",
+                                text = stringResource(R.string.today_carry_over_choose_in_plan),
                                 onClick = onPlanClick,
                                 testTag = "carry_over_choose_in_plan"
                             )
                             GhostSmallButton(
-                                text = "Dismiss",
+                                text = stringResource(R.string.focus_dismiss),
                                 onClick = { todayViewModel.dismissCarryOverBanner() },
                                 testTag = "carry_over_dismiss"
                             )
@@ -474,7 +480,7 @@ fun TodayScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text(
-                                        text = "Move",
+                                        text = stringResource(R.string.today_carry_over_move),
                                         style = MaterialTheme.typography.bodyMedium,
                                         color = colorResource(R.color.nudgy_teal),
                                         modifier = Modifier
@@ -529,7 +535,7 @@ fun TodayScreen(
             SectionCard(modifier = Modifier.testTag("my_day_section")) {
                 SectionHead(
                     title = stringResource(R.string.today_my_day),
-                    meta = "Picked in Plan this morning"
+                    meta = stringResource(R.string.today_my_day_meta)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
                 if (uiState.isLoading) {
@@ -598,7 +604,7 @@ fun TodayScreen(
                         Spacer(modifier = Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Plan your day?",
+                                text = stringResource(R.string.today_plan_nudge_title),
                                 fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NudgyCharcoal
@@ -611,7 +617,7 @@ fun TodayScreen(
                             )
                             Row(modifier = Modifier.padding(top = 10.dp)) {
                                 SoftButton(
-                                    text = "Open Plan",
+                                    text = stringResource(R.string.today_plan_nudge_open),
                                     onClick = onPlanClick
                                 )
                             }
@@ -626,7 +632,10 @@ fun TodayScreen(
             if (uiState.timelineEntries.isNotEmpty() || uiState.untimedTodayItems.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(22.dp))
                 SectionCard(modifier = Modifier.testTag("timeline_section")) {
-                    SectionHead("Timeline", "Tasks + calendar, read-only events")
+                    SectionHead(
+                        stringResource(R.string.today_timeline_title),
+                        stringResource(R.string.today_timeline_meta)
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                     if (uiState.timelineEntries.isNotEmpty()) {
                         val railLineColor = MaterialTheme.colorScheme.outline
@@ -649,17 +658,26 @@ fun TodayScreen(
                             Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                                 uiState.timelineEntries.forEach { entry ->
                                     when (entry) {
-                                        is TodayTimelineEntry.TaskBlock -> TimelineTaskBlock(
-                                            item = entry.item,
-                                            startMillis = entry.startMillis,
-                                            metaLabel = "${timeLabel(entry.startMillis)} – " +
+                                        is TodayTimelineEntry.TaskBlock -> {
+                                            val baseMeta = "${timeLabel(entry.startMillis)} – " +
                                                 "${timeLabel(entry.startMillis + entry.durationMinutes * 60 * 1000L)}" +
-                                                " · ${formatMinutes(entry.durationMinutes)}" +
-                                                if (entry.item.task.isCompleted) " · Done" else "",
-                                            onToggle = { todayViewModel.toggleTask(entry.item.task) },
-                                            onDeleteSample = { tasksViewModel.deleteTask(it) },
-                                            softBackground = softBackground
-                                        )
+                                                " · ${formatMinutes(entry.durationMinutes)}"
+                                            TimelineTaskBlock(
+                                                item = entry.item,
+                                                startMillis = entry.startMillis,
+                                                metaLabel = if (entry.item.task.isCompleted) {
+                                                    stringResource(
+                                                        R.string.today_timeline_done_format,
+                                                        baseMeta
+                                                    )
+                                                } else {
+                                                    baseMeta
+                                                },
+                                                onToggle = { todayViewModel.toggleTask(entry.item.task) },
+                                                onDeleteSample = { tasksViewModel.deleteTask(it) },
+                                                softBackground = softBackground
+                                            )
+                                        }
                                         is TodayTimelineEntry.TaskPoint -> TimelineTaskPoint(
                                             item = entry.item,
                                             startMillis = entry.startMillis,
@@ -713,7 +731,10 @@ fun TodayScreen(
             uiState.weeklyReview?.let { review ->
                 Spacer(modifier = Modifier.height(22.dp))
                 SectionCard(modifier = Modifier.testTag("this_week_section")) {
-                    SectionHead("This week", "Weekly review · ${review.weekLabel}")
+                    SectionHead(
+                        stringResource(R.string.habit_this_week),
+                        stringResource(R.string.settings_section_weekly_review) + " · ${review.weekLabel}"
+                    )
                     Spacer(modifier = Modifier.height(12.dp))
                     val total = review.finished.size + review.missed.size
                     val rate = if (total == 0) 0 else review.finished.size * 100 / total
@@ -721,13 +742,13 @@ fun TodayScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             StatBox(
                                 value = "${review.finished.size}",
-                                label = "Done this week",
+                                label = stringResource(R.string.today_done_this_week),
                                 testTag = "this_week_done",
                                 modifier = Modifier.weight(1f)
                             )
                             StatBox(
                                 value = "${review.missed.size}",
-                                label = "Missed",
+                                label = stringResource(R.string.today_missed),
                                 testTag = "this_week_missed",
                                 modifier = Modifier.weight(1f)
                             )
@@ -735,13 +756,13 @@ fun TodayScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             StatBox(
                                 value = "${review.slipped.size}",
-                                label = "Carried over",
+                                label = stringResource(R.string.plan_carried_over),
                                 testTag = "this_week_carried",
                                 modifier = Modifier.weight(1f)
                             )
                             StatBox(
                                 value = "$rate%",
-                                label = "Completion rate",
+                                label = stringResource(R.string.stats_completion_rate),
                                 testTag = "this_week_rate",
                                 modifier = Modifier.weight(1f)
                             )
@@ -749,7 +770,7 @@ fun TodayScreen(
                     }
                     Spacer(modifier = Modifier.height(12.dp))
                     SoftButton(
-                        text = "See full statistics",
+                        text = stringResource(R.string.today_see_full_statistics),
                         onClick = onStatisticsClick,
                         modifier = Modifier.testTag("see_full_statistics")
                     )
@@ -766,7 +787,7 @@ fun TodayScreen(
             Spacer(modifier = Modifier.height(22.dp))
             SectionCard(modifier = Modifier.testTag("more_in_nudgy_section")) {
                 Text(
-                    text = "More in Nudgy",
+                    text = stringResource(R.string.today_more_in_nudgy),
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCharcoal
@@ -776,16 +797,16 @@ fun TodayScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MoreTile(
                             icon = Icons.Filled.Schedule,
-                            title = "Focus timer",
-                            subtitle = "25-minute Pomodoro",
+                            title = stringResource(R.string.today_more_focus_timer),
+                            subtitle = stringResource(R.string.today_more_focus_subtitle),
                             testTag = "more_tile_focus",
                             onClick = onFocusClick,
                             modifier = Modifier.weight(1f)
                         )
                         MoreTile(
                             icon = Icons.Filled.Whatshot,
-                            title = "Habits",
-                            subtitle = "Streaks that stick",
+                            title = stringResource(R.string.habit_title),
+                            subtitle = stringResource(R.string.today_more_habits_subtitle),
                             testTag = "more_tile_habits",
                             onClick = {
                                 // Fresh evaluation at tap time (S1-4c
@@ -810,8 +831,8 @@ fun TodayScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MoreTile(
                             icon = Icons.Filled.GridView,
-                            title = "Priority matrix",
-                            subtitle = "Urgent vs important",
+                            title = stringResource(R.string.matrix_title),
+                            subtitle = stringResource(R.string.today_more_matrix_subtitle),
                             testTag = "more_tile_matrix",
                             onClick = onMatrixClick,
                             modifier = Modifier.weight(1f)
@@ -963,7 +984,7 @@ private fun DonutRing(percent: Int, onClick: () -> Unit) {
                 color = NudgyCharcoal
             )
             Text(
-                text = "of My Day",
+                text = stringResource(R.string.today_donut_of_my_day),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Medium,
                 color = NudgyMuted
@@ -1274,7 +1295,7 @@ private fun TimelineTaskPoint(
     TimelineRow(whenLabel = timeLabel(startMillis), point = true) {
         TaskRowMain(
             item = item,
-            timeLabel = "No estimate — shown as a point, not a block",
+            timeLabel = stringResource(R.string.today_timeline_no_estimate),
             onToggle = onToggle,
             onDeleteSample = onDeleteSample,
             titleFontSize = 14.5.sp,
@@ -1344,7 +1365,7 @@ fun WeeklyReviewCard(
             if (showHeader) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
-                        text = "Weekly review",
+                        text = stringResource(R.string.settings_section_weekly_review),
                         style = MaterialTheme.typography.titleMedium,
                         color = NudgyCharcoal,
                         modifier = Modifier.weight(1f)
@@ -1357,7 +1378,7 @@ fun WeeklyReviewCard(
                 }
             }
             Text(
-                text = "What finished, what was missed, what slipped this week.",
+                text = stringResource(R.string.today_weekly_review_intro),
                 style = MaterialTheme.typography.bodySmall,
                 color = NudgyMuted
             )
@@ -1365,21 +1386,21 @@ fun WeeklyReviewCard(
                 WeeklyReviewStatsBlock(stats = stats)
             }
             WeeklyReviewSection(
-                title = "Finished",
+                title = stringResource(R.string.today_weekly_finished),
                 tasks = review.finished,
-                emptyText = "Nothing finished yet",
+                emptyText = stringResource(R.string.today_weekly_nothing_finished),
                 showActual = true
             )
             WeeklyReviewSection(
-                title = "Missed",
+                title = stringResource(R.string.today_missed),
                 tasks = review.missed,
-                emptyText = "Nothing missed",
+                emptyText = stringResource(R.string.today_weekly_nothing_missed),
                 showActual = false
             )
             WeeklyReviewSection(
-                title = "Slipped",
+                title = stringResource(R.string.today_weekly_slipped),
                 tasks = review.slipped,
-                emptyText = "Nothing slipped",
+                emptyText = stringResource(R.string.today_weekly_nothing_slipped),
                 showActual = false
             )
         }
@@ -1400,7 +1421,7 @@ private fun WeeklyReviewStatsBlock(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
-            text = "This week",
+            text = stringResource(R.string.habit_this_week),
             style = MaterialTheme.typography.titleSmall,
             color = NudgyCharcoal
         )
@@ -1411,7 +1432,7 @@ private fun WeeklyReviewStatsBlock(
                 .testTag("weekly_review_focus_minutes")
         ) {
             Text(
-                text = "Focus",
+                text = stringResource(R.string.focus_title),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyCharcoal,
                 modifier = Modifier.weight(1f)
@@ -1424,7 +1445,7 @@ private fun WeeklyReviewStatsBlock(
         }
         if (stats.habits.isEmpty()) {
             Text(
-                text = "No habits yet — streaks start with your first habit",
+                text = stringResource(R.string.stats_no_habits),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted,
                 modifier = Modifier.testTag("weekly_review_no_habits")
@@ -1437,13 +1458,13 @@ private fun WeeklyReviewStatsBlock(
                     .testTag("weekly_review_current_streak")
             ) {
                 Text(
-                    text = "Current streak",
+                    text = stringResource(R.string.today_weekly_current_streak),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = streakDays(stats.bestCurrentStreak),
+                    text = streakDaysLabel(stats.bestCurrentStreak),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
@@ -1455,13 +1476,13 @@ private fun WeeklyReviewStatsBlock(
                     .testTag("weekly_review_best_streak")
             ) {
                 Text(
-                    text = "Best streak",
+                    text = stringResource(R.string.stats_best_streak),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = streakDays(stats.bestLongestStreak),
+                    text = streakDaysLabel(stats.bestLongestStreak),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
@@ -1469,10 +1490,6 @@ private fun WeeklyReviewStatsBlock(
         }
     }
 }
-
-/** "3 days" / "1 day" / "0 days" — the streak value, plainly. */
-private fun streakDays(days: Int): String =
-    if (days == 1) "1 day" else "$days days"
 
 @Composable
 private fun WeeklyReviewSection(
@@ -1537,7 +1554,7 @@ private fun WeeklyReviewSection(
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "Group",
+                                text = stringResource(R.string.group_name_fallback),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NudgyAccent
                             )
@@ -1546,7 +1563,7 @@ private fun WeeklyReviewSection(
                         // denormalized on the row — blank reads "Member".
                         if (task.assigneeUid != null) {
                             Text(
-                                text = "· ${task.assigneeName?.ifBlank { "Member" } ?: "Member"}",
+                                text = "· ${task.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) } ?: stringResource(R.string.group_member_fallback)}",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NudgyMuted
                             )
@@ -1738,7 +1755,7 @@ private fun TaskRowMain(
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
-                        text = "Group",
+                        text = stringResource(R.string.group_name_fallback),
                         style = MaterialTheme.typography.bodySmall,
                         color = NudgyAccent
                     )
@@ -1747,7 +1764,7 @@ private fun TaskRowMain(
                 // denormalized on the row — blank reads "Member".
                 if (task.assigneeUid != null) {
                     Text(
-                        text = "· ${task.assigneeName?.ifBlank { "Member" } ?: "Member"}",
+                        text = "· ${task.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) } ?: stringResource(R.string.group_member_fallback)}",
                         style = MaterialTheme.typography.bodySmall,
                         color = NudgyMuted
                     )
@@ -1789,8 +1806,11 @@ private fun TimelineEventRow(event: CalendarEventEntity) {
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Event · ${timeLabel(event.startEpochMillis)} – " +
-                    timeLabel(event.endEpochMillis),
+                text = stringResource(
+                    R.string.today_timeline_event_meta,
+                    timeLabel(event.startEpochMillis),
+                    timeLabel(event.endEpochMillis)
+                ),
                 fontSize = 12.5.sp,
                 color = colorResource(R.color.nudgy_muted)
             )
@@ -1832,7 +1852,7 @@ private fun NowLineRow(atMillis: Long) {
                 shape = CircleShape
             ) {
                 Text(
-                    text = "NOW · ${timeLabel(atMillis)}",
+                    text = stringResource(R.string.today_now_line, timeLabel(atMillis)),
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,

@@ -101,7 +101,7 @@ fun PrivacyPolicyScreen(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal,
                 )
             }
@@ -114,7 +114,7 @@ fun PrivacyPolicyScreen(
         }
         Spacer(modifier = Modifier.height(8.dp))
         Text(
-            text = "Last updated: $PRIVACY_POLICY_LAST_UPDATED",
+            text = stringResource(R.string.privacy_last_updated, PRIVACY_POLICY_LAST_UPDATED),
             style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.Bold,
             color = NudgyMuted,

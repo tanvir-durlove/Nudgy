@@ -133,6 +133,76 @@ class I18nCoverageTest {
         R.plurals.streak_days
     )
 
+    // i18n follow-up PR-1 (Today): every new string / plural in this
+    // PR has a Bengali translation that differs from the English text.
+    // `common_ok` and `common_done` share the bn value "ঠিক আছে" —
+    // that is fine here, because the comparison is EN vs bn per key,
+    // and their EN values differ.
+    private val followUpPr1StringKeys = listOf(
+        // Shared labels (created once for all follow-up batches)
+        R.string.common_edit,
+        R.string.common_done,
+        R.string.common_ok,
+        R.string.common_apply,
+        R.string.common_add,
+        R.string.common_reminder,
+        R.string.common_clear,
+        R.string.common_remove_item,
+        R.string.common_mark_not_done,
+        R.string.common_no_tasks_here,
+        // Today screen
+        R.string.today_hero_title,
+        R.string.today_hero_date_line,
+        R.string.today_plan_my_day,
+        R.string.today_quick_add_label,
+        R.string.today_quick_add_hint,
+        R.string.today_carry_over_hint,
+        R.string.today_carry_over_move_all,
+        R.string.today_carry_over_choose_in_plan,
+        R.string.today_carry_over_move,
+        R.string.today_my_day_meta,
+        R.string.today_plan_nudge_title,
+        R.string.today_plan_nudge_open,
+        R.string.today_timeline_title,
+        R.string.today_timeline_meta,
+        R.string.today_timeline_done_format,
+        R.string.today_timeline_event_meta,
+        R.string.today_now_line,
+        R.string.today_done_this_week,
+        R.string.today_missed,
+        R.string.today_see_full_statistics,
+        R.string.today_more_in_nudgy,
+        R.string.today_more_focus_timer,
+        R.string.today_more_focus_subtitle,
+        R.string.today_more_habits_subtitle,
+        R.string.today_more_matrix_subtitle,
+        R.string.today_donut_of_my_day,
+        R.string.today_timeline_no_estimate,
+        R.string.today_weekly_review_intro,
+        R.string.today_weekly_finished,
+        R.string.today_weekly_nothing_finished,
+        R.string.today_weekly_nothing_missed,
+        R.string.today_weekly_slipped,
+        R.string.today_weekly_nothing_slipped,
+        R.string.today_weekly_current_streak,
+        // The 1-key bn fix: EN existed, bn was missing
+        R.string.today_tab_upcoming_7days,
+        // Residual tail
+        R.string.weekly_review_loading,
+        R.string.privacy_last_updated,
+        R.string.shell_soon,
+        R.string.settings_delete_memory,
+        R.string.quick_chat_title,
+        // D-1: built-in template names
+        R.string.templates_builtin_daily_routine,
+        R.string.templates_builtin_study,
+        R.string.templates_builtin_work
+    )
+
+    private val followUpPr1PluralKeys = listOf(
+        R.plurals.weekly_review_summary
+    )
+
     @Test
     fun `PR-1 keys have a Bengali translation different from English`() {
         val context: Context = ApplicationProvider.getApplicationContext()
@@ -145,6 +215,26 @@ class I18nCoverageTest {
             )
         }
         for (id in pluralKeys) {
+            assertNotEquals(
+                "plural ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.resources.getQuantityString(id, 1),
+                bnContext.resources.getQuantityString(id, 1)
+            )
+        }
+    }
+
+    @Test
+    fun `follow-up PR-1 keys have a Bengali translation different from English`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in followUpPr1StringKeys) {
+            assertNotEquals(
+                "string ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.getString(id),
+                bnContext.getString(id)
+            )
+        }
+        for (id in followUpPr1PluralKeys) {
             assertNotEquals(
                 "plural ${context.resources.getResourceName(id)} has no Bengali translation",
                 context.resources.getQuantityString(id, 1),

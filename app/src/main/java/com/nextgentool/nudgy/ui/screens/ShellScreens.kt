@@ -251,7 +251,7 @@ private fun SettingsStubRow(section: SettingsSection) {
                 )
             }
             Text(
-                text = "Soon",
+                text = stringResource(R.string.shell_soon),
                 style = MaterialTheme.typography.bodySmall,
                 color = NudgyMuted
             )

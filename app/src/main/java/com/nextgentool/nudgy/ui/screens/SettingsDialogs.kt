@@ -167,7 +167,7 @@ fun MemoriesDialog(
                                     ) {
                                         Icon(
                                             imageVector = Icons.Default.Delete,
-                                            contentDescription = "Delete memory",
+                                            contentDescription = stringResource(R.string.settings_delete_memory),
                                             tint = Color(0xFFD32F2F),
                                             modifier = Modifier.size(16.dp)
                                         )
