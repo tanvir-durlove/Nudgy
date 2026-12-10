@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -853,6 +854,18 @@ fun ChatScreen(
                                                         onClick = onConfirmDraft,
                                                         shape = RoundedCornerShape(100.dp),
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
+                                                        // i18n follow-up PR-2 — 12dp horizontal
+                                                        // padding (default 24dp): the Bengali
+                                                        // labels ("সংরক্ষণ করো" 72dp + "বদলাও"
+                                                        // 38dp + "বাতিল করো" 63dp at 13sp) need
+                                                        // 333dp at default padding but the card
+                                                        // only has 292dp on a 360dp screen, so
+                                                        // Discard fell off the right edge and
+                                                        // was not displayed (run 1335/1336).
+                                                        // At 12dp the row is 261dp — fits with
+                                                        // margin; EN (205dp) is unaffected in
+                                                        // layout, buttons only slightly narrower.
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_confirm_button")
                                                     ) {
                                                         Text(stringResource(R.string.common_save), fontSize = 13.sp, color = Color.White)
@@ -868,6 +881,7 @@ fun ChatScreen(
                                                             containerColor = tealSoft,
                                                             contentColor = tealDark
                                                         ),
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_edit_button")
                                                     ) {
                                                         Text(stringResource(R.string.common_edit), fontSize = 13.sp, color = tealDark)
@@ -880,6 +894,7 @@ fun ChatScreen(
                                                             contentColor = ink
                                                         ),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, track),
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_discard_button")
                                                     ) {
                                                         Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
