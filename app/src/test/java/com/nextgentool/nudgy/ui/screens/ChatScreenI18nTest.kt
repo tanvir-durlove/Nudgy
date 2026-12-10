@@ -43,7 +43,13 @@ import org.robolectric.annotation.Config
  * strings even when the app locale is English.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+// i18n follow-up PR-2 — the 1000dp-tall viewport (the established
+// w360dp-h1000dp pattern): the bn-locale fixture renders backbar +
+// a long Bengali intro + five messages + draft card + rewarded card
+// + input bar + footer, which does not fit the default viewport —
+// the task-preview card fell below the fold (run 1335: "View Task"
+// existed but was not displayed) while the earlier items passed.
+@Config(sdk = [36], qualifiers = "w360dp-h1000dp")
 class ChatScreenI18nTest {
 
     @get:Rule
