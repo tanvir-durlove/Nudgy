@@ -2,7 +2,11 @@ package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
 import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -45,6 +49,31 @@ class ChatScreenI18nTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    // i18n follow-up PR-2 — a no-op ActivityResultRegistryOwner for the
+    // composition below. ChatInputBar's mic permission launcher
+    // (rememberLauncherForActivityResult) resolves its owner via
+    // findOwner(LocalContext.current): this test overrides LocalContext
+    // with AppLocale.wrap of the APPLICATION context, whose wrapper
+    // chain holds no owner, so composition crashes without one
+    // (SmokeTest never overrides LocalContext, so it gets the
+    // ComponentActivity implicitly). The launcher is only REGISTERED at
+    // composition time and never launched in these tests, so onLaunch
+    // is a no-op. (composeRule.activity does not exist in Compose 1.7,
+    // so the real activity cannot be supplied this way.)
+    private val noOpRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry =
+            object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?
+                ) {
+                    // Never launched in these tests.
+                }
+            }
+    }
+
     private val testUser = NudgyUser(uid = "test-user-1", displayName = "Test", email = "test@example.com")
 
     private fun bnContext(): Context {
@@ -64,16 +93,8 @@ class ChatScreenI18nTest {
         composeRule.setContent {
             CompositionLocalProvider(
                 LocalContext provides localeContext,
-                // i18n follow-up PR-2 — ChatInputBar's mic permission
-                // launcher (rememberLauncherForActivityResult) resolves
-                // its owner via findOwner(LocalContext.current): the
-                // locale wrap above is based on the APPLICATION context,
-                // whose wrapper chain holds no ActivityResultRegistryOwner,
-                // so composition crashes without this. The rule's real
-                // ComponentActivity is the owner (same one SmokeTest gets
-                // implicitly, because it never overrides LocalContext).
-                // The launcher is never launched in these tests.
-                LocalActivityResultRegistryOwner provides composeRule.activity
+                // i18n follow-up PR-2 — see noOpRegistryOwner above.
+                LocalActivityResultRegistryOwner provides noOpRegistryOwner
             ) {
                 ChatScreen(
                     user = testUser,
