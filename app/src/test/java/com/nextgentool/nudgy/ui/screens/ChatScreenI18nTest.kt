@@ -11,9 +11,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ads.ChatCapState
@@ -45,13 +43,16 @@ import org.robolectric.annotation.Config
  * strings even when the app locale is English.
  */
 @RunWith(RobolectricTestRunner::class)
-// i18n follow-up PR-2 — the 1000dp-tall viewport (the established
-// w360dp-h1000dp pattern): the bn-locale fixture renders backbar +
-// a long Bengali intro + five messages + draft card + rewarded card
-// + input bar + footer, which does not fit the default viewport —
-// the task-preview card fell below the fold (run 1335: "View Task"
-// existed but was not displayed) while the earlier items passed.
-@Config(sdk = [36], qualifiers = "w360dp-h1000dp")
+// i18n follow-up PR-2 — the 1600dp-tall viewport (the established
+// w360dp-h1600dp pattern, cf. CalendarDragTest): the bn-locale fixture
+// renders backbar + a long Bengali intro + five messages + draft card
+// + rewarded card + input bar + footer (~730dp of list content). At
+// 1000dp the bottom-pinned list cut ~200dp off the top, taking the u1
+// bubble's WHO label ("তুমি", top of its bubble) with it — that label
+// was the deterministic failure in runs 1335-1339 (misread at first as
+// the Discard button; the failing line was the WHO-label assert all
+// along). At 1600dp the list area (~1130dp) fits the whole thread.
+@Config(sdk = [36], qualifiers = "w360dp-h1600dp")
 class ChatScreenI18nTest {
 
     @get:Rule
@@ -183,24 +184,6 @@ class ChatScreenI18nTest {
         composeRule.onNodeWithText("অগ্রাধিকার: মাঝারি", substring = true).assertIsDisplayed()
         // Draft card buttons + the 2h reminder lead (same formatter).
         composeRule.onNodeWithText(bn.getString(R.string.common_save)).assertIsDisplayed()
-        // TEMPORARY DIAGNOSTIC — Discard exists but assertIsDisplayed
-        // fails deterministically in runs 1335-1338 despite the FlowRow
-        // + 12dp padding fix. Report the exact bounds, then fail, so the
-        // geometry comes back in the test XML. REMOVE after diagnosing.
-        run {
-            val discardText = composeRule.onNodeWithText(bn.getString(R.string.chat_discard)).fetchSemanticsNode()
-            val discardTag = composeRule.onNodeWithTag("draft_discard_button").fetchSemanticsNode()
-            val saveText = composeRule.onNodeWithText(bn.getString(R.string.common_save)).fetchSemanticsNode()
-            val card = composeRule.onNodeWithTag("draft_preview_card").fetchSemanticsNode()
-            val root = composeRule.onRoot().fetchSemanticsNode()
-            error(
-                "DIAG discardText root=${discardText.boundsInRoot} win=${discardText.boundsInWindow} " +
-                    "| discardTag root=${discardTag.boundsInRoot} win=${discardTag.boundsInWindow} " +
-                    "| saveText root=${saveText.boundsInRoot} win=${saveText.boundsInWindow} " +
-                    "| card root=${card.boundsInRoot} win=${card.boundsInWindow} " +
-                    "| rootWin=${root.boundsInWindow}"
-            )
-        }
         composeRule.onNodeWithText(bn.getString(R.string.chat_discard)).assertIsDisplayed()
         composeRule.onNodeWithText(bn.getString(R.string.common_edit)).assertIsDisplayed()
         composeRule.onNodeWithText(bn.getString(R.string.chat_reminder_hours_before, 2), substring = true).assertIsDisplayed()
