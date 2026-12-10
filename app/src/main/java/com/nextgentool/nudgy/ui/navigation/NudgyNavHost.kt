@@ -1222,7 +1222,7 @@ fun NudgyBottomNav(
                             ) {
                                 Icon(
                                     imageVector = Icons.Filled.Add,
-                                    contentDescription = "Quick Chat",
+                                    contentDescription = stringResource(R.string.quick_chat_title),
                                     tint = colorResource(R.color.nudgy_cream),
                                     modifier = Modifier.size(26.dp)
                                 )

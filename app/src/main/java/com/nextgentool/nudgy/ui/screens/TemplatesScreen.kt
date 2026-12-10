@@ -375,7 +375,7 @@ private fun TemplateUseSheet(
     var selectedDay by remember { mutableStateOf(UseDay.TODAY) }
     var pickedDate by remember { mutableStateOf<LocalDate?>(null) }
     var showDatePicker by remember { mutableStateOf(false) }
-    val displayName = builtInEnglishName(template) ?: template.name
+    val displayName = builtInDisplayName(template) ?: template.name
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -523,14 +523,17 @@ private fun TemplateUseSheet(
 }
 
 /**
- * Design fix 15 (M-1) — the prototype's English name for the 3
- * built-ins (prototype `en`, verbatim). Custom templates have no
- * English name in the model, so they get none — never invented.
+ * Design fix 15 (M-1) — the prototype's name for the 3 built-ins
+ * (prototype `en`, verbatim in the EN locale). i18n follow-up PR-1
+ * (D-1): locale-aware — the Bengali names (দৈনিক রুটিন / পড়াশোনা /
+ * কাজ) in the bn locale. Custom templates have no built-in name, so
+ * they get none — never invented.
  */
-private fun builtInEnglishName(template: TaskTemplate): String? = when (template.id) {
-    BuiltInTemplates.DAILY_ROUTINE_ID -> "Daily Routine"
-    BuiltInTemplates.STUDY_ID -> "Study"
-    BuiltInTemplates.WORK_ID -> "Work"
+@Composable
+private fun builtInDisplayName(template: TaskTemplate): String? = when (template.id) {
+    BuiltInTemplates.DAILY_ROUTINE_ID -> stringResource(R.string.templates_builtin_daily_routine)
+    BuiltInTemplates.STUDY_ID -> stringResource(R.string.templates_builtin_study)
+    BuiltInTemplates.WORK_ID -> stringResource(R.string.templates_builtin_work)
     else -> null
 }
 
@@ -563,7 +566,7 @@ private fun TemplateCard(
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             // Design fix 15 (M-1) — prototype header: 19sp Bold name
-            // + English sub + "Total X" chip. The "N tasks ·" meta is
+            // + built-in name sub + "Total X" chip. The "N tasks ·" meta is
             // gone (the prototype has no count — the rows show it).
             // Edit/Delete + "Built-in" stay after the chip (established
             // Sprint 1-4 behaviour), so the chip is not last — disclosed.
@@ -575,12 +578,19 @@ private fun TemplateCard(
                         fontWeight = FontWeight.Bold,
                         color = NudgyCharcoal
                     )
-                    builtInEnglishName(template)?.let { enName ->
-                        Text(
-                            text = enName,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NudgyMuted
-                        )
+                    // The sub is the name in the other language: in
+                    // the EN locale the title is the seeded Bengali
+                    // name and the sub is its English name. In the
+                    // bn locale both are the same string, so the sub
+                    // would duplicate the title — hide it then.
+                    builtInDisplayName(template)?.let { builtinName ->
+                        if (builtinName != template.name) {
+                            Text(
+                                text = builtinName,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NudgyMuted
+                            )
+                        }
                     }
                 }
                 Box(

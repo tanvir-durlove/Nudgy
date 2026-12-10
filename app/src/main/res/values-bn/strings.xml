@@ -164,6 +164,7 @@
     <!-- Today screen headers -->
     <string name="today_tab_today">আজ</string>
     <string name="today_tab_upcoming">আসছে</string>
+    <string name="today_tab_upcoming_7days">আগামী ৭ দিন</string>
     <string name="today_my_day">আমার দিন</string>
     <string name="today_view_list">লিস্ট</string>
     <string name="today_view_board">বোর্ড</string>
@@ -186,6 +187,41 @@
     <string name="today_anytime">যেকোনো সময়</string>
     <string name="today_no_due_date">কোনো নির্ধারিত তারিখ নেই</string>
     <string name="today_no_date">তারিখ নেই</string>
+    <!-- i18n follow-up PR-1 — Today screen strings. -->
+    <string name="today_hero_title">আজকের দিনটাকে কাজে লাগাও।</string>
+    <string name="today_hero_date_line">%1$s · %3$dটির মধ্যে %2$dটি সম্পন্ন</string>
+    <string name="today_plan_my_day">আজকের দিন পরিকল্পনা করো</string>
+    <string name="today_quick_add_label">দ্রুত যোগ — আজকের জন্য</string>
+    <string name="today_quick_add_hint">নতুন টাস্কগুলো সঙ্গে সঙ্গে নিচে টাইমলাইনে চলে আসবে।</string>
+    <string name="today_carry_over_hint">ক্যারি-ওভার কখনো নিজে থেকে হয় না — তুমি ঠিক করো।</string>
+    <string name="today_carry_over_move_all">আজকে নিয়ে যাও</string>
+    <string name="today_carry_over_choose_in_plan">প্ল্যানে গিয়ে বাছো</string>
+    <string name="today_carry_over_move">নিয়ে যাও</string>
+    <string name="today_my_day_meta">আজ সকালে প্ল্যান থেকে বেছে নেওয়া</string>
+    <string name="today_plan_nudge_title">আজকের দিনটা পরিকল্পনা করবে?</string>
+    <string name="today_plan_nudge_open">প্ল্যান খোলো</string>
+    <string name="today_timeline_title">টাইমলাইন</string>
+    <string name="today_timeline_meta">টাস্ক আর ক্যালেন্ডার — ইভেন্ট শুধু দেখা যায়</string>
+    <string name="today_timeline_done_format">%1$s · সম্পন্ন</string>
+    <string name="today_timeline_event_meta">ইভেন্ট · %1$s – %2$s</string>
+    <string name="today_now_line">এখন · %1$s</string>
+    <string name="today_done_this_week">এই সপ্তাহে সম্পন্ন</string>
+    <string name="today_missed">মিস হয়েছে</string>
+    <string name="today_see_full_statistics">পুরো পরিসংখ্যান দেখো</string>
+    <string name="today_more_in_nudgy">Nudgy-তে আরও</string>
+    <string name="today_more_focus_timer">ফোকাস টাইমার</string>
+    <string name="today_more_focus_subtitle">২৫ মিনিটের পোমোডোরো</string>
+    <string name="today_more_habits_subtitle">টিকে থাকা স্ট্রিক</string>
+    <string name="today_more_matrix_subtitle">জরুরি বনাম গুরুত্বপূর্ণ</string>
+    <string name="today_donut_of_my_day">আজকের দিনের</string>
+    <string name="today_timeline_no_estimate">এস্টিমেট নেই — ব্লক নয়, টাইমলাইনে একটি পয়েন্ট</string>
+    <string name="today_weekly_review_intro">এই সপ্তাহে কী শেষ হয়েছে, কী মিস হয়েছে, কী পিছিয়েছে।</string>
+    <string name="today_weekly_finished">শেষ হয়েছে</string>
+    <string name="today_weekly_nothing_finished">এখনো কিছু শেষ হয়নি</string>
+    <string name="today_weekly_nothing_missed">কিছু মিস হয়নি</string>
+    <string name="today_weekly_slipped">পিছিয়েছে</string>
+    <string name="today_weekly_nothing_slipped">কিছু পিছায়নি</string>
+    <string name="today_weekly_current_streak">বর্তমান স্ট্রিক</string>
 
     <!-- Tasks screen headers -->
     <string name="tasks_search_hint">টাস্ক খুঁজো…</string>
@@ -211,7 +247,7 @@
     <!-- Design fix 6 — group quick-add (prototype scr-group-detail). -->
     <string name="group_quickadd_task_hint">সবার জন্য টাস্ক…</string>
     <string name="group_quickadd_schedule_hint">সবার জন্য শিডিউল, যেমন: শুক্রবার মিটিং বিকেল ৪টা…</string>
-    <string name="group_quickadd_save">সেভ করুন</string>
+    <string name="group_quickadd_save">সংরক্ষণ করো</string>
     <string name="group_quickadd_type_first">আগে লিখুন — তারপর সেভ করুন।</string>
     <string name="group_quickadd_saved_task">সংরক্ষিত — “%1$s” %2$s-এর তালিকার ওপরে যোগ হয়েছে।</string>
     <string name="group_quickadd_saved_schedule">সংরক্ষিত — “%1$s” এখন %2$s-এর সবার ক্যালেন্ডারে একটি গ্রুপ শিডিউল।</string>
@@ -309,6 +345,17 @@
     <string name="common_close">বন্ধ করো</string>
     <string name="common_save">সংরক্ষণ করো</string>
     <string name="common_add_task">+ টাস্ক যোগ করো</string>
+    <!-- i18n follow-up PR-1 — shared labels created once for all batches. -->
+    <string name="common_edit">বদলাও</string>
+    <string name="common_done">ঠিক আছে</string>
+    <string name="common_ok">ঠিক আছে</string>
+    <string name="common_apply">প্রয়োগ করো</string>
+    <string name="common_add">যোগ করো</string>
+    <string name="common_reminder">রিমাইন্ডার</string>
+    <string name="common_clear">মুছে ফেলো</string>
+    <string name="common_remove_item">%1$s সরাও</string>
+    <string name="common_mark_not_done">সম্পন্ন হয়নি বলে চিহ্নিত করো</string>
+    <string name="common_no_tasks_here">এখানে কোনো টাস্ক নেই</string>
 
     <!-- Focus -->
     <string name="focus_title">ফোকাস</string>
@@ -390,6 +437,11 @@
     <string name="templates_priority_medium">মাঝারি</string>
     <string name="templates_priority_low">কম</string>
     <string name="templates_remove_task">টাস্ক সরাও</string>
+    <!-- i18n follow-up PR-1 (D-1) — the prototype's names for the 3
+         built-in templates, locale-aware (EN in values, Bengali here). -->
+    <string name="templates_builtin_daily_routine">দৈনিক রুটিন</string>
+    <string name="templates_builtin_study">পড়াশোনা</string>
+    <string name="templates_builtin_work">কাজ</string>
 
     <!-- Groups member fallback (PR-1 §4.3: ViewModel no longer substitutes "Member") -->
 
@@ -584,6 +636,19 @@
         <item quantity="one">%1$d দিন</item>
         <item quantity="other">%1$d দিন</item>
     </plurals>
+    <!-- i18n follow-up PR-1 — WeeklyReview summary line. -->
+    <plurals name="weekly_review_summary">
+        <item quantity="one">এই সপ্তাহে তুমি %1$dটি টাস্ক শেষ করেছো।</item>
+        <item quantity="other">এই সপ্তাহে তুমি %1$dটি টাস্ক শেষ করেছো।</item>
+    </plurals>
+
+    <!-- i18n follow-up PR-1 — residual tail (WeeklyReview / Privacy /
+         Shell / SettingsDialogs / NavHost). -->
+    <string name="weekly_review_loading">এই সপ্তাহের পর্যালোচনা লোড হচ্ছে…</string>
+    <string name="privacy_last_updated">সর্বশেষ হালনাগাদ: %1$s</string>
+    <string name="shell_soon">শীঘ্রই আসছে</string>
+    <string name="settings_delete_memory">মেমোরি মোছো</string>
+    <string name="quick_chat_title">কুইক চ্যাট</string>
 
     <!-- i18n PR-1 §2.8 (খ): Bengali translations for keys already resourced in EN -->
     <string name="plan_intro_body">আজ কী করা হবে, নিজে সাজাও। টাস্ক টেনে ক্রম বদলাও, শুধু আজ করবে সেগুলোই রাখো, তারপর শুরু করো।</string>
