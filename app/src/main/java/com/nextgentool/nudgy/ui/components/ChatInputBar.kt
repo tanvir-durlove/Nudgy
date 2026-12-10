@@ -37,6 +37,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -131,7 +132,7 @@ fun ChatInputBar(
         ) {
             Icon(
                 imageVector = if (isListening) Icons.Outlined.Stop else Icons.Outlined.Mic,
-                contentDescription = "Voice input",
+                contentDescription = stringResource(R.string.chat_voice_input_cd),
                 tint = if (isListening) teal else ink,
                 modifier = Modifier.size(22.dp)
             )
@@ -157,7 +158,7 @@ fun ChatInputBar(
                     onValueChange = { inputText = it },
                     placeholder = {
                         Text(
-                            text = if (isListening) "Listening to voice..." else "Tell Nudgy what to do…",
+                            text = if (isListening) stringResource(R.string.chat_listening_voice) else stringResource(R.string.chat_input_hint),
                             color = muted,
                             fontSize = 14.sp
                         )
@@ -187,8 +188,13 @@ fun ChatInputBar(
                         )
                         .clickable { onToggleVoiceLanguage() }
                         .semantics {
-                            contentDescription =
-                                "Voice language: ${voiceLanguage.label}. Tap to switch language."
+                            // i18n follow-up PR-2 — the label itself
+                            // ("EN" / "বাংলা") is a language's own
+                            // name and stays untranslated.
+                            contentDescription = stringResource(
+                                R.string.chat_voice_language_cd,
+                                voiceLanguage.label
+                            )
                         }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
@@ -228,7 +234,7 @@ fun ChatInputBar(
             } else {
                 Icon(
                     imageVector = Icons.Default.ArrowUpward,
-                    contentDescription = "Send",
+                    contentDescription = stringResource(R.string.chat_send_cd),
                     tint = Color.White,
                     modifier = Modifier.size(18.dp)
                 )

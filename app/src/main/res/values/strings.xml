@@ -15,6 +15,59 @@
 
     <!-- Chat screen (design fix 17) -->
     <string name="chat_tip">Tip: hold the mic and speak Bengali — \"কাল সকালে বাজার করতে হবে\" works too. Simple requests are handled on-device, offline.</string>
+    <!-- i18n follow-up PR-2 — Chat screen strings. -->
+    <string name="chat_thinking">Nudgy is thinking...</string>
+    <string name="chat_intro">Say or type what you need — in English or বাংলা. Chat works offline on this device; AI help is used only for hard requests, and nothing is saved until you confirm it.</string>
+    <string name="chat_sender_you">YOU</string>
+    <string name="chat_sender_you_voice">YOU · VOICE</string>
+    <string name="chat_task_preview_meta">Priority: %1$s • Due: %2$s</string>
+    <string name="chat_view_task">View Task</string>
+    <string name="chat_scheduled">Scheduled</string>
+    <string name="chat_split_header">Smaller steps:</string>
+    <string name="chat_conflict_warning">⚠ Overlaps with \"%1$s\"</string>
+    <string name="chat_discard">Discard</string>
+    <string name="chat_draft_meta_priority">Priority: %1$s</string>
+    <string name="chat_priority_high">High</string>
+    <string name="chat_priority_medium">Medium</string>
+    <string name="chat_priority_low">Low</string>
+    <string name="chat_draft_meta_reminder">Reminder: %1$s</string>
+    <string name="chat_reminder_at_due">Reminder at due time</string>
+    <string name="chat_reminder_hours_before">Reminder %1$dh before</string>
+    <string name="chat_reminder_minutes_before">Reminder %1$dm before</string>
+    <string name="chat_draft_meta_today">Today, %1$s</string>
+    <string name="chat_draft_meta_tomorrow">Tomorrow, %1$s</string>
+    <string name="chat_split_title">Split</string>
+    <string name="chat_brain_dump_title">Brain dump</string>
+    <string name="chat_day_plan_title">Day plan</string>
+    <string name="chat_save_all">Save all</string>
+    <string name="chat_focus_session_title">%1$d Min Focus Session</string>
+    <string name="chat_focus_time">Focus Time</string>
+    <string name="chat_block_time">Block Time</string>
+    <string name="chat_apply_order">Apply this order to My Day?</string>
+    <string name="chat_not_now">Not now</string>
+    <string name="chat_listening_brain_dump">Brain dump — keep talking, tap Stop when you\'re done</string>
+    <string name="chat_listening">Listening... Speak now</string>
+    <string name="chat_rewarded_title">Want 1 more answer?</string>
+    <string name="chat_rewarded_body">Watch a short ad to unlock 1 more AI answer. (%1$d of %2$d bonus answers used today)</string>
+    <string name="chat_rewarded_exhausted">That\'s all %1$d bonus answers for today — fresh free answers tomorrow.</string>
+    <string name="chat_rewarded_watch">Watch ad for +1 answer</string>
+    <string name="chat_rewarded_retry">Ad didn\'t load — tap to retry</string>
+    <string name="chat_rewarded_loading">Loading ad…</string>
+    <string name="chat_footer_note">The assistant never saves directly — every task appears as a confirmation card first.</string>
+    <string name="chat_edit_draft">Edit draft</string>
+    <string name="common_title">Title</string>
+    <string name="chat_welcome">Hi! What can I help you get done today?</string>
+    <string name="chat_welcome_named">Hi %1$s! What can I help you get done today?</string>
+    <string name="chat_chip_show_tasks">Show today\'s tasks</string>
+    <string name="chat_chip_free_time">Find free time</string>
+    <string name="chat_chip_block_focus">Block 45m focus</string>
+    <string name="chat_chip_remember">What do you remember?</string>
+    <string name="chat_chip_show_tasks_bn">আজকের সব কাজ দেখাও</string>
+    <string name="chat_voice_input_cd">Voice input</string>
+    <string name="chat_listening_voice">Listening to voice...</string>
+    <string name="chat_input_hint">Tell Nudgy what to do…</string>
+    <string name="chat_voice_language_cd">Voice language: %1$s. Tap to switch language.</string>
+    <string name="chat_send_cd">Send</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
@@ -693,5 +746,15 @@
     <plurals name="weekly_review_summary">
         <item quantity="one">This week you finished %1$d task.</item>
         <item quantity="other">This week you finished %1$d tasks.</item>
+    </plurals>
+
+    <!-- i18n follow-up PR-2 — combined-card headers. -->
+    <plurals name="chat_task_count">
+        <item quantity="one">%1$d task</item>
+        <item quantity="other">%1$d tasks</item>
+    </plurals>
+    <plurals name="chat_focus_block_count">
+        <item quantity="one">%1$d focus block</item>
+        <item quantity="other">%1$d focus blocks</item>
     </plurals>
 </resources>

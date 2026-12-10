@@ -14,6 +14,59 @@
 
     <!-- Chat screen (design fix 17) -->
     <string name="chat_tip">টিপ: মাইক ধরে বাংলায় বলো — \"কাল সকালে বাজার করতে হবে\"-ও চলবে। সহজ অনুরোধ ডিভাইসেই, অফলাইনে সামলানো হয়।</string>
+    <!-- i18n follow-up PR-2 — Chat screen strings. -->
+    <string name="chat_thinking">Nudgy ভাবছে…</string>
+    <string name="chat_intro">যা দরকার বলো বা লেখো — ইংরেজি বা বাংলায়। চ্যাট এই ডিভাইসেই অফলাইনে চলে; কঠিন অনুরোধেই শুধু AI সাহায্য নেওয়া হয়, আর তুমি নিশ্চিত না করা পর্যন্ত কিছুই সংরক্ষণ করা হয় না।</string>
+    <string name="chat_sender_you">তুমি</string>
+    <string name="chat_sender_you_voice">তুমি · ভয়েস</string>
+    <string name="chat_task_preview_meta">অগ্রাধিকার: %1$s • নির্ধারিত সময়: %2$s</string>
+    <string name="chat_view_task">টাস্ক দেখো</string>
+    <string name="chat_scheduled">নির্ধারিত হয়েছে</string>
+    <string name="chat_split_header">%1$dটা ছোট ভাগে ভাগ করব:</string>
+    <string name="chat_conflict_warning">⚠ ওই সময়ে \"%1$s\" আছে</string>
+    <string name="chat_discard">বাতিল করো</string>
+    <string name="chat_draft_meta_priority">অগ্রাধিকার: %1$s</string>
+    <string name="chat_priority_high">বেশি</string>
+    <string name="chat_priority_medium">মাঝারি</string>
+    <string name="chat_priority_low">কম</string>
+    <string name="chat_draft_meta_reminder">রিমাইন্ডার: %1$s</string>
+    <string name="chat_reminder_at_due">নির্ধারিত সময়ে রিমাইন্ডার</string>
+    <string name="chat_reminder_hours_before">%1$d ঘণ্টা আগে রিমাইন্ডার</string>
+    <string name="chat_reminder_minutes_before">%1$d মিনিট আগে রিমাইন্ডার</string>
+    <string name="chat_draft_meta_today">আজ, %1$s</string>
+    <string name="chat_draft_meta_tomorrow">আগামীকাল, %1$s</string>
+    <string name="chat_split_title">ভাগ</string>
+    <string name="chat_brain_dump_title">ব্রেইন ডাম্প</string>
+    <string name="chat_day_plan_title">দিনের পরিকল্পনা</string>
+    <string name="chat_save_all">সব সংরক্ষণ করো</string>
+    <string name="chat_focus_session_title">%1$d মিনিটের ফোকাস সেশন</string>
+    <string name="chat_focus_time">ফোকাস টাইম</string>
+    <string name="chat_block_time">সময় ব্লক করো</string>
+    <string name="chat_apply_order">এই ক্রম My Day-তে প্রয়োগ করব?</string>
+    <string name="chat_not_now">এখন নয়</string>
+    <string name="chat_listening_brain_dump">ব্রেইন ডাম্প — বলতে থাকো, শেষ হলে Stop চাপো</string>
+    <string name="chat_listening">শুনছি... এখন বলো</string>
+    <string name="chat_rewarded_title">আর ১টা উত্তর চাও?</string>
+    <string name="chat_rewarded_body">আরও ১টি AI উত্তরের জন্য একটি ছোট বিজ্ঞাপন দেখো। (আজ %2$dটি বোনাস উত্তরের মধ্যে %1$dটি ব্যবহৃত হয়েছে)</string>
+    <string name="chat_rewarded_exhausted">আজকের সব %1$dটি বোনাস উত্তর শেষ — আগামীকাল নতুন ফ্রি উত্তর পাবে।</string>
+    <string name="chat_rewarded_watch">+১ উত্তরের জন্য বিজ্ঞাপন দেখো</string>
+    <string name="chat_rewarded_retry">বিজ্ঞাপন লোড হয়নি — আবার চেষ্টা করতে চাপো</string>
+    <string name="chat_rewarded_loading">বিজ্ঞাপন লোড হচ্ছে…</string>
+    <string name="chat_footer_note">সহকারী নিজে কিছু সংরক্ষণ করে না — প্রতিটি টাস্ক আগে নিশ্চিতকরণ কার্ড হিসেবে দেখায়।</string>
+    <string name="chat_edit_draft">খসড়া বদলাও</string>
+    <string name="common_title">শিরোনাম</string>
+    <string name="chat_welcome">হাই! আজ কী করতে সাহায্য করব?</string>
+    <string name="chat_welcome_named">হাই %1$s! আজ কী করতে সাহায্য করব?</string>
+    <string name="chat_chip_show_tasks">আজকের কাজগুলো দেখাও</string>
+    <string name="chat_chip_free_time">ফাঁকা সময় খুঁজো</string>
+    <string name="chat_chip_block_focus">৪৫ মিনিট ফোকাস ব্লক করো</string>
+    <string name="chat_chip_remember">তুমি কী মনে রেখেছো?</string>
+    <string name="chat_chip_show_tasks_bn">আজকের সব কাজ দেখাও</string>
+    <string name="chat_voice_input_cd">ভয়েস ইনপুট</string>
+    <string name="chat_listening_voice">ভয়েস শুনছি...</string>
+    <string name="chat_input_hint">Nudgy-কে কী করতে হবে বলো…</string>
+    <string name="chat_voice_language_cd">ভয়েসের ভাষা: %1$s। বদলাতে চাপো।</string>
+    <string name="chat_send_cd">পাঠাও</string>
 
     <!-- Settings screen -->
     <string name="settings_title">সেটিংস</string>
@@ -640,6 +693,15 @@
     <plurals name="weekly_review_summary">
         <item quantity="one">এই সপ্তাহে তুমি %1$dটি টাস্ক শেষ করেছো।</item>
         <item quantity="other">এই সপ্তাহে তুমি %1$dটি টাস্ক শেষ করেছো।</item>
+    </plurals>
+    <!-- i18n follow-up PR-2 — combined-card headers. -->
+    <plurals name="chat_task_count">
+        <item quantity="one">%1$dটি টাস্ক</item>
+        <item quantity="other">%1$dটি টাস্ক</item>
+    </plurals>
+    <plurals name="chat_focus_block_count">
+        <item quantity="one">%1$dটি ফোকাস ব্লক</item>
+        <item quantity="other">%1$dটি ফোকাস ব্লক</item>
     </plurals>
 
     <!-- i18n follow-up PR-1 — residual tail (WeeklyReview / Privacy /
