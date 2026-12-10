@@ -1159,6 +1159,10 @@ fun ChatScreen(
                                                     )
                                                 }
 
+                                                // i18n follow-up PR-2 — resolved here, in
+                                                // @Composable scope: stringResource cannot be
+                                                // called inside the Button's onClick below.
+                                                val focusTimeLabel = stringResource(R.string.chat_focus_time)
                                                 if (focusScheduled) {
                                                     Surface(
                                                         shape = RoundedCornerShape(100.dp),
@@ -1187,7 +1191,7 @@ fun ChatScreen(
                                                     Button(
                                                         onClick = {
                                                             focusScheduled = true
-                                                            onBlockFocusTime(message.focusStartMillis, message.focusEndMillis, stringResource(R.string.chat_focus_time), message.id)
+                                                            onBlockFocusTime(message.focusStartMillis, message.focusEndMillis, focusTimeLabel, message.id)
                                                         },
                                                         shape = RoundedCornerShape(100.dp),
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),

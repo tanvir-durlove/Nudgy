@@ -176,6 +176,15 @@ fun ChatInputBar(
                 // Sprint 3-7 — the voice-language toggle: shows the
                 // CURRENT language; tapping flips it (the mic then
                 // listens in the other language). Never auto-detects.
+                // i18n follow-up PR-2 — resolved here, in @Composable
+                // scope: stringResource cannot be called inside the
+                // .semantics { } lambda below. The label itself
+                // ("EN" / "বাংলা") is a language's own name and stays
+                // untranslated.
+                val voiceLanguageCd = stringResource(
+                    R.string.chat_voice_language_cd,
+                    voiceLanguage.label
+                )
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(100.dp))
@@ -188,13 +197,7 @@ fun ChatInputBar(
                         )
                         .clickable { onToggleVoiceLanguage() }
                         .semantics {
-                            // i18n follow-up PR-2 — the label itself
-                            // ("EN" / "বাংলা") is a language's own
-                            // name and stays untranslated.
-                            contentDescription = stringResource(
-                                R.string.chat_voice_language_cd,
-                                voiceLanguage.label
-                            )
+                            contentDescription = voiceLanguageCd
                         }
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     contentAlignment = Alignment.Center
