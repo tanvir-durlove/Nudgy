@@ -845,10 +845,22 @@ fun ChatScreen(
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.height(10.dp))
-                                                Row(
+                                                // i18n follow-up PR-2 — FlowRow, not Row:
+                                                // the Bengali labels need 333dp at default
+                                                // padding but the card only has 292dp on a
+                                                // 360dp screen, and 12dp padding alone did
+                                                // NOT make Discard displayed (runs 1335–1337
+                                                // still failed it) — the runner measures the
+                                                // labels wider than Noto Sans Bengali on this
+                                                // VM. FlowRow lays out identically in EN
+                                                // (one line) and wraps Discard to a second
+                                                // line instead of clipping it whenever the
+                                                // labels do not fit, so the buttons stay
+                                                // reachable on any font or screen width.
+                                                FlowRow(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Button(
                                                         onClick = onConfirmDraft,
@@ -857,14 +869,15 @@ fun ChatScreen(
                                                         // i18n follow-up PR-2 — 12dp horizontal
                                                         // padding (default 24dp): the Bengali
                                                         // labels ("সংরক্ষণ করো" 72dp + "বদলাও"
-                                                        // 38dp + "বাতিল করো" 63dp at 13sp) need
+                                                        // 38dp + "বাতিল করো" 63dp at 13sp,
+                                                        // measured in Noto Sans Bengali) need
                                                         // 333dp at default padding but the card
                                                         // only has 292dp on a 360dp screen, so
                                                         // Discard fell off the right edge and
-                                                        // was not displayed (run 1335/1336).
-                                                        // At 12dp the row is 261dp — fits with
-                                                        // margin; EN (205dp) is unaffected in
-                                                        // layout, buttons only slightly narrower.
+                                                        // was not displayed (runs 1335/1336).
+                                                        // At 12dp the row measures 261dp; EN
+                                                        // (205dp) is unaffected in layout,
+                                                        // buttons only slightly narrower.
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_confirm_button")
                                                     ) {
