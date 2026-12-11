@@ -244,7 +244,8 @@ class ChatViewModelTest {
         centralEnabled = false,
         freeTurnsPerDay = 5L,
         maxRewardedTurnsPerDay = 3L,
-        modelVersion = "gemini-3.5-flash-lite"
+        modelVersion = "gemini-3.5-flash-lite",
+        adsEnabled = true
     )
 
     private val userId = "test-user-1"
@@ -275,7 +276,8 @@ class ChatViewModelTest {
             centralEnabled = false,
             freeTurnsPerDay = 5L,
             maxRewardedTurnsPerDay = 3L,
-            modelVersion = "gemini-3.5-flash-lite"
+            modelVersion = "gemini-3.5-flash-lite",
+            adsEnabled = true
         )
     }
 
@@ -1523,6 +1525,31 @@ class ChatViewModelTest {
             // Retry goes through the gateway, not the SDK.
             viewModel.retryRewardedAd()
             assertEquals(1, fakeRewarded.retryCalls)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `ads off hides the rewarded gate and watch and retry do nothing`() = runTest {
+        val testDispatcher = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(testDispatcher)
+        try {
+            config = config.copy(adsEnabled = false)
+            val viewModel = newViewModel()
+            viewModel.messages.first { it.size == 1 } // welcome seeded
+            repeat(5) { ChatTurnCap.tryConsumeTurn(context, 5L, 3L) }
+            viewModel.refreshCapState()
+            // Capped, but ads_enabled is off: the screen hides the
+            // offer (adsEnabled flow false) and even a direct watch
+            // or retry call never reaches the gateway (D1).
+            assertTrue(viewModel.chatCapState.value!!.isCapped)
+            assertFalse(viewModel.adsEnabled.value)
+            val activity = Robolectric.buildActivity(ComponentActivity::class.java).setup().get()
+            viewModel.watchRewardedAd(activity)
+            viewModel.retryRewardedAd()
+            assertEquals(0, fakeRewarded.showCalls)
+            assertEquals(0, fakeRewarded.retryCalls)
         } finally {
             resetMainAfterDrain()
         }

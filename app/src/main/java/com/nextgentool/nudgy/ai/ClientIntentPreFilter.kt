@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ai
 
 import android.content.res.AssetManager
+import com.nextgentool.nudgy.ads.CompletionSource
 import androidx.annotation.VisibleForTesting
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -2700,7 +2701,8 @@ class ClientIntentPreFilter(
             val matchedTask = todayTasks.firstOrNull { it.title.contains(targetTitle, ignoreCase = true) }
             if (matchedTask != null) {
                 if (!matchedTask.isCompleted) {
-                    taskRepository.toggleTaskCompletion(matchedTask)
+                    // Ads placement: chat completions never count.
+                    taskRepository.toggleTaskCompletion(matchedTask, CompletionSource.CHAT)
                 }
                 return PreFilterResult.Handled(
                     responseText = "Awesome! Marked \"${matchedTask.title}\" as completed! Keep up the great pace! 🎉",

@@ -737,6 +737,7 @@ class ChatScreenSmokeTest {
                     rewardedTurnsGrantedToday = 0,
                     maxRewardedTurnsPerDay = 3L
                 ),
+                adsEnabled = true,
                 rewardedAdReady = true,
                 onWatchRewardedAd = { watchClicks++ },
                 onRetryRewardedAd = { retryClicks++ }

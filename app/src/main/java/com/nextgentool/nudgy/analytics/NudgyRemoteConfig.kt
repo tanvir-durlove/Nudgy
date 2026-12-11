@@ -13,10 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class RemoteConfigValues(
     val adsEnabled: Boolean = false,
     val adFrequencyTasks: Long = 5L,
-    // Interstitial after every N local-chat replies (see MainActivity).
-    val adFrequencyLocalChats: Long = 5L,
     val adInterstitialUnitId: String = "ca-app-pub-3940256099942544/1033173712",
-    val adBannerUnitId: String = "ca-app-pub-3940256099942544/6300978111",
     val adRewardedUnitId: String = "ca-app-pub-3940256099942544/5224354917",
     // Free Gemini turns per local day (0 = unlimited is NOT allowed: a
     // non-positive fetched value falls back to the default, see below).
@@ -72,9 +69,7 @@ class NudgyRemoteConfig {
                 val defaults = mapOf<String, Any>(
                     KEY_ADS_ENABLED to false,
                     KEY_AD_FREQUENCY to 5L,
-                    KEY_AD_CHAT_FREQUENCY to 5L,
                     KEY_AD_INTERSTITIAL_UNIT_ID to "ca-app-pub-3940256099942544/1033173712",
-                    KEY_AD_BANNER_UNIT_ID to "ca-app-pub-3940256099942544/6300978111",
                     KEY_AD_REWARDED_UNIT_ID to "ca-app-pub-3940256099942544/5224354917",
                     KEY_CHAT_FREE_TURNS_PER_DAY to 5L,
                     KEY_AD_REWARDED_MAX_TURNS_PER_DAY to 3L,
@@ -96,9 +91,7 @@ class NudgyRemoteConfig {
                         _configState.value = RemoteConfigValues(
                             adsEnabled = rc.getBoolean(KEY_ADS_ENABLED),
                             adFrequencyTasks = rc.getLong(KEY_AD_FREQUENCY).takeIf { it > 0 } ?: 5L,
-                            adFrequencyLocalChats = rc.getLong(KEY_AD_CHAT_FREQUENCY).takeIf { it > 0 } ?: 5L,
                             adInterstitialUnitId = rc.getString(KEY_AD_INTERSTITIAL_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/1033173712" },
-                            adBannerUnitId = rc.getString(KEY_AD_BANNER_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/6300978111" },
                             adRewardedUnitId = rc.getString(KEY_AD_REWARDED_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/5224354917" },
                             chatFreeTurnsPerDay = rc.getLong(KEY_CHAT_FREE_TURNS_PER_DAY).takeIf { it > 0 } ?: 5L,
                             adRewardedMaxTurnsPerDay = rc.getLong(KEY_AD_REWARDED_MAX_TURNS_PER_DAY).takeIf { it > 0 } ?: 3L,
@@ -127,9 +120,7 @@ class NudgyRemoteConfig {
         private const val TAG = "NudgyRemoteConfig"
         const val KEY_ADS_ENABLED = "ads_enabled"
         const val KEY_AD_FREQUENCY = "ad_interstitial_task_frequency"
-        const val KEY_AD_CHAT_FREQUENCY = "ad_interstitial_local_chat_frequency"
         const val KEY_AD_INTERSTITIAL_UNIT_ID = "ad_interstitial_unit_id"
-        const val KEY_AD_BANNER_UNIT_ID = "ad_banner_unit_id"
         const val KEY_AD_REWARDED_UNIT_ID = "ad_rewarded_unit_id"
         const val KEY_CHAT_FREE_TURNS_PER_DAY = "chat_free_turns_per_day"
         const val KEY_AD_REWARDED_MAX_TURNS_PER_DAY = "ad_rewarded_max_turns_per_day"

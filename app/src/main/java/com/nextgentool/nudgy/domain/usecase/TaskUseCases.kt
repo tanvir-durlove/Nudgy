@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.domain.usecase
 
+import com.nextgentool.nudgy.ads.CompletionSource
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
@@ -63,8 +64,11 @@ class ToggleTaskCompletionUseCase @Inject constructor(
 class UpdateTaskUseCase @Inject constructor(
     private val repository: TaskRepository
 ) {
-    suspend operator fun invoke(task: TaskEntity) {
-        repository.updateTask(task)
+    suspend operator fun invoke(
+        task: TaskEntity,
+        source: CompletionSource = CompletionSource.UI_LIST
+    ) {
+        repository.updateTask(task, source)
     }
 }
 

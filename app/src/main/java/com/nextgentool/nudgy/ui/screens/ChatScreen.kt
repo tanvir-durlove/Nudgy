@@ -215,6 +215,9 @@ fun ChatScreen(
     // Ads: rewarded entry — non-null only when the free daily chat cap is
     // hit. The button grants +1 AI turn only after a completed ad view.
     chatCapState: ChatCapState? = null,
+    // Ads placement (D1): the rewarded offer hides while
+    // ads_enabled is off (the production default until launch).
+    adsEnabled: Boolean = false,
     rewardedAdReady: Boolean = false,
     rewardedLoadError: String? = null,
     onWatchRewardedAd: () -> Unit = {},
@@ -1414,7 +1417,7 @@ fun ChatScreen(
             // is hit. The reward (+1 AI turn) is granted only after a
             // completed ad view; a closed or skipped ad grants nothing.
             // Local (preFilter) commands still work while capped.
-            if (chatCapState?.isCapped == true) {
+            if (adsEnabled && chatCapState?.isCapped == true) {
                 // A failed rewarded load leaves the button tappable as a
                 // retry — the user must never be stranded on "Loading ad…".
                 val showRewardedRetry = !rewardedAdReady && rewardedLoadError != null

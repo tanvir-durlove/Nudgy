@@ -212,6 +212,11 @@ fun GroupsScreen(
     onObserveMembers: (groupId: String) -> Flow<List<GroupMember>>,
     onRefreshMembers: suspend (groupId: String) -> List<GroupMember>,
     onToggleTask: (TaskEntity) -> Unit = {},
+    // Ads placement: detail/edit-sheet toggles count like list
+    // toggles, but a due interstitial defers past the open sheet.
+    // Defaults to the list callback so existing call sites are
+    // unchanged; NavHost passes the UI_DETAIL variant.
+    onToggleTaskFromDetail: (TaskEntity) -> Unit = onToggleTask,
     // Sprint 5-2 — the shared completion per item doc (raw map from the
     // ViewModel; the detail filters each row to current members with
     // effectiveCompletion, Q6=(a)). Tasks only — schedules carry no count.
@@ -2354,7 +2359,7 @@ fun GroupsScreen(
                     onDeleteGroupItem(groupId, taskId, true)
                     editTask = null
                 },
-                onToggleComplete = { onToggleTask(it) }
+                onToggleComplete = { onToggleTaskFromDetail(it) }
             )
         }
     }
@@ -2363,7 +2368,7 @@ fun GroupsScreen(
             task = task,
             groupName = selectedGroup?.name ?: stringResource(R.string.group_name_fallback),
             onDismiss = { detailTask = null },
-            onToggleComplete = { onToggleTask(it) }
+            onToggleComplete = { onToggleTaskFromDetail(it) }
         )
     }
     // Shared lists (micro-task 5): the item sheet — Mark done, assign

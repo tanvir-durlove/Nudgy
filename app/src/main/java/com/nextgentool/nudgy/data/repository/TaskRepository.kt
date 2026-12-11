@@ -4,6 +4,9 @@ import android.content.Context
 import android.net.Uri
 import android.provider.OpenableColumns
 import androidx.room.withTransaction
+import com.nextgentool.nudgy.ads.CompletionEvent
+import com.nextgentool.nudgy.ads.CompletionListener
+import com.nextgentool.nudgy.ads.CompletionSource
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.ProjectEntity
@@ -75,13 +78,18 @@ data class DailyTaskStats(
  * Sprint 6-5 (step 3c) widget refresher is an OPTIONAL third
  * parameter (default [WidgetRefresher.NoOp]): both frozen call sites
  * keep compiling untouched, tests stay Glance-free, and Hilt
- * supplies the system refresher via the TaskModule binding.
+ * supplies the system refresher via the TaskModule binding. The
+ * ads-placement completion listener is the same shape (optional
+ * fourth parameter, [CompletionListener.NoOp] default): Hilt
+ * supplies the InterstitialTrigger, manual constructions emit
+ * nowhere.
  */
 @Singleton
 class TaskRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val database: NudgyDatabase = NudgyDatabase.getInstance(context),
-    private val widgetRefresher: WidgetRefresher = WidgetRefresher.NoOp
+    private val widgetRefresher: WidgetRefresher = WidgetRefresher.NoOp,
+    private val completionListener: CompletionListener = CompletionListener.NoOp
 ) {
     private val taskDao = database.taskDao()
     private val tagDao = database.tagDao()
@@ -127,6 +135,20 @@ class TaskRepository @Inject constructor(
      */
     private suspend fun notifyTasksChanged() {
         widgetRefresher.refresh()
+    }
+
+    /**
+     * Ads placement — emit one real not-done → done transition to
+     * the interstitial trigger, after the write. Top-level tasks
+     * only (subtasks never count); group rows count exactly like
+     * personal rows (PO decision D2, amended). The listener never
+     * blocks or delays the completion itself.
+     */
+    private fun emitCompletion(task: TaskEntity, source: CompletionSource) {
+        if (task.parentTaskId != null) return
+        completionListener.onTaskCompleted(
+            CompletionEvent(source = source, groupId = task.groupId)
+        )
     }
 
     // ------------------------------------------------------------------ reads
@@ -322,7 +344,10 @@ class TaskRepository @Inject constructor(
             RestoreCounts(inserted = inserted, skipped = skipped)
         }
 
-    suspend fun updateTask(task: TaskEntity) = withContext(Dispatchers.IO) {
+    suspend fun updateTask(
+        task: TaskEntity,
+        source: CompletionSource = CompletionSource.UI_LIST
+    ) = withContext(Dispatchers.IO) {
         // Group v1: group rows are edited through GroupRepository (cloud
         // write to the shared group item). This path is a defensive
         // local-only update — it must NOT dirty-mark the row.
@@ -406,6 +431,7 @@ class TaskRepository @Inject constructor(
         // also advances a recurrence — but only on a real transition.
         if (resolvedIsCompleted && existing?.isCompleted == false) {
             maybeCreateNextOccurrence(resolved)
+            emitCompletion(resolved, source)
         }
         notifyTasksChanged()
     }
@@ -449,7 +475,10 @@ class TaskRepository @Inject constructor(
     fun canScheduleExactAlarms(): Boolean = reminderManager.canScheduleExactAlarms()
 
     /** Flip completion — and the status with it (DONE ⇔ isCompleted). */
-    suspend fun toggleTaskCompletion(task: TaskEntity) = withContext(Dispatchers.IO) {
+    suspend fun toggleTaskCompletion(
+        task: TaskEntity,
+        source: CompletionSource = CompletionSource.UI_LIST
+    ) = withContext(Dispatchers.IO) {
         // The flip decision follows the PASSED entity, as before:
         // ReminderReceiver deliberately passes a copy with
         // isCompleted = false to force completion.
@@ -499,6 +528,10 @@ class TaskRepository @Inject constructor(
         if (newCompleted) {
             reminderManager.cancelReminder(task.id)
             maybeCreateNextOccurrence(task)
+            // Transition only: the fresh row decides, not the passed
+            // entity — the receiver's forced copy and stale-UI re-taps
+            // on an already-done row emit nothing.
+            if (!fresh.isCompleted) emitCompletion(fresh, source)
         } else if (task.reminderSet) {
             val trigger = ReminderManager.dueReminderTriggerMillis(task.reminderEpochMillis, task.dueDateEpochMillis)
             if (trigger > System.currentTimeMillis()) {
@@ -509,7 +542,11 @@ class TaskRepository @Inject constructor(
     }
 
     /** Set the Board/status column directly (S1-4 drag); completion follows. */
-    suspend fun setTaskStatus(task: TaskEntity, status: TaskStatus) = withContext(Dispatchers.IO) {
+    suspend fun setTaskStatus(
+        task: TaskEntity,
+        status: TaskStatus,
+        source: CompletionSource = CompletionSource.UI_LIST
+    ) = withContext(Dispatchers.IO) {
         val fresh = taskDao.getTaskById(task.id) ?: return@withContext
         if (fresh.parentTaskId != null) return@withContext // subtasks have no column
         if (fresh.status == status) return@withContext // already there — no move, no re-stamp
@@ -532,6 +569,7 @@ class TaskRepository @Inject constructor(
         if (status == TaskStatus.DONE) {
             reminderManager.cancelReminder(fresh.id)
             maybeCreateNextOccurrence(fresh)
+            if (!fresh.isCompleted) emitCompletion(fresh, source)
         }
         notifyTasksChanged()
     }
@@ -566,7 +604,8 @@ class TaskRepository @Inject constructor(
         targetStatus: TaskStatus,
         targetIndex: Int,
         visibleItems: List<TaskEntity>,
-        updatePlannedStart: Boolean = false
+        updatePlannedStart: Boolean = false,
+        source: CompletionSource = CompletionSource.UI_BOARD
     ): Boolean = withContext(Dispatchers.IO) {
         val fresh = taskDao.getTaskById(task.id) ?: return@withContext false
         if (fresh.parentTaskId != null) return@withContext false // subtasks have no column
@@ -613,6 +652,7 @@ class TaskRepository @Inject constructor(
         if (targetStatus == TaskStatus.DONE && fresh.status != TaskStatus.DONE) {
             reminderManager.cancelReminder(fresh.id)
             maybeCreateNextOccurrence(fresh)
+            emitCompletion(fresh, source)
         }
         notifyTasksChanged()
         true

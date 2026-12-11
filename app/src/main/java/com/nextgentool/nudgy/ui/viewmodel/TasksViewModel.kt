@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.viewmodel
 
+import com.nextgentool.nudgy.ads.CompletionSource
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -343,7 +344,9 @@ class TasksViewModel @Inject constructor(
 
     fun updateSelectedTask(task: TaskEntity) {
         if (task.groupId != null) return // group rows are read-only here
-        viewModelScope.launch { updateTask(task) }
+        // Ads placement: detail-sheet completions count, but a due
+        // interstitial defers to the next non-detail completion.
+        viewModelScope.launch { updateTask(task, CompletionSource.UI_DETAIL) }
     }
 
     /**
