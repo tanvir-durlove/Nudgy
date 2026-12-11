@@ -77,6 +77,7 @@ import com.nextgentool.nudgy.ui.components.TaskBoard
 import com.nextgentool.nudgy.ui.components.TaskDetailSheet
 import com.nextgentool.nudgy.ui.components.TaskViewMode
 import com.nextgentool.nudgy.ui.components.colorFromHex
+import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -180,12 +181,12 @@ fun TasksScreen(
             IconButton(onClick = onBackClick) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = "Back",
+                    contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
             }
             Text(
-                text = "All tasks",
+                text = stringResource(R.string.today_all_tasks),
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
@@ -211,7 +212,7 @@ fun TasksScreen(
                 shape = CircleShape,
                 modifier = Modifier.testTag("templates_button")
             ) {
-                Text("Templates")
+                Text(stringResource(R.string.templates_title))
             }
         }
 
@@ -301,14 +302,14 @@ fun TasksScreen(
                         TextButton(onClick = {
                             uiState.activeViewId?.let { viewModel.deleteSavedView(it) }
                         }) {
-                            Text("Delete", color = NudgyMuted)
+                            Text(stringResource(R.string.common_delete), color = NudgyMuted)
                         }
                     }
                     TextButton(
                         onClick = { showSaveViewDialog = true },
                         enabled = !uiState.filter.isEmpty()
                     ) {
-                        Text("Save view", color = NudgyAccent)
+                        Text(stringResource(R.string.tasks_save_view), color = NudgyAccent)
                     }
                 }
             }
@@ -377,7 +378,7 @@ fun TasksScreen(
                         ) {
                             Text(
                                 text = if (uiState.filter.isEmpty()) {
-                                    "No tasks yet"
+                                    stringResource(R.string.tasks_no_tasks_yet)
                                 } else {
                                     stringResource(R.string.tasks_empty_filtered_title)
                                 },
@@ -397,7 +398,7 @@ fun TasksScreen(
                             )
                             if (!uiState.filter.isEmpty()) {
                                 TextButton(onClick = { viewModel.clearFilter() }) {
-                                    Text("Clear filter", color = NudgyAccent)
+                                    Text(stringResource(R.string.tasks_clear_filter), color = NudgyAccent)
                                 }
                             }
                         }
@@ -504,6 +505,7 @@ fun TasksScreen(
     }
 
     // Detail sheet.
+    val noAppOpenFileMessage = stringResource(R.string.tasks_no_app_open_file)
     uiState.selectedDetail?.let { detail ->
         // Sprint 1-4 — attachments of the open task (Feature 10).
         val attachments by viewModel.observeAttachments(detail.task.id)
@@ -552,9 +554,7 @@ fun TasksScreen(
                         addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
                     runCatching { context.startActivity(intent) }.onFailure {
-                        viewModel.setAttachmentError(
-                            "No app can open this file"
-                        )
+                        viewModel.setAttachmentError(noAppOpenFileMessage)
                     }
                 }
             },
@@ -567,12 +567,12 @@ fun TasksScreen(
     if (showSaveViewDialog) {
         AlertDialog(
             onDismissRequest = { showSaveViewDialog = false },
-            title = { Text("Save this view") },
+            title = { Text(stringResource(R.string.tasks_save_this_view)) },
             text = {
                 OutlinedTextField(
                     value = saveViewName,
                     onValueChange = { saveViewName = it },
-                    placeholder = { Text("View name") },
+                    placeholder = { Text(stringResource(R.string.tasks_view_name)) },
                     singleLine = true,
                     shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
@@ -588,10 +588,10 @@ fun TasksScreen(
                         }
                     },
                     enabled = saveViewName.isNotBlank()
-                ) { Text("Save", color = NudgyAccent) }
+                ) { Text(stringResource(R.string.common_save), color = NudgyAccent) }
             },
             dismissButton = {
-                TextButton(onClick = { showSaveViewDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showSaveViewDialog = false }) { Text(stringResource(R.string.common_cancel)) }
             }
         )
     }
@@ -647,7 +647,10 @@ private fun ViewModeSeg(
                     .testTag("view_mode_${mode.name.lowercase()}")
             ) {
                 Text(
-                    text = if (mode == TaskViewMode.LIST) "List" else "Board",
+                    text = stringResource(
+                        if (mode == TaskViewMode.LIST) R.string.today_view_list
+                        else R.string.today_view_board
+                    ),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (viewMode == mode) {
@@ -737,7 +740,7 @@ private fun FilterChipRow(
                             filter.copy(priority = if (selected) null else priority)
                         )
                     },
-                    label = { Text(priority.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                    label = { Text(priorityLabel(priority)) },
                     colors = filterChipColors()
                 )
             }
@@ -757,11 +760,13 @@ private fun FilterChipRow(
                         Text(
                             stringResource(
                                 R.string.tasks_filter_status,
-                                when (status) {
-                                    TaskStatus.TODO -> "To do"
-                                    TaskStatus.IN_PROGRESS -> "In progress"
-                                    TaskStatus.DONE -> "Done"
-                                }
+                                stringResource(
+                                    when (status) {
+                                        TaskStatus.TODO -> R.string.task_detail_status_todo
+                                        TaskStatus.IN_PROGRESS -> R.string.task_detail_status_in_progress
+                                        TaskStatus.DONE -> R.string.task_detail_status_done
+                                    }
+                                )
                             )
                         )
                     },
@@ -920,7 +925,7 @@ private fun TaskRow(
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
-                                        text = "Group",
+                                        text = stringResource(R.string.tasks_filter_group),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = NudgyAccent
                                     )
@@ -930,7 +935,9 @@ private fun TaskRow(
                                 // reads "Member".
                                 if (task.assigneeUid != null) {
                                     Text(
-                                        text = "· ${task.assigneeName?.ifBlank { "Member" } ?: "Member"}",
+                                        text = "· " + (task.assigneeName?.ifBlank {
+                                        stringResource(R.string.group_member_fallback)
+                                    } ?: stringResource(R.string.group_member_fallback)),
                                         style = MaterialTheme.typography.bodySmall,
                                         color = NudgyMuted
                                     )
@@ -959,8 +966,11 @@ private fun TaskRow(
     }
 }
 
+@Composable
 private fun formatDueLabel(dueMillis: Long, isCompleted: Boolean): String {
-    if (dueMillis == TaskRepository.NO_DUE_DATE) return "No date"
+    if (dueMillis == TaskRepository.NO_DUE_DATE) {
+        return stringResource(R.string.today_no_date)
+    }
     val timeFmt = SimpleDateFormat("h:mm a", Locale.getDefault())
     val dateFmt = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
     val now = Calendar.getInstance()
@@ -971,12 +981,13 @@ private fun formatDueLabel(dueMillis: Long, isCompleted: Boolean): String {
     val isTomorrow = tomorrow.get(Calendar.YEAR) == due.get(Calendar.YEAR) &&
         tomorrow.get(Calendar.DAY_OF_YEAR) == due.get(Calendar.DAY_OF_YEAR)
     val overdue = !isCompleted && dueMillis < startOfTodayMillis()
-    val prefix = if (overdue) "Overdue · " else ""
-    return when {
-        sameDay -> "${prefix}Today, ${timeFmt.format(dueMillis)}"
-        isTomorrow -> "${prefix}Tomorrow, ${timeFmt.format(dueMillis)}"
-        else -> "${prefix}${dateFmt.format(dueMillis)}, ${timeFmt.format(dueMillis)}"
+    val label = when {
+        sameDay -> stringResource(R.string.nav_today) + ", " + timeFmt.format(dueMillis)
+        isTomorrow -> stringResource(R.string.templates_use_tomorrow) + ", " +
+            timeFmt.format(dueMillis)
+        else -> dateFmt.format(dueMillis) + ", " + timeFmt.format(dueMillis)
     }
+    return if (overdue) stringResource(R.string.tasks_due_overdue, label) else label
 }
 
 private fun startOfTodayMillis(): Long =

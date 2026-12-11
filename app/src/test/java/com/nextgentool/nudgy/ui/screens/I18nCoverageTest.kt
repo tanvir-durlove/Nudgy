@@ -336,6 +336,84 @@ class I18nCoverageTest {
         R.plurals.calendar_minutes_free
     )
 
+    // i18n follow-up PR-4 (Tasks + task-detail components): every
+    // new string / plural in this PR has a Bengali translation that
+    // differs from the English text. No allow-list is needed — none
+    // of its keys is identical in both locales.
+    private val followUpPr4StringKeys = listOf(
+        R.string.tasks_save_view,
+        R.string.tasks_no_tasks_yet,
+        R.string.tasks_clear_filter,
+        R.string.tasks_no_app_open_file,
+        R.string.tasks_save_this_view,
+        R.string.tasks_view_name,
+        R.string.tasks_due_overdue,
+        R.string.task_priority_high,
+        R.string.task_priority_medium,
+        R.string.task_priority_low,
+        R.string.task_detail_priority_meta,
+        R.string.task_detail_group_task_suffix,
+        R.string.task_detail_due,
+        R.string.task_detail_change_time,
+        R.string.task_detail_status,
+        R.string.task_detail_priority,
+        R.string.task_detail_project,
+        R.string.task_detail_no_project,
+        R.string.task_detail_tags,
+        R.string.task_detail_no_tags,
+        R.string.task_detail_edit_tags,
+        R.string.task_detail_subtasks,
+        R.string.task_detail_break_down,
+        R.string.task_detail_delete_subtask_cd,
+        R.string.task_detail_add_subtask,
+        R.string.task_detail_notes_hint,
+        R.string.task_detail_set_due_for_reminder,
+        R.string.task_detail_time_based_only,
+        R.string.task_detail_estimate,
+        R.string.task_detail_custom,
+        R.string.task_detail_actual_time,
+        R.string.task_detail_actual_time_hint,
+        R.string.task_detail_actually_took,
+        R.string.task_detail_attachments,
+        R.string.task_detail_no_files,
+        R.string.task_detail_stored_on_device,
+        R.string.task_detail_open_file_cd,
+        R.string.task_detail_delete_item_cd,
+        R.string.task_detail_save_name_cd,
+        R.string.task_detail_new_name,
+        R.string.task_detail_reminder_off,
+        R.string.task_detail_reminder_before,
+        R.string.task_detail_reminder_at_due,
+        R.string.task_detail_reminder_custom,
+        R.string.task_detail_reminder_time_passed,
+        R.string.task_detail_repeat_reminder,
+        R.string.task_detail_reminder_every,
+        R.string.task_detail_reminder_missed,
+        R.string.task_detail_exact_alarms_off_missed,
+        R.string.task_detail_turn_on,
+        R.string.task_detail_exact_alarms_off_delayed,
+        R.string.task_detail_repeat,
+        R.string.task_detail_repeat_once,
+        R.string.task_detail_repeat_daily_chip,
+        R.string.task_detail_repeat_weekly_chip,
+        R.string.task_detail_repeat_monthly_chip,
+        R.string.task_detail_repeat_every_n_days_chip,
+        R.string.task_detail_set_due_to_repeat,
+        R.string.task_detail_day_of_month,
+        R.string.task_detail_next_occurrence,
+        R.string.quick_add_title,
+        R.string.quick_add_saved,
+        R.string.quick_add_set_due,
+        R.string.quick_add_set_time,
+        R.string.nudgy_logo_cd,
+        R.string.nudgy_checked_cd,
+        R.string.nudgy_progress_complete
+    )
+
+    private val followUpPr4PluralKeys = listOf(
+        R.plurals.duration_hours_words
+    )
+
     @Test
     fun `PR-1 keys have a Bengali translation different from English`() {
         val context: Context = ApplicationProvider.getApplicationContext()
@@ -421,6 +499,26 @@ class I18nCoverageTest {
             )
         }
         for (id in followUpPr3PluralKeys) {
+            assertNotEquals(
+                "plural ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.resources.getQuantityString(id, 1),
+                bnContext.resources.getQuantityString(id, 1)
+            )
+        }
+    }
+
+    @Test
+    fun `follow-up PR-4 keys have a Bengali translation different from English`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in followUpPr4StringKeys) {
+            assertNotEquals(
+                "string ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.getString(id),
+                bnContext.getString(id)
+            )
+        }
+        for (id in followUpPr4PluralKeys) {
             assertNotEquals(
                 "plural ${context.resources.getResourceName(id)} has no Bengali translation",
                 context.resources.getQuantityString(id, 1),

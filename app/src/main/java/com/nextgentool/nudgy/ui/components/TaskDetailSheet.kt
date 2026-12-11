@@ -57,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -72,7 +73,6 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
-import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -178,13 +178,14 @@ fun TaskDetailSheet(
             // field are gone; title edits still save with Save changes.
             item {
                 val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
-                val priorityLabel = when (task.priority) {
-                    Priority.HIGH -> "High"
-                    Priority.MEDIUM -> "Medium"
-                    Priority.LOW -> "Low"
-                }
-                val metaText = priorityLabel + " priority" +
-                    (projectName?.let { " · $it" } ?: if (isGroup) " · Group task" else "")
+                val metaText = stringResource(
+                    R.string.task_detail_priority_meta, priorityLabel(task.priority)
+                ) + (projectName?.let { " · $it" }
+                    ?: if (isGroup) {
+                        " " + stringResource(R.string.task_detail_group_task_suffix)
+                    } else {
+                        ""
+                    })
                 // Coral is a dot only, never text — the high-priority
                 // dot is the one approved coral use in this sheet.
                 val dotColor = when (task.priority) {
@@ -277,7 +278,7 @@ fun TaskDetailSheet(
                     // Change time / Clear sit inside the row, next to the
                     // value — no separate button row.
                     KvRow(
-                        label = "Due",
+                        label = stringResource(R.string.task_detail_due),
                         value = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
                             stringResource(R.string.task_detail_no_date)
                         } else {
@@ -293,7 +294,7 @@ fun TaskDetailSheet(
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                             ) {
                                 Text(
-                                    text = "Change time",
+                                    text = stringResource(R.string.task_detail_change_time),
                                     color = NudgyAccent,
                                     fontSize = 13.sp
                                 )
@@ -307,7 +308,7 @@ fun TaskDetailSheet(
                                 contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
                             ) {
                                 Text(
-                                    text = "Clear",
+                                    text = stringResource(R.string.common_clear),
                                     color = NudgyMuted,
                                     fontSize = 13.sp
                                 )
@@ -324,7 +325,7 @@ fun TaskDetailSheet(
                     // Status as a read-only kv row (TD-7): In progress
                     // changes on the Board, never here.
                     KvRow(
-                        label = "Status",
+                        label = stringResource(R.string.task_detail_status),
                         value = when (task.status) {
                             TaskStatus.TODO -> stringResource(R.string.task_detail_status_todo)
                             TaskStatus.IN_PROGRESS -> stringResource(R.string.task_detail_status_in_progress)
@@ -348,7 +349,7 @@ fun TaskDetailSheet(
             // Priority.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Priority")
+                    SectionTitle(stringResource(R.string.task_detail_priority))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Priority.entries.forEach { priority ->
                             val selected = task.priority == priority
@@ -357,7 +358,7 @@ fun TaskDetailSheet(
                                 selected = selected,
                                 onClick = { if (!isGroup) onUpdateTask(task.copy(priority = priority)) },
                                 label = {
-                                    Text(priority.name.lowercase().replaceFirstChar { it.uppercase() })
+                                    Text(priorityLabel(priority))
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colorResource(R.color.nudgy_teal),
@@ -376,9 +377,9 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             // Project.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Project")
+                    SectionTitle(stringResource(R.string.task_detail_project))
                     val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
-                        ?: "No project"
+                        ?: stringResource(R.string.task_detail_no_project)
                     TextButton(
                         onClick = { showProjectDialog = true },
                         enabled = !isGroup
@@ -389,11 +390,11 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             // Tags.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Tags")
+                    SectionTitle(stringResource(R.string.task_detail_tags))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (detail.tags.isEmpty()) {
                             Text(
-                                text = "No tags",
+                                text = stringResource(R.string.task_detail_no_tags),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NudgyMuted
                             )
@@ -416,7 +417,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         TextButton(
                             onClick = { showTagDialog = true },
                             enabled = !isGroup
-                        ) { Text("Edit tags", color = NudgyAccent) }
+                        ) { Text(stringResource(R.string.task_detail_edit_tags), color = NudgyAccent) }
                     }
                 }
             }
@@ -440,7 +441,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
-                                text = "Subtasks",
+                                text = stringResource(R.string.task_detail_subtasks),
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NudgyCharcoal,
@@ -466,7 +467,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                 TextButton(
                                     onClick = { onSplitTask(task.id) },
                                     modifier = Modifier.testTag("split_task_button")
-                                ) { Text("Break down", color = NudgyAccent) }
+                                ) { Text(stringResource(R.string.task_detail_break_down), color = NudgyAccent) }
                             }
                         }
                         // Phase 3 (issue 2, TD-13) — full-width progress
@@ -516,7 +517,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                     IconButton(onClick = { onDeleteSubtask(subtask.id) }) {
                                         Icon(
                                             imageVector = Icons.Filled.Delete,
-                                            contentDescription = "Delete subtask",
+                                            contentDescription = stringResource(R.string.task_detail_delete_subtask_cd),
                                             tint = NudgyMuted
                                         )
                                     }
@@ -542,7 +543,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                 OutlinedTextField(
                                     value = newSubtaskTitle,
                                     onValueChange = { newSubtaskTitle = it },
-                                    placeholder = { Text("Add subtask") },
+                                    placeholder = { Text(stringResource(R.string.task_detail_add_subtask)) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     shape = NudgyTokens.fieldRadius,
@@ -586,11 +587,11 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             // description still saves with Save changes.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Notes")
+                    SectionTitle(stringResource(R.string.search_section_notes))
                     OutlinedTextField(
                         value = description,
                         onValueChange = { if (!isGroup) description = it },
-                        placeholder = { Text("Notes for this task…") },
+                        placeholder = { Text(stringResource(R.string.task_detail_notes_hint)) },
                         readOnly = isGroup,
                         minLines = 2,
                         shape = NudgyTokens.fieldRadius,
@@ -617,10 +618,10 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             // separate Reminder sheet; the inline chip block is gone.
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    SectionTitle("Reminder")
+                    SectionTitle(stringResource(R.string.common_reminder))
                     if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
                         Text(
-                            text = "Set a due date to add a reminder.",
+                            text = stringResource(R.string.task_detail_set_due_for_reminder),
                             style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted
                         )
@@ -654,7 +655,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                 )
                                 Text(
                                     text = if (isGroup) {
-                                        "Time-based only"
+                                        stringResource(R.string.task_detail_time_based_only)
                                     } else {
                                         stringResource(R.string.task_detail_reminder_tap_to_change)
                                     },
@@ -739,7 +740,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                     ) {
                         Text(
                             text = if (isGroup) {
-                                "Done"
+                                stringResource(R.string.common_done)
                             } else {
                                 stringResource(R.string.task_detail_save_changes)
                             },
@@ -825,7 +826,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
     }
     if (showTagDialog) {
         LabelSelectorDialog(
-            title = "Tags",
+            title = stringResource(R.string.task_detail_tags),
             labels = allTags.map { LabelItem(it.id, it.name, it.color) },
             selectedIds = detail.tags.map { it.id }.toSet(),
             multiSelect = true,
@@ -846,7 +847,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
     }
     if (showProjectDialog) {
         LabelSelectorDialog(
-            title = "Project",
+            title = stringResource(R.string.task_detail_project),
             labels = allProjects.map { LabelItem(it.id, it.name, it.color) },
             selectedIds = task.projectId?.let { setOf(it) }.orEmpty(),
             multiSelect = false,
@@ -940,8 +941,8 @@ private fun EstimateSection(
     val estimate = task.estimatedMinutes
     Column {
         KvRow(
-            label = "Estimate",
-            value = estimate?.let { formatMinutes(it) } ?: "—",
+            label = stringResource(R.string.task_detail_estimate),
+            value = estimate?.let { formatMinutesLocalized(it) } ?: "—",
             onClick = if (enabled) ({ showEditor = !showEditor }) else null,
             valueTestTag = "task_detail_estimate_value",
             rowTestTag = "estimate_kv_row"
@@ -961,7 +962,7 @@ private fun EstimateSection(
                         showCustom = false
                         onUpdateTask(task.copy(estimatedMinutes = pick.minutes))
                     },
-                    label = { Text(pick.label) },
+                    label = { Text(pluralStringResource(R.plurals.duration_minutes, pick.minutes, pick.minutes)) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = colorResource(R.color.nudgy_teal),
 selectedLabelColor = colorResource(R.color.nudgy_cream),
@@ -977,7 +978,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 shape = CircleShape,
                 selected = estimate != null && estimate !in EstimateQuickPick.entries.map { it.minutes },
                 onClick = { showCustom = true },
-                label = { Text("Custom") },
+                label = { Text(stringResource(R.string.task_detail_custom)) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = colorResource(R.color.nudgy_teal),
 selectedLabelColor = colorResource(R.color.nudgy_cream),
@@ -995,7 +996,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         onUpdateTask(task.copy(estimatedMinutes = null))
                     },
                     modifier = Modifier.testTag("estimate_clear")
-                ) { Text("Clear", color = NudgyMuted) }
+                ) { Text(stringResource(R.string.common_clear), color = NudgyMuted) }
             }
         }
         if (showCustom) {
@@ -1006,7 +1007,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 OutlinedTextField(
                     value = customText,
                     onValueChange = { customText = it.filter { c -> c.isDigit() } },
-                    placeholder = { Text("Minutes") },
+                    placeholder = { Text(stringResource(R.string.templates_minutes)) },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(
                         keyboardType = KeyboardType.Number,
@@ -1031,7 +1032,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         contentColor = Color.White
                     ),
                     modifier = Modifier.testTag("estimate_custom_save")
-                ) { Text("Save", color = Color.White) }
+                ) { Text(stringResource(R.string.common_save), color = Color.White) }
             }
         }
             }
@@ -1040,10 +1041,10 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
 }
 
 /** Quick-pick estimates (Feature 18, spec §6): 15 / 30 / 60 minutes. */
-private enum class EstimateQuickPick(val minutes: Int, val label: String) {
-    MIN_15(15, "15 min"),
-    MIN_30(30, "30 min"),
-    MIN_60(60, "60 min")
+private enum class EstimateQuickPick(val minutes: Int) {
+    MIN_15(15),
+    MIN_30(30),
+    MIN_60(60)
 }
 
 /** A single task never takes more than a day of minutes (sanity cap). */
@@ -1068,9 +1069,9 @@ private fun ActualTimeSection(
     val actualMinutes = actualText.toIntOrNull()
     val actualValid = actualMinutes != null && actualMinutes in 1..MAX_MINUTES_PER_TASK
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        SectionTitle("Actual time")
+        SectionTitle(stringResource(R.string.task_detail_actual_time))
         Text(
-            text = "How long it actually took — enter by hand.",
+            text = stringResource(R.string.task_detail_actual_time_hint),
             style = MaterialTheme.typography.bodySmall,
             color = NudgyMuted
         )
@@ -1081,7 +1082,7 @@ private fun ActualTimeSection(
             OutlinedTextField(
                 value = actualText,
                 onValueChange = { actualText = it.filter { c -> c.isDigit() } },
-                placeholder = { Text("Minutes") },
+                placeholder = { Text(stringResource(R.string.templates_minutes)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(
                     keyboardType = KeyboardType.Number,
@@ -1104,17 +1105,20 @@ private fun ActualTimeSection(
                     contentColor = Color.White
                 ),
                 modifier = Modifier.testTag("actual_minutes_save")
-            ) { Text("Save", color = Color.White) }
+            ) { Text(stringResource(R.string.common_save), color = Color.White) }
             if (task.actualMinutes != null) {
                 TextButton(
                     onClick = { onUpdateTask(task.copy(actualMinutes = null)) },
                     modifier = Modifier.testTag("actual_minutes_clear")
-                ) { Text("Clear", color = NudgyMuted) }
+                ) { Text(stringResource(R.string.common_clear), color = NudgyMuted) }
             }
         }
         if (task.actualMinutes != null) {
             Text(
-                text = "Actually took ${formatMinutes(task.actualMinutes)}",
+                text = stringResource(
+                        R.string.task_detail_actually_took,
+                        formatMinutesLocalized(task.actualMinutes)
+                    ),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
@@ -1143,7 +1147,7 @@ private fun AttachmentSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = "Attachments",
+                text = stringResource(R.string.task_detail_attachments),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal,
@@ -1166,7 +1170,7 @@ private fun AttachmentSection(
         }
         if (attachments.isEmpty()) {
             Text(
-                text = "No files attached yet",
+                text = stringResource(R.string.task_detail_no_files),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
@@ -1190,7 +1194,10 @@ private fun AttachmentSection(
                         maxLines = 1
                     )
                     Text(
-                        text = formatFileSize(attachment.sizeBytes) + " · stored on this device",
+                        text = stringResource(
+                            R.string.task_detail_stored_on_device,
+                            formatFileSize(attachment.sizeBytes)
+                        ),
                         style = MaterialTheme.typography.bodySmall,
                         color = NudgyMuted
                     )
@@ -1198,14 +1205,14 @@ private fun AttachmentSection(
                 IconButton(onClick = { onOpen(attachment) }) {
                     Icon(
                         imageVector = Icons.Filled.OpenInNew,
-                        contentDescription = "Open ${attachment.fileName}",
+                        contentDescription = stringResource(R.string.task_detail_open_file_cd, attachment.fileName),
                         tint = colorResource(R.color.nudgy_teal)
                     )
                 }
                 IconButton(onClick = { onDelete(attachment.id) }) {
                     Icon(
                         imageVector = Icons.Filled.Delete,
-                        contentDescription = "Delete ${attachment.fileName}",
+                        contentDescription = stringResource(R.string.task_detail_delete_item_cd, attachment.fileName),
                         tint = NudgyMuted
                     )
                 }
@@ -1317,7 +1324,7 @@ fun LabelSelectorDialog(
                                         }) {
                                             Icon(
                                                 imageVector = Icons.Filled.Check,
-                                                contentDescription = "Save name"
+                                                contentDescription = stringResource(R.string.task_detail_save_name_cd)
                                             )
                                         }
                                     },
@@ -1339,7 +1346,7 @@ fun LabelSelectorDialog(
                             IconButton(onClick = { onDelete(label.id) }) {
                                 Icon(
                                     imageVector = Icons.Filled.Delete,
-                                    contentDescription = "Delete ${label.name}",
+                                    contentDescription = stringResource(R.string.task_detail_delete_item_cd, label.name),
                                     tint = NudgyMuted
                                 )
                             }
@@ -1350,7 +1357,7 @@ fun LabelSelectorDialog(
                 OutlinedTextField(
                     value = newName,
                     onValueChange = { newName = it },
-                    placeholder = { Text("New name") },
+                    placeholder = { Text(stringResource(R.string.task_detail_new_name)) },
                     singleLine = true,
                     shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
@@ -1385,11 +1392,11 @@ fun LabelSelectorDialog(
                         }
                     },
                     enabled = newName.isNotBlank()
-                ) { Text("Add", color = NudgyAccent) }
+                ) { Text(stringResource(R.string.common_add), color = NudgyAccent) }
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) { Text("Done") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) }
         }
     )
 }

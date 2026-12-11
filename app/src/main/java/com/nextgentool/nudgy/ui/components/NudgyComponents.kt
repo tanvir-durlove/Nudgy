@@ -102,10 +102,11 @@ fun NudgyLogoMark(
     width: Dp = 55.dp,
     height: Dp = 24.dp
 ) {
+    val logoDescription = stringResource(R.string.nudgy_logo_cd)
     Canvas(
         modifier = modifier
             .size(width = width, height = height)
-            .semantics { contentDescription = "Nudgy logo" }
+            .semantics { contentDescription = logoDescription }
     ) {
         // Uniform scale from the width, so the design is undistorted
         // (the box is 0.3% wider than the bbox — the drawing ends up
@@ -280,7 +281,7 @@ fun NudgyCheckbox(
         if (checked) {
             Icon(
                 imageVector = Icons.Default.Check,
-                contentDescription = "Checked",
+                contentDescription = stringResource(R.string.nudgy_checked_cd),
                 tint = Color.White,
                 modifier = Modifier.size(17.dp)
             )
@@ -340,7 +341,7 @@ fun NudgyProgressRing(
                 color = NudgyCharcoal
             )
             Text(
-                text = "complete",
+                text = stringResource(R.string.nudgy_progress_complete),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
                 color = NudgyMuted
             )

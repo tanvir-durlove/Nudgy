@@ -10,6 +10,8 @@ import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.stringResource
+import com.nextgentool.nudgy.R
 import java.util.Calendar
 
 /**
@@ -37,10 +39,10 @@ fun NudgyDatePickerDialog(
                 onClick = {
                     state.selectedDateMillis?.let { onDateSelected(it) }
                 }
-            ) { Text("OK") }
+            ) { Text(stringResource(R.string.common_ok)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         }
     ) {
         DatePicker(state = state)
@@ -59,10 +61,10 @@ fun NudgyTimePickerDialog(
     AlertDialog(
         onDismissRequest = onDismiss,
         confirmButton = {
-            TextButton(onClick = { onTimeSelected(state.hour, state.minute) }) { Text("OK") }
+            TextButton(onClick = { onTimeSelected(state.hour, state.minute) }) { Text(stringResource(R.string.common_ok)) }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         },
         text = { TimePicker(state = state) }
     )

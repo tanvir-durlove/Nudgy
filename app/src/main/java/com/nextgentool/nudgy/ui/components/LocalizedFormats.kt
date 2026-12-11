@@ -3,7 +3,9 @@ package com.nextgentool.nudgy.ui.components
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.data.model.Priority
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -64,6 +66,16 @@ fun formatMinutesCompactLocalized(minutes: Int): String {
         )
     }
 }
+
+/** Priority word ("High" / "Medium" / "Low") for chips and metas. */
+@Composable
+fun priorityLabel(priority: Priority): String = stringResource(
+    when (priority) {
+        Priority.HIGH -> R.string.task_priority_high
+        Priority.MEDIUM -> R.string.task_priority_medium
+        Priority.LOW -> R.string.task_priority_low
+    }
+)
 
 /** Shared streak label ("1 day" / "3 days") for Focus and Stats. */
 @Composable

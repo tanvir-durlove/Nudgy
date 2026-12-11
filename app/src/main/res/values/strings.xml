@@ -119,6 +119,74 @@
     <string name="calendar_busy_no_slot">\"%1$s\" is already there, and no free slot is left today.</string>
     <string name="calendar_busy_something">Something</string>
     <string name="calendar_busy_move_here">Move here</string>
+    <!-- i18n follow-up PR-4 — Tasks screen + task-detail components. -->
+    <string name="tasks_save_view">Save view</string>
+    <string name="tasks_no_tasks_yet">No tasks yet</string>
+    <string name="tasks_clear_filter">Clear filter</string>
+    <string name="tasks_no_app_open_file">No app can open this file</string>
+    <string name="tasks_save_this_view">Save this view</string>
+    <string name="tasks_view_name">View name</string>
+    <string name="tasks_due_overdue">Overdue · %1$s</string>
+    <string name="task_priority_high">High</string>
+    <string name="task_priority_medium">Medium</string>
+    <string name="task_priority_low">Low</string>
+    <string name="task_detail_priority_meta">%1$s priority</string>
+    <string name="task_detail_group_task_suffix">· Group task</string>
+    <string name="task_detail_due">Due</string>
+    <string name="task_detail_change_time">Change time</string>
+    <string name="task_detail_status">Status</string>
+    <string name="task_detail_priority">Priority</string>
+    <string name="task_detail_project">Project</string>
+    <string name="task_detail_no_project">No project</string>
+    <string name="task_detail_tags">Tags</string>
+    <string name="task_detail_no_tags">No tags</string>
+    <string name="task_detail_edit_tags">Edit tags</string>
+    <string name="task_detail_subtasks">Subtasks</string>
+    <string name="task_detail_break_down">Break down</string>
+    <string name="task_detail_delete_subtask_cd">Delete subtask</string>
+    <string name="task_detail_add_subtask">Add subtask</string>
+    <string name="task_detail_notes_hint">Notes for this task…</string>
+    <string name="task_detail_set_due_for_reminder">Set a due date to add a reminder.</string>
+    <string name="task_detail_time_based_only">Time-based only</string>
+    <string name="task_detail_estimate">Estimate</string>
+    <string name="task_detail_custom">Custom</string>
+    <string name="task_detail_actual_time">Actual time</string>
+    <string name="task_detail_actual_time_hint">How long it actually took — enter by hand.</string>
+    <string name="task_detail_actually_took">Actually took %1$s</string>
+    <string name="task_detail_attachments">Attachments</string>
+    <string name="task_detail_no_files">No files attached yet</string>
+    <string name="task_detail_stored_on_device">%1$s · stored on this device</string>
+    <string name="task_detail_open_file_cd">Open %1$s</string>
+    <string name="task_detail_delete_item_cd">Delete %1$s</string>
+    <string name="task_detail_save_name_cd">Save name</string>
+    <string name="task_detail_new_name">New name</string>
+    <string name="task_detail_reminder_off">Off</string>
+    <string name="task_detail_reminder_before">%1$s before</string>
+    <string name="task_detail_reminder_at_due">At due time</string>
+    <string name="task_detail_reminder_custom">Custom…</string>
+    <string name="task_detail_reminder_time_passed">That time has passed — pick a future time.</string>
+    <string name="task_detail_repeat_reminder">Repeat reminder</string>
+    <string name="task_detail_reminder_every">Every %1$s</string>
+    <string name="task_detail_reminder_missed">Reminder missed</string>
+    <string name="task_detail_exact_alarms_off_missed">Exact alarms are off, so this reminder could not fire on time.</string>
+    <string name="task_detail_turn_on">Turn on</string>
+    <string name="task_detail_exact_alarms_off_delayed">Exact alarms are off — reminders may be delayed.</string>
+    <string name="task_detail_repeat">Repeat</string>
+    <string name="task_detail_repeat_once">Once</string>
+    <string name="task_detail_repeat_daily_chip">Daily</string>
+    <string name="task_detail_repeat_weekly_chip">Weekly</string>
+    <string name="task_detail_repeat_monthly_chip">Monthly</string>
+    <string name="task_detail_repeat_every_n_days_chip">Every N days</string>
+    <string name="task_detail_set_due_to_repeat">Set a due date to repeat this task.</string>
+    <string name="task_detail_day_of_month">Day of month (1–31)</string>
+    <string name="task_detail_next_occurrence">Next: %1$s</string>
+    <string name="quick_add_title">Add task</string>
+    <string name="quick_add_saved">Saved: %1$s</string>
+    <string name="quick_add_set_due">Set due date</string>
+    <string name="quick_add_set_time">Set time</string>
+    <string name="nudgy_logo_cd">Nudgy logo</string>
+    <string name="nudgy_checked_cd">Checked</string>
+    <string name="nudgy_progress_complete">complete</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
@@ -813,5 +881,10 @@
     <plurals name="calendar_minutes_free">
         <item quantity="one">1 minute free in your schedule</item>
         <item quantity="other">%1$d minutes free in your schedule</item>
+    </plurals>
+    <!-- i18n follow-up PR-4 — hour words for reminder leads ("2 hours before"). -->
+    <plurals name="duration_hours_words">
+        <item quantity="one">1 hour</item>
+        <item quantity="other">%1$d hours</item>
     </plurals>
 </resources>
