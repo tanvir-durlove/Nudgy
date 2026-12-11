@@ -193,7 +193,6 @@ internal fun QuickChatSheetContent(
                 onToggleVoiceLanguage = onToggleVoiceLanguage
             )
         }
-    }
 }
 
 /** How many of the newest messages the compact sheet shows. */

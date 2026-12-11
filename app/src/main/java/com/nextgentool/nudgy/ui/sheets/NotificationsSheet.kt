@@ -276,5 +276,4 @@ internal fun NotificationsSheetContent(
 
             Spacer(modifier = Modifier.height(28.dp))
         }
-    }
 }
