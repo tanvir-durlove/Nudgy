@@ -8,7 +8,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import org.mockito.Mockito.mock
+import org.mockito.Mockito
 
 /**
  * Ads placement — the interstitial trigger decision logic, pure JVM
@@ -58,8 +58,8 @@ class InterstitialTriggerTest {
     ): InterstitialTrigger {
         // Not the first-ever session unless a test says so.
         (prefs as? FakePrefs)?.booleans?.put("ads_first_session_done", true)
+        (gateway as? FakeGateway)?.loadedAt = now
         return InterstitialTrigger(prefs, gateway, { config }) { now }.also {
-            gateway.loadedAt = now
             it.onForeground()
         }
     }
@@ -155,7 +155,7 @@ class InterstitialTriggerTest {
     fun `counter resets only on an actual show`() {
         val trigger = trigger()
         assertEquals(InterstitialDecision.SHOW, completeTimes(trigger, 5))
-        val activity = mock(Activity::class.java)
+        val activity = Mockito.mock(Activity::class.java)
         assertTrue(trigger.attemptShow(activity))
         assertEquals(1, gateway.showCalls)
         // Back to zero: four more counted, fifth due — but the
@@ -169,7 +169,7 @@ class InterstitialTriggerTest {
         val trigger = trigger()
         assertEquals(InterstitialDecision.SHOW, completeTimes(trigger, 5))
         gateway.showResult = false
-        assertFalse(trigger.attemptShow(mock(Activity::class.java)))
+        assertFalse(trigger.attemptShow(Mockito.mock(Activity::class.java)))
         // Next completion retries the show immediately.
         gateway.showResult = true
         assertEquals(InterstitialDecision.SHOW, complete(trigger))
@@ -190,7 +190,7 @@ class InterstitialTriggerTest {
     fun `new session after thirty minute background gap allows again`() {
         val trigger = trigger()
         assertEquals(InterstitialDecision.SHOW, completeTimes(trigger, 5))
-        assertTrue(trigger.attemptShow(mock(Activity::class.java)))
+        assertTrue(trigger.attemptShow(Mockito.mock(Activity::class.java)))
         assertEquals(InterstitialDecision.COUNTED, completeTimes(trigger, 4))
         assertEquals(InterstitialDecision.SKIP_SESSION_CAP, complete(trigger))
         // Background 31 minutes: new session, cap clears; the
@@ -205,7 +205,7 @@ class InterstitialTriggerTest {
     fun `four minute gap blocks across sessions`() {
         val trigger = trigger()
         assertEquals(InterstitialDecision.SHOW, completeTimes(trigger, 5))
-        assertTrue(trigger.attemptShow(mock(Activity::class.java)))
+        assertTrue(trigger.attemptShow(Mockito.mock(Activity::class.java)))
         // New session quickly (process death + relaunch past the
         // session gap is simulated by the prefs state directly):
         // clear the session cap the way a new session would, but
