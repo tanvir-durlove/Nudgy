@@ -116,7 +116,8 @@ class ChatScreenI18nTest {
                     onStopVoice = {},
                     pendingDraft = pendingDraft,
                     pendingDraftMessageId = pendingDraftMessageId,
-                    chatCapState = chatCapState
+                    chatCapState = chatCapState,
+                    adsEnabled = true
                 )
             }
         }

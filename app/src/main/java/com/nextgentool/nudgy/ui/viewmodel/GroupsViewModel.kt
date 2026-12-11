@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.viewmodel
 
+import com.nextgentool.nudgy.ads.CompletionSource
 import android.app.Activity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -419,11 +420,14 @@ class GroupsViewModel @Inject constructor(
      * local flag in one call; on failure the local flag never moved,
      * so the checkbox cannot disagree with the shared count.
      */
-    fun toggleGroupTask(task: TaskEntity) {
+    fun toggleGroupTask(
+        task: TaskEntity,
+        source: CompletionSource = CompletionSource.UI_LIST
+    ) {
         val groupId = task.groupId ?: return
         viewModelScope.launch {
             val result = groupRepository.setGroupTaskCompleted(
-                groupId, task.id, userId, !task.isCompleted
+                groupId, task.id, userId, !task.isCompleted, source
             )
             if (result is GroupResult.Err) _groupTaskError.emit(GroupTaskError.Coded(result.error))
         }

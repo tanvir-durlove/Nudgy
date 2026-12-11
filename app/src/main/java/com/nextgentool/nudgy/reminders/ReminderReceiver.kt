@@ -4,6 +4,7 @@ import android.app.NotificationManager
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.nextgentool.nudgy.ads.CompletionSource
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.model.FocusSessionKind
@@ -82,7 +83,12 @@ class ReminderReceiver : BroadcastReceiver() {
                         if (task != null && task.userId != AuthManager.getActiveUserId(context)) {
                             // Not the active account's task — ignore the action.
                         } else if (task != null) {
-                            repository.toggleTaskCompletion(task.copy(isCompleted = false)) // sets to true and syncs
+                            // Ads placement: background completions never count
+                            // (and this manual repository emits nowhere anyway).
+                            repository.toggleTaskCompletion(
+                                task.copy(isCompleted = false),
+                                CompletionSource.BACKGROUND
+                            ) // sets to true and syncs
                         } else {
                             val db = NudgyDatabase.getInstance(context)
                             db.taskDao().setTaskCompletion(

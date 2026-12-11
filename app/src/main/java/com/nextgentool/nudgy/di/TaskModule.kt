@@ -2,6 +2,13 @@ package com.nextgentool.nudgy.di
 
 import android.content.Context
 import com.nextgentool.nudgy.NudgyApplication
+import com.nextgentool.nudgy.ads.AdsDebugOverride
+import com.nextgentool.nudgy.ads.AdsTriggerConfig
+import com.nextgentool.nudgy.ads.CompletionListener
+import com.nextgentool.nudgy.ads.InterstitialGateway
+import com.nextgentool.nudgy.ads.InterstitialTrigger
+import com.nextgentool.nudgy.ads.NudgyAdsInterstitialGateway
+import com.nextgentool.nudgy.ads.SharedAdsPrefs
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.GeminiClient
 import com.nextgentool.nudgy.ai.LlmConfigProvider
@@ -72,8 +79,11 @@ object TaskModule {
     @Singleton
     fun provideGroupRepository(
         @ApplicationContext context: Context,
-        database: NudgyDatabase
-    ): GroupRepository = GroupRepository(context, database)
+        database: NudgyDatabase,
+        completionListener: CompletionListener
+    ): GroupRepository = GroupRepository(
+        context, database, completionListener = completionListener
+    )
 
     // Sprint 3-0 — the chat layer. ChatRepository / MemoryRepository /
     // ClientIntentPreFilter / VoiceAssistantManager are plain classes
@@ -173,6 +183,45 @@ object TaskModule {
      * calls NudgyAds.initialize once and feeds the Remote Config
      * rewarded unit id), so a rewarded ad is preloaded in the real app.
      */
+    /**
+     * Ads placement — the interstitial trigger + show seam. The
+     * trigger is the single [CompletionListener] both repositories
+     * emit into; its config reads the Application's live Remote
+     * Config through the debug override (identity in release).
+     */
+    @Provides
+    @Singleton
+    fun provideInterstitialGateway(
+        @ApplicationContext context: Context
+    ): InterstitialGateway = NudgyAdsInterstitialGateway(context)
+
+    @Provides
+    @Singleton
+    fun provideInterstitialTrigger(
+        @ApplicationContext context: Context,
+        gateway: InterstitialGateway
+    ): InterstitialTrigger {
+        val remoteConfig = (context.applicationContext as NudgyApplication).remoteConfig
+        return InterstitialTrigger(
+            prefs = SharedAdsPrefs(context),
+            gateway = gateway,
+            configProvider = {
+                val values = AdsDebugOverride.apply(remoteConfig.configState.value)
+                AdsTriggerConfig(
+                    adsEnabled = values.adsEnabled,
+                    frequency = values.adFrequencyTasks.toInt(),
+                    sessionCapRelaxed = AdsDebugOverride.sessionCapRelaxed
+                )
+            }
+        )
+    }
+
+    @Provides
+    @Singleton
+    fun provideCompletionListener(
+        trigger: InterstitialTrigger
+    ): CompletionListener = trigger
+
     @Provides
     @Singleton
     fun provideRewardedAdGateway(

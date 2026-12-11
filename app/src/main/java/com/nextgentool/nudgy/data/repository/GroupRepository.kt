@@ -3,6 +3,9 @@ package com.nextgentool.nudgy.data.repository
 import android.content.Context
 import android.util.Log
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ads.CompletionEvent
+import com.nextgentool.nudgy.ads.CompletionListener
+import com.nextgentool.nudgy.ads.CompletionSource
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
@@ -139,7 +142,11 @@ data class GroupMember(val uid: String, val displayName: String)
 class GroupRepository(
     private val context: Context,
     database: NudgyDatabase = NudgyDatabase.getInstance(context),
-    remoteGateway: GroupRemoteGateway? = null
+    remoteGateway: GroupRemoteGateway? = null,
+    // Ads placement — optional seam (TaskRepository precedent):
+    // manual constructions emit nowhere; Hilt supplies the
+    // InterstitialTrigger so group completions count (D2 amended).
+    private val completionListener: CompletionListener = CompletionListener.NoOp
 ) {
     private val groupDao = database.groupDao()
     private val groupMemberDao = database.groupMemberDao()
@@ -659,12 +666,22 @@ class GroupRepository(
         groupId: String,
         itemId: String,
         userId: String,
-        completed: Boolean
+        completed: Boolean,
+        source: CompletionSource = CompletionSource.UI_LIST
     ): GroupResult<GroupCompletion> =
         withContext(Dispatchers.IO) {
             if (userId == AuthManager.GUEST_USER_ID) {
                 return@withContext GroupResult.Err(GroupError.SIGN_IN_UPDATE_TASK)
             }
+            // Ads placement — THIS member's pre-write state, captured
+            // before the remote toggle: the local flag is the member's
+            // own completion state (preserved on every upsert); the
+            // shared completedBy map is the fallback when no local row
+            // exists yet. Only a real not-done → done transition emits.
+            val localBefore = taskDao.getTaskById(itemId)
+                ?.takeIf { it.groupId == groupId }
+            val wasCompleted = localBefore?.isCompleted
+                ?: (userId in (completionFlow.value[itemId]?.completedBy ?: emptyList()))
             try {
                 val updated = remote.runCompletionToggle(groupId, itemId, userId, completed)
                     ?: return@withContext GroupResult.Err(GroupError.TASK_UNAVAILABLE)
@@ -699,6 +716,14 @@ class GroupRepository(
                     itemId = itemId,
                     itemTitle = local?.title
                 )
+                // Ads placement (D2 amended): group completions count
+                // like personal ones — this member's transition only.
+                // Un-complete emits nothing and never decrements.
+                if (completed && !wasCompleted) {
+                    completionListener.onTaskCompleted(
+                        CompletionEvent(source = source, groupId = groupId)
+                    )
+                }
                 GroupResult.Ok(updated)
             } catch (e: Exception) {
                 Log.w(TAG, "setGroupTaskCompleted failed: ${e.message}")

@@ -34,7 +34,11 @@ import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.lifecycleScope
+import com.nextgentool.nudgy.BuildConfig
+import com.nextgentool.nudgy.ads.AdsDebugOverride
+import com.nextgentool.nudgy.ads.InterstitialTrigger
 import com.nextgentool.nudgy.ads.NudgyAds
+import com.nextgentool.nudgy.analytics.RemoteConfigValues
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
 import com.nextgentool.nudgy.auth.SignInScreen
@@ -171,6 +175,11 @@ class MainActivity : FragmentActivity() {
     @Inject
     lateinit var settingsPreferences: SettingsPreferences
 
+    // Ads placement — the interstitial trigger singleton: session
+    // hooks below, show collector in NudgyApp.
+    @Inject
+    lateinit var interstitialTrigger: InterstitialTrigger
+
     /** Sprint 5-3 — pending group-notification tap (group id, one-shot). */
     private var openGroupId by mutableStateOf<String?>(null)
 
@@ -245,26 +254,24 @@ class MainActivity : FragmentActivity() {
         // Sprint 5 fix round — restore a returning Google session at
         // startup (v1 MainActivity did the same); a guest stays guest.
         groupAuth.attemptSilentSignIn(lifecycleScope)
-        // Step 2-3 — ads init (Chat rewarded +1 offer, spec §10.14):
-        // NudgyAds.initialize was never called in the rebuild (ads was
-        // knowingly dropped in Sprint 1-0), so no rewarded ad was ever
-        // preloaded and the Chat "Watch ad" button sat disabled on
-        // "Loading ad…" forever. initialize() is idempotent, so a
-        // rotation (a second onCreate) is a no-op; the UMP consent
-        // flow runs inside it. The Remote Config rewarded id is fed
-        // once here (the fetch usually completed during the splash)
-        // and again on every config change — but ONLY for a real id
-        // (see NudgyAds.feedRewardedUnitId): the RC defaults ARE the
-        // test ids, so a pending/failed fetch must never trigger a
-        // test-ad load. No test launches this Activity (see
-        // MainActivitySplashTest), so this wiring is verified by CI
-        // compile + the batch-end device test, not by a unit test.
+        // Ads placement (D1/D5/D6) — ads init is gated on
+        // ads_enabled: while OFF there is no UMP consent form, no
+        // SDK start and no ad request at all (previously rewarded
+        // preloaded a REAL ad ungated — closed testers could watch
+        // one today). When RC flips ON, the collector below inits
+        // and feeds both unit ids; initialize() is idempotent, so a
+        // rotation is a no-op. Feeds accept real ids only (the RC
+        // defaults ARE the test ids — a pending/failed fetch must
+        // never trigger a test-ad load); debug builds force ads ON
+        // with test ids via AdsDebugOverride (device verification,
+        // compile-time dead in release). No test launches this
+        // Activity (see MainActivitySplashTest), so this wiring is
+        // verified by CI compile + the device test.
         val remoteConfig = (application as NudgyApplication).remoteConfig
-        NudgyAds.feedRewardedUnitId(this, remoteConfig.configState.value.adRewardedUnitId)
-        NudgyAds.initialize(this)
+        applyAdsConfig(remoteConfig.configState.value)
         lifecycleScope.launch {
             remoteConfig.configState.collect { values ->
-                NudgyAds.feedRewardedUnitId(this@MainActivity, values.adRewardedUnitId)
+                applyAdsConfig(values)
             }
         }
         handleIncomingIntent(intent)
@@ -366,7 +373,8 @@ class MainActivity : FragmentActivity() {
                         openQuickAdd = openQuickAdd,
                         onOpenQuickAddConsumed = { openQuickAdd = false },
                         openTaskId = openTaskId,
-                        onOpenTaskIdConsumed = { openTaskId = null }
+                        onOpenTaskIdConsumed = { openTaskId = null },
+                        interstitialTrigger = interstitialTrigger
                     )
                 }
             }
@@ -395,6 +403,8 @@ class MainActivity : FragmentActivity() {
      */
     override fun onResume() {
         super.onResume()
+        // Ads placement — foreground session tracking (30-min gap).
+        interstitialTrigger.onForeground()
         lifecycleScope.launch { refreshTodayWidget(this@MainActivity) }
         // Sprint 6-6 (step 4a) — the lock prompt on launch and on
         // every return from background (guarded by promptOnResume,
@@ -413,7 +423,29 @@ class MainActivity : FragmentActivity() {
         if (!isChangingConfigurations) {
             appLockGate.onBackgrounded()
             promptOnResume = true
+            // Ads placement — real backgrounding stamps the session
+            // gap and ends the first-ever session (rotation does not).
+            interstitialTrigger.onBackground()
         }
+    }
+
+    /**
+     * Ads placement — apply one Remote Config snapshot to the ad
+     * layer. OFF: nothing initializes, nothing feeds, no requests.
+     * ON: init (UMP consent inside, idempotent) and feed both unit
+     * ids through the real-ID-only feeds (test ids accepted only in
+     * debug builds, where AdsDebugOverride forced them).
+     */
+    private fun applyAdsConfig(values: RemoteConfigValues) {
+        val effective = AdsDebugOverride.apply(values)
+        if (!effective.adsEnabled) return
+        NudgyAds.initialize(this)
+        NudgyAds.feedRewardedUnitId(
+            this, effective.adRewardedUnitId, allowTestId = BuildConfig.DEBUG
+        )
+        NudgyAds.feedInterstitialUnitId(
+            this, effective.adInterstitialUnitId, allowTestId = BuildConfig.DEBUG
+        )
     }
 
     /**

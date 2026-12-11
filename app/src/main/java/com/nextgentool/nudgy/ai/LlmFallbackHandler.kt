@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.ai
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.nextgentool.nudgy.ads.AdsDebugOverride
 import com.nextgentool.nudgy.ads.ChatTurnCap
 import com.nextgentool.nudgy.ads.ChatTurnConsumeResult
 import com.nextgentool.nudgy.analytics.NudgyRemoteConfig
@@ -57,7 +58,10 @@ data class LlmConfig(
     val centralEnabled: Boolean,
     val freeTurnsPerDay: Long,
     val maxRewardedTurnsPerDay: Long,
-    val modelVersion: String
+    val modelVersion: String,
+    // Ads placement (D1): the rewarded offer exists only while
+    // ads_enabled is on. Default false — ads OFF until launch.
+    val adsEnabled: Boolean = false
 )
 
 fun interface LlmConfigProvider {
@@ -87,7 +91,10 @@ class RemoteConfigLlmConfigProvider(
             centralEnabled = v.llmCentralEnabled,
             freeTurnsPerDay = v.chatFreeTurnsPerDay,
             maxRewardedTurnsPerDay = v.adRewardedMaxTurnsPerDay,
-            modelVersion = v.geminiModelVersion
+            modelVersion = v.geminiModelVersion,
+            // Debug builds force ads ON with test ids (D6);
+            // identity in release.
+            adsEnabled = AdsDebugOverride.apply(v).adsEnabled
         )
     }
 }

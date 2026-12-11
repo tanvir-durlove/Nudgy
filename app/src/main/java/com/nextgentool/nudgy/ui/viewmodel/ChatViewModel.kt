@@ -449,6 +449,11 @@ class ChatViewModel @Inject constructor(
     val rewardedAdReady: StateFlow<Boolean> = rewardedAdGateway.isReady
     val rewardedLoadError: StateFlow<String?> = rewardedAdGateway.loadError
 
+    /** Ads placement (D1) — the rewarded offer renders only while
+     *  ads_enabled is on; refreshed with the cap snapshot. */
+    private val _adsEnabled = MutableStateFlow(false)
+    val adsEnabled: StateFlow<Boolean> = _adsEnabled.asStateFlow()
+
     /** The brain-dump session state machine (pure, no Android). One
      *  instance per ViewModel; [BrainDumpSession.start] resets it. */
     private val brainDumpSession = BrainDumpSession()
@@ -539,6 +544,7 @@ class ChatViewModel @Inject constructor(
      *  rewarded grant, so the offer never shows stale counts. */
     fun refreshCapState() {
         val config = runCatching { llmConfigProvider.current() }.getOrNull() ?: return
+        _adsEnabled.value = config.adsEnabled
         _chatCapState.value = ChatTurnCap.snapshot(
             context, config.freeTurnsPerDay, config.maxRewardedTurnsPerDay
         )
@@ -2030,6 +2036,10 @@ class ChatViewModel @Inject constructor(
      * gateway — the button state follows the gateway flows.
      */
     fun watchRewardedAd(activity: Activity) {
+        // D1 gate: no rewarded show while ads_enabled is off, even
+        // if a stale offer somehow renders.
+        val config = runCatching { llmConfigProvider.current() }.getOrNull() ?: return
+        if (!config.adsEnabled) return
         rewardedAdGateway.show(activity) {
             val config = runCatching { llmConfigProvider.current() }.getOrNull() ?: return@show
             ChatTurnCap.grantRewardedTurn(
@@ -2043,6 +2053,8 @@ class ChatViewModel @Inject constructor(
      *  ad with the last requested unit id (see
      *  [NudgyAds.reloadRewarded]). */
     fun retryRewardedAd() {
+        val config = runCatching { llmConfigProvider.current() }.getOrNull() ?: return
+        if (!config.adsEnabled) return
         rewardedAdGateway.retryLoad()
     }
 

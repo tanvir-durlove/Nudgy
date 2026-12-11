@@ -67,6 +67,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.navigation
 import androidx.navigation.compose.rememberNavController
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ads.CompletionSource
+import com.nextgentool.nudgy.ads.InterstitialTrigger
 import com.nextgentool.nudgy.MainActivity
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.intent.IncomingIntent
@@ -108,6 +110,7 @@ import com.nextgentool.nudgy.ui.viewmodel.GroupTaskError
 import com.nextgentool.nudgy.ui.viewmodel.GroupsViewModel
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
 import com.nextgentool.nudgy.ui.viewmodel.SettingsViewModel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.nextgentool.nudgy.ui.viewmodel.ShareIntentViewModel
 import com.nextgentool.nudgy.ui.components.NudgyToast
@@ -160,7 +163,10 @@ fun NudgyApp(
     // the same 2e deep-link path the search tap uses. Null in
     // every other flow.
     openTaskId: String? = null,
-    onOpenTaskIdConsumed: () -> Unit = {}
+    onOpenTaskIdConsumed: () -> Unit = {},
+    // Ads placement — the interstitial trigger (Hilt singleton via
+    // MainActivity). Null in previews/tests: no collector, no ads.
+    interstitialTrigger: InterstitialTrigger? = null
 ) {
     val navController = rememberNavController()
     // Sprint 2-3 — share-to-task (Feature 12): the Activity-scoped
@@ -205,6 +211,31 @@ fun NudgyApp(
     LaunchedEffect(openTaskId) {
         if (openTaskId != null) {
             navigateTo(navController, NudgyRoute.Tasks)
+        }
+    }
+    // Ads placement — interstitial show collector. The trigger
+    // decides on a task completion; here the show waits ~900 ms so
+    // the completion feedback (checkbox + list reflow) settles
+    // first, then re-checks the activity is resumed and not
+    // finishing. Backgrounded/finishing in that window drops the
+    // show (counter kept, next completion retries) — never show on
+    // return-to-app, that reads as a launch ad.
+    val adsActivity = LocalContext.current as? Activity
+    LaunchedEffect(interstitialTrigger, adsActivity) {
+        val trigger = interstitialTrigger ?: return@LaunchedEffect
+        trigger.showEvents.collect {
+            delay(900)
+            val activity = adsActivity
+            val resumed = activity != null && !activity.isFinishing &&
+                !activity.isDestroyed &&
+                (activity as? androidx.lifecycle.LifecycleOwner)
+                    ?.lifecycle?.currentState ==
+                androidx.lifecycle.Lifecycle.State.RESUMED
+            if (resumed && activity != null) {
+                trigger.attemptShow(activity)
+            } else {
+                trigger.onShowDropped()
+            }
         }
     }
     // Sprint 6-0 — the theme is resolved here from the live mode
@@ -700,6 +731,7 @@ fun NudgyNavHost(
             val pendingPlanMessageId by viewModel.pendingPlanMessageId.collectAsState()
             val pendingPriorityMessageId by viewModel.pendingPriorityMessageId.collectAsState()
             val chatCapState by viewModel.chatCapState.collectAsState()
+            val adsEnabled by viewModel.adsEnabled.collectAsState()
             val rewardedAdReady by viewModel.rewardedAdReady.collectAsState()
             val rewardedLoadError by viewModel.rewardedLoadError.collectAsState()
             // Sprint 3-7 — the EN/বাংলা voice toggle.
@@ -754,6 +786,7 @@ fun NudgyNavHost(
                 onApplyPriorityOrder = { viewModel.applyPriorityOrder() },
                 onDismissPriorityOrder = { viewModel.dismissPriorityOrder() },
                 chatCapState = chatCapState,
+                adsEnabled = adsEnabled,
                 rewardedAdReady = rewardedAdReady,
                 rewardedLoadError = rewardedLoadError,
                 onWatchRewardedAd = { activity?.let { viewModel.watchRewardedAd(it) } },
@@ -828,6 +861,9 @@ fun NudgyNavHost(
                 onObserveMembers = { groupId -> groupsViewModel.observeMembers(groupId) },
                 onRefreshMembers = { groupId -> groupsViewModel.refreshMembers(groupId) },
                 onToggleTask = { task -> groupsViewModel.toggleGroupTask(task) },
+                onToggleTaskFromDetail = { task ->
+                    groupsViewModel.toggleGroupTask(task, CompletionSource.UI_DETAIL)
+                },
                 completions = completions,
                 groupTasksEnabled = true,
                 // Sprint 5-4 — delete/leave (feature 33, spec §7):
