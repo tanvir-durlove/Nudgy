@@ -274,6 +274,68 @@ class I18nCoverageTest {
         R.string.chat_chip_show_tasks_bn
     )
 
+    // i18n follow-up PR-3 (Calendar): every new string / plural in
+    // this PR has a Bengali translation that differs from the English
+    // text. No allow-list is needed — none of its keys is identical
+    // in both locales.
+    private val followUpPr3StringKeys = listOf(
+        // Calendar screen
+        R.string.calendar_add_event,
+        R.string.calendar_prev_week,
+        R.string.calendar_next_week,
+        R.string.calendar_event_suffix,
+        R.string.calendar_week_of,
+        R.string.calendar_schedule_task,
+        R.string.calendar_schedule_hint,
+        R.string.calendar_free_slot,
+        R.string.calendar_free_slots_note,
+        R.string.calendar_suggested_focus,
+        R.string.calendar_blocked_range,
+        R.string.calendar_focus_added,
+        R.string.calendar_deep_focus_session,
+        R.string.calendar_blocked,
+        R.string.calendar_block_time,
+        R.string.calendar_delete_event_title,
+        R.string.calendar_delete_series_body,
+        R.string.calendar_delete_google_body,
+        R.string.calendar_delete_body,
+        R.string.calendar_edit_event,
+        R.string.calendar_schedule_event,
+        R.string.calendar_event_name,
+        R.string.calendar_event_name_hint,
+        R.string.calendar_location_link,
+        R.string.calendar_location_hint,
+        R.string.calendar_start_time,
+        R.string.calendar_pick_time_cd,
+        R.string.calendar_tap_to_pick,
+        R.string.calendar_duration,
+        R.string.calendar_slot_summary,
+        R.string.calendar_type,
+        R.string.calendar_type_meeting,
+        R.string.calendar_type_focus_time,
+        R.string.calendar_pick_start_time,
+        R.string.calendar_view_month,
+        R.string.calendar_view_week,
+        R.string.calendar_task_label,
+        R.string.calendar_task_minutes,
+        R.string.calendar_select_task,
+        R.string.calendar_google_event,
+        R.string.calendar_delete_event_cd,
+        // Calendar drag strip + busy-slot dialog
+        R.string.calendar_to_plan,
+        R.string.calendar_drag_hint,
+        R.string.calendar_drag_empty,
+        R.string.calendar_busy_title,
+        R.string.calendar_busy_move,
+        R.string.calendar_busy_no_slot,
+        R.string.calendar_busy_something,
+        R.string.calendar_busy_move_here
+    )
+
+    private val followUpPr3PluralKeys = listOf(
+        R.plurals.calendar_minutes_free
+    )
+
     @Test
     fun `PR-1 keys have a Bengali translation different from English`() {
         val context: Context = ApplicationProvider.getApplicationContext()
@@ -343,6 +405,26 @@ class I18nCoverageTest {
                 "string ${context.resources.getResourceName(id)} must stay identical in both locales",
                 context.getString(id),
                 bnContext.getString(id)
+            )
+        }
+    }
+
+    @Test
+    fun `follow-up PR-3 keys have a Bengali translation different from English`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in followUpPr3StringKeys) {
+            assertNotEquals(
+                "string ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.getString(id),
+                bnContext.getString(id)
+            )
+        }
+        for (id in followUpPr3PluralKeys) {
+            assertNotEquals(
+                "plural ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.resources.getQuantityString(id, 1),
+                bnContext.resources.getQuantityString(id, 1)
             )
         }
     }

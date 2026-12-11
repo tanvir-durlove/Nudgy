@@ -67,6 +67,57 @@
     <string name="chat_input_hint">Nudgy-কে কী করতে হবে বলো…</string>
     <string name="chat_voice_language_cd">ভয়েসের ভাষা: %1$s। বদলাতে চাপো।</string>
     <string name="chat_send_cd">পাঠাও</string>
+    <!-- i18n follow-up PR-3 — Calendar screen strings. -->
+    <string name="calendar_add_event">ইভেন্ট যোগ করো</string>
+    <string name="calendar_prev_week">আগের সপ্তাহ</string>
+    <string name="calendar_next_week">পরের সপ্তাহ</string>
+    <string name="calendar_event_suffix">%1$s (ইভেন্ট)</string>
+    <string name="calendar_week_of">সপ্তাহ: %1$s – %2$s</string>
+    <string name="calendar_schedule_task">টাস্ক শিডিউল করো</string>
+    <string name="calendar_schedule_hint">টাস্ক টেনে ফাঁকা স্লটে বসাও — বা টাস্কে ট্যাপ করো, তারপর স্লটে ট্যাপ করো।</string>
+    <string name="calendar_free_slot">%1$s — ফাঁকা স্লট</string>
+    <string name="calendar_free_slots_note">ফাঁকা স্লট তোমার ক্যালেন্ডার থেকে আসে — ব্যস্ত সময় কখনো দেখানো হয় না।</string>
+    <string name="calendar_suggested_focus">প্রস্তাবিত ফোকাস সময়</string>
+    <string name="calendar_blocked_range">ব্লক করা: %1$s</string>
+    <string name="calendar_focus_added">ফোকাস সময় তোমার শিডিউলে যোগ হয়েছে</string>
+    <string name="calendar_deep_focus_session">গভীর ফোকাস সেশন</string>
+    <string name="calendar_blocked">ব্লক করা</string>
+    <string name="calendar_block_time">সময় ব্লক করো</string>
+    <string name="calendar_delete_event_title">এই ইভেন্ট মুছবে?</string>
+    <string name="calendar_delete_series_body">\"%1$s\" পুনরাবৃত্ত সিরিজের একটি ঘটনা। মুছলে পুরো সিরিজ মুছে যাবে — Google Calendar থেকেও।</string>
+    <string name="calendar_delete_google_body">\"%1$s\" মুছে যাবে, Google Calendar থেকেও।</string>
+    <string name="calendar_delete_body">\"%1$s\" মুছে যাবে।</string>
+    <string name="calendar_edit_event">ইভেন্ট বদলাও</string>
+    <string name="calendar_schedule_event">ইভেন্ট শিডিউল করো</string>
+    <string name="calendar_event_name">ইভেন্টের নাম</string>
+    <string name="calendar_event_name_hint">যেমন: ডিজাইন রিভিউ</string>
+    <string name="calendar_location_link">জায়গা / লিংক</string>
+    <string name="calendar_location_hint">Google Meet বা Room 4B</string>
+    <string name="calendar_start_time">শুরুর সময়</string>
+    <string name="calendar_pick_time_cd">সময় বেছে নাও</string>
+    <string name="calendar_tap_to_pick">ট্যাপ করে বেছে নাও</string>
+    <string name="calendar_duration">সময়কাল</string>
+    <string name="calendar_slot_summary">স্লট: %1$s</string>
+    <string name="calendar_type">ধরন</string>
+    <string name="calendar_type_meeting">মিটিং</string>
+    <string name="calendar_type_focus_time">ফোকাস সময়</string>
+    <string name="calendar_pick_start_time">শুরুর সময় বেছে নাও</string>
+    <string name="calendar_view_month">মাস</string>
+    <string name="calendar_view_week">সপ্তাহ</string>
+    <string name="calendar_task_label">টাস্ক</string>
+    <string name="calendar_task_minutes">টাস্ক · %1$s</string>
+    <string name="calendar_select_task">%1$s নির্বাচন করো</string>
+    <string name="calendar_google_event">Google Calendar ইভেন্ট</string>
+    <string name="calendar_delete_event_cd">ইভেন্ট মুছো</string>
+    <!-- i18n follow-up PR-3 — Calendar drag strip + busy-slot dialog. -->
+    <string name="calendar_to_plan">পরিকল্পনা বাকি</string>
+    <string name="calendar_drag_hint">টাস্ক টেনে স্লটে বসাও</string>
+    <string name="calendar_drag_empty">বসানোর কিছু নেই — আজকের টাস্ক বা তারিখ ছাড়া টাস্ক এখানে দেখাবে।</string>
+    <string name="calendar_busy_title">ওই সময়টা ব্যস্ত</string>
+    <string name="calendar_busy_move">\"%1$s\" ওই সময়ে আছে। %2$s-এ সরিয়ে নেব?</string>
+    <string name="calendar_busy_no_slot">\"%1$s\" ওই সময়ে আছে, আর আজ কোনো ফাঁকা স্লট নেই।</string>
+    <string name="calendar_busy_something">কিছু</string>
+    <string name="calendar_busy_move_here">এখানে সরাও</string>
 
     <!-- Settings screen -->
     <string name="settings_title">সেটিংস</string>
@@ -702,6 +753,12 @@
     <plurals name="chat_focus_block_count">
         <item quantity="one">%1$dটি ফোকাস ব্লক</item>
         <item quantity="other">%1$dটি ফোকাস ব্লক</item>
+    </plurals>
+
+    <!-- i18n follow-up PR-3 — free minutes in the suggested-focus card. -->
+    <plurals name="calendar_minutes_free">
+        <item quantity="one">তোমার শিডিউলে ১ মিনিট ফাঁকা আছে</item>
+        <item quantity="other">তোমার শিডিউলে %1$d মিনিট ফাঁকা আছে</item>
     </plurals>
 
     <!-- i18n follow-up PR-1 — residual tail (WeeklyReview / Privacy /
