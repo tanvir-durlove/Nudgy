@@ -26,10 +26,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.ui.components.categoryLabel
+import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
@@ -100,7 +104,11 @@ fun GroupTaskDetailSheet(
             if (task.assigneeUid != null) {
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
-                    text = "Assigned to ${task.assigneeName?.ifBlank { "Member" } ?: "Member"}",
+                    text = stringResource(
+                        R.string.common_assigned_to_name,
+                        task.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) }
+                            ?: stringResource(R.string.group_member_fallback)
+                    ),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
@@ -116,20 +124,20 @@ fun GroupTaskDetailSheet(
             Spacer(modifier = Modifier.height(12.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = task.priority.name.lowercase().replaceFirstChar { it.uppercase() } + " priority",
+                    text = stringResource(R.string.task_detail_priority_meta, priorityLabel(task.priority)),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                     color = NudgyMuted
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = task.category.name.lowercase().replaceFirstChar { it.uppercase() },
+                    text = categoryLabel(task.category),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                     color = NudgyMuted
                 )
                 if (task.reminderSet) {
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
-                        text = "Reminder set",
+                        text = stringResource(R.string.group_task_reminder_set),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                         color = NudgyMuted
                     )
@@ -142,14 +150,14 @@ fun GroupTaskDetailSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = if (task.isCompleted) "Mark as not done" else "Mark as done",
+                    text = if (task.isCompleted) stringResource(R.string.common_mark_not_done) else stringResource(R.string.common_mark_as_done),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = Color.White
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Close", color = NudgyMuted)
+                Text(stringResource(R.string.common_close), color = NudgyMuted)
             }
             Spacer(modifier = Modifier.height(12.dp))
         }

@@ -41,9 +41,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -64,7 +67,6 @@ fun NotificationsSheet(
     modifier: Modifier = Modifier
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -72,6 +74,29 @@ fun NotificationsSheet(
         containerColor = NudgyCard,
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
     ) {
+        NotificationsSheetContent(
+            pendingTasks = pendingTasks,
+            onToggleTask = onToggleTask,
+            onSnoozeTask = onSnoozeTask,
+            onDismiss = onDismiss,
+            modifier = modifier
+        )
+    }
+}
+
+// i18n PR-5: content extracted so the bn render test can compose it
+// directly — the ModalBottomSheet Dialog window does not inherit a
+// test's LocalContext override (PR-4 finding; production wraps the
+// activity context, so it is unaffected).
+@Composable
+internal fun NotificationsSheetContent(
+    pendingTasks: List<TaskEntity>,
+    onToggleTask: (TaskEntity) -> Unit,
+    onSnoozeTask: (TaskEntity) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val timeFormatter = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
         Column(
             modifier = modifier
                 .fillMaxWidth()
@@ -102,7 +127,7 @@ fun NotificationsSheet(
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
                         Text(
-                            text = "Active Nudges",
+                            text = stringResource(R.string.notifications_active_nudges),
                             style = MaterialTheme.typography.titleLarge.copy(
                                 fontSize = 20.sp,
                                 fontWeight = FontWeight.Bold
@@ -110,7 +135,7 @@ fun NotificationsSheet(
                             color = NudgyCharcoal
                         )
                         Text(
-                            text = "${pendingTasks.size} reminders for today",
+                            text = stringResource(R.string.notifications_reminders_today, pendingTasks.size),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyMuted
                         )
@@ -120,7 +145,7 @@ fun NotificationsSheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = NudgyCharcoal
                     )
                 }
@@ -147,13 +172,13 @@ fun NotificationsSheet(
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                         Text(
-                            text = "All caught up!",
+                            text = stringResource(R.string.notifications_all_caught_up),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                             color = NudgyCharcoal
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "No pending task alerts right now. Enjoy your focused day!",
+                            text = stringResource(R.string.notifications_empty_body),
                             style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted
                         )
@@ -192,7 +217,10 @@ fun NotificationsSheet(
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Text(
-                                                text = "Due at ${timeFormatter.format(task.dueDateEpochMillis)}",
+                                                text = stringResource(
+                                                R.string.notifications_due_at,
+                                                timeFormatter.format(task.dueDateEpochMillis)
+                                            ),
                                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                                 color = NudgyMuted
                                             )
@@ -220,7 +248,13 @@ fun NotificationsSheet(
                                             modifier = Modifier.size(16.dp)
                                         )
                                         Spacer(modifier = Modifier.width(6.dp))
-                                        Text(text = "Snooze 30m", fontSize = 12.sp)
+                                        Text(
+                                        text = stringResource(
+                                            R.string.notifications_snooze,
+                                            pluralStringResource(R.plurals.duration_minutes_compact, 30, 30)
+                                        ),
+                                        fontSize = 12.sp
+                                    )
                                     }
 
                                     Spacer(modifier = Modifier.width(10.dp))
@@ -231,7 +265,7 @@ fun NotificationsSheet(
                                         colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
                                         modifier = Modifier.height(36.dp)
                                     ) {
-                                        Text(text = "Mark Done", fontSize = 12.sp, color = Color.White)
+                                        Text(text = stringResource(R.string.task_detail_mark_done), fontSize = 12.sp, color = Color.White)
                                     }
                                 }
                             }
@@ -242,5 +276,4 @@ fun NotificationsSheet(
 
             Spacer(modifier = Modifier.height(28.dp))
         }
-    }
 }

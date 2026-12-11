@@ -67,9 +67,11 @@ import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
@@ -116,6 +118,12 @@ fun YourNudgySheet(
     // (progress label + disabled while the deletion runs).
     val isDeleting by authManager.isLoading.collectAsStateWithLifecycle()
 
+    // i18n PR-5: toast texts resolved here — the sign-in / save
+    // callbacks that show them are not composable scopes.
+    val signedInToast = stringResource(R.string.your_nudgy_signed_in_google)
+    val apiKeySavedToast = stringResource(R.string.your_nudgy_api_key_saved)
+    val builtinAiToast = stringResource(R.string.your_nudgy_using_builtin_ai)
+
     var morningBriefEnabled by remember { mutableStateOf(true) }
     var reminderSoundEnabled by remember { mutableStateOf(true) }
 
@@ -138,7 +146,7 @@ fun YourNudgySheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Your Nudgy",
+                    text = stringResource(R.string.your_nudgy_title),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = 22.sp,
                         fontWeight = FontWeight.Bold
@@ -148,7 +156,7 @@ fun YourNudgySheet(
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = NudgyCharcoal
                     )
                 }
@@ -191,7 +199,7 @@ fun YourNudgySheet(
                                 }
                                 Column {
                                     Text(
-                                        text = "Guest Mode",
+                                        text = stringResource(R.string.your_nudgy_guest_mode),
                                         style = MaterialTheme.typography.titleMedium.copy(
                                             fontWeight = FontWeight.Bold,
                                             fontSize = 16.sp
@@ -211,7 +219,7 @@ fun YourNudgySheet(
                                                 activity = activity,
                                                 scope = scope,
                                                 onSuccess = {
-                                                    NudgyToast.show("Signed in with Google")
+                                                    NudgyToast.show(signedInToast)
                                                 }
                                             )
                                         }
@@ -234,7 +242,7 @@ fun YourNudgySheet(
                                         activity = activity,
                                         scope = scope,
                                         onSuccess = {
-                                            NudgyToast.show("Signed in with Google")
+                                            NudgyToast.show(signedInToast)
                                         },
                                         onError = { error ->
                                             NudgyToast.show(error)
@@ -250,13 +258,13 @@ fun YourNudgySheet(
                         ) {
                             Icon(
                                 painter = androidx.compose.ui.res.painterResource(id = com.nextgentool.nudgy.R.drawable.ic_google_logo),
-                                contentDescription = "Google Logo",
+                                contentDescription = stringResource(R.string.your_nudgy_google_logo_cd),
                                 tint = Color.Unspecified,
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = "Sign in with Google to Sync",
+                                text = stringResource(R.string.your_nudgy_sign_in_sync),
                                 style = MaterialTheme.typography.labelLarge.copy(
                                     fontWeight = FontWeight.Bold,
                                     color = Color.White
@@ -321,14 +329,14 @@ fun YourNudgySheet(
             NudgyMenuItem(
 
                 icon = Icons.Outlined.Notifications,
-                title = "Notifications & Reminders",
+                title = stringResource(R.string.your_nudgy_notifications_reminders),
                 onClick = { showNotificationsDialog = true }
             )
             HorizontalDivider(color = NudgyBorder.copy(alpha = 0.5f))
 
             NudgyMenuItem(
                 icon = Icons.Outlined.CalendarMonth,
-                title = "Calendar connections",
+                title = stringResource(R.string.settings_section_calendar),
                 onClick = {
                     onDismiss()
                     onNavigateCalendar()
@@ -338,14 +346,14 @@ fun YourNudgySheet(
 
             NudgyMenuItem(
                 icon = Icons.Outlined.Key,
-                title = "Gemini API Key (BYOK)",
+                title = stringResource(R.string.your_nudgy_gemini_byok_title),
                 onClick = { showApiKeyDialog = true }
             )
             HorizontalDivider(color = NudgyBorder.copy(alpha = 0.5f))
 
             NudgyMenuItem(
                 icon = Icons.Outlined.PrivacyTip,
-                title = "Privacy Policy",
+                title = stringResource(R.string.signin_privacy_policy),
                 onClick = {
                     onDismiss()
                     context.startActivity(
@@ -358,18 +366,18 @@ fun YourNudgySheet(
 
             // "Nudgy remembers" Highlight Card
             NudgyInsightCard(
-                title = "Nudgy remembers",
-                subtitle = memories.firstOrNull()?.content ?: "No memories stored yet",
+                title = stringResource(R.string.your_nudgy_remembers),
+                subtitle = memories.firstOrNull()?.content ?: stringResource(R.string.your_nudgy_no_memories_yet),
                 trailingContent = {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = "${memories.size} facts",
+                            text = stringResource(R.string.settings_memories_facts, memories.size),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp, fontWeight = FontWeight.SemiBold),
                             color = NudgyAccent
                         )
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                            contentDescription = "View memories",
+                            contentDescription = stringResource(R.string.your_nudgy_view_memories_cd),
                             tint = NudgyPrimary,
                             modifier = Modifier.size(16.dp)
                         )
@@ -397,7 +405,7 @@ fun YourNudgySheet(
                         contentColor = NudgyCharcoal
                     )
                 ) {
-                    Text("Sign out")
+                    Text(stringResource(R.string.settings_sign_out))
                 }
 
                 TextButton(
@@ -407,7 +415,7 @@ fun YourNudgySheet(
                         contentColor = Color(0xFFD32F2F)
                     )
                 ) {
-                    Text("Delete account")
+                    Text(stringResource(R.string.settings_section_delete_account))
                 }
             }
 
@@ -418,7 +426,7 @@ fun YourNudgySheet(
     if (showNotificationsDialog) {
         AlertDialog(
             onDismissRequest = { showNotificationsDialog = false },
-            title = { Text("Notification Preferences", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+            title = { Text(stringResource(R.string.your_nudgy_notification_preferences), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                     Row(
@@ -427,8 +435,8 @@ fun YourNudgySheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Morning Brief Alert", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text("Receive schedule summary at 8:00 AM", fontSize = 12.sp, color = NudgyMuted)
+                            Text(stringResource(R.string.your_nudgy_morning_brief_alert), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(stringResource(R.string.your_nudgy_morning_brief_sub), fontSize = 12.sp, color = NudgyMuted)
                         }
                         Switch(
                             checked = morningBriefEnabled,
@@ -443,8 +451,8 @@ fun YourNudgySheet(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
-                            Text("Sound & Haptics", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                            Text("Play sound when a reminder triggers", fontSize = 12.sp, color = NudgyMuted)
+                            Text(stringResource(R.string.your_nudgy_sound_haptics), fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+                            Text(stringResource(R.string.your_nudgy_sound_sub), fontSize = 12.sp, color = NudgyMuted)
                         }
                         Switch(
                             checked = reminderSoundEnabled,
@@ -459,7 +467,7 @@ fun YourNudgySheet(
                     onClick = { showNotificationsDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
                 ) {
-                    Text("Done", color = Color.White)
+                    Text(stringResource(R.string.common_done), color = Color.White)
                 }
             }
         )
@@ -469,7 +477,7 @@ fun YourNudgySheet(
         AlertDialog(
             onDismissRequest = { showMemoriesDialog = false },
             title = {
-                Text("Nudgy Memories & Knowledge", fontWeight = FontWeight.Bold, color = NudgyCharcoal)
+                Text(stringResource(R.string.settings_memories_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal)
             },
             text = {
                 Column(
@@ -477,7 +485,7 @@ fun YourNudgySheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "Things Nudgy has learned about your routine, preferences, and focus habits:",
+                        text = stringResource(R.string.settings_memories_body),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted
                     )
@@ -492,7 +500,7 @@ fun YourNudgySheet(
                             shape = NudgyTokens.fieldRadius,
                             value = newMemoryInput,
                             onValueChange = { newMemoryInput = it },
-                            placeholder = { Text("Teach Nudgy a preference...", fontSize = 12.sp) },
+                            placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.sp) },
                             modifier = Modifier.weight(1f),
                             singleLine = true
                         )
@@ -506,7 +514,7 @@ fun YourNudgySheet(
                             colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
                             enabled = newMemoryInput.isNotBlank()
                         ) {
-                            Text("Add")
+                            Text(stringResource(R.string.common_add))
                         }
                     }
 
@@ -519,7 +527,7 @@ fun YourNudgySheet(
                     ) {
                         if (memories.isEmpty()) {
                             Text(
-                                text = "No memories stored yet. Add one above or tell Nudgy in chat: 'Remember that...'",
+                                text = stringResource(R.string.settings_memories_empty_dialog),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(vertical = 8.dp)
@@ -549,7 +557,7 @@ fun YourNudgySheet(
                                         ) {
                                             Icon(
                                                 imageVector = Icons.Default.Delete,
-                                                contentDescription = "Delete memory",
+                                                contentDescription = stringResource(R.string.settings_delete_memory),
                                                 tint = Color(0xFFD32F2F),
                                                 modifier = Modifier.size(16.dp)
                                             )
@@ -566,7 +574,7 @@ fun YourNudgySheet(
                     onClick = { showMemoriesDialog = false },
                     colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
                 ) {
-                    Text("Done", color = Color.White)
+                    Text(stringResource(R.string.common_done), color = Color.White)
                 }
             }
         )
@@ -578,8 +586,8 @@ fun YourNudgySheet(
             // on tap used to hide a failure entirely. It closes only on
             // success (onComplete) or an explicit Cancel.
             onDismissRequest = { if (!isDeleting) showDeleteConfirmDialog = false },
-            title = { Text("Delete Account?") },
-            text = { Text("This will permanently remove your account, tasks, and Nudgy memory. This action cannot be undone.") },
+            title = { Text(stringResource(R.string.settings_delete_title)) },
+            text = { Text(stringResource(R.string.settings_delete_body)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -602,7 +610,7 @@ fun YourNudgySheet(
                     enabled = !isDeleting,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
                 ) {
-                    Text(if (isDeleting) "Deleting…" else "Delete Forever")
+                    Text(if (isDeleting) stringResource(R.string.settings_delete_deleting) else stringResource(R.string.settings_delete_confirm))
                 }
             },
             dismissButton = {
@@ -610,7 +618,7 @@ fun YourNudgySheet(
                     onClick = { showDeleteConfirmDialog = false },
                     enabled = !isDeleting
                 ) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )
@@ -619,7 +627,7 @@ fun YourNudgySheet(
     if (showApiKeyDialog) {
         AlertDialog(
             onDismissRequest = { showApiKeyDialog = false },
-            title = { Text("Gemini API Key (BYOK)", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+            title = { Text(stringResource(R.string.your_nudgy_gemini_byok_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
             text = {
                 Column(
                     modifier = Modifier
@@ -629,7 +637,7 @@ fun YourNudgySheet(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Text(
-                        text = "Bring Your Own Key: Enter your personal Gemini API key from Google AI Studio. Stored privately on this device to protect developer quota.",
+                        text = stringResource(R.string.your_nudgy_byok_body),
                         style = MaterialTheme.typography.bodySmall,
                         color = NudgyMuted
                     )
@@ -638,7 +646,7 @@ fun YourNudgySheet(
                         value = customApiKeyInput,
                         onValueChange = { customApiKeyInput = it },
                         placeholder = { Text("AIzaSy...", color = NudgyMuted) },
-                        label = { Text("API Key") },
+                        label = { Text(stringResource(R.string.your_nudgy_api_key_label)) },
                         modifier = Modifier.fillMaxWidth(),
                         singleLine = true
                     )
@@ -650,16 +658,16 @@ fun YourNudgySheet(
                         val trimmed = customApiKeyInput.trim()
                         if (trimmed.isNotBlank()) {
                             settingsPrefs.edit().putString("custom_gemini_api_key", trimmed).apply()
-                            NudgyToast.show("Custom Gemini API Key saved!")
+                            NudgyToast.show(apiKeySavedToast)
                         } else {
                             settingsPrefs.edit().remove("custom_gemini_api_key").apply()
-                            NudgyToast.show("Using Nudgy's built-in AI")
+                            NudgyToast.show(builtinAiToast)
                         }
                         showApiKeyDialog = false
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
                 ) {
-                    Text("Save", color = Color.White)
+                    Text(stringResource(R.string.common_save), color = Color.White)
                 }
             },
             dismissButton = {
@@ -667,11 +675,11 @@ fun YourNudgySheet(
                     onClick = {
                         customApiKeyInput = ""
                         settingsPrefs.edit().remove("custom_gemini_api_key").apply()
-                        NudgyToast.show("Using Nudgy's built-in AI")
+                        NudgyToast.show(builtinAiToast)
                         showApiKeyDialog = false
                     }
                 ) {
-                    Text("Reset")
+                    Text(stringResource(R.string.your_nudgy_reset))
                 }
             }
         )

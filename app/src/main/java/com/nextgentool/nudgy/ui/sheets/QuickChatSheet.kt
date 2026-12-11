@@ -24,6 +24,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.R
@@ -62,16 +63,45 @@ fun QuickChatSheet(
     onToggleVoiceLanguage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    val teal = colorResource(R.color.nudgy_teal)
-    val ink = colorResource(R.color.nudgy_ink)
-    val muted = colorResource(R.color.nudgy_muted)
-
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(),
         containerColor = colorResource(R.color.nudgy_background),
         modifier = modifier
     ) {
+        QuickChatSheetContent(
+            messages = messages,
+            isThinking = isThinking,
+            isListening = isListening,
+            onSendMessage = onSendMessage,
+            onExpandToFullChat = onExpandToFullChat,
+            onStartVoice = onStartVoice,
+            onStopVoice = onStopVoice,
+            voiceLanguage = voiceLanguage,
+            onToggleVoiceLanguage = onToggleVoiceLanguage
+        )
+    }
+}
+
+// i18n PR-5: content extracted so the bn render test can compose it
+// directly — the ModalBottomSheet Dialog window does not inherit a
+// test's LocalContext override (PR-4 finding; production wraps the
+// activity context, so it is unaffected).
+@Composable
+internal fun QuickChatSheetContent(
+    messages: List<ChatMessage>,
+    isThinking: Boolean,
+    isListening: Boolean,
+    onSendMessage: (String) -> Unit,
+    onExpandToFullChat: () -> Unit,
+    onStartVoice: () -> Unit,
+    onStopVoice: () -> Unit,
+    voiceLanguage: ChatVoiceLanguage = ChatVoiceLanguage.ENGLISH,
+    onToggleVoiceLanguage: () -> Unit = {}
+) {
+    val teal = colorResource(R.color.nudgy_teal)
+    val ink = colorResource(R.color.nudgy_ink)
+    val muted = colorResource(R.color.nudgy_muted)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -85,7 +115,7 @@ fun QuickChatSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Quick Chat",
+                    text = stringResource(R.string.quick_chat_title),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = ink
                 )
@@ -93,7 +123,7 @@ fun QuickChatSheet(
                 IconButton(onClick = onExpandToFullChat) {
                     Icon(
                         imageVector = Icons.Filled.OpenInFull,
-                        contentDescription = "Open full chat",
+                        contentDescription = stringResource(R.string.quick_chat_open_full_cd),
                         tint = teal
                     )
                 }
@@ -105,7 +135,7 @@ fun QuickChatSheet(
             val recent = messages.takeLast(RECENT_MESSAGE_COUNT)
             if (recent.isEmpty()) {
                 Text(
-                    text = "What can I help you get done?",
+                    text = stringResource(R.string.quick_chat_greeting),
                     style = MaterialTheme.typography.bodyLarge,
                     color = muted
                 )
@@ -163,7 +193,6 @@ fun QuickChatSheet(
                 onToggleVoiceLanguage = onToggleVoiceLanguage
             )
         }
-    }
 }
 
 /** How many of the newest messages the compact sheet shows. */
