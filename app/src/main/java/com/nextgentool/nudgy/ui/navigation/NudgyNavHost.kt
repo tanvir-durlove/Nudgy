@@ -343,8 +343,9 @@ fun NudgyApp(
                         reminderSet = reminderSet
                     )
                 },
-                headerTitle = "New Task",
-                headerSubtitle = "Shared from another app",
+                // i18n PR-5: headerTitle omitted — the sheet's
+                // resourced default ("New Task") applies.
+                headerSubtitle = stringResource(R.string.sheet_shared_from_another_app),
                 initialTitle = share.title,
                 initialDescription = share.description ?: "",
                 initialHasNoDueDate = true,

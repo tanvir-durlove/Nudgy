@@ -57,13 +57,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.reminders.ReminderManager
+import com.nextgentool.nudgy.ui.components.categoryLabel
+import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -131,12 +135,13 @@ fun EditTaskSheet(
                 ) {
                     Icon(
                         imageVector = if (task.isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
-                        contentDescription = "Toggle status",
+                        contentDescription = stringResource(R.string.edit_task_toggle_status_cd),
                         tint = if (task.isCompleted) Color(0xFF2E7D32) else NudgyMuted,
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
-                        text = if (task.isCompleted) "Completed" else "In Progress",
+                        text = if (task.isCompleted) stringResource(R.string.edit_task_completed)
+                        else stringResource(R.string.task_detail_status_in_progress),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.Bold,
                             color = if (task.isCompleted) Color(0xFF2E7D32) else NudgyCharcoal
@@ -148,14 +153,14 @@ fun EditTaskSheet(
                     IconButton(onClick = { showDeleteConfirmDialog = true }) {
                         Icon(
                             imageVector = Icons.Default.Delete,
-                            contentDescription = "Delete task",
+                            contentDescription = stringResource(R.string.common_delete_task),
                             tint = Color(0xFFD32F2F)
                         )
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(
                             imageVector = Icons.Default.Close,
-                            contentDescription = "Close",
+                            contentDescription = stringResource(R.string.common_close),
                             tint = NudgyCharcoal
                         )
                     }
@@ -168,7 +173,7 @@ fun EditTaskSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Task Title") },
+                label = { Text(stringResource(R.string.edit_task_title_label)) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -183,8 +188,8 @@ fun EditTaskSheet(
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text("Notes & details") },
-                placeholder = { Text("Add any notes or context...") },
+                label = { Text(stringResource(R.string.edit_task_notes_label)) },
+                placeholder = { Text(stringResource(R.string.edit_task_notes_hint)) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
@@ -211,14 +216,14 @@ fun EditTaskSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Schedule,
-                        contentDescription = "Edit due time",
+                        contentDescription = stringResource(R.string.edit_task_edit_due_cd),
                         tint = NudgyPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
                         Text(
-                            text = "Due Date & Time",
+                            text = stringResource(R.string.edit_task_due_date_time),
                             style = MaterialTheme.typography.labelSmall,
                             color = NudgyMuted
                         )
@@ -230,7 +235,7 @@ fun EditTaskSheet(
                     }
                 }
                 Text(
-                    text = "Change",
+                    text = stringResource(R.string.common_change),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = NudgyAccent
                 )
@@ -255,10 +260,10 @@ fun EditTaskSheet(
                             editPickedDateMillis = datePickerState.selectedDateMillis
                             showM3DatePicker = false
                             if (datePickerState.selectedDateMillis != null) showM3TimePicker = true
-                        }) { Text("OK") }
+                        }) { Text(stringResource(R.string.common_ok)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showM3DatePicker = false }) { Text("Cancel") }
+                        TextButton(onClick = { showM3DatePicker = false }) { Text(stringResource(R.string.common_cancel)) }
                     }
                 ) {
                     DatePicker(state = datePickerState)
@@ -273,7 +278,7 @@ fun EditTaskSheet(
                 )
                 AlertDialog(
                     onDismissRequest = { showM3TimePicker = false; editPickedDateMillis = null },
-                    title = { Text("Pick due time", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+                    title = { Text(stringResource(R.string.edit_task_pick_due_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                     text = { TimePicker(state = timePickerState) },
                     confirmButton = {
                         TextButton(onClick = {
@@ -291,10 +296,10 @@ fun EditTaskSheet(
                             }
                             editPickedDateMillis = null
                             showM3TimePicker = false
-                        }) { Text("OK") }
+                        }) { Text(stringResource(R.string.common_ok)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showM3TimePicker = false; editPickedDateMillis = null }) { Text("Cancel") }
+                        TextButton(onClick = { showM3TimePicker = false; editPickedDateMillis = null }) { Text(stringResource(R.string.common_cancel)) }
                     }
                 )
             }
@@ -313,9 +318,9 @@ fun EditTaskSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = if (dueIsToday) {
-                        "⚠ This time has already passed today — saving will move it to tomorrow at the same time."
+                        stringResource(R.string.edit_task_past_time_roll)
                     } else {
-                        "⚠ This date is in the past — the task will stay overdue and no reminder will fire."
+                        stringResource(R.string.edit_task_past_date)
                     },
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = NudgyPrimaryDark
@@ -326,7 +331,7 @@ fun EditTaskSheet(
 
             // Priority
             Text(
-                text = "PRIORITY",
+                text = stringResource(R.string.common_priority_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = NudgyMuted
             )
@@ -355,7 +360,7 @@ fun EditTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = p.name.lowercase().replaceFirstChar { it.uppercase() },
+                            text = priorityLabel(p),
                             color = if (isSelected) Color.White else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
@@ -368,7 +373,7 @@ fun EditTaskSheet(
 
             // Category
             Text(
-                text = "CATEGORY",
+                text = stringResource(R.string.common_category_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = NudgyMuted
             )
@@ -390,7 +395,7 @@ fun EditTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = c.name.lowercase().replaceFirstChar { it.uppercase() },
+                            text = categoryLabel(c),
                             color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
@@ -432,12 +437,12 @@ fun EditTaskSheet(
                     }
                     Column {
                         Text(
-                            text = "Notification Reminder",
+                            text = stringResource(R.string.edit_task_notification_reminder),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
                             color = NudgyCharcoal
                         )
                         Text(
-                            text = if (reminderSet) "Alarm scheduled" else "No reminder",
+                            text = if (reminderSet) stringResource(R.string.edit_task_alarm_scheduled) else stringResource(R.string.edit_task_no_reminder),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyMuted
                         )
@@ -513,7 +518,7 @@ fun EditTaskSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
             ) {
                 Text(
-                    text = "Save Changes",
+                    text = stringResource(R.string.edit_task_save_changes),
                     style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
                 )
             }
@@ -525,8 +530,8 @@ fun EditTaskSheet(
     if (showDeleteConfirmDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text("Delete Task?") },
-            text = { Text("Are you sure you want to delete \"${task.title}\"? This action cannot be undone.") },
+            title = { Text(stringResource(R.string.edit_task_delete_title)) },
+            text = { Text(stringResource(R.string.edit_task_delete_body, task.title)) },
             confirmButton = {
                 Button(
                     onClick = {
@@ -536,12 +541,12 @@ fun EditTaskSheet(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
                 ) {
-                    Text("Delete", color = Color.White)
+                    Text(stringResource(R.string.common_delete), color = Color.White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text("Cancel", color = NudgyCharcoal)
+                    Text(stringResource(R.string.common_cancel), color = NudgyCharcoal)
                 }
             }
         )

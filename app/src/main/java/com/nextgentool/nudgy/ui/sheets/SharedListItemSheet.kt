@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -130,7 +131,7 @@ fun SharedListItemSheet(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = "Shared list · $listName · $groupName group",
+                        text = stringResource(R.string.shared_list_meta_format, listName, groupName),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyMuted
                     )
@@ -143,7 +144,7 @@ fun SharedListItemSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close item",
+                        contentDescription = stringResource(R.string.shared_list_close_item_cd),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(20.dp)
                     )
@@ -158,7 +159,7 @@ fun SharedListItemSheet(
                     .testTag("shared_list_item_sheet_mark_done")
             ) {
                 Text(
-                    text = if (item.done) "Mark as not done" else "Mark done",
+                    text = if (item.done) stringResource(R.string.common_mark_not_done) else stringResource(R.string.task_detail_mark_done),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = Color.White
                 )
@@ -168,7 +169,7 @@ fun SharedListItemSheet(
             // (GroupsScreen assignTask), not the prototype's chiprow.
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "Assigned to",
+                text = stringResource(R.string.shared_list_assigned_to),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -178,9 +179,13 @@ fun SharedListItemSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = if (item.assigneeUid != null) {
-                        "Assigned to ${item.assigneeName?.ifBlank { "Member" } ?: "Member"}"
+                        stringResource(
+                            R.string.common_assigned_to_name,
+                            item.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) }
+                                ?: stringResource(R.string.group_member_fallback)
+                        )
                     } else {
-                        "Not assigned yet — anyone can take it."
+                        stringResource(R.string.shared_list_not_assigned)
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted,
@@ -191,7 +196,7 @@ fun SharedListItemSheet(
                     modifier = Modifier.testTag("shared_list_item_sheet_assign_open")
                 ) {
                     Text(
-                        text = if (item.assigneeUid != null) "Change" else "Assign",
+                        text = if (item.assigneeUid != null) stringResource(R.string.common_change) else stringResource(R.string.shared_list_assign),
                         color = teal
                     )
                 }
@@ -200,7 +205,7 @@ fun SharedListItemSheet(
             // repo's observeSharedListComments orders by createdAt ASC).
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "Comments",
+                text = stringResource(R.string.shared_list_comments),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -209,7 +214,7 @@ fun SharedListItemSheet(
             )
             if (comments.isEmpty()) {
                 Text(
-                    text = "No comments yet.",
+                    text = stringResource(R.string.shared_list_no_comments),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
@@ -224,7 +229,7 @@ fun SharedListItemSheet(
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = comment.authorName.ifBlank { "Member" },
+                                text = comment.authorName.ifBlank { stringResource(R.string.group_member_fallback) },
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 14.sp, fontWeight = FontWeight.SemiBold
                                 ),
@@ -256,7 +261,7 @@ fun SharedListItemSheet(
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.DeleteOutline,
-                                    contentDescription = "Delete comment",
+                                    contentDescription = stringResource(R.string.shared_list_delete_comment_cd),
                                     tint = NudgyMuted,
                                     modifier = Modifier.size(18.dp)
                                 )
@@ -274,7 +279,7 @@ fun SharedListItemSheet(
                 OutlinedTextField(
                     value = newCommentText,
                     onValueChange = { newCommentText = it },
-                    placeholder = { Text("Add a comment…") },
+                    placeholder = { Text(stringResource(R.string.shared_list_add_comment_hint)) },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -298,7 +303,7 @@ fun SharedListItemSheet(
                     modifier = Modifier.testTag("add_shared_list_comment_submit")
                 ) {
                     Text(
-                        text = "Post",
+                        text = stringResource(R.string.shared_list_post),
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = Color.White
                     )
@@ -309,7 +314,7 @@ fun SharedListItemSheet(
             // activityDisplayText — the sheet never invents wording.
             Spacer(modifier = Modifier.height(20.dp))
             Text(
-                text = "Activity history",
+                text = stringResource(R.string.group_activity_history),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
@@ -318,7 +323,7 @@ fun SharedListItemSheet(
             )
             if (itemActivity.isEmpty()) {
                 Text(
-                    text = "No activity yet.",
+                    text = stringResource(R.string.group_no_activity),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp)
@@ -344,7 +349,7 @@ fun SharedListItemSheet(
             }
             Spacer(modifier = Modifier.height(8.dp))
             TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text("Close", color = NudgyMuted)
+                Text(stringResource(R.string.common_close), color = NudgyMuted)
             }
             Spacer(modifier = Modifier.height(12.dp))
         }
@@ -356,7 +361,7 @@ fun SharedListItemSheet(
     if (showAssignPicker) {
         AlertDialog(
             onDismissRequest = { showAssignPicker = false },
-            title = { Text("Assign item") },
+            title = { Text(stringResource(R.string.shared_list_assign_item)) },
             text = {
                 Column(modifier = Modifier.testTag("assign_shared_list_item_dialog")) {
                     Text(
@@ -369,14 +374,14 @@ fun SharedListItemSheet(
                     Spacer(modifier = Modifier.height(8.dp))
                     if (members == null) {
                         Text(
-                            text = "Members are loading…",
+                            text = stringResource(R.string.shared_list_members_loading),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted
                         )
                     } else {
                         if (item.assigneeUid != null) {
                             Text(
-                                text = "Nobody",
+                                text = stringResource(R.string.group_nobody),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
                                 color = NudgyCharcoal,
                                 modifier = Modifier
@@ -392,7 +397,7 @@ fun SharedListItemSheet(
                         members.forEach { member ->
                             Text(
                                 text = if (member.uid == item.assigneeUid) {
-                                    "${member.displayName} (assigned)"
+                                    stringResource(R.string.shared_list_assigned_suffix, member.displayName)
                                 } else {
                                     member.displayName
                                 },
@@ -413,7 +418,7 @@ fun SharedListItemSheet(
             },
             confirmButton = {
                 TextButton(onClick = { showAssignPicker = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.common_cancel))
                 }
             }
         )

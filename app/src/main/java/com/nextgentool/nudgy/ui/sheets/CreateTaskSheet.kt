@@ -61,13 +61,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.ui.components.categoryLabel
+import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -77,6 +82,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyPrimaryDark
+import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.TimeZone
@@ -93,9 +99,11 @@ fun CreateTaskSheet(
         category: TaskCategory,
         reminderSet: Boolean
     ) -> Unit,
-    headerTitle: String = "New Task",
+    // i18n PR-5: null resolves to the resourced default inside
+    // the composable (callers may still pass their own title).
+    headerTitle: String? = null,
     headerSubtitle: String? = null,
-    saveButtonText: String = "Add Task",
+    saveButtonText: String? = null,
     // Sprint 2-3 — share-to-task prefill (Feature 12, Q5(a)): a share
     // opens this sheet with its title/description already filled.
     // initialHasNoDueDate = the share carries NO due date (Q5(a)) and
@@ -160,8 +168,12 @@ fun CreateTaskSheet(
         return cal
     }
 
+    // i18n PR-5 (§2.6.5) — the AM/PM marker comes from the
+    // locale's DateFormatSymbols, never a hardcoded "AM"/"PM"
+    // (the PR-3 CalendarScreen pattern). EN output is identical.
     fun formatCustomTime(h: Int, m: Int): String {
-        val amPm = if (h < 12) "AM" else "PM"
+        val amPmStrings = DateFormatSymbols.getInstance(Locale.getDefault()).amPmStrings
+        val amPm = if (h < 12) amPmStrings[0] else amPmStrings[1]
         val displayH = when {
             h == 0 -> 12
             h > 12 -> h - 12
@@ -190,14 +202,14 @@ fun CreateTaskSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = headerTitle,
+                    text = headerTitle ?: stringResource(R.string.sheet_new_task),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                     color = NudgyCharcoal
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
                         imageVector = Icons.Default.Close,
-                        contentDescription = "Close",
+                        contentDescription = stringResource(R.string.common_close),
                         tint = NudgyCharcoal
                     )
                 }
@@ -217,7 +229,7 @@ fun CreateTaskSheet(
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                placeholder = { Text("What needs to get done?", color = NudgyMuted) },
+                placeholder = { Text(stringResource(R.string.create_task_title_hint), color = NudgyMuted) },
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -269,10 +281,10 @@ fun CreateTaskSheet(
                                 hasNoDueDate = false
                             }
                             showM3DatePicker = false
-                        }) { Text("OK") }
+                        }) { Text(stringResource(R.string.common_ok)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showM3DatePicker = false }) { Text("Cancel") }
+                        TextButton(onClick = { showM3DatePicker = false }) { Text(stringResource(R.string.common_cancel)) }
                     }
                 ) {
                     DatePicker(state = datePickerState)
@@ -281,7 +293,7 @@ fun CreateTaskSheet(
 
             // DUE DATE SELECTOR
             Text(
-                text = "WHEN IS IT DUE?",
+                text = stringResource(R.string.create_task_when_due),
                 style = MaterialTheme.typography.labelSmall,
                 color = NudgyMuted
             )
@@ -290,7 +302,11 @@ fun CreateTaskSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val dayOptions = listOf("Today", "Tomorrow", "In 2 days")
+                val dayOptions = listOf(
+                    stringResource(R.string.today_tab_today),
+                    stringResource(R.string.templates_use_tomorrow),
+                    stringResource(R.string.common_in_2_days)
+                )
                 dayOptions.forEachIndexed { index, label ->
                     val isSelected = !hasNoDueDate && !hasCustomDate && selectedDayOption == index
                     Box(
@@ -331,7 +347,7 @@ fun CreateTaskSheet(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        text = "No date",
+                        text = stringResource(R.string.today_no_date),
                         color = if (hasNoDueDate) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
                         fontWeight = if (hasNoDueDate) FontWeight.Bold else FontWeight.Normal,
                         fontSize = 13.sp
@@ -350,7 +366,7 @@ fun CreateTaskSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DateRange,
-                            contentDescription = "Pick a specific date",
+                            contentDescription = stringResource(R.string.common_pick_a_specific_date),
                             tint = NudgyCharcoal,
                             modifier = Modifier.size(20.dp)
                         )
@@ -376,16 +392,19 @@ fun CreateTaskSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.DateRange,
-                        contentDescription = "Pick a due date",
+                        contentDescription = stringResource(R.string.create_task_pick_due_date_cd),
                         tint = NudgyPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = if (customDueDateMillis != null) {
-                            "Due date: ${dueDateFormatter.format(customDueDateMillis!!)}"
+                            stringResource(
+                                R.string.create_task_due_date_format,
+                                dueDateFormatter.format(customDueDateMillis!!)
+                            )
                         } else {
-                            "Pick a specific date"
+                            stringResource(R.string.common_pick_a_specific_date)
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Bold,
@@ -394,7 +413,7 @@ fun CreateTaskSheet(
                     )
                 }
                 Text(
-                    text = "Change",
+                    text = stringResource(R.string.common_change),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = NudgyAccent
                 )
@@ -414,7 +433,7 @@ fun CreateTaskSheet(
                 )
                 AlertDialog(
                     onDismissRequest = { showM3TimePicker = false },
-                    title = { Text("Pick time", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+                    title = { Text(stringResource(R.string.common_pick_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                     text = { TimePicker(state = timePickerState) },
                     confirmButton = {
                         TextButton(onClick = {
@@ -422,17 +441,17 @@ fun CreateTaskSheet(
                             customMinute = timePickerState.minute
                             hasCustomTime = true
                             showM3TimePicker = false
-                        }) { Text("OK") }
+                        }) { Text(stringResource(R.string.common_ok)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showM3TimePicker = false }) { Text("Cancel") }
+                        TextButton(onClick = { showM3TimePicker = false }) { Text(stringResource(R.string.common_cancel)) }
                     }
                 )
             }
 
             // TIME OF DAY SELECTOR
             Text(
-                text = "WHEN SHOULD IT BE DONE?",
+                text = stringResource(R.string.create_task_when_done),
                 style = MaterialTheme.typography.labelSmall,
                 color = NudgyMuted
             )
@@ -441,7 +460,11 @@ fun CreateTaskSheet(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                val timeOptions = listOf("Morning (9 AM)", "Afternoon (2 PM)", "Evening (7 PM)")
+                val timeOptions = listOf(
+                    stringResource(R.string.create_task_morning),
+                    stringResource(R.string.create_task_afternoon),
+                    stringResource(R.string.create_task_evening)
+                )
                 timeOptions.forEachIndexed { index, label ->
                     val isSelected = !hasCustomTime && selectedTimeOption == index
                     Box(
@@ -477,7 +500,7 @@ fun CreateTaskSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Schedule,
-                            contentDescription = "Pick a custom time",
+                            contentDescription = stringResource(R.string.common_pick_a_custom_time),
                             tint = NudgyCharcoal,
                             modifier = Modifier.size(20.dp)
                         )
@@ -502,13 +525,16 @@ fun CreateTaskSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
                         imageVector = Icons.Default.Schedule,
-                        contentDescription = "Pick custom time",
+                        contentDescription = stringResource(R.string.create_task_pick_custom_time_cd),
                         tint = NudgyPrimary,
                         modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
-                        text = "Custom Time: ${formatCustomTime(customHour, customMinute)}",
+                        text = stringResource(
+                        R.string.common_custom_time_format,
+                        formatCustomTime(customHour, customMinute)
+                    ),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Bold,
                             color = NudgyAccent
@@ -516,7 +542,7 @@ fun CreateTaskSheet(
                     )
                 }
                 Text(
-                    text = "Change",
+                    text = stringResource(R.string.common_change),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = NudgyAccent
                 )
@@ -545,7 +571,7 @@ fun CreateTaskSheet(
             if (!hasNoDueDate && willRollToTomorrow) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "⚠ This time has already passed today — it will be scheduled for tomorrow at the same time.",
+                    text = stringResource(R.string.common_past_time_roll_tomorrow),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = NudgyPrimaryDark
                 )
@@ -564,13 +590,13 @@ fun CreateTaskSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "More options",
+                    text = stringResource(R.string.common_more_options),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = NudgyCharcoal
                 )
                 Icon(
                     imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (showMoreOptions) "Hide more options" else "Show more options",
+                    contentDescription = if (showMoreOptions) stringResource(R.string.common_hide_more_options) else stringResource(R.string.common_show_more_options),
                     tint = NudgyPrimary
                 )
             }
@@ -582,7 +608,7 @@ fun CreateTaskSheet(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    placeholder = { Text("Add notes or details (optional)...", color = NudgyMuted) },
+                    placeholder = { Text(stringResource(R.string.create_task_notes_hint), color = NudgyMuted) },
                     modifier = Modifier.fillMaxWidth(),
                     shape = MaterialTheme.shapes.large,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -596,7 +622,7 @@ fun CreateTaskSheet(
 
                 // PRIORITY SELECTOR
             Text(
-                text = "PRIORITY",
+                text = stringResource(R.string.common_priority_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = NudgyMuted
             )
@@ -625,7 +651,7 @@ fun CreateTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = p.name.lowercase().replaceFirstChar { it.uppercase() },
+                            text = priorityLabel(p),
                             color = if (isSelected) Color.White else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
@@ -638,7 +664,7 @@ fun CreateTaskSheet(
 
             // CATEGORY SELECTOR
             Text(
-                text = "CATEGORY",
+                text = stringResource(R.string.common_category_label),
                 style = MaterialTheme.typography.labelSmall,
                 color = NudgyMuted
             )
@@ -660,7 +686,7 @@ fun CreateTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = c.name.lowercase().replaceFirstChar { it.uppercase() },
+                            text = categoryLabel(c),
                             color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
@@ -702,16 +728,19 @@ fun CreateTaskSheet(
                     }
                     Column {
                         Text(
-                            text = "Notification Nudge",
+                            text = stringResource(R.string.create_task_notification_nudge),
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
                             color = NudgyCharcoal
                         )
                         Text(
                             // C10: when notifications are denied, say so
                             // here instead of promising an alert.
-                            text = if (!reminderSet) "No notification"
-                                else if (notificationsBlocked) "Notifications are off — no alert will appear"
-                                else "Alert 2 hours before due time",
+                            text = if (!reminderSet) stringResource(R.string.create_task_no_notification)
+                                else if (notificationsBlocked) stringResource(R.string.create_task_notifications_off)
+                                else stringResource(
+                                    R.string.create_task_alert_before_due,
+                                    pluralStringResource(R.plurals.duration_hours_words, 2, 2)
+                                ),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyMuted
                         )
@@ -740,14 +769,14 @@ fun CreateTaskSheet(
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "Reminders won't appear until notifications are on.",
+                        text = stringResource(R.string.create_task_reminders_wont_appear),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                         color = NudgyPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { openNotificationSettings() }) {
                         Text(
-                            text = "Open settings",
+                            text = stringResource(R.string.create_task_open_settings),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                             color = NudgyPrimary
                         )
@@ -815,7 +844,7 @@ fun CreateTaskSheet(
                 colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
             ) {
                 Text(
-                    text = saveButtonText,
+                    text = saveButtonText ?: stringResource(R.string.sheet_add_task),
                     style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
                 )
             }

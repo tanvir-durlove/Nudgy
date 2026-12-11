@@ -414,6 +414,126 @@ class I18nCoverageTest {
         R.plurals.duration_hours_words
     )
 
+    // i18n follow-up PR-5 (Sheets): every new string in this PR has
+    // a Bengali translation that differs from the English text.
+    // `your_nudgy_api_key_label` (D-7) and
+    // `your_nudgy_gemini_byok_title` stay English in both locales
+    // (technical terms, settings_section_gemini_key precedent) and
+    // live in the allow-list below. `signin_privacy_policy` is
+    // listed here too: D-4 gave it its Bengali value in this PR.
+    private val followUpPr5StringKeys = listOf(
+        R.string.common_change,
+        R.string.common_more_options,
+        R.string.common_hide_more_options,
+        R.string.common_show_more_options,
+        R.string.common_pick_time,
+        R.string.common_pick_a_custom_time,
+        R.string.common_pick_a_specific_date,
+        R.string.common_custom_time_format,
+        R.string.common_in_2_days,
+        R.string.common_priority_label,
+        R.string.common_category_label,
+        R.string.common_delete_task,
+        R.string.common_mark_as_done,
+        R.string.common_assigned_to_name,
+        R.string.common_past_time_roll_tomorrow,
+        R.string.task_category_work,
+        R.string.task_category_personal,
+        R.string.task_category_habit,
+        R.string.task_category_study,
+        R.string.sheet_new_task,
+        R.string.sheet_add_task,
+        R.string.sheet_shared_from_another_app,
+        R.string.create_task_title_hint,
+        R.string.create_task_when_due,
+        R.string.create_task_when_done,
+        R.string.create_task_morning,
+        R.string.create_task_afternoon,
+        R.string.create_task_evening,
+        R.string.create_task_pick_due_date_cd,
+        R.string.create_task_due_date_format,
+        R.string.create_task_pick_custom_time_cd,
+        R.string.create_task_notes_hint,
+        R.string.create_task_notification_nudge,
+        R.string.create_task_no_notification,
+        R.string.create_task_notifications_off,
+        R.string.create_task_alert_before_due,
+        R.string.create_task_reminders_wont_appear,
+        R.string.create_task_open_settings,
+        R.string.edit_task_toggle_status_cd,
+        R.string.edit_task_completed,
+        R.string.edit_task_title_label,
+        R.string.edit_task_notes_label,
+        R.string.edit_task_notes_hint,
+        R.string.edit_task_edit_due_cd,
+        R.string.edit_task_due_date_time,
+        R.string.edit_task_pick_due_time,
+        R.string.edit_task_past_time_roll,
+        R.string.edit_task_past_date,
+        R.string.edit_task_notification_reminder,
+        R.string.edit_task_alarm_scheduled,
+        R.string.edit_task_no_reminder,
+        R.string.edit_task_save_changes,
+        R.string.edit_task_delete_title,
+        R.string.edit_task_delete_body,
+        R.string.group_schedule_title,
+        R.string.group_schedule_subtitle,
+        R.string.group_schedule_title_hint,
+        R.string.group_schedule_location_label,
+        R.string.group_schedule_type_event,
+        R.string.group_schedule_type_focus_time,
+        R.string.group_schedule_day,
+        R.string.group_schedule_pick_a_date_cd,
+        R.string.group_schedule_date_format,
+        R.string.group_schedule_post,
+        R.string.shared_list_meta_format,
+        R.string.shared_list_close_item_cd,
+        R.string.shared_list_assigned_to,
+        R.string.shared_list_not_assigned,
+        R.string.shared_list_assign,
+        R.string.shared_list_comments,
+        R.string.shared_list_no_comments,
+        R.string.shared_list_delete_comment_cd,
+        R.string.shared_list_add_comment_hint,
+        R.string.shared_list_post,
+        R.string.shared_list_assign_item,
+        R.string.shared_list_members_loading,
+        R.string.shared_list_assigned_suffix,
+        R.string.your_nudgy_title,
+        R.string.your_nudgy_guest_mode,
+        R.string.your_nudgy_signed_in_google,
+        R.string.your_nudgy_google_logo_cd,
+        R.string.your_nudgy_sign_in_sync,
+        R.string.your_nudgy_notifications_reminders,
+        R.string.your_nudgy_remembers,
+        R.string.your_nudgy_no_memories_yet,
+        R.string.your_nudgy_view_memories_cd,
+        R.string.your_nudgy_notification_preferences,
+        R.string.your_nudgy_morning_brief_alert,
+        R.string.your_nudgy_morning_brief_sub,
+        R.string.your_nudgy_sound_haptics,
+        R.string.your_nudgy_sound_sub,
+        R.string.your_nudgy_byok_body,
+        R.string.your_nudgy_api_key_saved,
+        R.string.your_nudgy_using_builtin_ai,
+        R.string.your_nudgy_reset,
+        R.string.group_task_reminder_set,
+        R.string.quick_chat_open_full_cd,
+        R.string.quick_chat_greeting,
+        R.string.notifications_active_nudges,
+        R.string.notifications_reminders_today,
+        R.string.notifications_all_caught_up,
+        R.string.notifications_empty_body,
+        R.string.notifications_due_at,
+        R.string.notifications_snooze,
+        R.string.signin_privacy_policy
+    )
+
+    private val followUpPr5IdenticalKeys = listOf(
+        R.string.your_nudgy_api_key_label,
+        R.string.your_nudgy_gemini_byok_title
+    )
+
     @Test
     fun `PR-1 keys have a Bengali translation different from English`() {
         val context: Context = ApplicationProvider.getApplicationContext()
@@ -523,6 +643,32 @@ class I18nCoverageTest {
                 "plural ${context.resources.getResourceName(id)} has no Bengali translation",
                 context.resources.getQuantityString(id, 1),
                 bnContext.resources.getQuantityString(id, 1)
+            )
+        }
+    }
+
+    @Test
+    fun `follow-up PR-5 keys have a Bengali translation different from English`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in followUpPr5StringKeys) {
+            assertNotEquals(
+                "string ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.getString(id),
+                bnContext.getString(id)
+            )
+        }
+    }
+
+    @Test
+    fun `follow-up PR-5 allow-listed keys are intentionally identical in both locales`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in followUpPr5IdenticalKeys) {
+            assertEquals(
+                "string ${context.resources.getResourceName(id)} must stay identical in both locales",
+                context.getString(id),
+                bnContext.getString(id)
             )
         }
     }

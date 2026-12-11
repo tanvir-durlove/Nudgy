@@ -49,9 +49,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -61,6 +64,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.TimeZone
@@ -121,13 +125,27 @@ fun GroupScheduleSheet(
         return cal
     }
 
-    val dayOptions = listOf("Today", "Tomorrow", "In 2 days")
-    val timeOptions = listOf("9:00 AM", "2:00 PM", "7:00 PM")
-    val durationOptions = listOf("30 min", "1 hour", "2 hours")
+    // i18n PR-5: labels resolve from resources / locale formatting;
+    // selection state stays index-based (day/time/duration) and
+    // type-key-based, so no behaviour changes.
+    val dayOptions = listOf(
+        stringResource(R.string.today_tab_today),
+        stringResource(R.string.templates_use_tomorrow),
+        stringResource(R.string.common_in_2_days)
+    )
+    val durationOptions = listOf(
+        pluralStringResource(R.plurals.duration_minutes, 30, 30),
+        pluralStringResource(R.plurals.duration_hours_words, 1, 1),
+        pluralStringResource(R.plurals.duration_hours_words, 2, 2)
+    )
     val typeOptions = listOf("EVENT", "MEETING", "FOCUS_TIME")
 
+    // i18n PR-5 (§2.6.5) — AM/PM from DateFormatSymbols (PR-3
+    // pattern); preset chips below format through this helper, so
+    // no hardcoded "9:00 AM" remains. EN output is identical.
     fun formatCustomTime(hour: Int, minute: Int): String {
-        val amPm = if (hour < 12) "AM" else "PM"
+        val amPmStrings = DateFormatSymbols.getInstance(Locale.getDefault()).amPmStrings
+        val amPm = if (hour < 12) amPmStrings[0] else amPmStrings[1]
         val displayHour = when {
             hour == 0 -> 12
             hour > 12 -> hour - 12
@@ -135,6 +153,12 @@ fun GroupScheduleSheet(
         }
         return String.format(Locale.getDefault(), "%d:%02d %s", displayHour, minute, amPm)
     }
+
+    val timeOptions = listOf(
+        formatCustomTime(9, 0),
+        formatCustomTime(14, 0),
+        formatCustomTime(19, 0)
+    )
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -165,13 +189,13 @@ fun GroupScheduleSheet(
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Add a group schedule",
+                text = stringResource(R.string.group_schedule_title),
                 style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Every member sees this in their own schedule list.",
+                text = stringResource(R.string.group_schedule_subtitle),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
@@ -181,8 +205,8 @@ fun GroupScheduleSheet(
                 shape = NudgyTokens.fieldRadius,
                 value = title,
                 onValueChange = { title = it },
-                label = { Text("Title") },
-                placeholder = { Text("e.g. Team review session") },
+                label = { Text(stringResource(R.string.common_title)) },
+                placeholder = { Text(stringResource(R.string.group_schedule_title_hint)) },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NudgyPrimary,
@@ -203,13 +227,13 @@ fun GroupScheduleSheet(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Text(
-                    text = "More options",
+                    text = stringResource(R.string.common_more_options),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                     color = NudgyCharcoal
                 )
                 Icon(
                     imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (showMoreOptions) "Hide more options" else "Show more options",
+                    contentDescription = if (showMoreOptions) stringResource(R.string.common_hide_more_options) else stringResource(R.string.common_show_more_options),
                     tint = NudgyPrimary
                 )
             }
@@ -220,7 +244,7 @@ fun GroupScheduleSheet(
                     shape = NudgyTokens.fieldRadius,
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text("Location or link (optional)") },
+                    label = { Text(stringResource(R.string.group_schedule_location_label)) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = NudgyPrimary,
@@ -231,7 +255,7 @@ fun GroupScheduleSheet(
 
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
-                    text = "TYPE",
+                    text = stringResource(R.string.calendar_type),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = NudgyMuted
             )
@@ -256,8 +280,15 @@ fun GroupScheduleSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = type.replace("_", " ").lowercase()
-                                .replaceFirstChar { it.uppercase() },
+                            // i18n PR-5 (§2.6.4): type labels are
+                            // resources, not derived from the key.
+                            text = stringResource(
+                                when (type) {
+                                    "MEETING" -> R.string.calendar_type_meeting
+                                    "FOCUS_TIME" -> R.string.group_schedule_type_focus_time
+                                    else -> R.string.group_schedule_type_event
+                                }
+                            ),
                             style = MaterialTheme.typography.bodyMedium.copy(
                                 fontWeight = FontWeight.SemiBold, fontSize = 13.sp
                             ),
@@ -306,10 +337,10 @@ fun GroupScheduleSheet(
                                 hasCustomDate = true
                             }
                             showM3DatePicker = false
-                        }) { Text("OK") }
+                        }) { Text(stringResource(R.string.common_ok)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showM3DatePicker = false }) { Text("Cancel") }
+                        TextButton(onClick = { showM3DatePicker = false }) { Text(stringResource(R.string.common_cancel)) }
                     }
                 ) {
                     DatePicker(state = datePickerState)
@@ -318,7 +349,7 @@ fun GroupScheduleSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "DAY",
+                text = stringResource(R.string.group_schedule_day),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = NudgyMuted
             )
@@ -361,7 +392,7 @@ fun GroupScheduleSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Default.DateRange,
-                            contentDescription = "Pick a specific date",
+                            contentDescription = stringResource(R.string.common_pick_a_specific_date),
                             tint = NudgyCharcoal,
                             modifier = Modifier.size(20.dp)
                         )
@@ -383,23 +414,26 @@ fun GroupScheduleSheet(
             ) {
                 Icon(
                     imageVector = Icons.Default.DateRange,
-                    contentDescription = "Pick a date",
+                    contentDescription = stringResource(R.string.group_schedule_pick_a_date_cd),
                     tint = NudgyPrimary,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     text = if (customDueDateMillis != null) {
-                        "Date: ${dueDateFormatter.format(customDueDateMillis!!)}"
+                        stringResource(
+                            R.string.group_schedule_date_format,
+                            dueDateFormatter.format(customDueDateMillis!!)
+                        )
                     } else {
-                        "Pick a specific date"
+                        stringResource(R.string.common_pick_a_specific_date)
                     },
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "Change",
+                    text = stringResource(R.string.common_change),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = NudgyAccent
                 )
@@ -417,7 +451,7 @@ fun GroupScheduleSheet(
                 )
                 AlertDialog(
                     onDismissRequest = { showM3TimePicker = false },
-                    title = { Text("Pick time", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+                    title = { Text(stringResource(R.string.common_pick_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                     text = { TimePicker(state = timePickerState) },
                     confirmButton = {
                         TextButton(onClick = {
@@ -425,17 +459,17 @@ fun GroupScheduleSheet(
                             customMinute = timePickerState.minute
                             hasCustomTime = true
                             showM3TimePicker = false
-                        }) { Text("OK") }
+                        }) { Text(stringResource(R.string.common_ok)) }
                     },
                     dismissButton = {
-                        TextButton(onClick = { showM3TimePicker = false }) { Text("Cancel") }
+                        TextButton(onClick = { showM3TimePicker = false }) { Text(stringResource(R.string.common_cancel)) }
                     }
                 )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
             Text(
-                text = "START TIME",
+                text = stringResource(R.string.calendar_start_time),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = NudgyMuted
             )
@@ -478,7 +512,7 @@ fun GroupScheduleSheet(
                     ) {
                         Icon(
                             imageVector = Icons.Default.Schedule,
-                            contentDescription = "Pick a custom time",
+                            contentDescription = stringResource(R.string.common_pick_a_custom_time),
                             tint = NudgyCharcoal,
                             modifier = Modifier.size(20.dp)
                         )
@@ -505,13 +539,16 @@ fun GroupScheduleSheet(
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Custom Time: ${formatCustomTime(customHour, customMinute)}",
+                    text = stringResource(
+                        R.string.common_custom_time_format,
+                        formatCustomTime(customHour, customMinute)
+                    ),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
-                    text = "Change",
+                    text = stringResource(R.string.common_change),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                     color = NudgyAccent
                 )
@@ -537,7 +574,7 @@ fun GroupScheduleSheet(
             if (willRollToTomorrow) {
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
-                    text = "⚠ This time has already passed today — it will be scheduled for tomorrow at the same time.",
+                    text = stringResource(R.string.common_past_time_roll_tomorrow),
                     style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = NudgyAccent
                 )
@@ -546,7 +583,7 @@ fun GroupScheduleSheet(
             if (showMoreOptions) {
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
-                    text = "DURATION",
+                    text = stringResource(R.string.calendar_duration),
                 style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                 color = NudgyMuted
             )
@@ -613,7 +650,7 @@ fun GroupScheduleSheet(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Text(
-                    text = "Post to group",
+                    text = stringResource(R.string.group_schedule_post),
                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                     color = Color.White
                 )

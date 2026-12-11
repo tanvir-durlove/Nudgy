@@ -6,6 +6,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.model.Priority
+import com.nextgentool.nudgy.data.model.TaskCategory
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.time.ZoneId
@@ -74,6 +75,17 @@ fun priorityLabel(priority: Priority): String = stringResource(
         Priority.HIGH -> R.string.task_priority_high
         Priority.MEDIUM -> R.string.task_priority_medium
         Priority.LOW -> R.string.task_priority_low
+    }
+)
+
+/** Category word ("Work" / "Personal" / "Habit" / "Study") for chips and metas. */
+@Composable
+fun categoryLabel(category: TaskCategory): String = stringResource(
+    when (category) {
+        TaskCategory.WORK -> R.string.task_category_work
+        TaskCategory.PERSONAL -> R.string.task_category_personal
+        TaskCategory.HABIT -> R.string.task_category_habit
+        TaskCategory.STUDY -> R.string.task_category_study
     }
 )
 
