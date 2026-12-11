@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.R
@@ -99,9 +100,12 @@ fun QuickAddTask(
     autofocus: Boolean = false,
     onAutofocusConsumed: () -> Unit = {},
     showSaveButton: Boolean = false,
-    placeholder: String = "Add task",
+    placeholder: String? = null,
     modifier: Modifier = Modifier
 ) {
+    // i18n PR-4 — the default placeholder is a resource, resolved
+    // here (a parameter default cannot call stringResource).
+    val placeholderText = placeholder ?: stringResource(R.string.quick_add_title)
     var text by remember { mutableStateOf("") }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
@@ -138,7 +142,7 @@ fun QuickAddTask(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = { Text(placeholder, color = NudgyDim) },
+                placeholder = { Text(placeholderText, color = NudgyDim) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -149,7 +153,7 @@ fun QuickAddTask(
                         IconButton(onClick = { submit() }, enabled = canCreate) {
                             Icon(
                                 imageVector = Icons.Filled.Add,
-                                contentDescription = "Add task",
+                                contentDescription = stringResource(R.string.quick_add_title),
                                 tint = if (canCreate) {
                                     colorResource(R.color.nudgy_teal)
                                 } else {
@@ -186,7 +190,7 @@ fun QuickAddTask(
                         .height(56.dp)
                         .testTag("quick_add_save_button")
                 ) {
-                    Text("Save", color = Color.White)
+                    Text(stringResource(R.string.common_save), color = Color.White)
                 }
             }
         } else {
@@ -206,7 +210,7 @@ fun QuickAddTask(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = "Saved: ${lastCreatedTask.title}",
+                            text = stringResource(R.string.quick_add_saved, lastCreatedTask.title),
                             style = MaterialTheme.typography.bodyMedium,
                             color = colorResource(R.color.nudgy_ink),
                             modifier = Modifier.weight(1f)
@@ -217,7 +221,7 @@ fun QuickAddTask(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Close,
-                                contentDescription = "Dismiss",
+                                contentDescription = stringResource(R.string.focus_dismiss),
                                 tint = colorResource(R.color.nudgy_muted),
                                 modifier = Modifier.size(18.dp)
                             )
@@ -229,7 +233,7 @@ fun QuickAddTask(
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         val dueLabel = if (lastCreatedTask.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
-                            "Set due date"
+                            stringResource(R.string.quick_add_set_due)
                         } else {
                             SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
                                 .format(lastCreatedTask.dueDateEpochMillis)
@@ -239,7 +243,7 @@ fun QuickAddTask(
                         }
                         if (lastCreatedTask.dueDateEpochMillis != TaskRepository.NO_DUE_DATE) {
                             TextButton(onClick = { showTimePicker = true }) {
-                                Text("Set time", color = colorResource(R.color.nudgy_teal))
+                                Text(stringResource(R.string.quick_add_set_time), color = colorResource(R.color.nudgy_teal))
                             }
                         }
                     }
@@ -250,7 +254,7 @@ fun QuickAddTask(
                                 shape = CircleShape,
                                 selected = selected,
                                 onClick = { onLastCreatedPriority(priority) },
-                                label = { Text(priority.name.lowercase().replaceFirstChar { it.uppercase() }) },
+                                label = { Text(priorityLabel(priority)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colorResource(R.color.nudgy_teal),
                                     selectedLabelColor = colorResource(R.color.nudgy_cream),
@@ -271,7 +275,7 @@ fun QuickAddTask(
                         horizontalArrangement = Arrangement.End
                     ) {
                         TextButton(onClick = onDismissLastCreated) {
-                            Text("Done", color = colorResource(R.color.nudgy_teal))
+                            Text(stringResource(R.string.common_done), color = colorResource(R.color.nudgy_teal))
                         }
                     }
                 }

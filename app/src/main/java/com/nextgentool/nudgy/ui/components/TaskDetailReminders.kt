@@ -46,6 +46,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,6 +63,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -70,16 +73,16 @@ private val HOUR = 60 * MINUTE
 private val DAY = 24 * HOUR
 
 /** One reminder-timing choice: its label and the trigger it computes from the due time. */
-private enum class ReminderOption(val label: String) {
-    OFF("Off"),
-    TWO_HOURS("2 hours before"),
-    ONE_HOUR("1 hour before"),
-    THIRTY_MIN("30 min before"),
-    TEN_MIN("10 min before"),
-    FIVE_MIN("5 min before"),
-    ONE_DAY("1 day before"),
-    AT_DUE("At due time"),
-    CUSTOM("Custom…");
+private enum class ReminderOption {
+    OFF,
+    TWO_HOURS,
+    ONE_HOUR,
+    THIRTY_MIN,
+    TEN_MIN,
+    FIVE_MIN,
+    ONE_DAY,
+    AT_DUE,
+    CUSTOM;
 
     fun triggerMillis(dueMillis: Long): Long? = when (this) {
         OFF -> null
@@ -92,6 +95,42 @@ private enum class ReminderOption(val label: String) {
         AT_DUE -> dueMillis
         CUSTOM -> null
     }
+}
+
+/**
+ * Chip label for a reminder option (i18n PR-4): "2 hours before" /
+ * "30 min before" compose the "%1$s before" format with the existing
+ * duration plurals, so EN stays word-for-word.
+ */
+@Composable
+private fun ReminderOption.label(): String = when (this) {
+    ReminderOption.OFF -> stringResource(R.string.task_detail_reminder_off)
+    ReminderOption.TWO_HOURS -> stringResource(
+        R.string.task_detail_reminder_before,
+        pluralStringResource(R.plurals.duration_hours_words, 2, 2)
+    )
+    ReminderOption.ONE_HOUR -> stringResource(
+        R.string.task_detail_reminder_before,
+        pluralStringResource(R.plurals.duration_hours_words, 1, 1)
+    )
+    ReminderOption.THIRTY_MIN -> stringResource(
+        R.string.task_detail_reminder_before,
+        pluralStringResource(R.plurals.duration_minutes, 30, 30)
+    )
+    ReminderOption.TEN_MIN -> stringResource(
+        R.string.task_detail_reminder_before,
+        pluralStringResource(R.plurals.duration_minutes, 10, 10)
+    )
+    ReminderOption.FIVE_MIN -> stringResource(
+        R.string.task_detail_reminder_before,
+        pluralStringResource(R.plurals.duration_minutes, 5, 5)
+    )
+    ReminderOption.ONE_DAY -> stringResource(
+        R.string.task_detail_reminder_before,
+        pluralStringResource(R.plurals.streak_days, 1, 1)
+    )
+    ReminderOption.AT_DUE -> stringResource(R.string.task_detail_reminder_at_due)
+    ReminderOption.CUSTOM -> stringResource(R.string.task_detail_reminder_custom)
 }
 
 private fun selectedReminderOption(task: TaskEntity): ReminderOption {
@@ -131,14 +170,14 @@ fun ReminderSection(
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (showHeader) {
             Text(
-                text = "Reminder",
+                text = stringResource(R.string.common_reminder),
                 style = MaterialTheme.typography.labelLarge,
                 color = NudgyCharcoal
             )
         }
         if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
             Text(
-                text = "Set a due date to add a reminder.",
+                text = stringResource(R.string.task_detail_set_due_for_reminder),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
@@ -150,9 +189,9 @@ fun ReminderSection(
                 val label = if (option == ReminderOption.CUSTOM && selected == ReminderOption.CUSTOM) {
                     task.reminderEpochMillis?.let {
                         SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
-                    } ?: option.label
+                    } ?: option.label()
                 } else {
-                    option.label
+                    option.label()
                 }
                 FilterChip(
                     shape = CircleShape,
@@ -184,7 +223,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
         }
         if (customTimeError) {
             Text(
-                text = "That time has passed — pick a future time.",
+                text = stringResource(R.string.task_detail_reminder_time_passed),
                 style = MaterialTheme.typography.bodySmall,
                 color = NudgyAccent
             )
@@ -193,15 +232,24 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
         // Repeat reminder: re-fire every N minutes until completed.
         if (task.reminderSet) {
             Text(
-                text = "Repeat reminder",
+                text = stringResource(R.string.task_detail_repeat_reminder),
                 style = MaterialTheme.typography.labelMedium,
                 color = NudgyCharcoal
             )
             val repeatOptions = listOf(
-                null to "Off",
-                15 to "Every 15 min",
-                30 to "Every 30 min",
-                60 to "Every 1 hour"
+                null to stringResource(R.string.task_detail_reminder_off),
+                15 to stringResource(
+                    R.string.task_detail_reminder_every,
+                    pluralStringResource(R.plurals.duration_minutes, 15, 15)
+                ),
+                30 to stringResource(
+                    R.string.task_detail_reminder_every,
+                    pluralStringResource(R.plurals.duration_minutes, 30, 30)
+                ),
+                60 to stringResource(
+                    R.string.task_detail_reminder_every,
+                    pluralStringResource(R.plurals.duration_hours_words, 1, 1)
+                )
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(repeatOptions, key = { it.first?.toString() ?: "off" }) { (minutes, label) ->
@@ -247,33 +295,33 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 Spacer(modifier = Modifier.width(8.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Reminder missed",
+                        text = stringResource(R.string.task_detail_reminder_missed),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyCharcoal
                     )
                     Text(
-                        text = "Exact alarms are off, so this reminder could not fire on time.",
+                        text = stringResource(R.string.task_detail_exact_alarms_off_missed),
                         style = MaterialTheme.typography.bodySmall,
                         color = NudgyMuted
                     )
                 }
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     TextButton(onClick = { openExactAlarmSettings(context) }) {
-                        Text("Turn on", color = NudgyAccent)
+                        Text(stringResource(R.string.task_detail_turn_on), color = NudgyAccent)
                     }
                 }
             }
         } else if (!exactAlarmsAllowed && task.reminderSet) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Exact alarms are off — reminders may be delayed.",
+                    text = stringResource(R.string.task_detail_exact_alarms_off_delayed),
                     style = MaterialTheme.typography.bodySmall,
                     color = NudgyMuted,
                     modifier = Modifier.weight(1f)
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     TextButton(onClick = { openExactAlarmSettings(context) }) {
-                        Text("Turn on", color = NudgyAccent)
+                        Text(stringResource(R.string.task_detail_turn_on), color = NudgyAccent)
                     }
                 }
             }
@@ -316,14 +364,15 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
  * the selected timing option's label, or the custom time. Mirrors the
  * chip label the reminder sheet itself shows.
  */
+@Composable
 fun reminderSummaryLabel(task: TaskEntity): String {
     val selected = selectedReminderOption(task)
     return if (selected == ReminderOption.CUSTOM) {
         task.reminderEpochMillis?.let {
             SimpleDateFormat("h:mm a", Locale.getDefault()).format(it)
-        } ?: selected.label
+        } ?: selected.label()
     } else {
-        selected.label
+        selected.label()
     }
 }
 
@@ -362,7 +411,7 @@ fun ReminderSheet(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = "Reminder",
+                    text = stringResource(R.string.common_reminder),
                     style = MaterialTheme.typography.titleLarge,
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
@@ -422,13 +471,25 @@ private fun openExactAlarmSettings(context: android.content.Context) {
     context.startActivity(intent)
 }
 
-private enum class RepeatType(val label: String) {
-    NONE("Once"),
-    DAILY("Daily"),
-    WEEKLY("Weekly"),
-    MONTHLY("Monthly"),
-    EVERY_N_DAYS("Every N days")
+private enum class RepeatType {
+    NONE,
+    DAILY,
+    WEEKLY,
+    MONTHLY,
+    EVERY_N_DAYS
 }
+
+/** Chip label for a repeat type (i18n PR-4). */
+@Composable
+private fun RepeatType.label(): String = stringResource(
+    when (this) {
+        RepeatType.NONE -> R.string.task_detail_repeat_once
+        RepeatType.DAILY -> R.string.task_detail_repeat_daily_chip
+        RepeatType.WEEKLY -> R.string.task_detail_repeat_weekly_chip
+        RepeatType.MONTHLY -> R.string.task_detail_repeat_monthly_chip
+        RepeatType.EVERY_N_DAYS -> R.string.task_detail_repeat_every_n_days_chip
+    }
+)
 
 private fun repeatTypeOf(rule: String?): RepeatType {
     return when (Recurrence.parse(rule)) {
@@ -511,12 +572,12 @@ fun RecurrenceSection(
 
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         KvRow(
-            label = "Repeat",
+            label = stringResource(R.string.task_detail_repeat),
             value = repeatValueText(task.recurrenceRule)
         )
         if (due == TaskRepository.NO_DUE_DATE) {
             Text(
-                text = "Set a due date to repeat this task.",
+                text = stringResource(R.string.task_detail_set_due_to_repeat),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
@@ -542,7 +603,7 @@ fun RecurrenceSection(
                             }
                         )
                     },
-                    label = { Text(repeatType.label) },
+                    label = { Text(repeatType.label()) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = colorResource(R.color.nudgy_teal),
 selectedLabelColor = colorResource(R.color.nudgy_cream),
@@ -555,15 +616,16 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
             }
         }
         if (type == RepeatType.WEEKLY) {
+            // i18n PR-4 — weekday names from the app language
+            // (configuration locale), not hardcoded English.
+            val shortWeekdays = DateFormatSymbols(
+                LocalConfiguration.current.locales[0]
+            ).shortWeekdays
             val days = listOf(
-                Calendar.MONDAY to "Mon",
-                Calendar.TUESDAY to "Tue",
-                Calendar.WEDNESDAY to "Wed",
-                Calendar.THURSDAY to "Thu",
-                Calendar.FRIDAY to "Fri",
-                Calendar.SATURDAY to "Sat",
-                Calendar.SUNDAY to "Sun"
-            )
+                Calendar.MONDAY, Calendar.TUESDAY, Calendar.WEDNESDAY,
+                Calendar.THURSDAY, Calendar.FRIDAY, Calendar.SATURDAY,
+                Calendar.SUNDAY
+            ).map { it to shortWeekdays[it] }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(days, key = { it.first }) { (day, label) ->
                     FilterChip(
@@ -597,7 +659,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         applyRule("MONTHLY:$it")
                     }
                 },
-                label = { Text("Day of month (1–31)") },
+                label = { Text(stringResource(R.string.task_detail_day_of_month)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = NudgyTokens.fieldRadius,
@@ -614,7 +676,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         applyRule("EVERY_N_DAYS:$it")
                     }
                 },
-                label = { Text("Every N days") },
+                label = { Text(stringResource(R.string.task_detail_repeat_every_n_days_chip)) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = NudgyTokens.fieldRadius,
@@ -624,7 +686,10 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
         task.recurrenceRule?.let { rule ->
             Recurrence.nextOccurrence(rule, due)?.let { next ->
                 Text(
-                    text = "Next: " + SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault()).format(next),
+                    text = stringResource(
+                        R.string.task_detail_next_occurrence,
+                        SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault()).format(next)
+                    ),
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )

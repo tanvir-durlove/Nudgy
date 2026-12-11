@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -581,11 +582,13 @@ private fun BoardColumn(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
-                    text = when (status) {
-                        TaskStatus.TODO -> "To do"
-                        TaskStatus.IN_PROGRESS -> "In progress"
-                        TaskStatus.DONE -> "Done"
-                    },
+                    text = stringResource(
+                        when (status) {
+                            TaskStatus.TODO -> R.string.task_detail_status_todo
+                            TaskStatus.IN_PROGRESS -> R.string.task_detail_status_in_progress
+                            TaskStatus.DONE -> R.string.task_detail_status_done
+                        }
+                    ),
                     style = MaterialTheme.typography.titleMedium,
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
@@ -611,7 +614,7 @@ private fun BoardColumn(
                 if (items.isEmpty()) {
                     if (insertionIndex == 0) BoardInsertionIndicator()
                     Text(
-                        text = "No tasks here",
+                        text = stringResource(R.string.common_no_tasks_here),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -856,7 +859,7 @@ private fun BoardTaskCard(
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "Group",
+                                text = stringResource(R.string.tasks_filter_group),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NudgyAccent
                             )
@@ -865,7 +868,9 @@ private fun BoardTaskCard(
                         // denormalized on the row — blank reads "Member".
                         if (task.assigneeUid != null) {
                             Text(
-                                text = "· ${task.assigneeName?.ifBlank { "Member" } ?: "Member"}",
+                                text = "· " + (task.assigneeName?.ifBlank {
+                                        stringResource(R.string.group_member_fallback)
+                                    } ?: stringResource(R.string.group_member_fallback)),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = NudgyMuted
                             )
@@ -916,8 +921,11 @@ private fun boardPriorityDotColor(priority: Priority) = when (priority) {
     Priority.LOW -> colorResource(R.color.nudgy_muted)
 }
 
+@Composable
 private fun boardDueLabel(task: TaskEntity): String {
-    if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) return "No date"
+    if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
+        return stringResource(R.string.today_no_date)
+    }
     return SimpleDateFormat("EEE, MMM d", Locale.getDefault())
         .format(task.dueDateEpochMillis)
 }

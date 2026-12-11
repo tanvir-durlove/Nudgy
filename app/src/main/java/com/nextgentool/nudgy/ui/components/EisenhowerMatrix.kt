@@ -303,7 +303,7 @@ private fun MatrixQuadrant(
             ) {
                 if (items.isEmpty()) {
                     Text(
-                        text = "No tasks here",
+                        text = stringResource(R.string.common_no_tasks_here),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted,
                         modifier = Modifier.padding(vertical = 8.dp)
@@ -480,7 +480,7 @@ private fun MatrixTaskCard(
                             .padding(horizontal = 8.dp, vertical = 2.dp)
                     ) {
                         Text(
-                            text = "Group",
+                            text = stringResource(R.string.tasks_filter_group),
                             style = MaterialTheme.typography.bodySmall,
                             color = NudgyAccent
                         )
@@ -489,7 +489,9 @@ private fun MatrixTaskCard(
                     // denormalized on the row — blank reads "Member".
                     if (task.assigneeUid != null) {
                         Text(
-                            text = "· ${task.assigneeName?.ifBlank { "Member" } ?: "Member"}",
+                            text = "· " + (task.assigneeName?.ifBlank {
+                                        stringResource(R.string.group_member_fallback)
+                                    } ?: stringResource(R.string.group_member_fallback)),
                             style = MaterialTheme.typography.bodySmall,
                             color = NudgyMuted
                         )
@@ -507,8 +509,11 @@ private fun matrixPriorityDotColor(priority: Priority) = when (priority) {
     Priority.LOW -> colorResource(R.color.nudgy_muted)
 }
 
+@Composable
 private fun matrixDueLabel(task: TaskEntity): String {
-    if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) return "No date"
+    if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
+        return stringResource(R.string.today_no_date)
+    }
     return SimpleDateFormat("EEE, MMM d", Locale.getDefault())
         .format(task.dueDateEpochMillis)
 }
