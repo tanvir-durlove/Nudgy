@@ -1,6 +1,11 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
+import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,8 +28,8 @@ import com.nextgentool.nudgy.domain.usecase.ToggleTaskCompletionUseCase
 import com.nextgentool.nudgy.domain.usecase.UpdateTaskUseCase
 import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.settings.SettingsPreferences
-import com.nextgentool.nudgy.ui.components.TaskDetailSheet
-import com.nextgentool.nudgy.ui.viewmodel.TaskDetailState
+import com.nextgentool.nudgy.ui.components.RecurrenceSection
+import com.nextgentool.nudgy.ui.components.ReminderSection
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import org.junit.After
 import org.junit.Before
@@ -44,6 +49,12 @@ import java.util.Calendar
  * design: opening an AlertDialog under the Bengali wrapped context
  * never lets Compose go idle (PR-3 lesson), so the save-view
  * dialog's Bengali strings are covered by I18nCoverageTest instead.
+ * The detail sheet itself is a ModalBottomSheet — its Dialog window
+ * does not inherit the test's LocalContext override (production is
+ * unaffected: AppLocale wraps the activity context), so the
+ * task-detail area is rendered through its reminder/recurrence
+ * sections directly and the sheet's own strings are covered by
+ * I18nCoverageTest.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h1600dp")
@@ -85,6 +96,24 @@ class TasksI18nTest {
         db.close()
     }
 
+    // TasksScreen registers an activity-result launcher (file pick);
+    // overriding LocalContext breaks the implicit registry-owner
+    // lookup, so supply a no-op owner (the ChatScreenI18nTest
+    // pattern). The launcher is never launched in these tests.
+    private val noOpRegistryOwner = object : ActivityResultRegistryOwner {
+        override val activityResultRegistry: ActivityResultRegistry =
+            object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?
+                ) {
+                    // Never launched in these tests.
+                }
+            }
+    }
+
     private fun bnContext(): Context {
         val context: Context = ApplicationProvider.getApplicationContext()
         return AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
@@ -94,7 +123,10 @@ class TasksI18nTest {
     fun `tasks screen renders Bengali strings in the Bengali locale`() {
         val bn = bnContext()
         composeRule.setContent {
-            CompositionLocalProvider(LocalContext provides bn) {
+            CompositionLocalProvider(
+                LocalContext provides bn,
+                LocalActivityResultRegistryOwner provides noOpRegistryOwner
+            ) {
                 TasksScreen(viewModel = viewModel)
             }
         }
@@ -115,7 +147,7 @@ class TasksI18nTest {
     }
 
     @Test
-    fun `task detail sheet renders Bengali strings in the Bengali locale`() {
+    fun `task detail reminder and recurrence sections render Bengali strings`() {
         val bn = bnContext()
         val due = Calendar.getInstance().apply {
             add(Calendar.DAY_OF_YEAR, 1)
@@ -124,47 +156,54 @@ class TasksI18nTest {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
+        // Reminder set 2h before due, so the timing chips, the
+        // repeat-reminder row and its chips all compose.
         val task = TaskEntity(
             userId = "test-user-1",
             title = "Submit report",
             dueDateEpochMillis = due,
-            priority = Priority.MEDIUM
+            priority = Priority.MEDIUM,
+            reminderSet = true,
+            reminderEpochMillis = due - 2 * 60 * 60 * 1000L
         )
         composeRule.setContent {
             CompositionLocalProvider(LocalContext provides bn) {
-                TaskDetailSheet(
-                    detail = TaskDetailState(task = task),
-                    allTags = emptyList(),
-                    allProjects = emptyList(),
-                    onUpdateTask = {},
-                    onDeleteTask = {},
-                    onSetTags = { _, _ -> },
-                    onCreateTag = { _, _ -> },
-                    onDeleteTag = {},
-                    onRenameTag = { _, _ -> },
-                    onCreateProject = { _, _ -> },
-                    onDeleteProject = {},
-                    onRenameProject = { _, _ -> },
-                    onAddSubtask = { _, _ -> },
-                    onToggleSubtask = {},
-                    onDeleteSubtask = {},
-                    onDismiss = {}
-                )
+                androidx.compose.foundation.layout.Column {
+                    ReminderSection(
+                        task = task,
+                        exactAlarmsAllowed = true,
+                        enabled = true,
+                        onUpdateTask = {}
+                    )
+                    RecurrenceSection(
+                        task = task,
+                        enabled = true,
+                        onUpdateTask = {}
+                    )
+                }
             }
         }
-        // Priority meta line ("%1$s priority" format + priority word).
+        // Reminder header + the "%1$s before" chip composed from the
+        // hour-words plural (expected text built from bn resources —
+        // %d renders Bengali digits in the bn locale).
+        composeRule.onNodeWithText(bn.getString(R.string.common_reminder)).assertExists()
         composeRule.onNodeWithText(
             bn.getString(
-                R.string.task_detail_priority_meta,
-                bn.getString(R.string.task_priority_medium)
+                R.string.task_detail_reminder_before,
+                bn.resources.getQuantityString(R.plurals.duration_hours_words, 2, 2)
             )
         ).assertExists()
-        // Due / Status kv labels.
-        composeRule.onNodeWithText(bn.getString(R.string.task_detail_due)).assertExists()
-        composeRule.onNodeWithText(bn.getString(R.string.task_detail_status)).assertExists()
-        // Priority + Project section titles and the no-project value.
-        composeRule.onNodeWithText(bn.getString(R.string.task_detail_priority)).assertExists()
-        composeRule.onNodeWithText(bn.getString(R.string.task_detail_project)).assertExists()
-        composeRule.onNodeWithText(bn.getString(R.string.task_detail_no_project)).assertExists()
+        // Repeat-reminder row + an "Every %1$s" chip.
+        composeRule.onNodeWithText(bn.getString(R.string.task_detail_repeat_reminder)).assertExists()
+        composeRule.onNodeWithText(
+            bn.getString(
+                R.string.task_detail_reminder_every,
+                bn.resources.getQuantityString(R.plurals.duration_minutes, 15, 15)
+            )
+        ).assertExists()
+        // Recurrence kv label + repeat-type chips.
+        composeRule.onNodeWithText(bn.getString(R.string.task_detail_repeat)).assertExists()
+        composeRule.onNodeWithText(bn.getString(R.string.task_detail_repeat_once)).assertExists()
+        composeRule.onNodeWithText(bn.getString(R.string.task_detail_repeat_daily_chip)).assertExists()
     }
 }
