@@ -1,12 +1,14 @@
 package com.nextgentool.nudgy.data.repository
 
 import android.content.Context
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.ChatMessageEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
+import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.ui.screens.ChatActionType
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import kotlinx.coroutines.Dispatchers
@@ -128,16 +130,28 @@ class ChatRepository(
             // stranger's name.
             val firstName = displayName.trim().split(" ").firstOrNull()
                 ?.takeIf { it.isNotBlank() && !it.equals("Guest", ignoreCase = true) }
+            // i18n follow-up PR-2 (D-8) — seed in the current app
+            // locale: the greeting + chips are persisted to Room, so
+            // a later language switch never re-translates them
+            // (accepted limit, same as user content). The 4 seeded
+            // chips are the hero pills' subset — they share the same
+            // keys, so the seed adds no new strings.
+            val localeContext = AppLocale.wrap(context, AppLocale.storedCode(context))
             val welcomeText = if (firstName != null) {
-                "Hi $firstName! What can I help you get done today?"
+                localeContext.getString(R.string.chat_welcome_named, firstName)
             } else {
-                "Hi! What can I help you get done today?"
+                localeContext.getString(R.string.chat_welcome)
             }
             val welcome = ChatMessage(
                 id = "welcome_msg_${UUID.randomUUID()}",
                 senderIsUser = false,
                 text = welcomeText,
-                quickSuggestions = listOf("Plan my day", "Show today's tasks", "Find free time", "What do you remember?")
+                quickSuggestions = listOf(
+                    localeContext.getString(R.string.today_plan_my_day),
+                    localeContext.getString(R.string.chat_chip_show_tasks),
+                    localeContext.getString(R.string.chat_chip_free_time),
+                    localeContext.getString(R.string.chat_chip_remember)
+                )
             )
             addMessage(userId, welcome)
         }

@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.screens
 
+import androidx.annotation.StringRes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -13,6 +14,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -63,8 +65,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -74,9 +78,12 @@ import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ai.ChatDraft
 import com.nextgentool.nudgy.ai.DraftKind
+import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.domain.formatReminderLead
 import com.nextgentool.nudgy.domain.relativeDayLabel
 import com.nextgentool.nudgy.domain.timeLabel
+import com.nextgentool.nudgy.settings.AppLocale
+import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
 import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.localDateParts
@@ -87,6 +94,7 @@ import com.nextgentool.nudgy.ads.ChatCapState
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
@@ -137,7 +145,9 @@ fun ChatScreen(
     // Thinking indicator: phase text for the thinking bubble, set by
     // ChatViewModel ("ভাবছি…" / "শিডিউল করছি…" / "টাস্ক তৈরি করছি…",
     // or the English equivalents).
-    thinkingText: String = "Nudgy is thinking...",
+    // i18n follow-up PR-2 — the default is a resource now (the
+    // ViewModel still passes its own phase text per step).
+    thinkingText: String? = null,
     onSendMessage: (String) -> Unit,
     onStartVoice: () -> Unit,
     onStopVoice: () -> Unit,
@@ -257,14 +267,21 @@ fun ChatScreen(
     // Sprint 7 — the prototype caps bubbles at 82% of the screen
     // width (both sides); wrap-content below that cap.
     val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp * 0.82f).dp
+    // i18n follow-up PR-2 — resolved here (composable scope) so the
+    // default above can stay a plain null.
+    val thinkingTextValue = thinkingText ?: stringResource(R.string.chat_thinking)
 
+    // i18n follow-up PR-2 — the chips are resources now. The Bengali
+    // chip stays Bengali in both locales (D-9); "Show today's tasks"
+    // renders as "আজকের কাজগুলো দেখাও" in bn so the two chips never
+    // collide into one identical label.
     val quickPrompts = listOf(
-        "Plan my day",
-        "Show today's tasks",
-        "Find free time",
-        "Block 45m focus",
-        "What do you remember?",
-        "আজকের সব কাজ দেখাও"
+        stringResource(R.string.today_plan_my_day),
+        stringResource(R.string.chat_chip_show_tasks),
+        stringResource(R.string.chat_chip_free_time),
+        stringResource(R.string.chat_chip_block_focus),
+        stringResource(R.string.chat_chip_remember),
+        stringResource(R.string.chat_chip_show_tasks_bn)
     )
 
     // Bottom-anchored list: reverseLayout lays items out from the
@@ -335,12 +352,12 @@ fun ChatScreen(
                 IconButton(onClick = onNavigateBack) {
                     Icon(
                         imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = "Back",
+                        contentDescription = stringResource(R.string.common_back),
                         tint = ink
                     )
                 }
                 Text(
-                    text = "Chat",
+                    text = stringResource(R.string.nav_chat),
                     style = MaterialTheme.typography.titleLarge.copy(
                         fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                     ),
@@ -352,7 +369,7 @@ fun ChatScreen(
             // visible; the quick-prompt pills stay in the thread's
             // hero item below.
             Text(
-                text = "Say or type what you need — in English or বাংলা. Chat works offline on this device; AI help is used only for hard requests, and nothing is saved until you confirm it.",
+                text = stringResource(R.string.chat_intro),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = muted,
                 modifier = Modifier.padding(bottom = 12.dp)
@@ -447,7 +464,7 @@ fun ChatScreen(
                                     }
                                     Spacer(modifier = Modifier.width(8.dp))
                                     Text(
-                                        text = thinkingText,
+                                        text = thinkingTextValue,
                                         style = MaterialTheme.typography.bodyMedium.copy(
                                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
                                             fontSize = 13.sp
@@ -477,7 +494,7 @@ fun ChatScreen(
                                     // scr-chat): "YOU · VOICE" on voice
                                     // messages, "YOU" on typed ones.
                                     Text(
-                                        text = if (message.isVoice) "YOU · VOICE" else "YOU",
+                                        text = if (message.isVoice) stringResource(R.string.chat_sender_you_voice) else stringResource(R.string.chat_sender_you),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
                                         color = Color(0xFFBFE8E1)
                                     )
@@ -560,7 +577,11 @@ fun ChatScreen(
                                                     }
                                                     Spacer(modifier = Modifier.height(4.dp))
                                                     Text(
-                                                        text = "Priority: ${task.priority.name.lowercase().replaceFirstChar { it.uppercase() }} • Due: ${timeFormat.format(task.dueDateEpochMillis)}",
+                                                        text = stringResource(
+                                                            R.string.chat_task_preview_meta,
+                                                            priorityLabel(task.priority),
+                                                            timeFormat.format(task.dueDateEpochMillis)
+                                                        ),
                                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                                         color = muted
                                                     )
@@ -572,7 +593,7 @@ fun ChatScreen(
                                                     colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                     modifier = Modifier.padding(start = 8.dp)
                                                 ) {
-                                                    Text("View Task", fontSize = 12.sp, color = Color.White)
+                                                    Text(stringResource(R.string.chat_view_task), fontSize = 12.sp, color = Color.White)
                                                 }
                                             }
                                         }
@@ -634,7 +655,7 @@ fun ChatScreen(
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(4.dp))
-                                                        Text("Scheduled", color = teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                        Text(stringResource(R.string.chat_scheduled), color = teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                                                     }
                                                 }
                                             }
@@ -688,11 +709,14 @@ fun ChatScreen(
                                                 // has no time) and no Edit button.
                                                 if (draft.kind == DraftKind.SUBTASK_SPLIT) {
                                                     Text(
-                                                        text = if (draft.isBengali) {
-                                                            "${draft.subtaskTitles.size}টা ছোট ভাগে ভাগ করব:"
-                                                        } else {
-                                                            "Smaller steps:"
-                                                        },
+                                                        // i18n follow-up PR-2 — one resource,
+                                                        // resolved in the DRAFT's language
+                                                        // (draftLanguageString), not the app locale.
+                                                        text = draftLanguageString(
+                                                            R.string.chat_split_header,
+                                                            draft.isBengali,
+                                                            draft.subtaskTitles.size
+                                                        ),
                                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                                         color = muted
                                                     )
@@ -720,7 +744,7 @@ fun ChatScreen(
                                                             ) {
                                                                 Icon(
                                                                     imageVector = Icons.Default.Close,
-                                                                    contentDescription = "Remove $sub",
+                                                                    contentDescription = stringResource(R.string.common_remove_item, sub),
                                                                     tint = muted,
                                                                     modifier = Modifier.size(16.dp)
                                                                 )
@@ -739,7 +763,7 @@ fun ChatScreen(
                                                             colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                             modifier = Modifier.testTag("draft_confirm_button")
                                                         ) {
-                                                            Text("Save", fontSize = 13.sp, color = Color.White)
+                                                            Text(stringResource(R.string.common_save), fontSize = 13.sp, color = Color.White)
                                                         }
                                                         Button(
                                                             onClick = onDiscardDraft,
@@ -751,10 +775,24 @@ fun ChatScreen(
                                                             border = androidx.compose.foundation.BorderStroke(1.dp, track),
                                                             modifier = Modifier.testTag("draft_discard_button")
                                                         ) {
-                                                            Text("Discard", fontSize = 13.sp, color = ink)
+                                                            Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
                                                         }
                                                     }
                                                 } else {
+                                                // i18n follow-up PR-2 — the TASK meta is built
+                                                // from resources, so its pieces resolve here
+                                                // (composable scope): buildString's lambda
+                                                // cannot call stringResource. The separators
+                                                // (" · ") stay in code; the words are keys.
+                                                val draftMetaDay = relativeDayLabelResource(draft.startEpochMillis)
+                                                val draftMetaPriority = stringResource(
+                                                    R.string.chat_draft_meta_priority,
+                                                    priorityLabel(draft.priority)
+                                                )
+                                                val draftMetaLead = draft.reminderEpochMillis
+                                                    ?.let { draft.startEpochMillis - it }
+                                                    ?.takeIf { it >= 0 }
+                                                    ?.let { formatReminderLeadResource(it) }
                                                 Text(
                                                     text = when (draft.kind) {
                                                         // Design fix 17 (H2) — prototype
@@ -767,18 +805,26 @@ fun ChatScreen(
                                                         // null = no segment, never a made-up
                                                         // number).
                                                         DraftKind.TASK -> buildString {
-                                                            append(relativeDayLabel(draft.startEpochMillis))
+                                                            append(draftMetaDay)
                                                             append(" · ")
                                                             append(timeLabel(draft.startEpochMillis))
-                                                            append(" · Priority: ${draft.priority.name.lowercase().replaceFirstChar { it.uppercase() }}")
-                                                            val lead = draft.reminderEpochMillis?.let { draft.startEpochMillis - it }
-                                                            if (lead != null && lead >= 0) {
-                                                                append(" · ${formatReminderLead(lead)}")
+                                                            append(" · ")
+                                                            append(draftMetaPriority)
+                                                            if (draftMetaLead != null) {
+                                                                append(" · ")
+                                                                append(draftMetaLead)
                                                             }
                                                         }
-                                                        DraftKind.REMINDER -> "Reminder: ${draftDateTimeFormat.format(draft.startEpochMillis)}"
+                                                        DraftKind.REMINDER -> stringResource(
+                                                            R.string.chat_draft_meta_reminder,
+                                                            draftDateTimeFormat.format(draft.startEpochMillis)
+                                                        )
                                                         DraftKind.SCHEDULE -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} • ${draft.scheduleLocation ?: "Google Meet"}"
-                                                        DraftKind.FOCUS_EVENT -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} • ${draft.focusDurationMinutes} min"
+                                                        DraftKind.FOCUS_EVENT -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} • " + pluralStringResource(
+                                                            R.plurals.duration_minutes,
+                                                            draft.focusDurationMinutes,
+                                                            draft.focusDurationMinutes
+                                                        )
                                                         // Unreachable: a split renders in the
                                                         // branch above, never this subtitle.
                                                         DraftKind.SUBTASK_SPLIT -> ""
@@ -789,24 +835,53 @@ fun ChatScreen(
                                                 if (draft.conflictingTitle != null) {
                                                     Spacer(modifier = Modifier.height(4.dp))
                                                     Text(
-                                                        text = if (draft.isBengali) "⚠ ওই সময়ে \"${draft.conflictingTitle}\" আছে" else "⚠ Overlaps with \"${draft.conflictingTitle}\"",
+                                                        text = draftLanguageString(
+                                                            R.string.chat_conflict_warning,
+                                                            draft.isBengali,
+                                                            draft.conflictingTitle ?: ""
+                                                        ),
                                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                                         color = Color(0xFFB45309)
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.height(10.dp))
-                                                Row(
+                                                // i18n follow-up PR-2 — FlowRow, not Row:
+                                                // the Bengali labels need 333dp at default
+                                                // padding but the card only has 292dp on a
+                                                // 360dp screen, and 12dp padding alone did
+                                                // NOT make Discard displayed (runs 1335–1337
+                                                // still failed it) — the runner measures the
+                                                // labels wider than Noto Sans Bengali on this
+                                                // VM. FlowRow lays out identically in EN
+                                                // (one line) and wraps Discard to a second
+                                                // line instead of clipping it whenever the
+                                                // labels do not fit, so the buttons stay
+                                                // reachable on any font or screen width.
+                                                FlowRow(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
                                                     Button(
                                                         onClick = onConfirmDraft,
                                                         shape = RoundedCornerShape(100.dp),
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
+                                                        // i18n follow-up PR-2 — 12dp horizontal
+                                                        // padding (default 24dp): the Bengali
+                                                        // labels ("সংরক্ষণ করো" 72dp + "বদলাও"
+                                                        // 38dp + "বাতিল করো" 63dp at 13sp,
+                                                        // measured in Noto Sans Bengali) need
+                                                        // 333dp at default padding but the card
+                                                        // only has 292dp on a 360dp screen, so
+                                                        // Discard fell off the right edge and
+                                                        // was not displayed (runs 1335/1336).
+                                                        // At 12dp the row measures 261dp; EN
+                                                        // (205dp) is unaffected in layout,
+                                                        // buttons only slightly narrower.
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_confirm_button")
                                                     ) {
-                                                        Text("Save", fontSize = 13.sp, color = Color.White)
+                                                        Text(stringResource(R.string.common_save), fontSize = 13.sp, color = Color.White)
                                                     }
                                                     Button(
                                                         onClick = {
@@ -819,9 +894,10 @@ fun ChatScreen(
                                                             containerColor = tealSoft,
                                                             contentColor = tealDark
                                                         ),
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_edit_button")
                                                     ) {
-                                                        Text("Edit", fontSize = 13.sp, color = tealDark)
+                                                        Text(stringResource(R.string.common_edit), fontSize = 13.sp, color = tealDark)
                                                     }
                                                     Button(
                                                         onClick = onDiscardDraft,
@@ -831,9 +907,10 @@ fun ChatScreen(
                                                             contentColor = ink
                                                         ),
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, track),
+                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_discard_button")
                                                     ) {
-                                                        Text("Discard", fontSize = 13.sp, color = ink)
+                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
                                                     }
                                                 }
                                                 }
@@ -862,7 +939,13 @@ fun ChatScreen(
                                         ) {
                                             Column(modifier = Modifier.padding(14.dp)) {
                                                 Text(
-                                                    text = "${if (brainDumpCardIsTypedSplit) "Split" else "Brain dump"} — ${pendingBrainDumpDrafts.size} ${if (pendingBrainDumpDrafts.size == 1) "task" else "tasks"}",
+                                                    text = stringResource(
+                                                        if (brainDumpCardIsTypedSplit) R.string.chat_split_title else R.string.chat_brain_dump_title
+                                                    ) + " — " + pluralStringResource(
+                                                        R.plurals.chat_task_count,
+                                                        pendingBrainDumpDrafts.size,
+                                                        pendingBrainDumpDrafts.size
+                                                    ),
                                                     style = MaterialTheme.typography.titleMedium.copy(
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 15.sp
@@ -908,7 +991,7 @@ fun ChatScreen(
                                                             },
                                                             modifier = Modifier.testTag("brain_dump_edit_$index")
                                                         ) {
-                                                            Text("Edit", fontSize = 12.sp, color = tealDark)
+                                                            Text(stringResource(R.string.common_edit), fontSize = 12.sp, color = tealDark)
                                                         }
                                                         IconButton(
                                                             onClick = { onRemoveBrainDumpDraft(index) },
@@ -916,7 +999,7 @@ fun ChatScreen(
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.Default.Close,
-                                                                contentDescription = "Remove ${item.title}",
+                                                                contentDescription = stringResource(R.string.common_remove_item, item.title),
                                                                 tint = muted,
                                                                 modifier = Modifier.size(16.dp)
                                                             )
@@ -935,7 +1018,7 @@ fun ChatScreen(
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                         modifier = Modifier.testTag("brain_dump_confirm_button")
                                                     ) {
-                                                        Text("Save all", fontSize = 13.sp, color = Color.White)
+                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.sp, color = Color.White)
                                                     }
                                                     Button(
                                                         onClick = onDiscardBrainDump,
@@ -947,7 +1030,7 @@ fun ChatScreen(
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, track),
                                                         modifier = Modifier.testTag("brain_dump_discard_button")
                                                     ) {
-                                                        Text("Discard", fontSize = 13.sp, color = ink)
+                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
                                                     }
                                                 }
                                             }
@@ -978,7 +1061,11 @@ fun ChatScreen(
                                         ) {
                                             Column(modifier = Modifier.padding(14.dp)) {
                                                 Text(
-                                                    text = "Day plan — ${pendingPlanDrafts.size} ${if (pendingPlanDrafts.size == 1) "focus block" else "focus blocks"}",
+                                                    text = stringResource(R.string.chat_day_plan_title) + " — " + pluralStringResource(
+                                                        R.plurals.chat_focus_block_count,
+                                                        pendingPlanDrafts.size,
+                                                        pendingPlanDrafts.size
+                                                    ),
                                                     style = MaterialTheme.typography.titleMedium.copy(
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 15.sp
@@ -1018,7 +1105,7 @@ fun ChatScreen(
                                                         ) {
                                                             Icon(
                                                                 imageVector = Icons.Default.Close,
-                                                                contentDescription = "Remove ${item.title}",
+                                                                contentDescription = stringResource(R.string.common_remove_item, item.title),
                                                                 tint = muted,
                                                                 modifier = Modifier.size(16.dp)
                                                             )
@@ -1037,7 +1124,7 @@ fun ChatScreen(
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                         modifier = Modifier.testTag("day_plan_confirm_button")
                                                     ) {
-                                                        Text("Save all", fontSize = 13.sp, color = Color.White)
+                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.sp, color = Color.White)
                                                     }
                                                     Button(
                                                         onClick = onDiscardPlan,
@@ -1049,7 +1136,7 @@ fun ChatScreen(
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, track),
                                                         modifier = Modifier.testTag("day_plan_discard_button")
                                                     ) {
-                                                        Text("Discard", fontSize = 13.sp, color = ink)
+                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
                                                     }
                                                 }
                                             }
@@ -1081,7 +1168,10 @@ fun ChatScreen(
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Text(
-                                                            text = "${message.focusDurationMinutes} Min Focus Session",
+                                                            text = stringResource(
+                                                                R.string.chat_focus_session_title,
+                                                                message.focusDurationMinutes
+                                                            ),
                                                             style = MaterialTheme.typography.titleMedium.copy(
                                                                 fontWeight = FontWeight.Bold,
                                                                 fontSize = 15.sp
@@ -1097,6 +1187,10 @@ fun ChatScreen(
                                                     )
                                                 }
 
+                                                // i18n follow-up PR-2 — resolved here, in
+                                                // @Composable scope: stringResource cannot be
+                                                // called inside the Button's onClick below.
+                                                val focusTimeLabel = stringResource(R.string.chat_focus_time)
                                                 if (focusScheduled) {
                                                     Surface(
                                                         shape = RoundedCornerShape(100.dp),
@@ -1114,7 +1208,7 @@ fun ChatScreen(
                                                             )
                                                             Spacer(modifier = Modifier.width(4.dp))
                                                             Text(
-                                                                text = "Scheduled",
+                                                                text = stringResource(R.string.chat_scheduled),
                                                                 color = teal,
                                                                 fontSize = 12.sp,
                                                                 fontWeight = FontWeight.SemiBold
@@ -1125,13 +1219,13 @@ fun ChatScreen(
                                                     Button(
                                                         onClick = {
                                                             focusScheduled = true
-                                                            onBlockFocusTime(message.focusStartMillis, message.focusEndMillis, "Focus Time", message.id)
+                                                            onBlockFocusTime(message.focusStartMillis, message.focusEndMillis, focusTimeLabel, message.id)
                                                         },
                                                         shape = RoundedCornerShape(100.dp),
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                         modifier = Modifier.padding(start = 8.dp)
                                                     ) {
-                                                        Text("Block Time", fontSize = 12.sp, color = Color.White)
+                                                        Text(stringResource(R.string.chat_block_time), fontSize = 12.sp, color = Color.White)
                                                     }
                                                 }
                                             }
@@ -1166,7 +1260,7 @@ fun ChatScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 Text(
-                                                    text = "Apply this order to My Day?",
+                                                    text = stringResource(R.string.chat_apply_order),
                                                     style = MaterialTheme.typography.titleMedium.copy(
                                                         fontWeight = FontWeight.Bold,
                                                         fontSize = 14.sp
@@ -1180,13 +1274,13 @@ fun ChatScreen(
                                                     colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                     modifier = Modifier.testTag("priority_apply_button").padding(start = 8.dp)
                                                 ) {
-                                                    Text("Apply", fontSize = 12.sp, color = Color.White)
+                                                    Text(stringResource(R.string.common_apply), fontSize = 12.sp, color = Color.White)
                                                 }
                                                 TextButton(
                                                     onClick = onDismissPriorityOrder,
                                                     modifier = Modifier.testTag("priority_dismiss_button")
                                                 ) {
-                                                    Text("Not now", fontSize = 12.sp, color = muted)
+                                                    Text(stringResource(R.string.chat_not_now), fontSize = 12.sp, color = muted)
                                                 }
                                             }
                                         }
@@ -1251,7 +1345,7 @@ fun ChatScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = if (isBrainDumpActive) "Brain dump — keep talking, tap Stop when you're done" else "Listening... Speak now",
+                                        text = if (isBrainDumpActive) stringResource(R.string.chat_listening_brain_dump) else stringResource(R.string.chat_listening),
                                         style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
                                         color = ink
                                     )
@@ -1340,7 +1434,7 @@ fun ChatScreen(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            text = "Want 1 more answer?",
+                            text = stringResource(R.string.chat_rewarded_title),
                             color = ink,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
@@ -1348,13 +1442,20 @@ fun ChatScreen(
                         )
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
+                            // i18n follow-up PR-2 — the trailing-space
+                            // lead-in is one format key now (never a
+                            // quoted resource): the EN text is identical.
                             text = if (chatCapState.canEarnMoreRewarded) {
-                                "Watch a short ad to unlock 1 more AI answer. " +
-                                    "(${chatCapState.rewardedTurnsGrantedToday} of " +
-                                    "${chatCapState.maxRewardedTurnsPerDay} bonus answers used today)"
+                                stringResource(
+                                    R.string.chat_rewarded_body,
+                                    chatCapState.rewardedTurnsGrantedToday,
+                                    chatCapState.maxRewardedTurnsPerDay
+                                )
                             } else {
-                                "That's all ${chatCapState.maxRewardedTurnsPerDay} bonus answers for today — " +
-                                    "fresh free answers tomorrow."
+                                stringResource(
+                                    R.string.chat_rewarded_exhausted,
+                                    chatCapState.maxRewardedTurnsPerDay
+                                )
                             },
                             color = muted,
                             fontSize = 13.sp,
@@ -1379,9 +1480,9 @@ fun ChatScreen(
                         ) {
                             Text(
                                 text = when {
-                                    rewardedAdReady || !chatCapState.canEarnMoreRewarded -> "Watch ad for +1 answer"
-                                    showRewardedRetry -> "Ad didn't load — tap to retry"
-                                    else -> "Loading ad…"
+                                    rewardedAdReady || !chatCapState.canEarnMoreRewarded -> stringResource(R.string.chat_rewarded_watch)
+                                    showRewardedRetry -> stringResource(R.string.chat_rewarded_retry)
+                                    else -> stringResource(R.string.chat_rewarded_loading)
                                 },
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold
@@ -1408,7 +1509,7 @@ fun ChatScreen(
             // Sprint 7 — footer note (prototype-verbatim): the
             // assistant never saves directly.
             Text(
-                text = "The assistant never saves directly — every task appears as a confirmation card first.",
+                text = stringResource(R.string.chat_footer_note),
                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                 color = muted,
                 modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
@@ -1425,14 +1526,14 @@ fun ChatScreen(
             val base = editingDraft!!
             AlertDialog(
                 onDismissRequest = { editingDraft = null; editingBrainDumpIndex = null },
-                title = { Text("Edit draft") },
+                title = { Text(stringResource(R.string.chat_edit_draft)) },
                 text = {
                     Column {
                         OutlinedTextField(
                             shape = NudgyTokens.fieldRadius,
                             value = editTitle,
                             onValueChange = { editTitle = it },
-                            label = { Text("Title") },
+                            label = { Text(stringResource(R.string.common_title)) },
                             singleLine = true,
                             modifier = Modifier.fillMaxWidth().testTag("draft_edit_title")
                         )
@@ -1468,10 +1569,10 @@ fun ChatScreen(
                         }
                         editingDraft = null
                         editingBrainDumpIndex = null
-                    }) { Text("Save") }
+                    }) { Text(stringResource(R.string.common_save)) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { editingDraft = null; editingBrainDumpIndex = null }) { Text("Cancel") }
+                    TextButton(onClick = { editingDraft = null; editingBrainDumpIndex = null }) { Text(stringResource(R.string.common_cancel)) }
                 }
             )
         }
@@ -1529,3 +1630,74 @@ fun ChatScreen(
         }
     }
 }
+
+/**
+ * i18n follow-up PR-2 — a string in the DRAFT's language, not the app
+ * locale. The split header and the conflict warning render in the
+ * language the draft was written in (draft.isBengali), so the resource
+ * is resolved through a locale-wrapped context instead of
+ * stringResource. One resource per pair; the code selects by
+ * draft.isBengali — never by switching to the app locale.
+ */
+@Composable
+private fun draftLanguageString(@StringRes id: Int, isBengali: Boolean, vararg args: Any): String {
+    val context = LocalContext.current
+    val code = if (isBengali) SettingsPreferences.LANGUAGE_BENGALI else SettingsPreferences.LANGUAGE_ENGLISH
+    return AppLocale.wrap(context, code).getString(id, *args)
+}
+
+/**
+ * i18n follow-up PR-2 — resource variant of the domain
+ * [formatReminderLead] (DayDates.kt, untouched: DayDatesTest asserts
+ * the EN forms). Same collapse rule: whole hours collapse to "{h}h",
+ * anything else is plain minutes; a lead of 0 fires at the due time.
+ */
+@Composable
+private fun formatReminderLeadResource(leadMillis: Long): String {
+    if (leadMillis <= 0L) return stringResource(R.string.chat_reminder_at_due)
+    val totalMinutes = (leadMillis / 60_000L).toInt()
+    return if (totalMinutes % 60 == 0) {
+        stringResource(R.string.chat_reminder_hours_before, totalMinutes / 60)
+    } else {
+        stringResource(R.string.chat_reminder_minutes_before, totalMinutes)
+    }
+}
+
+/**
+ * i18n follow-up PR-2 — resource variant of the domain
+ * [relativeDayLabel] (DayDates.kt, untouched: DayDatesTest asserts the
+ * EN forms). The date itself is locale-formatted by [dayLabel]; only
+ * the Today/Tomorrow words come from resources, so the draft meta
+ * never renders half-English in the Bengali locale.
+ */
+@Composable
+private fun relativeDayLabelResource(epochMillis: Long, now: Long = System.currentTimeMillis()): String {
+    val today = Calendar.getInstance().apply { timeInMillis = now }
+    val day = Calendar.getInstance().apply { timeInMillis = epochMillis }
+    val sameDay = today.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
+        today.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
+    if (sameDay) return stringResource(R.string.chat_draft_meta_today, dayLabel(epochMillis))
+    val tomorrow = Calendar.getInstance().apply {
+        timeInMillis = now
+        add(Calendar.DAY_OF_YEAR, 1)
+    }
+    val isTomorrow = tomorrow.get(Calendar.YEAR) == day.get(Calendar.YEAR) &&
+        tomorrow.get(Calendar.DAY_OF_YEAR) == day.get(Calendar.DAY_OF_YEAR)
+    return if (isTomorrow) stringResource(R.string.chat_draft_meta_tomorrow, dayLabel(epochMillis))
+    else dayLabel(epochMillis)
+}
+
+/**
+ * i18n follow-up PR-2 — the priority word in the chat metas. The
+ * enum name ("Medium") would stay English in bn; the Templates keys
+ * are the abbreviated "Med", not "Medium", so the chat words get
+ * their own keys (same bn values as the Templates keys).
+ */
+@Composable
+private fun priorityLabel(priority: Priority): String = stringResource(
+    when (priority) {
+        Priority.HIGH -> R.string.chat_priority_high
+        Priority.MEDIUM -> R.string.chat_priority_medium
+        Priority.LOW -> R.string.chat_priority_low
+    }
+)

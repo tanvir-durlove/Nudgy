@@ -5,6 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.settings.SettingsPreferences
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -203,6 +204,76 @@ class I18nCoverageTest {
         R.plurals.weekly_review_summary
     )
 
+    // i18n follow-up PR-2 (Chat): every new string / plural in this
+    // PR has a Bengali translation that differs from the English text.
+    // `chat_chip_show_tasks_bn` is intentionally identical in both
+    // locales (the Bengali chip, D-9) and lives in the allow-list
+    // below instead — it is asserted identical there, so a missing
+    // translation cannot hide behind the allow-list.
+    private val followUpPr2StringKeys = listOf(
+        R.string.chat_thinking,
+        R.string.chat_intro,
+        R.string.chat_sender_you,
+        R.string.chat_sender_you_voice,
+        R.string.chat_task_preview_meta,
+        R.string.chat_view_task,
+        R.string.chat_scheduled,
+        R.string.chat_split_header,
+        R.string.chat_conflict_warning,
+        R.string.chat_discard,
+        R.string.chat_draft_meta_priority,
+        R.string.chat_draft_meta_reminder,
+        R.string.chat_reminder_at_due,
+        R.string.chat_reminder_hours_before,
+        R.string.chat_reminder_minutes_before,
+        R.string.chat_draft_meta_today,
+        R.string.chat_draft_meta_tomorrow,
+        R.string.chat_split_title,
+        R.string.chat_brain_dump_title,
+        R.string.chat_day_plan_title,
+        R.string.chat_save_all,
+        R.string.chat_focus_session_title,
+        R.string.chat_focus_time,
+        R.string.chat_block_time,
+        R.string.chat_apply_order,
+        R.string.chat_not_now,
+        R.string.chat_listening_brain_dump,
+        R.string.chat_listening,
+        R.string.chat_rewarded_title,
+        R.string.chat_rewarded_body,
+        R.string.chat_rewarded_exhausted,
+        R.string.chat_rewarded_watch,
+        R.string.chat_rewarded_retry,
+        R.string.chat_rewarded_loading,
+        R.string.chat_footer_note,
+        R.string.chat_edit_draft,
+        R.string.common_title,
+        R.string.chat_welcome,
+        R.string.chat_welcome_named,
+        R.string.chat_chip_show_tasks,
+        R.string.chat_chip_free_time,
+        R.string.chat_chip_block_focus,
+        R.string.chat_chip_remember,
+        R.string.chat_voice_input_cd,
+        R.string.chat_listening_voice,
+        R.string.chat_input_hint,
+        R.string.chat_voice_language_cd,
+        R.string.chat_send_cd,
+        R.string.chat_priority_high,
+        R.string.chat_priority_medium,
+        R.string.chat_priority_low
+    )
+
+    private val followUpPr2PluralKeys = listOf(
+        R.plurals.chat_task_count,
+        R.plurals.chat_focus_block_count
+    )
+
+    // D-9: the Bengali suggestion chip stays Bengali in both locales.
+    private val followUpPr2IdenticalKeys = listOf(
+        R.string.chat_chip_show_tasks_bn
+    )
+
     @Test
     fun `PR-1 keys have a Bengali translation different from English`() {
         val context: Context = ApplicationProvider.getApplicationContext()
@@ -239,6 +310,39 @@ class I18nCoverageTest {
                 "plural ${context.resources.getResourceName(id)} has no Bengali translation",
                 context.resources.getQuantityString(id, 1),
                 bnContext.resources.getQuantityString(id, 1)
+            )
+        }
+    }
+
+    @Test
+    fun `follow-up PR-2 keys have a Bengali translation different from English`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in followUpPr2StringKeys) {
+            assertNotEquals(
+                "string ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.getString(id),
+                bnContext.getString(id)
+            )
+        }
+        for (id in followUpPr2PluralKeys) {
+            assertNotEquals(
+                "plural ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.resources.getQuantityString(id, 1),
+                bnContext.resources.getQuantityString(id, 1)
+            )
+        }
+    }
+
+    @Test
+    fun `follow-up PR-2 allow-listed keys are intentionally identical in both locales`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in followUpPr2IdenticalKeys) {
+            assertEquals(
+                "string ${context.resources.getResourceName(id)} must stay identical in both locales",
+                context.getString(id),
+                bnContext.getString(id)
             )
         }
     }
