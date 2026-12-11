@@ -72,6 +72,7 @@ import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -114,6 +115,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
@@ -656,7 +658,7 @@ fun CalendarScreen(
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = onDismissError) {
-                        Text("Dismiss", color = NudgyAccent, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.focus_dismiss), color = NudgyAccent, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -694,7 +696,7 @@ fun CalendarScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.Add,
-                        contentDescription = "Add event",
+                        contentDescription = stringResource(R.string.calendar_add_event),
                         tint = MaterialTheme.colorScheme.inverseOnSurface,
                         modifier = Modifier.size(22.dp)
                     )
@@ -795,7 +797,7 @@ fun CalendarScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChevronLeft,
-                        contentDescription = "Previous week",
+                        contentDescription = stringResource(R.string.calendar_prev_week),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(22.dp)
                     )
@@ -855,7 +857,7 @@ fun CalendarScreen(
                 ) {
                     Icon(
                         imageVector = Icons.Default.ChevronRight,
-                        contentDescription = "Next week",
+                        contentDescription = stringResource(R.string.calendar_next_week),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(22.dp)
                     )
@@ -911,7 +913,10 @@ fun CalendarScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                     Text(
-                                        text = item.title + if (item.isEvent) " (event)" else "",
+                                        // i18n follow-up PR-3 — the " (event)"
+                                        // suffix is a format key, never a
+                                        // quoted leading-space string.
+                                        text = if (item.isEvent) stringResource(R.string.calendar_event_suffix, item.title) else item.title,
                                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                                         color = NudgyCharcoal,
                                         modifier = Modifier.weight(1f)
@@ -1025,7 +1030,7 @@ fun CalendarScreen(
         val suggestedRange = formatTimeRange(suggestedStart, suggestedEnd)
 
         Text(
-            text = "Schedule a task",
+            text = stringResource(R.string.calendar_schedule_task),
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = NudgyCharcoal,
@@ -1046,7 +1051,7 @@ fun CalendarScreen(
                 // The prototype's intro, verbatim: tap a task, then
                 // tap a slot — or drag the chip into the grid below.
                 Text(
-                    text = "Drag a task into a free slot — or tap a task, then tap a slot.",
+                    text = stringResource(R.string.calendar_schedule_hint),
                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
@@ -1110,7 +1115,7 @@ fun CalendarScreen(
                         ) {
                             Row(modifier = Modifier.fillMaxWidth()) {
                                 Text(
-                                    text = "${timeFormatter.format(slotStart)} — free slot",
+                                    text = stringResource(R.string.calendar_free_slot, timeFormatter.format(slotStart)),
                                     fontSize = 13.5.sp
                                 )
                             }
@@ -1118,7 +1123,7 @@ fun CalendarScreen(
                     }
                 }
                 Text(
-                    text = "Free slots come from your calendar — busy times are never offered.",
+                    text = stringResource(R.string.calendar_free_slots_note),
                     style = MaterialTheme.typography.bodySmall,
                     color = NudgyMuted
                 )
@@ -1132,19 +1137,19 @@ fun CalendarScreen(
                 ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "SUGGESTED FOCUS TIME",
+                        text = stringResource(R.string.calendar_suggested_focus),
                         style = MaterialTheme.typography.labelSmall,
                         color = Color(0xFF2E7D32)
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
-                        text = if (hasBlockedSuggestedTime) "Blocked: $suggestedRange" else suggestedRange,
+                        text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_blocked_range, suggestedRange) else suggestedRange,
                         style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
                         color = NudgyCharcoal
                     )
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
-                        text = if (hasBlockedSuggestedTime) "Focus time added to your schedule" else "$suggestedDuration minutes free in your schedule",
+                        text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_focus_added) else pluralStringResource(R.plurals.calendar_minutes_free, suggestedDuration, suggestedDuration),
                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                         color = NudgyMuted
                     )
@@ -1152,11 +1157,15 @@ fun CalendarScreen(
 
                 Spacer(modifier = Modifier.width(12.dp))
 
+                // i18n follow-up PR-3 (D-10) — the created event's
+                // title is a resource, not a literal: stringResource
+                // cannot run inside onClick, so it is hoisted here.
+                val deepFocusSessionTitle = stringResource(R.string.calendar_deep_focus_session)
                 Button(
                     onClick = {
                         if (!isBlockingTime && !hasBlockedSuggestedTime) {
                             isBlockingTime = true
-                            onBlockFocusTime(suggestedStart, suggestedEnd, "Deep focus session")
+                            onBlockFocusTime(suggestedStart, suggestedEnd, deepFocusSessionTitle)
                         }
                     },
                     enabled = !hasBlockedSuggestedTime && !isBlockingTime,
@@ -1167,7 +1176,7 @@ fun CalendarScreen(
                     modifier = Modifier.height(48.dp)
                 ) {
                     Text(
-                        text = if (hasBlockedSuggestedTime) "Blocked" else "Block time",
+                        text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_blocked) else stringResource(R.string.calendar_block_time),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Bold,
                             color = if (hasBlockedSuggestedTime) NudgyMuted else Color.White
@@ -1271,13 +1280,13 @@ fun CalendarScreen(
                 events.count { it.googleCalendarEventId == pending.googleCalendarEventId } > 1
             AlertDialog(
                 onDismissRequest = { eventPendingDelete = null },
-                title = { Text("Delete this event?", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+                title = { Text(stringResource(R.string.calendar_delete_event_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                 text = {
                     Text(
                         text = when {
-                            isSeries -> "\"${pending.title}\" is one occurrence of a repeating series. Deleting it removes the ENTIRE series, including from Google Calendar."
-                            pending.googleCalendarEventId != null -> "\"${pending.title}\" will be deleted, including from Google Calendar."
-                            else -> "\"${pending.title}\" will be deleted."
+                            isSeries -> stringResource(R.string.calendar_delete_series_body, pending.title)
+                            pending.googleCalendarEventId != null -> stringResource(R.string.calendar_delete_google_body, pending.title)
+                            else -> stringResource(R.string.calendar_delete_body, pending.title)
                         },
                         color = NudgyCharcoal
                     )
@@ -1287,12 +1296,12 @@ fun CalendarScreen(
                         onDeleteEvent(pending.id)
                         eventPendingDelete = null
                     }) {
-                        Text("Delete", color = Color(0xFFE85542), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.common_delete), color = Color(0xFFE85542), fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
                     TextButton(onClick = { eventPendingDelete = null }) {
-                        Text("Cancel", color = NudgyMuted)
+                        Text(stringResource(R.string.common_cancel), color = NudgyMuted)
                     }
                 }
             )
@@ -1343,24 +1352,31 @@ fun CalendarScreen(
         }
         var showTimePicker by remember { mutableStateOf(false) }
 
+        // i18n follow-up PR-3 (§2.6.5) — the AM/PM marker comes from
+        // the locale's DateFormatSymbols, never a hardcoded "AM"/"PM".
+        // EN output is identical ("9:00 AM"); %d renders locale
+        // digits in bn. The range helper (formatTimeRange, domain)
+        // already formats through SimpleDateFormat with the default
+        // locale, so only this local helper needed the fix.
         fun formatTimeStr(h: Int, m: Int): String {
-            val amPm = if (h < 12) "AM" else "PM"
+            val amPm = DateFormatSymbols.getInstance(Locale.getDefault()).amPmStrings
+            val marker = if (h < 12) amPm[0] else amPm[1]
             val displayH = when {
                 h == 0 -> 12
                 h > 12 -> h - 12
                 else -> h
             }
-            return String.format(Locale.getDefault(), "%d:%02d %s", displayH, m, amPm)
+            return String.format(Locale.getDefault(), "%d:%02d %s", displayH, m, marker)
         }
 
         val totalEndMins = selectedHour * 60 + selectedMinute + selectedDurationMinutes
         val endHour = (totalEndMins / 60) % 24
         val endMinute = totalEndMins % 60
-        val scheduleSummary = "${formatTimeRange(selectedHour, selectedMinute, endHour, endMinute)} ($selectedDurationMinutes min)"
+        val scheduleSummary = "${formatTimeRange(selectedHour, selectedMinute, endHour, endMinute)} (${pluralStringResource(R.plurals.duration_minutes, selectedDurationMinutes, selectedDurationMinutes)})"
 
         AlertDialog(
             onDismissRequest = { showAddEventDialog = false; eventPendingEdit = null; eventPendingInsert = null },
-            title = { Text(if (editingEvent != null) "Edit event" else "Schedule Event", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+            title = { Text(stringResource(if (editingEvent != null) R.string.calendar_edit_event else R.string.calendar_schedule_event), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
             text = {
                 Column(
                     modifier = Modifier
@@ -1371,8 +1387,8 @@ fun CalendarScreen(
                     OutlinedTextField(
                         value = eventTitle,
                         onValueChange = { eventTitle = it },
-                        label = { Text("Event Name") },
-                        placeholder = { Text("e.g. Design review") },
+                        label = { Text(stringResource(R.string.calendar_event_name)) },
+                        placeholder = { Text(stringResource(R.string.calendar_event_name_hint)) },
                         // Sprint 6-4 (step 2f) — test seam: the deep-link
                         // test asserts the dialog opened for THIS event
                         // by reading the prefilled title field (the
@@ -1390,8 +1406,8 @@ fun CalendarScreen(
                     OutlinedTextField(
                         value = eventLocation,
                         onValueChange = { eventLocation = it },
-                        label = { Text("Location / Link") },
-                        placeholder = { Text("Google Meet or Room 4B") },
+                        label = { Text(stringResource(R.string.calendar_location_link)) },
+                        placeholder = { Text(stringResource(R.string.calendar_location_hint)) },
                         modifier = Modifier.fillMaxWidth(),
                         shape = NudgyTokens.fieldRadius,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1402,7 +1418,7 @@ fun CalendarScreen(
                     )
 
                     // START TIME SELECTOR
-                    Text("START TIME", style = MaterialTheme.typography.labelSmall, color = NudgyMuted)
+                    Text(stringResource(R.string.calendar_start_time), style = MaterialTheme.typography.labelSmall, color = NudgyMuted)
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -1417,7 +1433,7 @@ fun CalendarScreen(
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
                                 imageVector = Icons.Default.Schedule,
-                                contentDescription = "Pick Time",
+                                contentDescription = stringResource(R.string.calendar_pick_time_cd),
                                 tint = NudgyPrimary,
                                 modifier = Modifier.size(20.dp)
                             )
@@ -1429,23 +1445,20 @@ fun CalendarScreen(
                             )
                         }
                         Text(
-                            text = "Tap to pick",
+                            text = stringResource(R.string.calendar_tap_to_pick),
                             style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                             color = NudgyAccent
                         )
                     }
 
-                    // Quick Time Preset Chips
+                    // Quick Time Preset Chips — labels come from
+                    // formatTimeStr (§2.6.5), never hardcoded "9:00 AM".
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        listOf(
-                            "9:00 AM" to (9 to 0),
-                            "11:00 AM" to (11 to 0),
-                            "2:00 PM" to (14 to 0),
-                            "4:00 PM" to (16 to 0)
-                        ).forEach { (label, pair) ->
+                        listOf(9 to 0, 11 to 0, 14 to 0, 16 to 0).forEach { pair ->
+                            val label = formatTimeStr(pair.first, pair.second)
                             val isSelected = selectedHour == pair.first && selectedMinute == pair.second
                             Box(
                                 modifier = Modifier
@@ -1470,7 +1483,7 @@ fun CalendarScreen(
                         }
                     }
 
-                    Text("DURATION", style = MaterialTheme.typography.labelSmall, color = NudgyMuted)
+                    Text(stringResource(R.string.calendar_duration), style = MaterialTheme.typography.labelSmall, color = NudgyMuted)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -1488,7 +1501,7 @@ fun CalendarScreen(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = "$mins min",
+                                    text = pluralStringResource(R.plurals.duration_minutes, mins, mins),
                                     color = if (isSelected) Color.White else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     fontSize = 12.sp
@@ -1508,19 +1521,22 @@ fun CalendarScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Slot: $scheduleSummary",
+                                text = stringResource(R.string.calendar_slot_summary, scheduleSummary),
                                 style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
                                 color = NudgyCharcoal
                             )
                         }
                     }
 
-                    Text("TYPE", style = MaterialTheme.typography.labelSmall, color = NudgyMuted)
+                    Text(stringResource(R.string.calendar_type), style = MaterialTheme.typography.labelSmall, color = NudgyMuted)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        listOf("MEETING" to "Meeting", "FOCUS_TIME" to "Focus Time").forEach { (typeKey, typeLabel) ->
+                        listOf(
+                            "MEETING" to stringResource(R.string.calendar_type_meeting),
+                            "FOCUS_TIME" to stringResource(R.string.calendar_type_focus_time)
+                        ).forEach { (typeKey, typeLabel) ->
                             val isSelected = eventType == typeKey
                             Box(
                                 modifier = Modifier
@@ -1591,12 +1607,12 @@ fun CalendarScreen(
                     enabled = eventTitle.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
                 ) {
-                    Text(if (editingEvent != null) "Save" else "Add", color = Color.White)
+                    Text(stringResource(if (editingEvent != null) R.string.common_save else R.string.common_add), color = Color.White)
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAddEventDialog = false; eventPendingEdit = null; eventPendingInsert = null }) {
-                    Text("Cancel", color = NudgyCharcoal)
+                    Text(stringResource(R.string.common_cancel), color = NudgyCharcoal)
                 }
             }
         )
@@ -1609,17 +1625,17 @@ fun CalendarScreen(
             )
             AlertDialog(
                 onDismissRequest = { showTimePicker = false },
-                title = { Text("Pick start time", fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
+                title = { Text(stringResource(R.string.calendar_pick_start_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                 text = { TimePicker(state = timePickerState) },
                 confirmButton = {
                     TextButton(onClick = {
                         selectedHour = timePickerState.hour
                         selectedMinute = timePickerState.minute
                         showTimePicker = false
-                    }) { Text("OK", color = NudgyAccent) }
+                    }) { Text(stringResource(R.string.common_ok), color = NudgyAccent) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { showTimePicker = false }) { Text("Cancel", color = NudgyCharcoal) }
+                    TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.common_cancel), color = NudgyCharcoal) }
                 }
             )
         }
@@ -1674,7 +1690,7 @@ private fun CalendarViewModeSeg(
                     .testTag("calendar_view_${mode.name.lowercase()}")
             ) {
                 Text(
-                    text = if (mode == CalendarViewMode.MONTH) "Month" else "Week",
+                    text = stringResource(if (mode == CalendarViewMode.MONTH) R.string.calendar_view_month else R.string.calendar_view_week),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Medium,
                     color = if (viewMode == mode) {
@@ -1912,7 +1928,12 @@ private fun CalendarDayTaskRow(
                         color = NudgyMuted
                     )
                     CalendarTagChip(
-                        text = task.estimatedMinutes?.let { "Task · $it min" } ?: "Task"
+                        text = task.estimatedMinutes?.let {
+                            stringResource(
+                                R.string.calendar_task_minutes,
+                                pluralStringResource(R.plurals.duration_minutes, it, it)
+                            )
+                        } ?: stringResource(R.string.calendar_task_label)
                     )
                 }
             }
@@ -1942,6 +1963,9 @@ private fun ScheduleDragChip(
     onDragCancel: (task: TaskEntity) -> Unit
 ) {
     var chipCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // i18n follow-up PR-3 — stringResource cannot run inside the
+    // semantics block below, so the TalkBack action label is hoisted.
+    val selectLabel = stringResource(R.string.calendar_select_task, task.title)
     Surface(
         modifier = Modifier
             .graphicsLayer { alpha = if (isDragging) 0.35f else 1f }
@@ -1967,7 +1991,7 @@ private fun ScheduleDragChip(
                 // the TalkBack / test path (performClick) for the same
                 // selection. The two paths never fire together — a
                 // touch tap never invokes a semantics action.
-                onClick(label = "Select ${task.title}") {
+                onClick(label = selectLabel) {
                     onSelect()
                     true
                 }
@@ -1996,7 +2020,14 @@ private fun ScheduleDragChip(
  * Design fix 5 — the "Week of …" title (prototype scr-calendar
  * #weekView): same month → "Week of Nov 16 – 22"; cross-month →
  * "Week of Nov 30 – Dec 6". The Monday is the strip week's first day.
+ *
+ * i18n follow-up PR-3 — one format key for both variants: the end is
+ * a locale-formatted string (bare day number in the same month,
+ * "MMM d" across months), so the year/month question in the brief
+ * §2.3 needs no second key. @Composable so stringResource can
+ * resolve the locale; the call site is already composable.
  */
+@Composable
 private fun weekTitle(weekMondayMillis: Long): String {
     val startCal = Calendar.getInstance().apply { timeInMillis = weekMondayMillis }
     val endCal = Calendar.getInstance().apply {
@@ -2004,10 +2035,19 @@ private fun weekTitle(weekMondayMillis: Long): String {
         add(Calendar.DAY_OF_MONTH, 6)
     }
     val monthDay = SimpleDateFormat("MMM d", Locale.getDefault())
+    val dayOnly = SimpleDateFormat("d", Locale.getDefault())
     return if (startCal.get(Calendar.MONTH) == endCal.get(Calendar.MONTH)) {
-        "Week of ${monthDay.format(startCal.time)} – ${endCal.get(Calendar.DAY_OF_MONTH)}"
+        stringResource(
+            R.string.calendar_week_of,
+            monthDay.format(startCal.time),
+            dayOnly.format(endCal.time)
+        )
     } else {
-        "Week of ${monthDay.format(startCal.time)} – ${monthDay.format(endCal.time)}"
+        stringResource(
+            R.string.calendar_week_of,
+            monthDay.format(startCal.time),
+            monthDay.format(endCal.time)
+        )
     }
 }
 
@@ -2123,11 +2163,11 @@ private fun CalendarDayEventRow(
                         color = NudgyMuted
                     )
                     if (event.isFromGoogleCalendar) {
-                        CalendarTagChip(text = "Google Calendar event")
+                        CalendarTagChip(text = stringResource(R.string.calendar_google_event))
                     }
                     if (event.groupId != null) {
                         CalendarTagChip(
-                            text = groupName ?: "Group",
+                            text = groupName ?: stringResource(R.string.group_name_fallback),
                             isGroup = true
                         )
                     }
@@ -2151,7 +2191,7 @@ private fun CalendarDayEventRow(
                 ) {
                     Icon(
                         imageVector = Icons.Default.DeleteOutline,
-                        contentDescription = "Delete event",
+                        contentDescription = stringResource(R.string.calendar_delete_event_cd),
                         tint = NudgyMuted,
                         modifier = Modifier.size(18.dp)
                     )

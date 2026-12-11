@@ -68,6 +68,57 @@
     <string name="chat_input_hint">Tell Nudgy what to do…</string>
     <string name="chat_voice_language_cd">Voice language: %1$s. Tap to switch language.</string>
     <string name="chat_send_cd">Send</string>
+    <!-- i18n follow-up PR-3 — Calendar screen strings. -->
+    <string name="calendar_add_event">Add event</string>
+    <string name="calendar_prev_week">Previous week</string>
+    <string name="calendar_next_week">Next week</string>
+    <string name="calendar_event_suffix">%1$s (event)</string>
+    <string name="calendar_week_of">Week of %1$s – %2$s</string>
+    <string name="calendar_schedule_task">Schedule a task</string>
+    <string name="calendar_schedule_hint">Drag a task into a free slot — or tap a task, then tap a slot.</string>
+    <string name="calendar_free_slot">%1$s — free slot</string>
+    <string name="calendar_free_slots_note">Free slots come from your calendar — busy times are never offered.</string>
+    <string name="calendar_suggested_focus">SUGGESTED FOCUS TIME</string>
+    <string name="calendar_blocked_range">Blocked: %1$s</string>
+    <string name="calendar_focus_added">Focus time added to your schedule</string>
+    <string name="calendar_deep_focus_session">Deep focus session</string>
+    <string name="calendar_blocked">Blocked</string>
+    <string name="calendar_block_time">Block time</string>
+    <string name="calendar_delete_event_title">Delete this event?</string>
+    <string name="calendar_delete_series_body">\"%1$s\" is one occurrence of a repeating series. Deleting it removes the ENTIRE series, including from Google Calendar.</string>
+    <string name="calendar_delete_google_body">\"%1$s\" will be deleted, including from Google Calendar.</string>
+    <string name="calendar_delete_body">\"%1$s\" will be deleted.</string>
+    <string name="calendar_edit_event">Edit event</string>
+    <string name="calendar_schedule_event">Schedule Event</string>
+    <string name="calendar_event_name">Event Name</string>
+    <string name="calendar_event_name_hint">e.g. Design review</string>
+    <string name="calendar_location_link">Location / Link</string>
+    <string name="calendar_location_hint">Google Meet or Room 4B</string>
+    <string name="calendar_start_time">START TIME</string>
+    <string name="calendar_pick_time_cd">Pick Time</string>
+    <string name="calendar_tap_to_pick">Tap to pick</string>
+    <string name="calendar_duration">DURATION</string>
+    <string name="calendar_slot_summary">Slot: %1$s</string>
+    <string name="calendar_type">TYPE</string>
+    <string name="calendar_type_meeting">Meeting</string>
+    <string name="calendar_type_focus_time">Focus Time</string>
+    <string name="calendar_pick_start_time">Pick start time</string>
+    <string name="calendar_view_month">Month</string>
+    <string name="calendar_view_week">Week</string>
+    <string name="calendar_task_label">Task</string>
+    <string name="calendar_task_minutes">Task · %1$s</string>
+    <string name="calendar_select_task">Select %1$s</string>
+    <string name="calendar_google_event">Google Calendar event</string>
+    <string name="calendar_delete_event_cd">Delete event</string>
+    <!-- i18n follow-up PR-3 — Calendar drag strip + busy-slot dialog. -->
+    <string name="calendar_to_plan">TO PLAN</string>
+    <string name="calendar_drag_hint">Drag a task into a slot</string>
+    <string name="calendar_drag_empty">Nothing to place — tasks due today, or without a date, show up here.</string>
+    <string name="calendar_busy_title">That time is busy</string>
+    <string name="calendar_busy_move">\"%1$s\" is already there. Move to %2$s instead?</string>
+    <string name="calendar_busy_no_slot">\"%1$s\" is already there, and no free slot is left today.</string>
+    <string name="calendar_busy_something">Something</string>
+    <string name="calendar_busy_move_here">Move here</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
@@ -756,5 +807,11 @@
     <plurals name="chat_focus_block_count">
         <item quantity="one">%1$d focus block</item>
         <item quantity="other">%1$d focus blocks</item>
+    </plurals>
+
+    <!-- i18n follow-up PR-3 — free minutes in the suggested-focus card. -->
+    <plurals name="calendar_minutes_free">
+        <item quantity="one">1 minute free in your schedule</item>
+        <item quantity="other">%1$d minutes free in your schedule</item>
     </plurals>
 </resources>

@@ -33,12 +33,15 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.TaskRepository
@@ -53,6 +56,9 @@ import com.nextgentool.nudgy.ui.theme.NudgyLavender
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+
+import java.text.DateFormatSymbols
+import java.util.Locale
 
 /** One hour row in the day grid. */
 val CALENDAR_HOUR_HEIGHT: Dp = 64.dp
@@ -108,16 +114,26 @@ internal fun calendarAutoScrollTick(
     }
 }
 
-private fun hourLabel(hour: Int): String = when (hour) {
-    0 -> "12 AM"
-    in 1..11 -> "$hour AM"
-    12 -> "12 PM"
-    else -> "${hour - 12} PM"
+// i18n follow-up PR-3 (§2.6.5) — the hour label's AM/PM marker
+// comes from the locale's DateFormatSymbols, never a hardcoded
+// "AM"/"PM". EN output is identical ("12 AM", "3 PM"); %d renders
+// locale digits in bn.
+private fun hourLabel(hour: Int): String {
+    val amPm = DateFormatSymbols.getInstance(Locale.getDefault()).amPmStrings
+    val marker = if (hour < 12) amPm[0] else amPm[1]
+    val displayHour = when (hour) {
+        0 -> 12
+        in 1..11 -> hour
+        12 -> 12
+        else -> hour - 12
+    }
+    return String.format(Locale.getDefault(), "%d %s", displayHour, marker)
 }
 
 /** "3:00 PM" for a due time, "No date" for an undated task. */
+@Composable
 private fun stripDueLabel(task: TaskEntity): String =
-    if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) "No date"
+    if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) stringResource(R.string.today_no_date)
     else timeLabel(task.dueDateEpochMillis)
 
 /**
@@ -139,18 +155,18 @@ fun CalendarTaskStrip(
 ) {
     Column(modifier = modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(
-            text = "TO PLAN",
+            text = stringResource(R.string.calendar_to_plan),
             style = MaterialTheme.typography.labelSmall,
             color = com.nextgentool.nudgy.ui.theme.NudgyAccent
         )
         Text(
-            text = "Drag a task into a slot",
+            text = stringResource(R.string.calendar_drag_hint),
             style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
             color = NudgyCharcoal
         )
         if (tasks.isEmpty()) {
             Text(
-                text = "Nothing to place — tasks due today, or without a date, show up here.",
+                text = stringResource(R.string.calendar_drag_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
@@ -220,8 +236,15 @@ private fun StripTaskCard(
                 overflow = TextOverflow.Ellipsis
             )
             Text(
+                // i18n follow-up PR-3 — the " · N min" suffix is the
+                // duration plural; the " · " separator is punctuation
+                // in code, not a resource (the Chat " · " precedent).
                 text = stripDueLabel(task) +
-                    if (task.estimatedMinutes != null) " · ${task.estimatedMinutes} min" else "",
+                    if (task.estimatedMinutes != null) " · " + pluralStringResource(
+                        R.plurals.duration_minutes,
+                        task.estimatedMinutes,
+                        task.estimatedMinutes
+                    ) else "",
                 style = MaterialTheme.typography.bodySmall,
                 color = NudgyMuted
             )
@@ -408,7 +431,7 @@ fun CalendarBusySlotDialog(
         onDismissRequest = onDismiss,
         title = {
             Text(
-                text = "That time is busy",
+                text = stringResource(R.string.calendar_busy_title),
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal,
                 modifier = Modifier.testTag("busy_slot_dialog")
@@ -417,11 +440,16 @@ fun CalendarBusySlotDialog(
         text = {
             Text(
                 text = if (suggestedText != null) {
-                    "\"${pending.conflictingTitle ?: "Something"}\" is already there. " +
-                        "Move to $suggestedText instead?"
+                    stringResource(
+                        R.string.calendar_busy_move,
+                        pending.conflictingTitle ?: stringResource(R.string.calendar_busy_something),
+                        suggestedText
+                    )
                 } else {
-                    "\"${pending.conflictingTitle ?: "Something"}\" is already there, " +
-                        "and no free slot is left today."
+                    stringResource(
+                        R.string.calendar_busy_no_slot,
+                        pending.conflictingTitle ?: stringResource(R.string.calendar_busy_something)
+                    )
                 },
                 color = NudgyCharcoal
             )
@@ -432,7 +460,7 @@ fun CalendarBusySlotDialog(
                     onClick = onAccept,
                     modifier = Modifier.testTag("busy_slot_accept")
                 ) {
-                    Text("Move here", color = NudgyPrimary, fontWeight = FontWeight.Bold)
+                    Text(stringResource(R.string.calendar_busy_move_here), color = NudgyPrimary, fontWeight = FontWeight.Bold)
                 }
             }
         },
@@ -441,7 +469,7 @@ fun CalendarBusySlotDialog(
                 onClick = onDismiss,
                 modifier = Modifier.testTag("busy_slot_cancel")
             ) {
-                Text("Cancel", color = NudgyMuted)
+                Text(stringResource(R.string.common_cancel), color = NudgyMuted)
             }
         }
     )
