@@ -158,6 +158,18 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk build-artifacts/nudgy-debug.apk
           fi
 
+          # Also publish the debug APK as a run artifact (best effort — the
+          # debug build itself is best effort, so a missing debug APK must
+          # not fail this step). The PO device-verifies ads placement on a
+          # debug build (BuildConfig.DEBUG override, Google test IDs), so
+          # the debug APK must survive even when the release keystore is
+          # configured. It keeps its own name — never a release-named slot —
+          # and the release-publishing steps below list explicit files, so
+          # it never lands in a public GitHub Release.
+          if [ -f app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp app/build/outputs/apk/debug/app-debug.apk build-artifacts/nudgy-debug.apk
+          fi
+
           # Copy Google Play Android App Bundle (AAB)
           if [ -n "${{ secrets.RELEASE_KEYSTORE_BASE64 }}" ]; then
             test -f app/build/outputs/bundle/release/app-release.aab || { echo "ERROR: release AAB missing although the release keystore is configured" >&2; exit 1; }
@@ -228,7 +240,13 @@ jobs:
             TAG_NAME="v1.0.${{ github.run_number }}"
           fi
           echo "Publishing release with tag: $TAG_NAME"
-          gh release create "$TAG_NAME" build-artifacts/* \
+          # Explicit file list, never build-artifacts/* — the debug APK also
+          # lives in build-artifacts/ (run-artifact only) and must not be
+          # published in a public release.
+          gh release create "$TAG_NAME" \
+            build-artifacts/nudgy-release.apk \
+            build-artifacts/nudgy-release.aab \
+            build-artifacts/mapping.txt \
             --title "Nudgy Android Release ($TAG_NAME)" \
             --notes "### Nudgy — Things Get Done ✨
           Directly download the ready-to-use artifacts below:
@@ -236,4 +254,8 @@ jobs:
           - **nudgy.apk** — Direct installable Android APK (Android 7.0+ / API 24-36)
           Package: \`com.nextgentool.nudgy\`" \
             --draft=false \
-            --prerelease=false || gh release upload "$TAG_NAME" build-artifacts/* --clobber
+            --prerelease=false || gh release upload "$TAG_NAME" \
+              build-artifacts/nudgy-release.apk \
+              build-artifacts/nudgy-release.aab \
+              build-artifacts/mapping.txt \
+              --clobber
