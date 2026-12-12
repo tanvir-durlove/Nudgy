@@ -11,6 +11,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -86,7 +87,9 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
  * #F97360, teal #0F766E) — NOT the darkened theme primary (#CC3F27),
  * so the mark matches the approved logo exactly.
  *
- * The default 55x24 is the top-bar / sign-in size. The splash passes
+ * The default 55x24 stays for the splash-adjacent callers; Design
+ * Batch 8a (D1) passes proto-exact drawn sizes at the top bar
+ * (20x9), onboarding hero (44x19) and sign-in hero (49x21). The splash passes
  * 220x96 for the big centred mark. The size lives on the Canvas
  * itself, so an outer size modifier would NOT resize it: pass
  * [width]/[height] instead.
@@ -160,8 +163,10 @@ fun NudgyLogoMark(
  * the sync pill and the search entry are the whole bar.
  *
  * Layout (prototype `.appbar` — flex, gap 10px, padding 10px 18px 8px):
- * logo 55x24 (NudgyLogoMark default — the mark is wide, 249.2x109.1,
- * so a 30x30 square would distort it), brand name 21sp/ExtraBold,
+ * logo drawn 20x9 (Batch 8a D1 proto-exact: the prototype's 30px
+ * logo box draws the mark at ~20.4x8.9, P:372 — the old 55x24 was
+ * ~2.7x; the mark reads small beside the 21sp wordmark, as drawn),
+ * brand name 21sp/ExtraBold,
  * grow spacer, sync pill (white card bg, 1px line border, radius 999,
  * 12sp/Medium sub text, 8dp dot), search IconButton 40dp.
  *
@@ -191,7 +196,7 @@ fun NudgyTopBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        NudgyLogoMark()
+        NudgyLogoMark(width = 20.dp, height = 9.dp)
         Text(
             text = "Nudgy",
             fontSize = 21.sp,
@@ -201,10 +206,12 @@ fun NudgyTopBar(
         )
         Spacer(modifier = Modifier.weight(1f))
         // Sync pill — prototype `.syncpill`: white pill, 1px line
-        // border, radius 999, 12sp/Medium, 8dp dot (teal when online,
-        // coral when offline).
+        // border, radius 999, min-height 28, 12sp/Medium, 8dp dot
+        // (teal when online, coral when offline; Batch 8a D9 —
+        // offline copy unchanged, approved deviation).
         Row(
             modifier = Modifier
+                .defaultMinSize(minHeight = 28.dp)
                 .clip(CircleShape)
                 .background(NudgyCard)
                 .border(1.dp, NudgyCardBorder, CircleShape)
@@ -233,7 +240,7 @@ fun NudgyTopBar(
                         R.string.topbar_offline
                     }
                 ),
-                fontSize = 12.5.sp,
+                fontSize = 12.sp,
                 fontWeight = FontWeight.Medium,
                 color = NudgyMuted
             )

@@ -80,6 +80,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyInk
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -160,29 +161,15 @@ fun TemplatesScreen(
                 .padding(padding)
                 .padding(vertical = 12.dp)
         ) {
-            // Sprint 7 — backbar (prototype): the same back Row
-            // TasksScreen uses (back + titleLarge, no TopAppBar).
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                    .testTag("templates_backbar")
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.ChevronLeft,
-                        contentDescription = stringResource(R.string.common_back),
-                        tint = NudgyCharcoal
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.templates_title),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = NudgyCharcoal
+            // Sprint 7 — backbar (prototype). Batch 8a: shared
+            // NudgyBackBar in wrapper form (this host pads only
+            // vertically, so the wrapper supplies the 18dp inset);
+            // tag/callback unchanged. Screen geometry is 8b.
+            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+                NudgyBackBar(
+                    title = stringResource(R.string.templates_title),
+                    onBack = onBack,
+                    testTag = "templates_backbar"
                 )
             }
             Text(

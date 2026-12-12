@@ -95,7 +95,7 @@ internal data class CalendarDrag(
 
 /**
  * One auto-scroll tick for the Calendar screen (S2-2, the Board's
- * boardAutoScrollTick pattern, vertical only): given the pointer in
+ * drag auto-scroll pattern, vertical only): given the pointer in
  * screen-viewport coordinates, scroll the screen one step when the
  * pointer dwells near the top/bottom edge. Synchronous on purpose —
  * it scrolls via ScrollState.dispatchRawDelta, so it can be called

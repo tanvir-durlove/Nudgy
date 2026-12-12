@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,15 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -42,7 +41,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.components.NudgyLogoMark
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCream
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -97,15 +99,20 @@ fun OnboardingScreen(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(scrollState)
-            .padding(NudgyTokens.screenPadding)
+            // Batch 8a: prototype pad 6/18 (P:86); bottom stays
+            // 18 + the 16dp trailing spacer = 34 total (D5 — the
+            // prototype's 110 is nav-overlay leakage, partial).
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
     ) {
         // Hero (prototype scr-onboarding): centred logo + name + tagline.
         Column(
             modifier = Modifier.fillMaxWidth(),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Spacer(modifier = Modifier.height(10.dp))
-            NudgyLogoMark(width = 64.dp, height = 28.dp)
+            // Hero pad-top 26 (P:385); logo drawn 44x19 (D1
+            // proto-exact — the 64px box draws ~43.5x19).
+            Spacer(modifier = Modifier.height(26.dp))
+            NudgyLogoMark(width = 44.dp, height = 19.dp)
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.app_name),
@@ -116,11 +123,13 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.onboarding_tagline),
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
+                lineHeight = 19.5.sp,
                 color = NudgyMuted
             )
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        // Hero bottom pad 6 (P:385) before the card.
+        Spacer(modifier = Modifier.height(6.dp))
         // The slide card: one slide at a time (prototype .card, 18px padding,
         // min-height 340px — design fix 25, OB-2).
         Surface(
@@ -161,8 +170,8 @@ fun OnboardingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(slide.bodyRes),
-                    fontSize = 13.5.sp,
-                    lineHeight = 20.sp,
+                    fontSize = 13.sp,
+                    lineHeight = 19.5.sp,
                     color = NudgyMuted
                 )
                 when (page) {
@@ -181,7 +190,7 @@ fun OnboardingScreen(
         // 24dp pill — design fix 25, OB-1).
         Spacer(modifier = Modifier.height(18.dp))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp),
             modifier = Modifier.align(Alignment.CenterHorizontally)
         ) {
             ONBOARDING_SLIDES.indices.forEach { index ->
@@ -204,7 +213,17 @@ fun OnboardingScreen(
             }
         }
         Spacer(modifier = Modifier.height(18.dp))
-        Button(
+        // Batch 8a: prototype .btn / .btn-ghost via NudgyPillButton
+        // (min-height 44; Skip white + 1px line). testTags and
+        // onClick verbatim — flow logic untouched.
+        NudgyPillButton(
+            text = stringResource(
+                when {
+                    !isLastPage -> R.string.onboarding_next
+                    isReView -> R.string.onboarding_done
+                    else -> R.string.onboarding_finish
+                }
+            ),
             onClick = {
                 if (isLastPage) {
                     onFinish(if (isReView) false else includeSamples)
@@ -212,40 +231,20 @@ fun OnboardingScreen(
                     page++
                 }
             },
-            colors = ButtonDefaults.buttonColors(
-                containerColor = colorResource(R.color.nudgy_teal)
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(if (isLastPage) "onboarding_finish" else "onboarding_next")
-        ) {
-            Text(
-                text = stringResource(
-                    when {
-                        !isLastPage -> R.string.onboarding_next
-                        isReView -> R.string.onboarding_done
-                        else -> R.string.onboarding_finish
-                    }
-                ),
-                color = Color.White
-            )
-        }
+            variant = NudgyPillButtonVariant.Teal,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = if (isLastPage) "onboarding_finish" else "onboarding_next"
+        )
         // "Skip the tour" ghost (prototype .btn-ghost) — this replaces
         // the old top-right Skip TextButton; the prototype has none.
         Spacer(modifier = Modifier.height(10.dp))
-        OutlinedButton(
+        NudgyPillButton(
+            text = stringResource(R.string.onboarding_skip_tour),
             onClick = { onFinish(false) },
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
-            shape = CircleShape,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("onboarding_skip")
-        ) {
-            Text(
-                text = stringResource(R.string.onboarding_skip_tour),
-                color = NudgyCharcoal
-            )
-        }
+            variant = NudgyPillButtonVariant.Ghost,
+            modifier = Modifier.fillMaxWidth(),
+            testTag = "onboarding_skip"
+        )
         Spacer(modifier = Modifier.height(16.dp))
     }
 }
@@ -268,7 +267,7 @@ private fun OnboardingSlideOne() {
     Spacer(modifier = Modifier.height(6.dp))
     Text(
         text = stringResource(R.string.onboarding_slide1_note),
-        fontSize = 12.5.sp,
+        fontSize = 12.sp,
         color = NudgyMuted
     )
 }
@@ -297,16 +296,20 @@ private fun OnboardingTaskRow(checked: Boolean, titleRes: Int, metaRes: Int) {
                         } else {
                             MaterialTheme.colorScheme.surface
                         },
-                        shape = RoundedCornerShape(4.dp)
+                        shape = RoundedCornerShape(7.dp)
                     )
                     .then(
                         if (checked) {
                             Modifier
                         } else {
+                            // Illustrative only (Batch 8a): 1.5dp
+                            // switch-off border, matching the live
+                            // checkbox's look without announcing as
+                            // a control — never NudgyCheckbox here.
                             Modifier.border(
-                                width = 2.dp,
-                                color = NudgyMuted,
-                                shape = RoundedCornerShape(4.dp)
+                                width = 1.5.dp,
+                                color = NudgySwitchOff,
+                                shape = RoundedCornerShape(7.dp)
                             )
                         }
                     )
@@ -316,7 +319,7 @@ private fun OnboardingTaskRow(checked: Boolean, titleRes: Int, metaRes: Int) {
                         imageVector = NudgyIcons.Check,
                         contentDescription = null,
                         tint = Color.White,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
@@ -347,7 +350,10 @@ private fun OnboardingSlideTwo() {
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = Color.White,
+                // Batch 8a: cream restored (B1 border migration had
+                // turned the banner white on the white card — the
+                // shell was invisible). Prototype .banner #FFF1E8.
+                color = NudgyCream,
                 shape = NudgyTokens.cardRadius
             )
             .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -363,14 +369,14 @@ private fun OnboardingSlideTwo() {
         Column {
             Text(
                 text = stringResource(R.string.onboarding_slide2_banner_title),
-                fontSize = 15.5.sp,
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = stringResource(R.string.onboarding_slide2_banner_sub),
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 color = NudgyMuted
             )
         }
@@ -391,20 +397,20 @@ private fun OnboardingSlideThree(
     onIncludeSamplesChange: (Boolean) -> Unit
 ) {
     Spacer(modifier = Modifier.height(16.dp))
-    // "Me" bubble: teal, right-aligned, 82% max width.
-    Box(
-        modifier = Modifier.fillMaxWidth(),
-        contentAlignment = Alignment.CenterEnd
-    ) {
+    // "Me" bubble: teal, right-aligned, max-82% shrink-wrap
+    // (Batch 8a — was fixed 82% width).
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
         Surface(
-            modifier = Modifier.fillMaxWidth(0.82f),
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .widthIn(max = maxWidth * 0.82f),
             shape = RoundedCornerShape(18.dp, 18.dp, 6.dp, 18.dp),
             color = colorResource(R.color.nudgy_teal)
         ) {
             Text(
                 text = stringResource(R.string.onboarding_slide3_user_bubble),
                 fontSize = 14.5.sp,
-                lineHeight = 20.sp,
+                lineHeight = 21.sp,
                 color = Color.White,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
             )
@@ -412,27 +418,30 @@ private fun OnboardingSlideThree(
     }
     Spacer(modifier = Modifier.height(10.dp))
     // "AI" bubble: white card with the NUDGY who-label.
-    Surface(
-        modifier = Modifier.fillMaxWidth(0.82f),
-        shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp),
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-            Text(
-                text = "NUDGY",
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Bold,
-                color = NudgyMuted
-            )
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = stringResource(R.string.onboarding_slide3_ai_bubble),
-                fontSize = 14.5.sp,
-                lineHeight = 20.sp,
-                color = NudgyCharcoal
-            )
+    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+        Surface(
+            modifier = Modifier.widthIn(max = maxWidth * 0.82f),
+            shape = RoundedCornerShape(18.dp, 18.dp, 18.dp, 6.dp),
+            color = MaterialTheme.colorScheme.surface,
+            shadowElevation = NudgyTokens.cardElevation,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        ) {
+            Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+                Text(
+                    text = "NUDGY",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.22.sp,
+                    color = NudgyMuted
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = stringResource(R.string.onboarding_slide3_ai_bubble),
+                    fontSize = 14.5.sp,
+                    lineHeight = 21.sp,
+                    color = NudgyCharcoal
+                )
+            }
         }
     }
     // The sample offer lives on the LAST page only, and only on the

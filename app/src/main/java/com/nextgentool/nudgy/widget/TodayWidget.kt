@@ -201,11 +201,16 @@ class TodayWidgetReceiver : GlanceAppWidgetReceiver() {
 private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
     val context = LocalContext.current
     val done = items.count { it.isCompleted }
+    // Batch 8a (D6): pad 18, root corner radius 28. No gradient/
+    // border fake — Glance cannot draw them and the launcher owns
+    // shadow/clipping (partial-approved). Provider/cells/taps/
+    // refresh untouched.
     Column(
         modifier = GlanceModifier
             .fillMaxSize()
             .background(ColorProvider(Color.White))
-            .padding(16.dp)
+            .cornerRadius(28.dp)
+            .padding(18.dp)
             .clickable(actionStartActivity<MainActivity>())
     ) {
         // Sprint 7 — prototype header: logo mark + "Today · Mon Nov
@@ -219,10 +224,12 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
             modifier = GlanceModifier.fillMaxWidth(),
             verticalAlignment = Alignment.Vertical.CenterVertically
         ) {
+            // Wide logo drawable 18x8 (D6) — the launcher
+            // foreground in a 26dp square drew the mark ~14x6.
             Image(
-                provider = ImageProvider(R.drawable.ic_launcher_foreground),
+                provider = ImageProvider(R.drawable.ic_widget_logo),
                 contentDescription = null,
-                modifier = GlanceModifier.size(26.dp)
+                modifier = GlanceModifier.size(width = 18.dp, height = 8.dp)
             )
             Spacer(modifier = GlanceModifier.width(8.dp))
             Text(
@@ -233,7 +240,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                 ),
                 style = TextStyle(
                     color = ColorProvider(WidgetInk),
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
@@ -257,7 +264,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                 modifier = GlanceModifier.padding(top = 12.dp),
                 style = TextStyle(
                     color = ColorProvider(WidgetMuted),
-                    fontSize = 14.5.sp
+                    fontSize = 14.sp
                 )
             )
         } else {
@@ -307,7 +314,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                                 color = ColorProvider(
                                     if (item.isCompleted) WidgetMuted else WidgetInk
                                 ),
-                                fontSize = 14.5.sp,
+                                fontSize = 14.sp,
                                 textDecoration = if (item.isCompleted) {
                                     TextDecoration.LineThrough
                                 } else {
@@ -327,7 +334,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                     modifier = GlanceModifier.padding(top = 8.dp),
                     style = TextStyle(
                         color = ColorProvider(WidgetMuted),
-                        fontSize = 12.5.sp
+                        fontSize = 12.sp
                     )
                 )
             }
@@ -367,8 +374,9 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
             Text(
                 text = context.getString(R.string.widget_today_quick_add_hint),
                 style = TextStyle(
-                    color = ColorProvider(WidgetMuted),
-                    fontSize = 14.5.sp
+                    // Prototype placeholder 15.5 dim #94A3B8 (D6).
+                    color = ColorProvider(WidgetDim),
+                    fontSize = 15.5.sp
                 )
             )
         }

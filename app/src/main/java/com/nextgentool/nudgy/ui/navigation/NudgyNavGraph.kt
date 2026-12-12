@@ -84,9 +84,9 @@ sealed class NudgyRoute(val route: String) {
         val startDestination: NudgyRoute get() = Today
 
         // Tasks, Templates, Focus, Matrix, WeeklyReview, Stats, Widget,
-        // Search and PrivacyPolicy are in `all` (so fromRoute resolves
-        // and no bottom tab is highlighted there) but NOT in
-        // bottomNavEntries.
+        // Search and PrivacyPolicy are in `all` (so fromRoute resolves)
+        // but NOT in bottomNavEntries; which tab reads selected there
+        // is navSelectedRoute's mapping (Design Batch 8a, D3).
         val all: List<NudgyRoute> get() = listOf(Today, Calendar, Chat, Groups, Settings, Tasks, Templates, Focus, Matrix, WeeklyReview, Stats, Widget, Search, PrivacyPolicy)
 
         fun fromRoute(route: String?): NudgyRoute =

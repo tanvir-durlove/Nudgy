@@ -35,6 +35,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import androidx.compose.foundation.layout.size
 
@@ -109,38 +110,13 @@ fun MatrixScreenContent(
             .verticalScroll(scrollState)
             .padding(NudgyTokens.screenPadding)
     ) {
-        // Backbar (prototype .backbar, margin 2/0/12/-8): the -8
-        // offset puts the 40dp back button at x=10 against the 18dp
-        // screen padding — the Groups/Privacy pattern, applied
-        // locally (the shared back-bar component is Batch 8).
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(x = (-8).dp)
-                .padding(top = 2.dp, bottom = 12.dp)
-                .testTag("matrix_backbar")
-        ) {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier.size(40.dp)
-            ) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal
-                )
-            }
-            Text(
-                text = stringResource(R.string.matrix_title),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                ),
-                color = NudgyCharcoal
-            )
-        }
+        // Backbar (prototype .backbar). Batch 8a: shared
+        // NudgyBackBar; tag/callback unchanged.
+        NudgyBackBar(
+            title = stringResource(R.string.matrix_title),
+            onBack = onBackClick,
+            testTag = "matrix_backbar"
+        )
         // Prototype intro (.small, margin 0/2/14): 13/19.5 sub.
         Text(
             text = stringResource(R.string.matrix_intro),

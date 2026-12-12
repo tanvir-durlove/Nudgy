@@ -98,6 +98,7 @@ import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
 import com.nextgentool.nudgy.ui.components.NudgyChip
 import com.nextgentool.nudgy.ui.components.NudgyDialog
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
@@ -1018,41 +1019,19 @@ fun GroupsScreen(
                 .sortedBy { it.startEpochMillis }
 
             // Sprint 7 — backbar (prototype scr-group-detail): back +
-            // group name 21sp/800 + RolePill. No "All groups" text, no
-            // avatar block — the name + role live in the bar now.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(x = (-8).dp)
-                    .padding(top = 2.dp, bottom = 12.dp)
-                    .testTag("group_detail_backbar")
+            // group name + RolePill. No "All groups" text, no avatar
+            // block — the name + role live in the bar now. Batch 8a:
+            // shared NudgyBackBar; tag/CD/trailing/callback unchanged.
+            NudgyBackBar(
+                title = group.name,
+                onBack = {
+                    selectedGroup = null
+                    selectedSharedList = null
+                },
+                backContentDescription = stringResource(R.string.group_back_to_groups),
+                testTag = "group_detail_backbar",
+                titleWeight = true
             ) {
-                IconButton(
-                    onClick = {
-                        selectedGroup = null
-                        selectedSharedList = null
-                    },
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        imageVector = NudgyIcons.ChevronLeft,
-                        contentDescription = stringResource(R.string.group_back_to_groups),
-                        tint = NudgyCharcoal,
-                        modifier = Modifier.size(22.dp)
-                    )
-                }
-                Text(
-                    text = group.name,
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = NudgyCharcoal,
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
                 RolePill(isCreator = isCreator)
             }
             // Sprint 5-3 — the Notices card (groupNoticesEnabled).
@@ -2192,37 +2171,15 @@ fun GroupsScreen(
                     it.itemId == sharedList.id || it.itemId in listItemIds
                 }
                 // Backbar (prototype scr-shared-list): back + list
-                // name 21sp/800 + "{group} group" tagchip.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .offset(x = (-8).dp)
-                        .padding(top = 2.dp, bottom = 12.dp)
-                        .testTag("shared_list_detail_backbar")
+                // name + "{group} group" tagchip. Batch 8a: shared
+                // NudgyBackBar; tag/CD/trailing/callback unchanged.
+                NudgyBackBar(
+                    title = sharedList.name,
+                    onBack = { selectedSharedList = null },
+                    backContentDescription = stringResource(R.string.group_back_to_group),
+                    testTag = "shared_list_detail_backbar",
+                    titleWeight = true
                 ) {
-                    IconButton(
-                        onClick = { selectedSharedList = null },
-                        modifier = Modifier.size(40.dp)
-                    ) {
-                        Icon(
-                            imageVector = NudgyIcons.ChevronLeft,
-                            contentDescription = stringResource(R.string.group_back_to_group),
-                            tint = NudgyCharcoal,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                    Text(
-                        text = sharedList.name,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                        ),
-                        color = NudgyCharcoal,
-                        modifier = Modifier.weight(1f),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                     DetailTagChip(text = stringResource(R.string.group_tag, group.name))
                     // Shared lists (micro-task 6): delete is list-creator
                     // or group-creator only (the repo enforces it too);

@@ -28,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -90,36 +91,14 @@ fun PrivacyPolicyScreen(
             .padding(NudgyTokens.screenPadding)
             .testTag("privacy_screen"),
     ) {
-        // Backbar (prototype): the same back Row Matrix/Stats/Chat
-        // use (back + title, no TopAppBar).
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .offset(x = (-8).dp)
-                .padding(top = 2.dp, bottom = 12.dp)
-                .testTag("privacy_backbar"),
-        ) {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier.size(40.dp).testTag("privacy_back_button"),
-            ) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal,
-                )
-            }
-            Spacer(modifier = Modifier.size(6.dp))
-            Text(
-                text = stringResource(R.string.settings_section_privacy),
-                fontSize = 21.sp,
-                lineHeight = 26.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = NudgyCharcoal,
-            )
-        }
+        // Backbar (prototype). Batch 8a: shared NudgyBackBar;
+        // both tags + callback unchanged.
+        NudgyBackBar(
+            title = stringResource(R.string.settings_section_privacy),
+            onBack = onBackClick,
+            testTag = "privacy_backbar",
+            backTestTag = "privacy_back_button"
+        )
         Text(
             text = stringResource(R.string.privacy_last_updated, PRIVACY_POLICY_LAST_UPDATED),
             style = MaterialTheme.typography.bodySmall,

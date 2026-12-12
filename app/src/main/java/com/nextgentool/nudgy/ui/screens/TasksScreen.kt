@@ -95,6 +95,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.io.File
 import java.text.SimpleDateFormat
@@ -741,48 +742,34 @@ internal fun TasksBackBar(
     onBackClick: () -> Unit,
     onNavigateToTemplates: () -> Unit
 ) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = 10.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
-    ) {
-        IconButton(
-            onClick = onBackClick,
-            modifier = Modifier.size(40.dp)
+    // Batch 8a: shared NudgyBackBar in wrapper-padding form — the
+    // host is unpadded, so the wrapper supplies the 18dp inset +
+    // 6dp top the padded screens get from screenPadding; button
+    // x=10, trailing flush at 18, as before.
+    Box(modifier = Modifier.padding(start = 18.dp, end = 18.dp, top = 6.dp)) {
+        NudgyBackBar(
+            title = stringResource(R.string.today_all_tasks),
+            onBack = onBackClick
         ) {
-            Icon(
-                modifier = Modifier.size(22.dp),
-                imageVector = NudgyIcons.ChevronLeft,
-                contentDescription = stringResource(R.string.common_back),
-                tint = NudgyCharcoal
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "$totalCount",
+                style = MaterialTheme.typography.bodyMedium,
+                color = NudgyMuted
+            )
+            // 10 + the bar's 6dp spacedBy = the old 16dp gap.
+            Spacer(modifier = Modifier.width(10.dp))
+            // Sprint 1-4 — templates (Feature 13). Design Batch 7:
+            // prototype .btn-soft.btn-sm exactly (min-height 38,
+            // padding 7x14, 14/500); the testTag stays.
+            NudgyPillButton(
+                text = stringResource(R.string.templates_title),
+                onClick = onNavigateToTemplates,
+                variant = NudgyPillButtonVariant.Soft,
+                size = NudgyPillButtonSize.Small,
+                testTag = "templates_button"
             )
         }
-        Spacer(modifier = Modifier.width(6.dp))
-        Text(
-            text = stringResource(R.string.today_all_tasks),
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-            ),
-            color = NudgyCharcoal
-        )
-        Spacer(modifier = Modifier.weight(1f))
-        Text(
-            text = "$totalCount",
-            style = MaterialTheme.typography.bodyMedium,
-            color = NudgyMuted
-        )
-        Spacer(modifier = Modifier.width(16.dp))
-        // Sprint 1-4 — templates (Feature 13). Design Batch 7:
-        // prototype .btn-soft.btn-sm exactly (min-height 38,
-        // padding 7x14, 14/500); the testTag stays.
-        NudgyPillButton(
-            text = stringResource(R.string.templates_title),
-            onClick = onNavigateToTemplates,
-            variant = NudgyPillButtonVariant.Soft,
-            size = NudgyPillButtonSize.Small,
-            testTag = "templates_button"
-        )
     }
 }
 
