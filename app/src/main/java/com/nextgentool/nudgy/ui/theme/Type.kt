@@ -62,6 +62,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Bold,
             fontSize = 19.sp,
             lineHeight = 24.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Section title 17/700.
@@ -70,6 +71,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Bold,
             fontSize = 17.sp,
             lineHeight = 22.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Modal h3 18/700.
@@ -78,6 +80,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Bold,
             fontSize = 18.sp,
             lineHeight = 23.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Task / settings-row title 15.5/500, line-height 1.35.
@@ -86,6 +89,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Medium,
             fontSize = 15.5.sp,
             lineHeight = 21.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Bubble / board / timeline title 14.5/500.
@@ -94,6 +98,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Medium,
             fontSize = 14.5.sp,
             lineHeight = 20.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Bubble body 14.5/400, line-height 1.45.
@@ -102,6 +107,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Normal,
             fontSize = 14.5.sp,
             lineHeight = 21.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Slot / small 13.5/400 (chips override weight to Medium).
@@ -110,6 +116,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Normal,
             fontSize = 13.5.sp,
             lineHeight = 19.sp,
+            letterSpacing = 0.sp,
             color = muted
         ),
         // Meta / sub 12.5/400.
@@ -118,6 +125,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Normal,
             fontSize = 12.5.sp,
             lineHeight = 17.sp,
+            letterSpacing = 0.sp,
             color = muted
         ),
         // Button 15/500.
@@ -126,6 +134,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Medium,
             fontSize = 15.sp,
             lineHeight = 19.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Nav label 12/500.
@@ -134,6 +143,7 @@ private fun nudgyTypeRoles(text: Color, muted: Color) =
             fontWeight = FontWeight.Medium,
             fontSize = 12.sp,
             lineHeight = 16.sp,
+            letterSpacing = 0.sp,
             color = text
         ),
         // Overline 13/700 ls .05em scaled to label use; who/now 11/700
