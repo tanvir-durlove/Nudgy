@@ -212,7 +212,7 @@ fun ReminderSection(
                     label = { Text(label) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = colorResource(R.color.nudgy_cream),
+selectedLabelColor = Color.White,
                         // Unselected: explicit theme-aware colors (same
                         // M3-defaults trap as the task-list chips).
                         containerColor = NudgyCard,
@@ -263,7 +263,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         label = { Text(label) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = colorResource(R.color.nudgy_cream),
+selectedLabelColor = Color.White,
                             // Unselected: explicit theme-aware colors (same
                             // M3-defaults trap as the task-list chips).
                             containerColor = NudgyCard,
@@ -398,6 +398,7 @@ fun ReminderSheet(
     onDismiss: () -> Unit
 ) {
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = NudgyCard
@@ -606,7 +607,7 @@ fun RecurrenceSection(
                     label = { Text(repeatType.label()) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = colorResource(R.color.nudgy_cream),
+selectedLabelColor = Color.White,
                         // Unselected: explicit theme-aware colors (same
                         // M3-defaults trap as the task-list chips).
                         containerColor = NudgyCard,
@@ -639,7 +640,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                         label = { Text(label) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = colorResource(R.color.nudgy_cream),
+selectedLabelColor = Color.White,
                             // Unselected: explicit theme-aware colors (same
                             // M3-defaults trap as the task-list chips).
                             containerColor = NudgyCard,

@@ -2,10 +2,10 @@
 <!--
   Nudgy brand tokens - scratch rebuild v2 (2026-11-15).
   Source: nudgy-logo-kit GUIDE.md (exact HEX).
-  Teal #0F766E primary, coral #F97360 accent, cream #FFF1E8 icon/splash background.
+  Teal #0F766E primary; coral #F97360 ONLY logo bar + high-priority/offline/calendar dots; cream #FFF1E8 icon/splash.
   Contrast: teal on cream 5.0:1, teal on white 5.5:1.
   Coral on cream is only 2.5:1 - NEVER use coral for text or for icons
-  that carry meaning on their own. Coral is for the mark + small accents only.
+  that carry meaning on their own. Coral is never a fill, text, or component default.
   Font (locked 2026-11-15 night): Material default - Roboto / system sans-serif.
   No Figma font needed. Compose Typography uses the default font family;
   no custom font files in this rebuild.

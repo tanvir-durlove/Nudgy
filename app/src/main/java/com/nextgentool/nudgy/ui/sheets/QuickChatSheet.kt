@@ -1,5 +1,7 @@
 package com.nextgentool.nudgy.ui.sheets
 
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -64,9 +66,10 @@ fun QuickChatSheet(
     modifier: Modifier = Modifier
 ) {
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(),
-        containerColor = colorResource(R.color.nudgy_background),
+        containerColor = Color.White,
         modifier = modifier
     ) {
         QuickChatSheetContent(
@@ -166,7 +169,7 @@ internal fun QuickChatSheetContent(
                                 Surface(
                                     shape = RoundedCornerShape(18.dp).copy(bottomStart = CornerSize(4.dp)),
                                     color = Color.White,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f))
+                                    border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
                                 ) {
                                     Text(
                                         text = message.text,

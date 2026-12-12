@@ -67,6 +67,7 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.reminders.ReminderManager
 import com.nextgentool.nudgy.ui.components.categoryLabel
+import com.nextgentool.nudgy.ui.components.PrioritySelector
 import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -77,6 +78,10 @@ import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyPrimaryDark
+import com.nextgentool.nudgy.ui.theme.NudgyBackground
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
+import com.nextgentool.nudgy.ui.theme.NudgyError
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.TimeZone
@@ -107,6 +112,7 @@ fun EditTaskSheet(
     val dateFormatter = remember { SimpleDateFormat("EEEE, MMM d · h:mm a", Locale.getDefault()) }
 
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = NudgyCard,
@@ -136,7 +142,7 @@ fun EditTaskSheet(
                     Icon(
                         imageVector = if (task.isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
                         contentDescription = stringResource(R.string.edit_task_toggle_status_cd),
-                        tint = if (task.isCompleted) Color(0xFF2E7D32) else NudgyMuted,
+                        tint = if (task.isCompleted) NudgyPrimary else NudgyMuted,
                         modifier = Modifier.size(22.dp)
                     )
                     Text(
@@ -144,7 +150,7 @@ fun EditTaskSheet(
                         else stringResource(R.string.task_detail_status_in_progress),
                         style = MaterialTheme.typography.labelMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = if (task.isCompleted) Color(0xFF2E7D32) else NudgyCharcoal
+                            color = if (task.isCompleted) NudgyPrimary else NudgyCharcoal
                         )
                     )
                 }
@@ -154,7 +160,7 @@ fun EditTaskSheet(
                         Icon(
                             imageVector = Icons.Default.Delete,
                             contentDescription = stringResource(R.string.common_delete_task),
-                            tint = Color(0xFFD32F2F)
+                            tint = NudgyError
                         )
                     }
                     IconButton(onClick = onDismiss) {
@@ -277,6 +283,7 @@ fun EditTaskSheet(
                     is24Hour = false
                 )
                 AlertDialog(
+                    tonalElevation = 0.dp,
                     onDismissRequest = { showM3TimePicker = false; editPickedDateMillis = null },
                     title = { Text(stringResource(R.string.edit_task_pick_due_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                     text = { TimePicker(state = timePickerState) },
@@ -336,38 +343,7 @@ fun EditTaskSheet(
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Priority.values().forEach { p ->
-                    val isSelected = p == priority
-                    val pColor = when (p) {
-                        // Prototype .pdot: HIGH is coral #F97360 (the
-                        // old #CC3F27 was the darkened theme coral).
-                        Priority.HIGH -> Color(0xFFF97360)
-                        Priority.MEDIUM -> Color(0xFFB45309)
-                        Priority.LOW -> Color(0xFF2E7D32)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (isSelected) pColor else NudgyChipBackground)
-                            .clickable { priority = p }
-                            .height(48.dp)
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = priorityLabel(p),
-                            color = if (isSelected) Color.White else NudgyCharcoal,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
+            PrioritySelector(selected = priority, onSelect = { priority = it })
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -388,7 +364,7 @@ fun EditTaskSheet(
                         modifier = Modifier
                             .weight(1f)
                             .clip(CircleShape)
-                            .background(if (isSelected) MaterialTheme.colorScheme.inverseSurface else NudgyChipBackground)
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
                             .clickable { category = c }
                             .height(48.dp)
                             .padding(vertical = 10.dp),
@@ -396,7 +372,7 @@ fun EditTaskSheet(
                     ) {
                         Text(
                             text = categoryLabel(c),
-                            color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
                         )
@@ -425,7 +401,7 @@ fun EditTaskSheet(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (reminderSet) Color(0xFFFFECE8) else Color(0xFFF0EFEA)),
+                            .background(if (reminderSet) NudgyTealSoft else NudgyBackground),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -454,7 +430,10 @@ fun EditTaskSheet(
                     onCheckedChange = { reminderSet = it },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = NudgyPrimary
+                        checkedTrackColor = NudgyPrimary,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = NudgySwitchOff,
+                        uncheckedBorderColor = NudgySwitchOff
                     )
                 )
             }
@@ -529,6 +508,7 @@ fun EditTaskSheet(
 
     if (showDeleteConfirmDialog) {
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { showDeleteConfirmDialog = false },
             title = { Text(stringResource(R.string.edit_task_delete_title)) },
             text = { Text(stringResource(R.string.edit_task_delete_body, task.title)) },
@@ -539,7 +519,7 @@ fun EditTaskSheet(
                         onDeleteTask(task.id)
                         onDismiss()
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                    colors = ButtonDefaults.buttonColors(containerColor = NudgyError)
                 ) {
                     Text(stringResource(R.string.common_delete), color = Color.White)
                 }

@@ -164,7 +164,8 @@ fun HabitsSectionContent(
             .testTag("habits_section"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),

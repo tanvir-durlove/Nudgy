@@ -11,6 +11,7 @@ import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.R
 import java.util.Calendar
 
@@ -59,6 +60,7 @@ fun NudgyTimePickerDialog(
 ) {
     val state = rememberTimePickerState(initialHour = initialHour, initialMinute = initialMinute)
     AlertDialog(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = { onTimeSelected(state.hour, state.minute) }) { Text(stringResource(R.string.common_ok)) }

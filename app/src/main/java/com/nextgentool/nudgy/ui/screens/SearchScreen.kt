@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -352,12 +353,6 @@ private fun RowScope.SearchRowTexts(title: String, meta: String?) {
 }
 
 /** The priority pdot (prototype .pdot): 9dp, HIGH coral / MEDIUM teal / LOW muted. */
-@Composable
-private fun searchPriorityDotColor(priority: Priority): Color = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_dim)
-}
 
 /** "Today" / "Tomorrow" / "EEE, MMM d" for a timestamp (TasksScreen.formatDueLabel shape). */
 private fun searchDayLabel(millis: Long): String {
@@ -459,7 +454,7 @@ private fun SearchTaskSection(
                             modifier = Modifier
                                 .size(9.dp)
                                 .background(
-                                    color = searchPriorityDotColor(task.priority),
+                                    color = priorityDotColor(task.priority),
                                     shape = CircleShape
                                 )
                         )

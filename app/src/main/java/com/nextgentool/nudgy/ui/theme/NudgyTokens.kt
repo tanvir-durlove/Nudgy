@@ -21,6 +21,27 @@ object NudgyTokens {
     /** Text-field corner radius (prototype .field: 16px). */
     val fieldRadius = RoundedCornerShape(16.dp)
 
+    /** Task/habit/bubble row radius (prototype: 18px). */
+    val rowRadius = RoundedCornerShape(18.dp)
+
+    /** Board card / result row radius (prototype: 16px). */
+    val boardRadius = RoundedCornerShape(16.dp)
+
+    /** Modal radius (prototype: 24px; dialog geometry lands later). */
+    val modalRadius = RoundedCornerShape(24.dp)
+
+    /** Sheet top radius (prototype: 28px top corners only). */
+    val sheetTopRadius = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+
+    /** Timeline block / slot radius (prototype: 14px). */
+    val smallRadius = RoundedCornerShape(14.dp)
+
+    /** Calendar day cell radius (prototype: 12px). */
+    val calendarDayRadius = RoundedCornerShape(12.dp)
+
+    /** Attachment tile radius (prototype: 11px). */
+    val tileRadius = RoundedCornerShape(11.dp)
+
     /** Generous screen padding (prototype: 18px). */
     val screenPadding = 18.dp
 

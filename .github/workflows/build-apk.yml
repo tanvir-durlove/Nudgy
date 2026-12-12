@@ -117,7 +117,7 @@ jobs:
         timeout-minutes: 10
         run: |
           ./gradlew verifyPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
-          
+
             # No reflective Moshi adapters: a Moshi adapter found by reflection
       # breaks under R8 (ci-345 launch crash — the generated adapter was
       # stripped and Moshi fell back to ClassJsonAdapter, whose

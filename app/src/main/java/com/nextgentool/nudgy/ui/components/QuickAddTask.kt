@@ -257,7 +257,7 @@ fun QuickAddTask(
                                 label = { Text(priorityLabel(priority)) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colorResource(R.color.nudgy_teal),
-                                    selectedLabelColor = colorResource(R.color.nudgy_cream),
+                                    selectedLabelColor = Color.White,
                                     // Unselected: explicit theme-aware
                                     // colors (same M3-defaults trap as the
                                     // task-list chips — light label on a

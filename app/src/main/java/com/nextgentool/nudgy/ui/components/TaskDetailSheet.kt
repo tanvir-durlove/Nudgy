@@ -78,23 +78,36 @@ import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyBackground
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
+import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.TaskDetailState
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
 
-/** Tag / project colours — muted, one per label. Coral is a dot only, never text. */
+/**
+ * Tag / project colours — restricted to the prototype palette (D3):
+ * teal, teal-dark, sub, muted. Legacy stored hexes render as teal;
+ * user data is never rewritten.
+ */
 val TagColorPalette = listOf(
-    "#0F766E", "#2563EB", "#7C3AED", "#DB2777",
-    "#F97360", "#CA8A04", "#059669", "#475569"
+    "#0F766E", "#0B5E57", "#475569", "#94A3B8"
 )
 
-fun colorFromHex(hex: String): Color = try {
-    Color(android.graphics.Color.parseColor(hex))
-} catch (e: Exception) {
-    Color(0xFF0F766E)
-}
+fun colorFromHex(hex: String): Color =
+    if (hex.uppercase() in TagColorPalette) {
+        try {
+            Color(android.graphics.Color.parseColor(hex))
+        } catch (e: Exception) {
+            NudgyPrimary
+        }
+    } else {
+        NudgyPrimary
+    }
 
 /** A tag or project, reduced to what the selector dialog needs. */
 data class LabelItem(val id: String, val name: String, val colorHex: String)
@@ -160,6 +173,7 @@ fun TaskDetailSheet(
     var showReminderSheet by remember { mutableStateOf(false) }
 
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = NudgyCard
@@ -188,11 +202,7 @@ fun TaskDetailSheet(
                     })
                 // Coral is a dot only, never text — the high-priority
                 // dot is the one approved coral use in this sheet.
-                val dotColor = when (task.priority) {
-                    Priority.HIGH -> Color(0xFFF97360)
-                    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-                    Priority.LOW -> NudgyMuted
-                }
+                val dotColor = priorityDotColor(task.priority)
                 Row(verticalAlignment = Alignment.Top) {
                     Box(
                         modifier = Modifier
@@ -362,7 +372,7 @@ fun TaskDetailSheet(
                                 },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = colorResource(R.color.nudgy_cream),
+selectedLabelColor = Color.White,
                                     // Unselected: explicit theme-aware colors (same
                                     // M3-defaults trap as the task-list chips).
                                     containerColor = NudgyCard,
@@ -403,7 +413,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                 Box(
                                     modifier = Modifier
                                         .clip(NudgyTokens.cardRadius)
-                                        .background(colorFromHex(tag.color).copy(alpha = 0.14f))
+                                        .background(NudgyBackground)
                                         .padding(horizontal = 10.dp, vertical = 4.dp)
                                 ) {
                                     Text(
@@ -482,7 +492,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                 .height(8.dp)
                                 .testTag("subtask_progress_bar"),
                             color = colorResource(R.color.nudgy_teal),
-                            trackColor = Color(0xFFE7ECEA)
+                            trackColor = NudgyTrack
                         )
                         detail.subtasks.forEach { subtask ->
                             Row(
@@ -563,8 +573,8 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                                     enabled = newSubtaskTitle.isNotBlank(),
                                     shape = CircleShape,
                                     colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color(0xFFE6F4F1),
-                                        contentColor = Color(0xFF0B5E57)
+                                        containerColor = NudgyTealSoft,
+                                        contentColor = NudgyTealDark
                                     ),
                                     contentPadding = PaddingValues(horizontal = 16.dp),
                                     modifier = Modifier
@@ -965,7 +975,7 @@ private fun EstimateSection(
                     label = { Text(pluralStringResource(R.plurals.duration_minutes, pick.minutes, pick.minutes)) },
                     colors = FilterChipDefaults.filterChipColors(
                         selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = colorResource(R.color.nudgy_cream),
+selectedLabelColor = Color.White,
                         // Unselected: explicit theme-aware colors (same
                         // M3-defaults trap as the task-list chips).
                         containerColor = NudgyCard,
@@ -981,7 +991,7 @@ selectedLabelColor = colorResource(R.color.nudgy_cream),
                 label = { Text(stringResource(R.string.task_detail_custom)) },
                 colors = FilterChipDefaults.filterChipColors(
                     selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = colorResource(R.color.nudgy_cream),
+selectedLabelColor = Color.White,
                     // Unselected: explicit theme-aware colors (same
                     // M3-defaults trap as the task-list chips).
                     containerColor = NudgyCard,
@@ -1278,6 +1288,7 @@ fun LabelSelectorDialog(
     var editingName by remember { mutableStateOf("") }
 
     AlertDialog(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {

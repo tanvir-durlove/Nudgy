@@ -1,7 +1,11 @@
 package com.nextgentool.nudgy.ui.components
 
-import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -15,7 +19,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.nextgentool.nudgy.ui.theme.NudgyBorder
+import com.nextgentool.nudgy.ui.theme.NudgyInk
+import com.nextgentool.nudgy.ui.theme.NudgyPrimaryLight
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,8 +34,8 @@ import kotlinx.coroutines.flow.asStateFlow
  * from API 31), so every toast in the app goes through here instead:
  * white background + black text, pill shape, floating at the bottom
  * of the app (the host lives in [NudgyApp]'s content, so it reaches
- * every route). No check icon — the prototype's light-teal check
- * would be near-invisible on white.
+ * every route). Prototype treatment: ink pill, white text, light-teal
+ * check.
  *
  * `show` is a plain function: it works from any callback (onClick,
  * LaunchedEffect collectors, ViewModel-adjacent UI code) without a
@@ -77,19 +82,29 @@ fun NudgyToastHost(modifier: Modifier = Modifier) {
     val shown = message
     if (shown != null) {
         Surface(
-            color = Color.White,
+            color = NudgyInk,
             shape = RoundedCornerShape(999.dp),
             shadowElevation = 6.dp,
-            border = BorderStroke(1.dp, NudgyBorder),
             modifier = modifier.testTag("nudgy_toast")
         ) {
-            Text(
-                text = shown.text,
-                color = Color(0xFF111827),
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp)
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 18.dp, vertical = 11.dp),
+                verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Check,
+                    contentDescription = null,
+                    tint = NudgyPrimaryLight,
+                    modifier = Modifier.size(16.dp)
+                )
+                Text(
+                    text = shown.text,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
+            }
         }
     }
 }

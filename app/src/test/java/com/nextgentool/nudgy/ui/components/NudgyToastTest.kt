@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
  * Phase 3 (issue 3) — the shared in-app toast ([NudgyToastHost]).
  *
  * The host renders whatever [NudgyToast.show] posts, white bg +
- * black text, and auto-dismisses after the short/long duration.
+ * white text on ink, and auto-dismisses after the short/long duration.
  * The clock is NOT auto-advanced in these tests: the auto-dismiss
  * timer is driven by explicit [mainClock] advances, so a slow CI
  * machine cannot dismiss the toast before the assertions run.
@@ -33,7 +33,7 @@ import org.robolectric.annotation.Config
  * this because it flips a snapshot-state `mutableStateOf`, which
  * the Recomposer picks up without a clock advance.
  * The white Surface background itself cannot be asserted through
- * semantics — the black text colour is asserted here, and the
+ * semantics — the white text on ink colour is asserted here, and the
  * background is verified by device test.
  */
 @RunWith(RobolectricTestRunner::class)
@@ -69,7 +69,7 @@ class NudgyToastTest {
     }
 
     @Test
-    fun `show renders the toast with black text`() {
+    fun `show renders the toast with white text on ink`() {
         composeRule.setContent { NudgyToastHost() }
 
         postToast("Group code copied")
@@ -81,7 +81,7 @@ class NudgyToastTest {
             .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
                 it(colors)
             }
-        assertEquals(Color(0xFF111827), colors.first().layoutInput.style.color)
+        assertEquals(Color.White, colors.first().layoutInput.style.color)
     }
 
     @Test

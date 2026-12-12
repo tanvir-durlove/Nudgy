@@ -23,10 +23,32 @@ val NudgyTealContainerDark = Color(0xFF0B3B36) // Dark teal container (primaryCo
 val NudgyDim = Color(0xFF94A3B8)          // Prototype --muted: placeholders and dim text ONLY
 val NudgyCardBorder = Color(0xFFE5EAE8)   // Prototype --line (card/divider border)
 val NudgyBorder = Color(0xFFE5EAE8)       // Prototype --line (divider and outline color)
-val NudgyPeachBorder = Color(0xFFF8D8D4)
-val NudgyLavenderBorder = Color(0xFFDCDAF8)
-val NudgySageBorder = Color(0xFFD0EDDD)
-val NudgyFieldBorder = Color(0xFFAEA79C)  // Visible unfocused field border (2.38:1 on white, was near-invisible CardBorder)
+// Prototype palette tokens (single values; brand_colors.xml mirrors the
+// subset read via colorResource).
+val NudgyBackground = Color(0xFFF4F6F5)
+val NudgyInk = Color(0xFF111827)
+val NudgySub = Color(0xFF475569)
+val NudgyTealSoft = Color(0xFFE6F4F1)
+val NudgyTealDark = Color(0xFF0B5E57)
+val NudgyCream = Color(0xFFFFF1E8)
+val NudgyCreamBorder = Color(0xFFFBE3D3)
+val NudgyTrack = Color(0xFFE7ECEA)
+val NudgySwitchOff = Color(0xFFCBD5D1)
+val NudgyGrab = Color(0xFFD8DEDB)
+val NudgyDashedBorder = Color(0xFFC9D4D0)
+val NudgySlotBackground = Color(0xFFFBFCFC)
+val NudgyDoneChipBorder = Color(0xFFC8E6DF)
+val NudgyWhoOnTeal = Color(0xFFBFE8E1)
+val NudgyDeleteBorder = Color(0xFFF3C2B8)
+val NudgyCoral = Color(0xFFF97360) // dots/logo only — never a fill or text
+// D1 approved deviation: one semantic destructive/error red set. The
+// prototype has no red; delete/error affordances keep this single token.
+val NudgyError = Color(0xFFB3261E)
+val NudgyErrorContainer = Color(0xFFFDECEA)
+val NudgyPeachBorder = NudgyCreamBorder
+val NudgyLavenderBorder = NudgyDoneChipBorder
+val NudgySageBorder = NudgyDoneChipBorder
+val NudgyFieldBorder = NudgyDashedBorder // D2: prototype dashed grey, visible on white
 
 // Mascot Specific Colors (illustration — theme-independent)
 val MascotCoral = Color(0xFFCC3F27)
@@ -65,17 +87,17 @@ private val NudgyLightPalette = NudgyPalette(
     card = Color(0xFFFFFFFF),         // Crisp pure white cards
     charcoal = Color(0xFF111827),     // Prototype ink #111827 (S7-2a; was #1C1B1F)
     muted = Color(0xFF475569),        // Prototype sub #475569 (S7-2a; was #6F6A72)
-    peach = Color(0xFFFDF1F0),        // Meeting cards & tags
-    lavender = Color(0xFFF1F0FD),     // Deep work / focus time cards
-    sage = Color(0xFFEBF7F0),         // Daily progress card & complete badges
-    green = Color(0xFF2E7D32),        // Completed check icon & progress arc
+    peach = Color(0xFFFFFFFF),        // Meeting surface: white (D6; was peach)
+    lavender = Color(0xFFE6F4F1),     // Focus surface: teal-soft (D6; was lavender)
+    sage = Color(0xFFE6F4F1),         // Complete badges: teal-soft (was sage)
+    green = Color(0xFF0F766E),        // Completion is teal everywhere (was green)
     primaryDark = Color(0xFF0B5E57),  // Pressed teal (prototype teal-dark)
-    memberPillText = Color(0xFF5D4FD6), // MEMBER pill text (darkened from 0xFF6C5CE7: 5.24:1 on lavender)
-    butter = Color(0xFFFEF9E7),       // "Nudgy remembers" & AI suggestion cards
-    butterBorder = Color(0xFFF5E8B9),
-    butterText = Color(0xFF8D6200),   // Rich gold/amber for insight headlines
-    avatarGold = Color(0xFFF6DE95),   // Avatar circle background
-    chipBackground = Color(0xFFF3EFE6), // Unselected chip fill
+    memberPillText = Color(0xFF0B5E57), // MEMBER pill text: teal-dark on teal-soft
+    butter = Color(0xFFFFFFFF),       // Insight surface: white (was butter)
+    butterBorder = Color(0xFFE5EAE8),
+    butterText = Color(0xFF0B5E57),   // Insight headline: teal-dark (was gold)
+    avatarGold = Color(0xFFFFF1E8),   // Avatar circle background: cream
+    chipBackground = Color(0xFFE7ECEA), // D9 interim: seg/track grey (was warm chip-bg)
     accent = Color(0xFF0F766E)        // Small-text accent links (prototype teal)
 )
 
@@ -139,13 +161,12 @@ val NudgyAccent: Color @Composable get() = LocalNudgyPalette.current.accent
 
 // Groups UI tokens (Figma redesign; Groups screens only for now).
 // Static light pairs on purpose: see the NudgyAvatarPalettes note above.
+// Two prototype colourways only, alternating by hash.
 val NudgyAvatarPalettes: List<Pair<Color, Color>> = listOf(
-    Color(0xFFE6F4F1) to Color(0xFF0B5E57),
-    Color(0xFFF1F0FD) to Color(0xFF5D4FD6),
-    NudgySageBorder to Color(0xFF2E7D32),
-    Color(0xFFF5E8B9) to Color(0xFF8D6200)
+    NudgyTealSoft to NudgyTealDark,
+    NudgyCream to NudgyInk
 )
 
-// M3 shape tokens for this app (defined in Theme.kt as NudgyShapes):
-//   small 8dp, medium 14dp, large 16dp, extraLarge 28dp.
-// Sheet tops use extraLarge, cards use large, pills use CircleShape.
+// M3 shape tokens (Theme.kt NudgyShapes): extraSmall 16dp fields,
+// small/medium 14dp, large 22dp cards, extraLarge 28dp sheet tops.
+// Pills use CircleShape.

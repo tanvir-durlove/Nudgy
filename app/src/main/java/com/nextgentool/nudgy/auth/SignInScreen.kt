@@ -66,6 +66,10 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyDeleteBorder
+import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.theme.NudgyErrorContainer
+import com.nextgentool.nudgy.ui.theme.NudgyInk
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -149,9 +153,9 @@ fun SignInScreen(
                 // ---------- ERROR BANNER (above the buttons) ----------
                 if (!errorMessage.isNullOrBlank()) {
                     Surface(
-                        color = Color(0xFFFFEBEE),
+                        color = NudgyErrorContainer,
                         shape = RoundedCornerShape(12.dp),
-                        border = BorderStroke(1.dp, Color(0xFFFFCDD2)),
+                        border = BorderStroke(1.dp, NudgyDeleteBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 16.dp)
@@ -163,14 +167,14 @@ fun SignInScreen(
                             Icon(
                                 imageVector = Icons.Default.Info,
                                 contentDescription = "Error",
-                                tint = Color(0xFFD32F2F),
+                                tint = NudgyError,
                                 modifier = Modifier.size(20.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = errorMessage,
                                 style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
-                                color = Color(0xFFC62828),
+                                color = NudgyError,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -332,7 +336,7 @@ fun SignInScreen(
                 Snackbar(
                     snackbarData = data,
                     containerColor = Color.White,
-                    contentColor = Color(0xFF111827)
+                    contentColor = NudgyInk
                 )
             }
         )

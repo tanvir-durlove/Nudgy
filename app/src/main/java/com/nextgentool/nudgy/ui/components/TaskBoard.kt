@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.components
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -62,9 +63,11 @@ import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import kotlinx.coroutines.delay
 import java.text.SimpleDateFormat
@@ -520,7 +523,8 @@ fun TaskBoard(
                     .testTag("board_drag_preview"),
                 shape = NudgyTokens.cardRadius,
                 color = MaterialTheme.colorScheme.surface,
-                shadowElevation = NudgyTokens.cardElevation
+                shadowElevation = NudgyTokens.cardElevation,
+                border = BorderStroke(1.dp, NudgyCardBorder)
             ) {
                 Text(
                     text = draggedTask.title,
@@ -569,11 +573,12 @@ private fun BoardColumn(
             .testTag("board_column_${status.name}"),
         shape = NudgyTokens.cardRadius,
         color = if (hovered) {
-            colorResource(R.color.nudgy_teal).copy(alpha = 0.10f)
+            NudgyTealSoft
         } else {
             MaterialTheme.colorScheme.surface
         },
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(
             modifier = Modifier
@@ -784,7 +789,8 @@ private fun BoardTaskCard(
             .testTag("board_card_${task.id}"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -815,7 +821,7 @@ private fun BoardTaskCard(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
-                        .background(boardPriorityDotColor(task.priority))
+                        .background(priorityDotColor(task.priority))
                 )
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -854,7 +860,7 @@ private fun BoardTaskCard(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(
-                                    colorResource(R.color.nudgy_teal).copy(alpha = 0.12f)
+                                    NudgyTealSoft
                                 )
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
@@ -914,12 +920,6 @@ private fun BoardInsertionIndicator() {
     )
 }
 
-@Composable
-private fun boardPriorityDotColor(priority: Priority) = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
-}
 
 @Composable
 private fun boardDueLabel(task: TaskEntity): String {

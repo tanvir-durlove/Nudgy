@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +40,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -62,8 +64,10 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 
 /**
@@ -102,7 +106,8 @@ private fun SettingsRowCard(
             .testTag("settings_row_$slug"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -233,7 +238,8 @@ fun SettingsSignInRow(
             .testTag("settings_row_sign_in"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Button(
             onClick = onSignInClick,
@@ -344,7 +350,8 @@ fun SettingsNotificationsRow(
             .testTag("settings_row_notifications"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             NotificationToggleRow(
@@ -402,6 +409,13 @@ private fun NotificationToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            colors = SwitchDefaults.colors(
+                checkedThumbColor = Color.White,
+                checkedTrackColor = NudgyPrimary,
+                uncheckedThumbColor = Color.White,
+                uncheckedTrackColor = NudgySwitchOff,
+                uncheckedBorderColor = NudgySwitchOff
+            ),
             modifier = Modifier.testTag(testTag)
         )
     }
@@ -430,7 +444,8 @@ fun SettingsGeminiKeyRow(
             .testTag("settings_row_gemini_key"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Text(
@@ -537,7 +552,8 @@ fun SettingsAppLockRow(
             .testTag("settings_row_app_lock"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -557,6 +573,13 @@ fun SettingsAppLockRow(
             Switch(
                 checked = appLockEnabled,
                 onCheckedChange = onAppLockChange,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = Color.White,
+                    checkedTrackColor = NudgyPrimary,
+                    uncheckedThumbColor = Color.White,
+                    uncheckedTrackColor = NudgySwitchOff,
+                    uncheckedBorderColor = NudgySwitchOff
+                ),
                 modifier = Modifier.testTag("settings_app_lock_switch")
             )
         }
@@ -586,7 +609,8 @@ fun SettingsDataRow(
             .testTag("settings_row_data"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             Row(

@@ -207,7 +207,7 @@ class TodayWidgetAgendaTest {
     fun `priority dot colors match the prototype mapping`() {
         assertEquals(Color(0xFFF97360), widgetPriorityDotColor(Priority.HIGH))
         assertEquals(Color(0xFF0F766E), widgetPriorityDotColor(Priority.MEDIUM))
-        assertEquals(Color(0xFF757575), widgetPriorityDotColor(Priority.LOW))
+        assertEquals(Color(0xFF94A3B8), widgetPriorityDotColor(Priority.LOW))
     }
 
     @Test

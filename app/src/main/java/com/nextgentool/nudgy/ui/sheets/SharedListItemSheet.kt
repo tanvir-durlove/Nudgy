@@ -107,6 +107,7 @@ fun SharedListItemSheet(
     val itemActivity = activity.filter { it.itemId == item.id }
 
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = NudgyCard,
@@ -360,6 +361,7 @@ fun SharedListItemSheet(
     // (Q1=(a)); the repo enforces it.
     if (showAssignPicker) {
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { showAssignPicker = false },
             title = { Text(stringResource(R.string.shared_list_assign_item)) },
             text = {

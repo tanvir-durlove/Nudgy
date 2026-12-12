@@ -83,16 +83,20 @@ import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.QuickAddTask
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
 import com.nextgentool.nudgy.ui.components.streakDaysLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
 import com.nextgentool.nudgy.ui.theme.NudgyIsDarkTheme
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgyDashedBorder
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
@@ -1356,7 +1360,8 @@ fun WeeklyReviewCard(
             .testTag("weekly_review_card"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
@@ -1549,7 +1554,7 @@ private fun WeeklyReviewSection(
                             modifier = Modifier
                                 .clip(CircleShape)
                                 .background(
-                                    colorResource(R.color.nudgy_teal).copy(alpha = 0.12f)
+                                    NudgyTealSoft
                                 )
                                 .padding(horizontal = 8.dp, vertical = 2.dp)
                         ) {
@@ -1652,7 +1657,8 @@ private fun TodayTaskRow(
             modifier = Modifier.fillMaxWidth(),
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation
+            shadowElevation = NudgyTokens.cardElevation,
+            border = BorderStroke(1.dp, NudgyCardBorder)
         ) {
             TaskRowMain(
                 item = item,
@@ -1705,7 +1711,7 @@ private fun TaskRowMain(
                 modifier = Modifier
                     .size(8.dp)
                     .clip(CircleShape)
-                    .background(todayPriorityDotColor(task.priority))
+                    .background(priorityDotColor(task.priority))
             )
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -1750,7 +1756,7 @@ private fun TaskRowMain(
                     modifier = Modifier
                         .clip(CircleShape)
                         .background(
-                            colorResource(R.color.nudgy_teal).copy(alpha = 0.12f)
+                            NudgyTealSoft
                         )
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
@@ -1793,7 +1799,7 @@ private fun TimelineEventRow(event: CalendarEventEntity) {
                 .fillMaxWidth()
                 .background(Color.White, RoundedCornerShape(14.dp))
                 .dashedBorder(
-                    color = Color(0xFFC9D4D0),
+                    color = NudgyDashedBorder,
                     cornerRadius = 14.dp
                 )
                 .padding(horizontal = 12.dp, vertical = 10.dp)
@@ -1863,12 +1869,6 @@ private fun NowLineRow(atMillis: Long) {
     }
 }
 
-@Composable
-private fun todayPriorityDotColor(priority: Priority) = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
-}
 
 /** My Day: the planned start time, else the due time, else the "Today" label. */
 private fun myDayTimeLabel(item: TaskListItem, todayLabel: String): String {

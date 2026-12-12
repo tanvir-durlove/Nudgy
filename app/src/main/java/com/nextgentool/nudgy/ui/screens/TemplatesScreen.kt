@@ -72,6 +72,7 @@ import com.nextgentool.nudgy.domain.model.BuiltInTemplates
 import com.nextgentool.nudgy.domain.model.TaskTemplate
 import com.nextgentool.nudgy.domain.model.TemplateDraft
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.formatMinutesCompactLocalized
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
@@ -79,6 +80,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyInk
+import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
 import kotlinx.coroutines.launch
 import java.time.Instant
@@ -147,7 +150,7 @@ fun TemplatesScreen(
                 Snackbar(
                     snackbarData = data,
                     containerColor = Color.White,
-                    contentColor = Color(0xFF111827)
+                    contentColor = NudgyInk
                 )
             }
         }
@@ -378,6 +381,7 @@ private fun TemplateUseSheet(
     val displayName = builtInDisplayName(template) ?: template.name
 
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         modifier = Modifier.testTag("template_use_sheet")
@@ -425,7 +429,7 @@ private fun TemplateUseSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(999.dp))
-                    .background(Color(0xFFE7ECEA))
+                    .background(NudgyTrack)
                     .padding(4.dp)
             ) {
                 UseDay.entries.forEach { day ->
@@ -542,12 +546,6 @@ private fun builtInDisplayName(template: TaskTemplate): String? = when (template
  * teal, low muted — the same mapping as Plan fix 13 (high coral is
  * allowed by the design law: priority dots only).
  */
-@Composable
-private fun templatePriorityDotColor(priority: Priority) = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
-}
 
 @Composable
 private fun TemplateCard(
@@ -560,6 +558,7 @@ private fun TemplateCard(
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("template_card_${template.id}")
@@ -651,7 +650,7 @@ private fun TemplateCard(
                         modifier = Modifier
                             .size(9.dp)
                             .clip(CircleShape)
-                            .background(templatePriorityDotColor(draft.priority))
+                            .background(priorityDotColor(draft.priority))
                             .testTag("template_priority_dot")
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -868,6 +867,7 @@ private fun TemplateEditorDialog(
     // template". The form and the validation are shared with the card.
     val state = rememberTemplateEditorState(template)
     AlertDialog(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.templates_edit)) },
         text = {

@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -84,6 +85,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
@@ -115,6 +117,12 @@ import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgyDeleteBorder
+import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.theme.NudgyErrorContainer
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
+import com.nextgentool.nudgy.ui.theme.NudgySlotBackground
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -643,8 +651,8 @@ fun CalendarScreen(
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = MaterialTheme.shapes.large,
-                color = Color(0xFFFDECEA),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE57373))
+                color = NudgyErrorContainer,
+                border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDeleteBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
@@ -689,7 +697,7 @@ fun CalendarScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.inverseSurface)
+                        .background(MaterialTheme.colorScheme.primary)
                         .clickable { showAddEventDialog = true }
                         .testTag("calendar_add_event_button"),
                     contentAlignment = Alignment.Center
@@ -697,7 +705,7 @@ fun CalendarScreen(
                     Icon(
                         imageVector = Icons.Default.Add,
                         contentDescription = stringResource(R.string.calendar_add_event),
-                        tint = MaterialTheme.colorScheme.inverseOnSurface,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -814,7 +822,7 @@ fun CalendarScreen(
                             modifier = Modifier
                                 .weight(1f)
                                 .clip(MaterialTheme.shapes.large)
-                                .background(if (isSelected) MaterialTheme.colorScheme.inverseSurface else Color.Transparent)
+                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
                                 .clickable {
                                     selectedDayIndex = index
                                     // Sprint 2-4 — a manual day move drops
@@ -832,7 +840,7 @@ fun CalendarScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 12.sp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface.copy(alpha = 0.8f) else NudgyMuted
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyMuted
                                 )
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -842,7 +850,7 @@ fun CalendarScreen(
                                 softWrap = false,
                                 style = MaterialTheme.typography.titleLarge.copy(
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal
                                 )
                             )
                         }
@@ -1105,7 +1113,7 @@ fun CalendarScreen(
                             shape = RoundedCornerShape(14.dp),
                             border = androidx.compose.foundation.BorderStroke(1.5.dp, NudgyCardBorder),
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFFFBFCFC),
+                                containerColor = NudgySlotBackground,
                                 contentColor = NudgyMuted
                             ),
                             contentPadding = PaddingValues(12.dp),
@@ -1139,7 +1147,7 @@ fun CalendarScreen(
                     Text(
                         text = stringResource(R.string.calendar_suggested_focus),
                         style = MaterialTheme.typography.labelSmall,
-                        color = Color(0xFF2E7D32)
+                        color = NudgyPrimary
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
@@ -1171,7 +1179,9 @@ fun CalendarScreen(
                     enabled = !hasBlockedSuggestedTime && !isBlockingTime,
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = if (hasBlockedSuggestedTime) Color(0xFFE0E0E0) else NudgyPrimary
+                        containerColor = NudgyPrimary,
+                        disabledContainerColor = NudgyTealSoft,
+                        disabledContentColor = NudgyTealDark
                     ),
                     modifier = Modifier.height(48.dp)
                 ) {
@@ -1179,7 +1189,7 @@ fun CalendarScreen(
                         text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_blocked) else stringResource(R.string.calendar_block_time),
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontWeight = FontWeight.Bold,
-                            color = if (hasBlockedSuggestedTime) NudgyMuted else Color.White
+                            color = if (hasBlockedSuggestedTime) NudgyTealDark else Color.White
                         )
                     )
                 }
@@ -1249,7 +1259,8 @@ fun CalendarScreen(
                 .testTag("calendar_drag_preview"),
             shape = MaterialTheme.shapes.large,
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = 6.dp
+            shadowElevation = 6.dp,
+            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
         ) {
             Text(
                 text = draggedTask.title,
@@ -1279,6 +1290,7 @@ fun CalendarScreen(
             val isSeries = pending.googleCalendarEventId != null &&
                 events.count { it.googleCalendarEventId == pending.googleCalendarEventId } > 1
             AlertDialog(
+                tonalElevation = 0.dp,
                 onDismissRequest = { eventPendingDelete = null },
                 title = { Text(stringResource(R.string.calendar_delete_event_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                 text = {
@@ -1296,7 +1308,7 @@ fun CalendarScreen(
                         onDeleteEvent(pending.id)
                         eventPendingDelete = null
                     }) {
-                        Text(stringResource(R.string.common_delete), color = Color(0xFFE85542), fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.common_delete), color = NudgyError, fontWeight = FontWeight.Bold)
                     }
                 },
                 dismissButton = {
@@ -1375,6 +1387,7 @@ fun CalendarScreen(
         val scheduleSummary = "${formatTimeRange(selectedHour, selectedMinute, endHour, endMinute)} (${pluralStringResource(R.plurals.duration_minutes, selectedDurationMinutes, selectedDurationMinutes)})"
 
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { showAddEventDialog = false; eventPendingEdit = null; eventPendingInsert = null },
             title = { Text(stringResource(if (editingEvent != null) R.string.calendar_edit_event else R.string.calendar_schedule_event), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
             text = {
@@ -1514,7 +1527,7 @@ fun CalendarScreen(
                     Surface(
                         modifier = Modifier.fillMaxWidth(),
                         shape = MaterialTheme.shapes.small,
-                        color = NudgyPrimary.copy(alpha = 0.08f)
+                        color = NudgyTealSoft
                     ) {
                         Row(
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1542,7 +1555,7 @@ fun CalendarScreen(
                                 modifier = Modifier
                                     .weight(1f)
                                     .clip(CircleShape)
-                                    .background(if (isSelected) MaterialTheme.colorScheme.inverseSurface else NudgyChipBackground)
+                                    .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
                                     .clickable { eventType = typeKey }
                                     .height(48.dp)
                                     .padding(vertical = 8.dp),
@@ -1550,7 +1563,7 @@ fun CalendarScreen(
                             ) {
                                 Text(
                                     text = typeLabel,
-                                    color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
+                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                                     fontSize = 12.sp
                                 )
@@ -1624,6 +1637,7 @@ fun CalendarScreen(
                 is24Hour = false
             )
             AlertDialog(
+                tonalElevation = 0.dp,
                 onDismissRequest = { showTimePicker = false },
                 title = { Text(stringResource(R.string.calendar_pick_start_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                 text = { TimePicker(state = timePickerState) },
@@ -1743,7 +1757,8 @@ private fun MonthGridCard(
             .testTag("calendar_month_grid"),
         shape = NudgyTokens.cardRadius,
         color = NudgyCard,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
             Row(modifier = Modifier.fillMaxWidth()) {
@@ -1805,7 +1820,7 @@ private fun MonthGridCard(
                                         FontWeight.Normal
                                     },
                                     color = when {
-                                        isSelected -> colorResource(R.color.nudgy_cream)
+                                        isSelected -> Color.White
                                         !cell.isInMonth -> NudgyDim
                                         else -> NudgyCharcoal
                                     }
@@ -1820,7 +1835,7 @@ private fun MonthGridCard(
                                             .clip(CircleShape)
                                             .background(
                                                 color = if (isSelected) {
-                                                    colorResource(R.color.nudgy_cream)
+                                                    Color.White
                                                 } else {
                                                     colorResource(R.color.nudgy_teal)
                                                 }
@@ -1851,12 +1866,6 @@ private fun MonthGridCard(
  * LOW muted). A private copy here: the mapping is a @Composable
  * (colorResource), and TasksScreen's copy is private to that file.
  */
-@Composable
-private fun calendarPriorityDotColor(priority: Priority) = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
-}
 
 /**
  * Design fix 5 — one day-task row in the prototype's .task shape
@@ -1900,7 +1909,7 @@ private fun CalendarDayTaskRow(
                 modifier = Modifier
                     .size(9.dp)
                     .clip(CircleShape)
-                    .background(calendarPriorityDotColor(task.priority))
+                    .background(priorityDotColor(task.priority))
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

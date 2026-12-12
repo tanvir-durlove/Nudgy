@@ -46,6 +46,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyError
 
 /**
  * Sprint 6-1 — the Settings dialogs (spec §4–§5, v1 texts verbatim).
@@ -82,6 +83,7 @@ fun MemoriesDialog(
 ) {
     var newMemoryInput by remember { mutableStateOf("") }
     AlertDialog(
+        tonalElevation = 0.dp,
         modifier = Modifier.testTag("settings_memories_dialog"),
         onDismissRequest = onDismiss,
         title = {
@@ -147,7 +149,7 @@ fun MemoriesDialog(
                                     .fillMaxWidth()
                                     .testTag("settings_memory_item"),
                                 shape = RoundedCornerShape(12.dp),
-                                color = NudgyPeach.copy(alpha = 0.5f),
+                                color = Color.White,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, NudgyBorder)
                             ) {
                                 Row(
@@ -168,7 +170,7 @@ fun MemoriesDialog(
                                         Icon(
                                             imageVector = Icons.Default.Delete,
                                             contentDescription = stringResource(R.string.settings_delete_memory),
-                                            tint = Color(0xFFD32F2F),
+                                            tint = NudgyError,
                                             modifier = Modifier.size(16.dp)
                                         )
                                     }
@@ -208,6 +210,7 @@ fun ProfileEditDialog(
 ) {
     var input by remember { mutableStateOf(initialName) }
     AlertDialog(
+        tonalElevation = 0.dp,
         modifier = Modifier.testTag("settings_profile_edit_dialog"),
         onDismissRequest = { if (!isSaving) onDismiss() },
         title = {
@@ -260,6 +263,7 @@ fun DeleteAccountDialog(
     onDismiss: () -> Unit
 ) {
     AlertDialog(
+        tonalElevation = 0.dp,
         modifier = Modifier.testTag("settings_delete_dialog"),
         onDismissRequest = { if (!isDeleting) onDismiss() },
         title = { Text(stringResource(R.string.settings_delete_title)) },
@@ -270,7 +274,7 @@ fun DeleteAccountDialog(
             Button(
                 onClick = onConfirm,
                 enabled = !isDeleting,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFD32F2F))
+                colors = ButtonDefaults.buttonColors(containerColor = NudgyError)
             ) {
                 Text(
                     if (isDeleting) stringResource(R.string.settings_delete_deleting)
@@ -309,6 +313,7 @@ fun LanguageDialog(
         SettingsPreferences.LANGUAGE_BENGALI to stringResource(R.string.settings_language_bengali)
     )
     AlertDialog(
+        tonalElevation = 0.dp,
         modifier = Modifier.testTag("settings_language_dialog"),
         onDismissRequest = onDismiss,
         title = {

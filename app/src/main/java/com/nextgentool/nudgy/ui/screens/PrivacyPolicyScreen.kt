@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -28,6 +29,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -138,6 +140,7 @@ fun PrivacyPolicyScreen(
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = NudgyTokens.cardElevation,
+            border = BorderStroke(1.dp, NudgyCardBorder)
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
                 PRIVACY_POLICY_INTRO.forEachIndexed { index, paragraph ->
@@ -160,6 +163,7 @@ fun PrivacyPolicyScreen(
                 shape = NudgyTokens.cardRadius,
                 color = MaterialTheme.colorScheme.surface,
                 shadowElevation = NudgyTokens.cardElevation,
+                border = BorderStroke(1.dp, NudgyCardBorder)
             ) {
                 Column(modifier = Modifier.padding(18.dp)) {
                     Text(
@@ -189,6 +193,7 @@ fun PrivacyPolicyScreen(
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = NudgyTokens.cardElevation,
+            border = BorderStroke(1.dp, NudgyCardBorder)
         ) {
             Row(
                 modifier = Modifier
