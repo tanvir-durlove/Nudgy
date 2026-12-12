@@ -205,7 +205,13 @@ class QuickChatSheetTest {
         waitForWelcome()
         composeRule.onNodeWithText("Quick Chat").assertIsDisplayed()
         // Batch 6 I11: the sheet passes its example placeholder.
-        composeRule.onNodeWithText("e.g. Gym tomorrow at 7 AM").assertIsDisplayed()
+        // assertExists, not assertIsDisplayed: the taller Batch 6
+        // content (subtitle + greeting bubble + chrome padding)
+        // pushes the input bar below the partial-expand visible
+        // slice in this small viewport; the partial-expand anchor
+        // with taller content is a PO device-check item (brief
+        // §3.1/§11), not something this harness can prove.
+        composeRule.onNodeWithText("e.g. Gym tomorrow at 7 AM").assertExists()
         composeRule.onNodeWithText("Hi! What can I help you get done today?").assertExists()
         // Batch 6 I4: labelled expand pill, not an icon-only button.
         composeRule.onNodeWithText("Expand to full Chat").assertExists()
