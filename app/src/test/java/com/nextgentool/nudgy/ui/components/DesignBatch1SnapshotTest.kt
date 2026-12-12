@@ -2,10 +2,8 @@ package com.nextgentool.nudgy.ui.components
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import app.cash.paparazzi.DeviceConfig
@@ -20,6 +18,8 @@ import org.junit.Test
  * (surfaceContainerHigh set in the scheme — previously M3 baseline
  * lavender-grey), and the priority selector's selected chip must be
  * teal for every priority (previously coral/amber/green full-fills).
+ * Batch 4: the dialog golden now renders the shared NudgyDialog
+ * shell (r24, pad22, ghost+red flex pair) instead of raw AlertDialog.
  */
 class DesignBatch1SnapshotTest {
 
@@ -33,16 +33,25 @@ class DesignBatch1SnapshotTest {
     fun dialogContainer_white() {
         paparazzi.snapshot {
             NudgyTheme {
-                AlertDialog(
-                    tonalElevation = 0.dp,
+                NudgyDialog(
                     onDismissRequest = {},
-                    title = { Text("Delete task?") },
-                    text = { Text("This cannot be undone.") },
-                    confirmButton = {
-                        TextButton(onClick = {}) { Text("Delete") }
-                    },
+                    title = "Delete task?",
+                    text = "This cannot be undone.",
                     dismissButton = {
-                        TextButton(onClick = {}) { Text("Cancel") }
+                        NudgyPillButton(
+                            text = "Cancel",
+                            onClick = {},
+                            variant = NudgyPillButtonVariant.Ghost,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        NudgyPillButton(
+                            text = "Delete",
+                            onClick = {},
+                            variant = NudgyPillButtonVariant.Destructive,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 )
             }

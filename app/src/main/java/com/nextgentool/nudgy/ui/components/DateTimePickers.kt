@@ -1,18 +1,24 @@
 package com.nextgentool.nudgy.ui.components
 
-import androidx.compose.material3.AlertDialog
+import android.text.format.DateFormat
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDefaults
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.theme.NudgyCard
 import java.util.Calendar
 
 /**
@@ -23,6 +29,16 @@ import java.util.Calendar
  * A picked date defaults to 09:00 local unless a time is picked too.
  * [combineDateAndTime] merges a DatePicker millis value (UTC midnight)
  * with an hour/minute into device-local epoch millis.
+ *
+ * Design Fix Batch 4 (D9): every entry point routes through this pair
+ * (the Create/Edit/GroupSchedule inline copies are deleted). Chrome is
+ * harmonised as far as M3 allows — the date picker keeps the M3
+ * [DatePickerDialog] with the dialog-shell radius/container and the
+ * ghost/teal pill pair (its separate confirm/dismiss slots cannot
+ * flex equally like [NudgyDialog]; that is an M3 limit), the time
+ * picker sits inside [NudgyDialog] with the pick-time title. The
+ * 12/24-hour format follows the locale everywhere. Picker internals
+ * (day cells, dial) are M3-library geometry, coloured via scheme.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -34,16 +50,24 @@ fun NudgyDatePickerDialog(
     val state = rememberDatePickerState(initialSelectedDateMillis = initialDateMillis)
     DatePickerDialog(
         onDismissRequest = onDismiss,
+        shape = RoundedCornerShape(NudgyDialogRadius),
+        tonalElevation = 0.dp,
+        colors = DatePickerDefaults.colors(containerColor = NudgyCard),
         confirmButton = {
-            TextButton(
+            NudgyPillButton(
+                text = stringResource(R.string.common_ok),
                 enabled = state.selectedDateMillis != null,
                 onClick = {
                     state.selectedDateMillis?.let { onDateSelected(it) }
                 }
-            ) { Text(stringResource(R.string.common_ok)) }
+            )
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
+            NudgyPillButton(
+                text = stringResource(R.string.common_cancel),
+                variant = NudgyPillButtonVariant.Ghost,
+                onClick = onDismiss
+            )
         }
     ) {
         DatePicker(state = state)
@@ -58,18 +82,37 @@ fun NudgyTimePickerDialog(
     onTimeSelected: (hour: Int, minute: Int) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val state = rememberTimePickerState(initialHour = initialHour, initialMinute = initialMinute)
-    AlertDialog(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            TextButton(onClick = { onTimeSelected(state.hour, state.minute) }) { Text(stringResource(R.string.common_ok)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
-        },
-        text = { TimePicker(state = state) }
+    val state = rememberTimePickerState(
+        initialHour = initialHour,
+        initialMinute = initialMinute,
+        is24Hour = DateFormat.is24HourFormat(LocalContext.current)
     )
+    NudgyDialog(
+        onDismissRequest = onDismiss,
+        title = stringResource(R.string.common_pick_time),
+        dismissButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.common_cancel),
+                variant = NudgyPillButtonVariant.Ghost,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = onDismiss
+            )
+        },
+        confirmButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.common_ok),
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onTimeSelected(state.hour, state.minute) }
+            )
+        }
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center
+        ) {
+            TimePicker(state = state)
+        }
+    }
 }
 
 /** DatePicker millis (UTC midnight) + a local hour/minute → epoch millis. */

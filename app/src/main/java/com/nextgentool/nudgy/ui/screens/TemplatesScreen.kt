@@ -15,19 +15,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
@@ -37,7 +37,6 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,6 +65,10 @@ import com.nextgentool.nudgy.domain.model.BuiltInTemplates
 import com.nextgentool.nudgy.domain.model.TaskTemplate
 import com.nextgentool.nudgy.domain.model.TemplateDraft
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
+import com.nextgentool.nudgy.ui.components.NudgyDialog
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
+import com.nextgentool.nudgy.ui.components.NudgySheet
 import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.formatMinutesCompactLocalized
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
@@ -377,18 +380,14 @@ private fun TemplateUseSheet(
     var showDatePicker by remember { mutableStateOf(false) }
     val displayName = builtInDisplayName(template) ?: template.name
 
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
+    // Design Fix Batch 4: shared sheet chrome + padding only —
+    // the content below is unchanged (Templates content = later
+    // batch). The wrapper owns 20 horizontal / 22+nav bottom.
+    NudgySheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         modifier = Modifier.testTag("template_use_sheet")
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
-        ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.fillMaxWidth()
@@ -864,25 +863,41 @@ private fun TemplateEditorDialog(
     // template is never null here and the title is always "Edit
     // template". The form and the validation are shared with the card.
     val state = rememberTemplateEditorState(template)
-    AlertDialog(
-        tonalElevation = 0.dp,
+    // Design Fix Batch 4: shared dialog shell only — the form is
+    // unchanged. The shell caps at 88% without scrolling (the old
+    // AlertDialog text area scrolled), so the form scrolls in the
+    // leftover height and Save/Cancel stay reachable.
+    NudgyDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.templates_edit)) },
-        text = {
+        title = stringResource(R.string.templates_edit),
+        dismissButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.common_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                variant = NudgyPillButtonVariant.Ghost
+            )
+        },
+        confirmButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.common_save),
+                onClick = { onSave(state.name.trim(), state.toDrafts()) },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = state.isValid
+            )
+        }
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+        ) {
             TemplateEditorForm(
                 state = state,
                 usePlaceholders = false,
                 tagPrefix = "edit"
             )
-        },
-        confirmButton = {
-            Button(
-                enabled = state.isValid,
-                onClick = { onSave(state.name.trim(), state.toDrafts()) }
-            ) { Text(stringResource(R.string.common_save)) }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_cancel)) }
         }
-    )
+    }
 }

@@ -14,31 +14,25 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -68,6 +62,7 @@ import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
+import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
@@ -117,7 +112,6 @@ data class LabelItem(val id: String, val name: String, val colorHex: String)
  * as plain text, no editing, no delete — the admin-only rule (Sprint 5
  * Q3): only the creator can edit a group task.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskDetailSheet(
     detail: TaskDetailState,
@@ -165,19 +159,20 @@ fun TaskDetailSheet(
     var editingTitle by remember(task.id) { mutableStateOf(false) }
     var showReminderSheet by remember { mutableStateOf(false) }
 
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
+    // Batch 4 — shared sheet chrome; the LazyColumn manages its own
+    // insets (20 horizontal, 22 + nav-bar bottom) and the section
+    // rhythm (header->kv 10, sections 18 top / 10 title->content,
+    // actions margin-top 20) via per-item top padding below.
+    NudgySheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = NudgyCard
+        applyContentPadding = false
     ) {
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp)
+                .navigationBarsPadding()
                 .testTag("task_detail_sheet_list"),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 22.dp)
         ) {
             // Phase 3 (issue 2, TD-1/2/3) — the header IS the task:
             // priority dot + title (19sp/700, tap to edit) + meta line
@@ -266,6 +261,7 @@ fun TaskDetailSheet(
             if (isGroup) {
                 item {
                     Text(
+                        modifier = Modifier.padding(top = 10.dp),
                         text = stringResource(R.string.task_detail_group_readonly),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted
@@ -278,7 +274,7 @@ fun TaskDetailSheet(
             // sections (Priority / Project / Tags / Actual time) sit
             // below it, then Subtasks.
             item {
-                Column {
+                Column(modifier = Modifier.padding(top = 10.dp)) {
                     // Due as a kv row (TD-9): tap opens the date picker;
                     // Change time / Clear sit inside the row, next to the
                     // value — no separate button row.
@@ -296,7 +292,8 @@ fun TaskDetailSheet(
                         if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE && !isGroup) {
                             TextButton(
                                 onClick = { showTimePicker = true },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.task_detail_change_time),
@@ -310,7 +307,8 @@ fun TaskDetailSheet(
                                         task.copy(dueDateEpochMillis = TaskRepository.NO_DUE_DATE)
                                     )
                                 },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp)
+                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
+                                modifier = Modifier.height(36.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.common_clear),
@@ -353,26 +351,18 @@ fun TaskDetailSheet(
 
             // Priority.
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 18.dp)
+                ) {
                     SectionTitle(stringResource(R.string.task_detail_priority))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Priority.entries.forEach { priority ->
-                            val selected = task.priority == priority
-                            FilterChip(
-                                shape = CircleShape,
-                                selected = selected,
-                                onClick = { if (!isGroup) onUpdateTask(task.copy(priority = priority)) },
-                                label = {
-                                    Text(priorityLabel(priority))
-                                },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = Color.White,
-                                    // Unselected: explicit theme-aware colors (same
-                                    // M3-defaults trap as the task-list chips).
-                                    containerColor = NudgyCard,
-                                    labelColor = NudgyCharcoal
-                                )
+                            NudgyChip(
+                                label = priorityLabel(priority),
+                                selected = task.priority == priority,
+                                onClick = { onUpdateTask(task.copy(priority = priority)) },
+                                enabled = !isGroup
                             )
                         }
                     }
@@ -381,20 +371,27 @@ selectedLabelColor = Color.White,
 
             // Project.
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 18.dp)
+                ) {
                     SectionTitle(stringResource(R.string.task_detail_project))
                     val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
                         ?: stringResource(R.string.task_detail_no_project)
                     TextButton(
                         onClick = { showProjectDialog = true },
-                        enabled = !isGroup
+                        enabled = !isGroup,
+                        modifier = Modifier.height(36.dp)
                     ) { Text(projectName, color = NudgyAccent) }
                 }
             }
 
             // Tags.
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 18.dp)
+                ) {
                     SectionTitle(stringResource(R.string.task_detail_tags))
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         if (detail.tags.isEmpty()) {
@@ -405,15 +402,19 @@ selectedLabelColor = Color.White,
                             )
                         } else {
                             detail.tags.forEach { tag ->
+                                // Tag chip: pill, padding 2x8, 11.5sp.
+                                // Palette stays restricted (Batch 1 D3);
+                                // legacy stored colours still render via
+                                // colorFromHex in the selector, untouched.
                                 Box(
                                     modifier = Modifier
-                                        .clip(NudgyTokens.cardRadius)
+                                        .clip(CircleShape)
                                         .background(NudgyBackground)
-                                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = tag.name,
-                                        style = MaterialTheme.typography.bodySmall,
+                                        fontSize = 11.5.sp,
                                         color = NudgyCharcoal
                                     )
                                 }
@@ -421,7 +422,8 @@ selectedLabelColor = Color.White,
                         }
                         TextButton(
                             onClick = { showTagDialog = true },
-                            enabled = !isGroup
+                            enabled = !isGroup,
+                            modifier = Modifier.height(36.dp)
                         ) { Text(stringResource(R.string.task_detail_edit_tags), color = NudgyAccent) }
                     }
                 }
@@ -433,17 +435,19 @@ selectedLabelColor = Color.White,
             // read-only.
             if (!isGroup && !isSubtask) {
                 item {
-                    ActualTimeSection(
-                        task = task,
-                        onUpdateTask = onUpdateTask
-                    )
+                    Box(modifier = Modifier.padding(top = 18.dp)) {
+                        ActualTimeSection(
+                            task = task,
+                            onUpdateTask = onUpdateTask
+                        )
+                    }
                 }
             }
 
             // Subtasks (one level only — a subtask has no subtask section).
             if (!isSubtask) {
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Column(modifier = Modifier.padding(top = 18.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Text(
                                 text = stringResource(R.string.task_detail_subtasks),
@@ -471,7 +475,9 @@ selectedLabelColor = Color.White,
                             if (!isGroup) {
                                 TextButton(
                                     onClick = { onSplitTask(task.id) },
-                                    modifier = Modifier.testTag("split_task_button")
+                                    modifier = Modifier
+                                        .height(36.dp)
+                                        .testTag("split_task_button")
                                 ) { Text(stringResource(R.string.task_detail_break_down), color = NudgyAccent) }
                             }
                         }
@@ -480,6 +486,7 @@ selectedLabelColor = Color.White,
                         val subtaskTotal = detail.subtasks.size
                         val subtaskProgress = if (subtaskTotal == 0) 0f
                         else detail.subtasks.count { it.isCompleted } / subtaskTotal.toFloat()
+                        Spacer(modifier = Modifier.height(10.dp))
                         LinearProgressIndicator(
                             progress = subtaskProgress,
                             modifier = Modifier
@@ -489,43 +496,54 @@ selectedLabelColor = Color.White,
                             color = colorResource(R.color.nudgy_teal),
                             trackColor = NudgyTrack
                         )
+                        Spacer(modifier = Modifier.height(10.dp))
                         detail.subtasks.forEach { subtask ->
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.fillMaxWidth()
-                            ) {
-                                Checkbox(
-                                    checked = subtask.isCompleted,
-                                    onCheckedChange = { if (!isGroup) onToggleSubtask(subtask) },
-                                    enabled = !isGroup,
-                                    colors = CheckboxDefaults.colors(
-                                        checkedColor = colorResource(R.color.nudgy_teal)
+                            // Subtask row: top divider, padding 9x0,
+                            // 14.5sp text, shared 22dp checkbox; the
+                            // delete affordance stays a 40dp target.
+                            // Group (read-only) rows disable the
+                            // checkbox (Batch 4 enabled param).
+                            Column {
+                                HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 9.dp)
+                                ) {
+                                    NudgyCheckbox(
+                                        checked = subtask.isCompleted,
+                                        onCheckedChange = { onToggleSubtask(subtask) },
+                                        enabled = !isGroup
                                     )
-                                )
-                                Text(
-                                    text = subtask.title,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                    Spacer(modifier = Modifier.width(10.dp))
+                                    Text(
+                                        text = subtask.title,
+                                        fontSize = 14.5.sp,
                                         textDecoration = if (subtask.isCompleted) {
                                             TextDecoration.LineThrough
                                         } else {
                                             TextDecoration.None
+                                        },
+                                        color = if (subtask.isCompleted) {
+                                            NudgyMuted
+                                        } else {
+                                            NudgyCharcoal
+                                        },
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (!isGroup) {
+                                        IconButton(
+                                            onClick = { onDeleteSubtask(subtask.id) },
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Icon(
+                                                modifier = Modifier.size(22.dp),
+                                                imageVector = NudgyIcons.Trash,
+                                                contentDescription = stringResource(R.string.task_detail_delete_subtask_cd),
+                                                tint = NudgyMuted
+                                            )
                                         }
-                                    ),
-                                    color = if (subtask.isCompleted) {
-                                        NudgyMuted
-                                    } else {
-                                        NudgyCharcoal
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (!isGroup) {
-                                    IconButton(onClick = { onDeleteSubtask(subtask.id) }) {
-                                        Icon(
-                                            modifier = Modifier.size(22.dp),
-                                            imageVector = NudgyIcons.Trash,
-                                            contentDescription = stringResource(R.string.task_detail_delete_subtask_cd),
-                                            tint = NudgyMuted
-                                        )
                                     }
                                 }
                             }
@@ -538,13 +556,18 @@ selectedLabelColor = Color.White,
                                 fontSize = 12.5.sp,
                                 color = NudgyMuted
                             )
+                            Spacer(modifier = Modifier.height(10.dp))
                         }
                         Text(
                             text = stringResource(R.string.task_detail_subtask_note),
                             fontSize = 12.5.sp,
-                            color = NudgyMuted
+                            color = NudgyMuted,
+                            modifier = Modifier.padding(
+                                top = if (detail.subtasks.isEmpty()) 0.dp else 10.dp
+                            )
                         )
                         if (!isGroup) {
+                            Spacer(modifier = Modifier.height(10.dp))
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 OutlinedTextField(
                                     value = newSubtaskTitle,
@@ -592,7 +615,10 @@ selectedLabelColor = Color.White,
             // Notes (TD-16) — after Subtasks, prototype order. The
             // description still saves with Save changes.
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 18.dp)
+                ) {
                     SectionTitle(stringResource(R.string.search_section_notes))
                     OutlinedTextField(
                         value = description,
@@ -609,6 +635,7 @@ selectedLabelColor = Color.White,
             // Attachments (S1-4, Feature 10) — top-level personal tasks only.
             if (!isGroup && !isSubtask) {
                 item {
+                  Box(modifier = Modifier.padding(top = 18.dp)) {
                     AttachmentSection(
                         attachments = attachments,
                         error = attachmentError,
@@ -617,13 +644,17 @@ selectedLabelColor = Color.White,
                         onDelete = onDeleteAttachment,
                         onClearError = onClearAttachmentError
                     )
+                  }
                 }
             }
 
             // Reminder (TD-10) — a summary button-row that opens the
             // separate Reminder sheet; the inline chip block is gone.
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(top = 18.dp)
+                ) {
                     SectionTitle(stringResource(R.string.common_reminder))
                     if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
                         Text(
@@ -637,14 +668,14 @@ selectedLabelColor = Color.White,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(NudgyTokens.cardRadius)
+                                .clip(RoundedCornerShape(18.dp))
                                 .background(NudgyCard)
                                 .border(
-                                    BorderStroke(1.5.dp, NudgyBorder),
-                                    NudgyTokens.cardRadius
+                                    BorderStroke(1.dp, NudgyBorder),
+                                    RoundedCornerShape(18.dp)
                                 )
                                 .clickable(enabled = !isGroup) { showReminderSheet = true }
-                                .padding(12.dp)
+                                .padding(14.dp)
                                 .testTag("reminder_summary_button")
                         ) {
                             Icon(
@@ -682,11 +713,22 @@ selectedLabelColor = Color.White,
             // "Done" (dismiss).
             item {
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 20.dp)
                 ) {
                     if (!isGroup) {
-                        Button(
+                        // Completion path unchanged (ads detail-sheet
+                        // defer rule): same onUpdateTask toggle.
+                        NudgyPillButton(
+                            text = stringResource(
+                                if (task.status == TaskStatus.DONE) {
+                                    R.string.task_detail_mark_not_done
+                                } else {
+                                    R.string.task_detail_mark_done
+                                }
+                            ),
                             onClick = {
                                 onUpdateTask(
                                     task.copy(
@@ -698,31 +740,19 @@ selectedLabelColor = Color.White,
                                     )
                                 )
                             },
-                            shape = CircleShape,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colorResource(R.color.nudgy_teal),
-                                contentColor = Color.White
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .heightIn(min = 44.dp)
-                                .testTag("mark_done_button")
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    if (task.status == TaskStatus.DONE) {
-                                        R.string.task_detail_mark_not_done
-                                    } else {
-                                        R.string.task_detail_mark_done
-                                    }
-                                ),
-                                fontSize = 15.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                color = Color.White
-                            )
-                        }
+                            modifier = Modifier.weight(1f),
+                            variant = NudgyPillButtonVariant.Teal,
+                            testTag = "mark_done_button"
+                        )
                     }
-                    Button(
+                    // Pair: Save ghost right of Mark done (teal).
+                    // Group read-only: single Done, full-width teal (D3).
+                    NudgyPillButton(
+                        text = if (isGroup) {
+                            stringResource(R.string.common_done)
+                        } else {
+                            stringResource(R.string.task_detail_save_changes)
+                        },
                         onClick = {
                             if (!isGroup && title.isNotBlank()) {
                                 onUpdateTask(
@@ -734,27 +764,14 @@ selectedLabelColor = Color.White,
                             }
                             onDismiss()
                         },
-                        border = BorderStroke(1.dp, NudgyBorder),
-                        shape = CircleShape,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = NudgyCard,
-                            contentColor = NudgyCharcoal
-                        ),
-                        modifier = Modifier
-                            .weight(1f)
-                            .heightIn(min = 44.dp)
-                            .testTag("save_changes_button")
-                    ) {
-                        Text(
-                            text = if (isGroup) {
-                                stringResource(R.string.common_done)
-                            } else {
-                                stringResource(R.string.task_detail_save_changes)
-                            },
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                        modifier = Modifier.weight(1f),
+                        variant = if (isGroup) {
+                            NudgyPillButtonVariant.Teal
+                        } else {
+                            NudgyPillButtonVariant.Ghost
+                        },
+                        testTag = "save_changes_button"
+                    )
                 }
             }
             // Delete sits below Save changes as a small text button
@@ -763,6 +780,10 @@ selectedLabelColor = Color.White,
             // primary actions.
             if (!isGroup) {
                 item {
+                    // Established form kept: Delete is an immediate
+                    // action here, not a confirm, so it stays a
+                    // separated text button (TD-4) — now red text
+                    // (approved destructive token) instead of ink.
                     TextButton(
                         onClick = {
                             onDeleteTask(task)
@@ -770,16 +791,17 @@ selectedLabelColor = Color.White,
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(top = 8.dp)
+                            .heightIn(min = 40.dp)
                             .testTag("task_detail_delete")
                     ) {
                         Text(
                             text = stringResource(R.string.task_detail_delete_task),
-                            color = NudgyCharcoal
+                            color = NudgyError
                         )
                     }
                 }
             }
-            item { Spacer(modifier = Modifier.height(8.dp)) }
         }
     }
 
@@ -959,42 +981,28 @@ private fun EstimateSection(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.padding(vertical = 8.dp)
             ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             EstimateQuickPick.entries.forEach { pick ->
-                val selected = estimate == pick.minutes
-                FilterChip(
-                    shape = CircleShape,
-                    selected = selected,
+                NudgyChip(
+                    label = pluralStringResource(R.plurals.duration_minutes, pick.minutes, pick.minutes),
+                    selected = estimate == pick.minutes,
                     onClick = {
                         showCustom = false
                         onUpdateTask(task.copy(estimatedMinutes = pick.minutes))
                     },
-                    label = { Text(pluralStringResource(R.plurals.duration_minutes, pick.minutes, pick.minutes)) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = Color.White,
-                        // Unselected: explicit theme-aware colors (same
-                        // M3-defaults trap as the task-list chips).
-                        containerColor = NudgyCard,
-                        labelColor = NudgyCharcoal
-                    ),
-                    modifier = Modifier.testTag("estimate_pick_${pick.minutes}")
+                    enabled = enabled,
+                    testTag = "estimate_pick_${pick.minutes}"
                 )
             }
-            FilterChip(
-                shape = CircleShape,
+            NudgyChip(
+                label = stringResource(R.string.task_detail_custom),
                 selected = estimate != null && estimate !in EstimateQuickPick.entries.map { it.minutes },
                 onClick = { showCustom = true },
-                label = { Text(stringResource(R.string.task_detail_custom)) },
-                colors = FilterChipDefaults.filterChipColors(
-                    selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = Color.White,
-                    // Unselected: explicit theme-aware colors (same
-                    // M3-defaults trap as the task-list chips).
-                    containerColor = NudgyCard,
-                    labelColor = NudgyCharcoal
-                ),
-                modifier = Modifier.testTag("estimate_pick_custom")
+                enabled = enabled,
+                testTag = "estimate_pick_custom"
             )
             if (estimate != null) {
                 TextButton(
@@ -1002,7 +1010,9 @@ selectedLabelColor = Color.White,
                         showCustom = false
                         onUpdateTask(task.copy(estimatedMinutes = null))
                     },
-                    modifier = Modifier.testTag("estimate_clear")
+                    modifier = Modifier
+                        .height(36.dp)
+                        .testTag("estimate_clear")
                 ) { Text(stringResource(R.string.common_clear), color = NudgyMuted) }
             }
         }
@@ -1025,7 +1035,8 @@ selectedLabelColor = Color.White,
                         .weight(1f)
                         .testTag("estimate_custom_field")
                 )
-                Button(
+                NudgyPillButton(
+                    text = stringResource(R.string.common_save),
                     onClick = {
                         if (customValid) {
                             onUpdateTask(task.copy(estimatedMinutes = customMinutes))
@@ -1034,12 +1045,8 @@ selectedLabelColor = Color.White,
                         }
                     },
                     enabled = customValid,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colorResource(R.color.nudgy_teal),
-                        contentColor = Color.White
-                    ),
-                    modifier = Modifier.testTag("estimate_custom_save")
-                ) { Text(stringResource(R.string.common_save), color = Color.White) }
+                    testTag = "estimate_custom_save"
+                )
             }
         }
             }
@@ -1075,7 +1082,7 @@ private fun ActualTimeSection(
     }
     val actualMinutes = actualText.toIntOrNull()
     val actualValid = actualMinutes != null && actualMinutes in 1..MAX_MINUTES_PER_TASK
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SectionTitle(stringResource(R.string.task_detail_actual_time))
         Text(
             text = stringResource(R.string.task_detail_actual_time_hint),
@@ -1100,23 +1107,22 @@ private fun ActualTimeSection(
                     .weight(1f)
                     .testTag("actual_minutes_field")
             )
-            Button(
+            NudgyPillButton(
+                text = stringResource(R.string.common_save),
                 onClick = {
                     if (actualValid) {
                         onUpdateTask(task.copy(actualMinutes = actualMinutes))
                     }
                 },
                 enabled = actualValid && actualMinutes != task.actualMinutes,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colorResource(R.color.nudgy_teal),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier.testTag("actual_minutes_save")
-            ) { Text(stringResource(R.string.common_save), color = Color.White) }
+                testTag = "actual_minutes_save"
+            )
             if (task.actualMinutes != null) {
                 TextButton(
                     onClick = { onUpdateTask(task.copy(actualMinutes = null)) },
-                    modifier = Modifier.testTag("actual_minutes_clear")
+                    modifier = Modifier
+                        .height(36.dp)
+                        .testTag("actual_minutes_clear")
                 ) { Text(stringResource(R.string.common_clear), color = NudgyMuted) }
             }
         }
@@ -1151,7 +1157,7 @@ private fun AttachmentSection(
     onDelete: (String) -> Unit,
     onClearError: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 text = stringResource(R.string.task_detail_attachments),
@@ -1167,6 +1173,7 @@ private fun AttachmentSection(
                 color = NudgyMuted
             )
         }
+        Spacer(modifier = Modifier.height(10.dp))
         if (error != null) {
             Text(
                 text = error,
@@ -1174,6 +1181,7 @@ private fun AttachmentSection(
                 color = NudgyAccent,
                 modifier = Modifier.clickable { onClearError() }
             )
+            Spacer(modifier = Modifier.height(10.dp))
         }
         if (attachments.isEmpty()) {
             Text(
@@ -1183,53 +1191,79 @@ private fun AttachmentSection(
             )
         }
         attachments.forEach { attachment ->
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.Paperclip,
-                    contentDescription = null,
-                    tint = NudgyMuted
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = attachment.fileName,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NudgyCharcoal,
-                        maxLines = 1
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.task_detail_stored_on_device,
-                            formatFileSize(attachment.sizeBytes)
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyMuted
-                    )
-                }
-                IconButton(onClick = { onOpen(attachment) }) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.OpenInNew,
-                        contentDescription = stringResource(R.string.task_detail_open_file_cd, attachment.fileName),
-                        tint = colorResource(R.color.nudgy_teal)
-                    )
-                }
-                IconButton(onClick = { onDelete(attachment.id) }) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.Trash,
-                        contentDescription = stringResource(R.string.task_detail_delete_item_cd, attachment.fileName),
-                        tint = NudgyMuted
-                    )
+            // Attachment row: top divider, 38x38 tile (radius 11,
+            // bg + border), name 14.5/500, 40dp actions.
+            Column {
+                HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 9.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(NudgyBackground)
+                            .border(1.dp, NudgyBorder, RoundedCornerShape(11.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(20.dp),
+                            imageVector = NudgyIcons.Paperclip,
+                            contentDescription = null,
+                            tint = NudgyMuted
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = attachment.fileName,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NudgyCharcoal,
+                            maxLines = 1
+                        )
+                        Text(
+                            text = stringResource(
+                                R.string.task_detail_stored_on_device,
+                                formatFileSize(attachment.sizeBytes)
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NudgyMuted
+                        )
+                    }
+                    IconButton(
+                        onClick = { onOpen(attachment) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.OpenInNew,
+                            contentDescription = stringResource(R.string.task_detail_open_file_cd, attachment.fileName),
+                            tint = colorResource(R.color.nudgy_teal)
+                        )
+                    }
+                    IconButton(
+                        onClick = { onDelete(attachment.id) },
+                        modifier = Modifier.size(40.dp)
+                    ) {
+                        Icon(
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Trash,
+                            contentDescription = stringResource(R.string.task_detail_delete_item_cd, attachment.fileName),
+                            tint = NudgyMuted
+                        )
+                    }
                 }
             }
         }
         // Phase 3 (issue 2, TD-17) — "Attach a file" is a ghost button
         // below the list now, not a small text button in the header.
+        Spacer(modifier = Modifier.height(10.dp))
+        // Ghost btn-sm (38/14) with its paperclip icon — NudgyPillButton
+        // has no icon slot, so this stays an M3 Button at btn-sm size.
         Button(
             onClick = onAdd,
             border = BorderStroke(1.dp, NudgyBorder),
@@ -1240,7 +1274,7 @@ private fun AttachmentSection(
             ),
             contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
             modifier = Modifier
-                .heightIn(min = 36.dp)
+                .heightIn(min = 38.dp)
                 .testTag("attach_file_button")
         ) {
             Icon(
@@ -1252,7 +1286,7 @@ private fun AttachmentSection(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = stringResource(R.string.task_detail_attach_file),
-                fontSize = 14.5.sp,
+                fontSize = 14.sp,
                 fontWeight = FontWeight.Medium
             )
         }
@@ -1287,11 +1321,18 @@ fun LabelSelectorDialog(
     var editingId by remember { mutableStateOf<String?>(null) }
     var editingName by remember { mutableStateOf("") }
 
-    AlertDialog(
-        tonalElevation = 0.dp,
+    // Batch 4 — shared dialog shell; single Done = full-width teal (D3).
+    NudgyDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
+        title = title,
+        confirmButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.common_done),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 LazyColumn(
                     modifier = Modifier
@@ -1303,16 +1344,15 @@ fun LabelSelectorDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 40.dp)
                                 .clickable { onToggle(label.id) }
                                 .padding(vertical = 4.dp)
                         ) {
-                            Checkbox(
+                            NudgyCheckbox(
                                 checked = label.id in selectedIds,
-                                onCheckedChange = { onToggle(label.id) },
-                                colors = CheckboxDefaults.colors(
-                                    checkedColor = colorResource(R.color.nudgy_teal)
-                                )
+                                onCheckedChange = { onToggle(label.id) }
                             )
+                            Spacer(modifier = Modifier.width(10.dp))
                             Box(
                                 modifier = Modifier
                                     .size(12.dp)
@@ -1355,7 +1395,10 @@ fun LabelSelectorDialog(
                                         }
                                 )
                             }
-                            IconButton(onClick = { onDelete(label.id) }) {
+                            IconButton(
+                                onClick = { onDelete(label.id) },
+                                modifier = Modifier.size(40.dp)
+                            ) {
                                 Icon(
                                     modifier = Modifier.size(22.dp),
                                     imageVector = NudgyIcons.Trash,
@@ -1375,24 +1418,31 @@ fun LabelSelectorDialog(
                     shape = NudgyTokens.fieldRadius,
                     modifier = Modifier.fillMaxWidth()
                 )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     TagColorPalette.forEach { hex ->
+                        // 36dp touch target around the 24dp swatch.
                         Box(
                             modifier = Modifier
-                                .size(24.dp)
+                                .size(36.dp)
                                 .clip(CircleShape)
-                                .background(colorFromHex(hex))
-                                .clickable { newColor = hex }
-                                .padding(2.dp),
+                                .clickable { newColor = hex },
                             contentAlignment = Alignment.Center
                         ) {
-                            if (newColor == hex) {
-                                Icon(
-                                    imageVector = NudgyIcons.Check,
-                                    contentDescription = null,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(14.dp)
-                                )
+                            Box(
+                                modifier = Modifier
+                                    .size(24.dp)
+                                    .clip(CircleShape)
+                                    .background(colorFromHex(hex)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                if (newColor == hex) {
+                                    Icon(
+                                        imageVector = NudgyIcons.Check,
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                }
                             }
                         }
                     }
@@ -1404,12 +1454,9 @@ fun LabelSelectorDialog(
                             newName = ""
                         }
                     },
-                    enabled = newName.isNotBlank()
+                    enabled = newName.isNotBlank(),
+                    modifier = Modifier.height(36.dp)
                 ) { Text(stringResource(R.string.common_add), color = NudgyAccent) }
             }
-        },
-        confirmButton = {
-            TextButton(onClick = onDismiss) { Text(stringResource(R.string.common_done)) }
-        }
-    )
+    }
 }

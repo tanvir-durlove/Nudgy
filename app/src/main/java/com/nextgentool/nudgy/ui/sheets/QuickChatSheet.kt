@@ -15,7 +15,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -29,6 +28,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.components.ChatInputBar
+import com.nextgentool.nudgy.ui.components.NudgySheet
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 import com.nextgentool.nudgy.ui.components.NudgyIcons
@@ -65,12 +65,16 @@ fun QuickChatSheet(
     onToggleVoiceLanguage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
+    // Design Fix Batch 4 (D6): shared sheet chrome only — handle,
+    // scrim, top-28 shape, 88% cap. Partial-expand behaviour is
+    // kept exactly (skipPartiallyExpanded = false, as the old
+    // default state), and the content keeps its own insets
+    // (applyContentPadding = false); content geometry is Batch 6.
+    NudgySheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(),
-        containerColor = Color.White,
-        modifier = modifier
+        modifier = modifier,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false),
+        applyContentPadding = false
     ) {
         QuickChatSheetContent(
             messages = messages,

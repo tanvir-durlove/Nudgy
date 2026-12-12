@@ -168,7 +168,8 @@ fun NudgySheetHeader(
     title: String,
     onClose: () -> Unit,
     closeContentDescription: String?,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    closeTestTag: String? = null
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -182,7 +183,12 @@ fun NudgySheetHeader(
                 .weight(1f)
                 .semantics { heading() }
         )
-        IconButton(onClick = onClose, modifier = Modifier.size(40.dp)) {
+        IconButton(
+            onClick = onClose,
+            modifier = Modifier
+                .size(40.dp)
+                .then(if (closeTestTag != null) Modifier.testTag(closeTestTag) else Modifier)
+        ) {
             Icon(
                 imageVector = NudgyIcons.Close,
                 contentDescription = closeContentDescription,
@@ -238,6 +244,7 @@ fun NudgyPillButton(
             .then(
                 if (testTag != null) Modifier.testTag(testTag) else Modifier
             )
+            .semantics(mergeDescendants = true) {}
             .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = 20.dp, vertical = 10.dp),
         contentAlignment = Alignment.Center
@@ -392,6 +399,7 @@ fun NudgyChip(
                     Modifier.border(1.dp, NudgyCardBorder, CircleShape)
                 }
             )
+            .semantics(mergeDescendants = true) {}
             .selectable(selected = selected, enabled = enabled, role = role) { onClick() }
             .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center

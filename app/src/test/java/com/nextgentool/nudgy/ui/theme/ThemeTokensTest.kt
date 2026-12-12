@@ -216,4 +216,21 @@ class ThemeTokensTest {
         assertEquals(0.sp, Typography.labelMedium.letterSpacing)
         assertEquals(0.6.sp, Typography.labelSmall.letterSpacing)
     }
+
+    @Test
+    fun `sheet and dialog chrome tokens are prototype values`() {
+        // Design Batch 4: sheet top radius 28, grab 44x5, scrim ink
+        // 42% sheet / 45% modal, dialog radius 24 pad 22, chip 36,
+        // pill button 44.
+        assertEquals(28.dp, com.nextgentool.nudgy.ui.components.NudgySheetTopRadius)
+        assertEquals(44.dp, com.nextgentool.nudgy.ui.components.NudgySheetHandleWidth)
+        assertEquals(5.dp, com.nextgentool.nudgy.ui.components.NudgySheetHandleHeight)
+        assertEquals(0.42f, com.nextgentool.nudgy.ui.components.NudgySheetScrimAlpha)
+        assertEquals(0.45f, com.nextgentool.nudgy.ui.components.NudgyDialogScrimAlpha)
+        assertEquals(24.dp, com.nextgentool.nudgy.ui.components.NudgyDialogRadius)
+        assertEquals(22.dp, com.nextgentool.nudgy.ui.components.NudgyDialogPadding)
+        assertEquals(36.dp, com.nextgentool.nudgy.ui.components.NudgyChipMinHeight)
+        assertEquals(44.dp, com.nextgentool.nudgy.ui.components.NudgyPillButtonMinHeight)
+        assertEquals(Color(0xFFD8DEDB), NudgyGrab)
+    }
 }

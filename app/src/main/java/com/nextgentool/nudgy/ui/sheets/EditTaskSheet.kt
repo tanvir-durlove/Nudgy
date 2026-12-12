@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
@@ -18,30 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -49,8 +35,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -59,22 +46,27 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.reminders.ReminderManager
+import com.nextgentool.nudgy.ui.components.NudgyChip
+import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
+import com.nextgentool.nudgy.ui.components.NudgyDialog
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
+import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.components.NudgySwitch
+import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.categoryLabel
 import com.nextgentool.nudgy.ui.components.PrioritySelector
-import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
-import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyPrimaryDark
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
-import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
-import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -91,7 +83,6 @@ fun EditTaskSheet(
     onToggleComplete: (TaskEntity) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf(task.title) }
     var description by remember { mutableStateOf(task.description ?: "") }
     var priority by remember { mutableStateOf(task.priority) }
@@ -105,19 +96,15 @@ fun EditTaskSheet(
 
     val dateFormatter = remember { SimpleDateFormat("EEEE, MMM d · h:mm a", Locale.getDefault()) }
 
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = NudgyCard,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
+    // Batch 4: shared sheet chrome (top-28, handle, scrim, 88% cap,
+    // 20h/22+nav padding). Header structure is established (D8:
+    // geometry only, no title row added).
+    NudgySheet(onDismissRequest = onDismiss) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(24.dp)
         ) {
             // Header with status indicator and Close/Delete
             Row(
@@ -128,10 +115,12 @@ fun EditTaskSheet(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.clickable {
-                        onToggleComplete(task)
-                        onDismiss()
-                    }
+                    modifier = Modifier
+                        .heightIn(min = 40.dp)
+                        .clickable {
+                            onToggleComplete(task)
+                            onDismiss()
+                        }
                 ) {
                     Icon(
                         imageVector = if (task.isCompleted) NudgyIcons.CheckCircle else NudgyIcons.Circle,
@@ -149,15 +138,19 @@ fun EditTaskSheet(
                 }
 
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = { showDeleteConfirmDialog = true }) {
+                    IconButton(
+                        onClick = { showDeleteConfirmDialog = true },
+                        modifier = Modifier.size(40.dp)
+                    ) {
                         Icon(
                             modifier = Modifier.size(22.dp),
                             imageVector = NudgyIcons.Trash,
                             contentDescription = stringResource(R.string.common_delete_task),
-                            tint = NudgyError
+                            // Red lives in the confirm dialog only (D3).
+                            tint = NudgyMuted
                         )
                     }
-                    IconButton(onClick = onDismiss) {
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
                         Icon(
                             modifier = Modifier.size(22.dp),
                             imageVector = NudgyIcons.Close,
@@ -168,14 +161,18 @@ fun EditTaskSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             // Title input
+            val titleLabel = stringResource(R.string.edit_task_title_label)
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                label = { Text(stringResource(R.string.edit_task_title_label)) },
-                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(titleLabel, color = NudgyDim) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = titleLabel },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NudgyPrimary,
@@ -186,12 +183,15 @@ fun EditTaskSheet(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Description / notes
+            val notesLabel = stringResource(R.string.edit_task_notes_label)
             OutlinedTextField(
                 value = description,
                 onValueChange = { description = it },
-                label = { Text(stringResource(R.string.edit_task_notes_label)) },
-                placeholder = { Text(stringResource(R.string.edit_task_notes_hint)) },
-                modifier = Modifier.fillMaxWidth(),
+                placeholder = { Text(stringResource(R.string.edit_task_notes_hint), color = NudgyDim) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = notesLabel },
                 shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NudgyPrimary,
@@ -200,15 +200,15 @@ fun EditTaskSheet(
                 maxLines = 4
             )
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             // Due Date Display & Editor
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(NudgyChipBackground)
-                    .border(1.dp, NudgyFieldBorder, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(NudgyCard)
+                    .border(1.dp, NudgyFieldBorder, RoundedCornerShape(16.dp))
                     .clickable { showM3DatePicker = true }
                     .padding(horizontal = 14.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -253,56 +253,41 @@ fun EditTaskSheet(
                     set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
-                val datePickerState = rememberDatePickerState(initialSelectedDateMillis = initialUtc.timeInMillis)
-                DatePickerDialog(
-                    onDismissRequest = { showM3DatePicker = false },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            editPickedDateMillis = datePickerState.selectedDateMillis
-                            showM3DatePicker = false
-                            if (datePickerState.selectedDateMillis != null) showM3TimePicker = true
-                        }) { Text(stringResource(R.string.common_ok)) }
+                // Batch 4 (D9): shared pickers; the date->time chain
+                // is preserved via callbacks — picking a date opens
+                // the time picker, dismissing either drops the pick.
+                NudgyDatePickerDialog(
+                    initialDateMillis = initialUtc.timeInMillis,
+                    onDateSelected = { picked ->
+                        editPickedDateMillis = picked
+                        showM3DatePicker = false
+                        showM3TimePicker = true
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showM3DatePicker = false }) { Text(stringResource(R.string.common_cancel)) }
-                    }
-                ) {
-                    DatePicker(state = datePickerState)
-                }
+                    onDismiss = { showM3DatePicker = false }
+                )
             }
             if (showM3TimePicker) {
                 val timeCal = Calendar.getInstance().apply { timeInMillis = currentDueDateMillis }
-                val timePickerState = rememberTimePickerState(
+                NudgyTimePickerDialog(
                     initialHour = timeCal.get(Calendar.HOUR_OF_DAY),
                     initialMinute = timeCal.get(Calendar.MINUTE),
-                    is24Hour = false
-                )
-                AlertDialog(
-                    tonalElevation = 0.dp,
-                    onDismissRequest = { showM3TimePicker = false; editPickedDateMillis = null },
-                    title = { Text(stringResource(R.string.edit_task_pick_due_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
-                    text = { TimePicker(state = timePickerState) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            editPickedDateMillis?.let { picked ->
-                                val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
-                                currentDueDateMillis = Calendar.getInstance().apply {
-                                    set(Calendar.YEAR, utc.get(Calendar.YEAR))
-                                    set(Calendar.MONTH, utc.get(Calendar.MONTH))
-                                    set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
-                                    set(Calendar.HOUR_OF_DAY, timePickerState.hour)
-                                    set(Calendar.MINUTE, timePickerState.minute)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }.timeInMillis
-                            }
-                            editPickedDateMillis = null
-                            showM3TimePicker = false
-                        }) { Text(stringResource(R.string.common_ok)) }
+                    onTimeSelected = { hour, minute ->
+                        editPickedDateMillis?.let { picked ->
+                            val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
+                            currentDueDateMillis = Calendar.getInstance().apply {
+                                set(Calendar.YEAR, utc.get(Calendar.YEAR))
+                                set(Calendar.MONTH, utc.get(Calendar.MONTH))
+                                set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
+                                set(Calendar.HOUR_OF_DAY, hour)
+                                set(Calendar.MINUTE, minute)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                        }
+                        editPickedDateMillis = null
+                        showM3TimePicker = false
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showM3TimePicker = false; editPickedDateMillis = null }) { Text(stringResource(R.string.common_cancel)) }
-                    }
+                    onDismiss = { showM3TimePicker = false; editPickedDateMillis = null }
                 )
             }
 
@@ -334,7 +319,7 @@ fun EditTaskSheet(
             // Priority
             Text(
                 text = stringResource(R.string.common_priority_label),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, letterSpacing = 0.5.sp),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -345,7 +330,7 @@ fun EditTaskSheet(
             // Category
             Text(
                 text = stringResource(R.string.common_category_label),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, letterSpacing = 0.5.sp),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -354,24 +339,12 @@ fun EditTaskSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TaskCategory.values().forEach { c ->
-                    val isSelected = c == category
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
-                            .clickable { category = c }
-                            .height(48.dp)
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = categoryLabel(c),
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.5.sp
-                        )
-                    }
+                    NudgyChip(
+                        label = categoryLabel(c),
+                        selected = c == category,
+                        onClick = { category = c },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -381,10 +354,10 @@ fun EditTaskSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(18.dp))
                     .background(NudgyCard)
-                    .border(1.dp, NudgyFieldBorder, RoundedCornerShape(16.dp))
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .border(1.dp, NudgyCardBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -420,23 +393,17 @@ fun EditTaskSheet(
                     }
                 }
 
-                Switch(
+                NudgySwitch(
                     checked = reminderSet,
-                    onCheckedChange = { reminderSet = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = NudgyPrimary,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = NudgySwitchOff,
-                        uncheckedBorderColor = NudgySwitchOff
-                    )
+                    onCheckedChange = { reminderSet = it }
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Save Changes button
-            Button(
+            // Save Changes button (pill 44/500; disabled kept, D7)
+            NudgyPillButton(
+                text = stringResource(R.string.edit_task_save_changes),
                 onClick = {
                     if (title.isNotBlank()) {
                         val finalDueMillis = if (dueInPast && dueIsToday) {
@@ -485,44 +452,36 @@ fun EditTaskSheet(
                     }
                 },
                 enabled = title.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = RoundedCornerShape(100.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(
-                    text = stringResource(R.string.edit_task_save_changes),
-                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
     if (showDeleteConfirmDialog) {
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Batch 4 (D3): dialog shell, ghost-left / destructive-right.
+        NudgyDialog(
             onDismissRequest = { showDeleteConfirmDialog = false },
-            title = { Text(stringResource(R.string.edit_task_delete_title)) },
-            text = { Text(stringResource(R.string.edit_task_delete_body, task.title)) },
+            title = stringResource(R.string.edit_task_delete_title),
+            text = stringResource(R.string.edit_task_delete_body, task.title),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { showDeleteConfirmDialog = false }
+                )
+            },
             confirmButton = {
-                Button(
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth(),
                     onClick = {
                         showDeleteConfirmDialog = false
                         onDeleteTask(task.id)
                         onDismiss()
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = NudgyError)
-                ) {
-                    Text(stringResource(R.string.common_delete), color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showDeleteConfirmDialog = false }) {
-                    Text(stringResource(R.string.common_cancel), color = NudgyCharcoal)
-                }
+                    }
+                )
             }
         )
     }

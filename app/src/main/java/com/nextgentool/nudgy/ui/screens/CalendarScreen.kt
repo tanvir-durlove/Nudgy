@@ -30,7 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -42,8 +41,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -77,6 +74,10 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.NudgyDialog
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
+import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -111,7 +112,6 @@ import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyDeleteBorder
-import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyErrorContainer
 import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgySlotBackground
@@ -1281,32 +1281,34 @@ fun CalendarScreen(
         eventPendingDelete?.let { pending ->
             val isSeries = pending.googleCalendarEventId != null &&
                 events.count { it.googleCalendarEventId == pending.googleCalendarEventId } > 1
-            AlertDialog(
-                tonalElevation = 0.dp,
+            // Design Fix Batch 4: shared dialog shell; destructive
+            // confirm keeps the approved red (D3).
+            NudgyDialog(
                 onDismissRequest = { eventPendingDelete = null },
-                title = { Text(stringResource(R.string.calendar_delete_event_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
-                text = {
-                    Text(
-                        text = when {
-                            isSeries -> stringResource(R.string.calendar_delete_series_body, pending.title)
-                            pending.googleCalendarEventId != null -> stringResource(R.string.calendar_delete_google_body, pending.title)
-                            else -> stringResource(R.string.calendar_delete_body, pending.title)
-                        },
-                        color = NudgyCharcoal
+                title = stringResource(R.string.calendar_delete_event_title),
+                text = when {
+                    isSeries -> stringResource(R.string.calendar_delete_series_body, pending.title)
+                    pending.googleCalendarEventId != null -> stringResource(R.string.calendar_delete_google_body, pending.title)
+                    else -> stringResource(R.string.calendar_delete_body, pending.title)
+                },
+                dismissButton = {
+                    NudgyPillButton(
+                        text = stringResource(R.string.common_cancel),
+                        onClick = { eventPendingDelete = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = NudgyPillButtonVariant.Ghost
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        onDeleteEvent(pending.id)
-                        eventPendingDelete = null
-                    }) {
-                        Text(stringResource(R.string.common_delete), color = NudgyError, fontWeight = FontWeight.Bold)
-                    }
-                },
-                dismissButton = {
-                    TextButton(onClick = { eventPendingDelete = null }) {
-                        Text(stringResource(R.string.common_cancel), color = NudgyMuted)
-                    }
+                    NudgyPillButton(
+                        text = stringResource(R.string.common_delete),
+                        onClick = {
+                            onDeleteEvent(pending.id)
+                            eventPendingDelete = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = NudgyPillButtonVariant.Destructive
+                    )
                 }
             )
         }
@@ -1378,13 +1380,75 @@ fun CalendarScreen(
         val endMinute = totalEndMins % 60
         val scheduleSummary = "${formatTimeRange(selectedHour, selectedMinute, endHour, endMinute)} (${pluralStringResource(R.plurals.duration_minutes, selectedDurationMinutes, selectedDurationMinutes)})"
 
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Design Fix Batch 4: shared dialog shell only — the form
+        // content below is unchanged (Calendar content = Batch 5).
+        // The shell caps at 88% without scrolling, so the form
+        // column takes the leftover height and scrolls itself.
+        NudgyDialog(
             onDismissRequest = { showAddEventDialog = false; eventPendingEdit = null; eventPendingInsert = null },
-            title = { Text(stringResource(if (editingEvent != null) R.string.calendar_edit_event else R.string.calendar_schedule_event), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
-            text = {
+            title = stringResource(if (editingEvent != null) R.string.calendar_edit_event else R.string.calendar_schedule_event),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { showAddEventDialog = false; eventPendingEdit = null; eventPendingInsert = null },
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = NudgyPillButtonVariant.Ghost
+                )
+            },
+            confirmButton = {
+                NudgyPillButton(
+                    text = stringResource(if (editingEvent != null) R.string.common_save else R.string.common_add),
+                    onClick = {
+                        if (eventTitle.isNotBlank()) {
+                            // Edit keeps the event's own day; a
+                            // create-event intent keeps its begin day;
+                            // a plain create uses the selected day. The
+                            // date is not editable.
+                            val baseEpoch = editingEvent?.startEpochMillis
+                                ?: insert?.beginMillis
+                                ?: daysList.getOrNull(selectedDayIndex)?.epochMillis
+                                ?: System.currentTimeMillis()
+                            val eventStartCal = Calendar.getInstance().apply {
+                                timeInMillis = baseEpoch
+                                set(Calendar.HOUR_OF_DAY, selectedHour)
+                                set(Calendar.MINUTE, selectedMinute)
+                                set(Calendar.SECOND, 0)
+                                set(Calendar.MILLISECOND, 0)
+                            }
+                            val startMillis = eventStartCal.timeInMillis
+                            val endMillis = startMillis + (selectedDurationMinutes * 60 * 1000L)
+
+                            if (editingEvent != null) {
+                                onUpdateEvent(
+                                    editingEvent.id,
+                                    eventTitle.trim(),
+                                    startMillis,
+                                    endMillis,
+                                    eventLocation.trim().ifEmpty { null },
+                                    eventType
+                                )
+                                eventPendingEdit = null
+                            } else {
+                                onAddEvent(
+                                    eventTitle.trim(),
+                                    startMillis,
+                                    endMillis,
+                                    eventLocation.trim().ifEmpty { null },
+                                    eventType
+                                )
+                                showAddEventDialog = false
+                                eventPendingInsert = null
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    enabled = eventTitle.isNotBlank()
+                )
+            }
+        ) {
                 Column(
                     modifier = Modifier
+                        .weight(1f, fill = false)
                         .verticalScroll(rememberScrollState())
                         .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -1563,86 +1627,21 @@ fun CalendarScreen(
                         }
                     }
                 }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        if (eventTitle.isNotBlank()) {
-                            // Edit keeps the event's own day; a
-                            // create-event intent keeps its begin day;
-                            // a plain create uses the selected day. The
-                            // date is not editable.
-                            val baseEpoch = editingEvent?.startEpochMillis
-                                ?: insert?.beginMillis
-                                ?: daysList.getOrNull(selectedDayIndex)?.epochMillis
-                                ?: System.currentTimeMillis()
-                            val eventStartCal = Calendar.getInstance().apply {
-                                timeInMillis = baseEpoch
-                                set(Calendar.HOUR_OF_DAY, selectedHour)
-                                set(Calendar.MINUTE, selectedMinute)
-                                set(Calendar.SECOND, 0)
-                                set(Calendar.MILLISECOND, 0)
-                            }
-                            val startMillis = eventStartCal.timeInMillis
-                            val endMillis = startMillis + (selectedDurationMinutes * 60 * 1000L)
-
-                            if (editingEvent != null) {
-                                onUpdateEvent(
-                                    editingEvent.id,
-                                    eventTitle.trim(),
-                                    startMillis,
-                                    endMillis,
-                                    eventLocation.trim().ifEmpty { null },
-                                    eventType
-                                )
-                                eventPendingEdit = null
-                            } else {
-                                onAddEvent(
-                                    eventTitle.trim(),
-                                    startMillis,
-                                    endMillis,
-                                    eventLocation.trim().ifEmpty { null },
-                                    eventType
-                                )
-                                showAddEventDialog = false
-                                eventPendingInsert = null
-                            }
-                        }
-                    },
-                    enabled = eventTitle.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-                ) {
-                    Text(stringResource(if (editingEvent != null) R.string.common_save else R.string.common_add), color = Color.White)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showAddEventDialog = false; eventPendingEdit = null; eventPendingInsert = null }) {
-                    Text(stringResource(R.string.common_cancel), color = NudgyCharcoal)
-                }
-            }
-        )
+        }
 
         if (showTimePicker) {
-            val timePickerState = rememberTimePickerState(
+            // Design Fix Batch 4 (D9): shared picker — title and
+            // 12/24h now follow the shared dialog (locale), not
+            // this site's old forced-12h inline copy.
+            NudgyTimePickerDialog(
                 initialHour = selectedHour,
                 initialMinute = selectedMinute,
-                is24Hour = false
-            )
-            AlertDialog(
-                tonalElevation = 0.dp,
-                onDismissRequest = { showTimePicker = false },
-                title = { Text(stringResource(R.string.calendar_pick_start_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
-                text = { TimePicker(state = timePickerState) },
-                confirmButton = {
-                    TextButton(onClick = {
-                        selectedHour = timePickerState.hour
-                        selectedMinute = timePickerState.minute
-                        showTimePicker = false
-                    }) { Text(stringResource(R.string.common_ok), color = NudgyAccent) }
+                onTimeSelected = { hour, minute ->
+                    selectedHour = hour
+                    selectedMinute = minute
+                    showTimePicker = false
                 },
-                dismissButton = {
-                    TextButton(onClick = { showTimePicker = false }) { Text(stringResource(R.string.common_cancel), color = NudgyCharcoal) }
-                }
+                onDismiss = { showTimePicker = false }
             )
         }
     }

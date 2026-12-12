@@ -266,7 +266,10 @@ fun NudgyCheckbox(
     modifier: Modifier = Modifier,
     // Optional test tag (null = none) — the shared-list item rows
     // tag their checkbox so the toggle is tappable in tests.
-    testTag: String? = null
+    testTag: String? = null,
+    // Batch 4: read-only rows (group subtasks) announce disabled
+    // instead of silently swallowing the tap.
+    enabled: Boolean = true
 ) {
     val bgColor by animateColorAsState(
         targetValue = if (checked) NudgyPrimary else Color.Transparent,
@@ -286,7 +289,7 @@ fun NudgyCheckbox(
             .background(bgColor)
             .border(1.5.dp, borderColor, RoundedCornerShape(7.dp))
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .clickable(role = Role.Checkbox) { onCheckedChange(!checked) },
+            .clickable(enabled = enabled, role = Role.Checkbox) { onCheckedChange(!checked) },
         contentAlignment = Alignment.Center
     ) {
         if (checked) {

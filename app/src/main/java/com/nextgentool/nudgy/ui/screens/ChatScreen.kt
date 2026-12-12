@@ -32,7 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -79,6 +78,9 @@ import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
+import com.nextgentool.nudgy.ui.components.NudgyDialog
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.localDateParts
 import java.time.Instant
@@ -1503,11 +1505,41 @@ fun ChatScreen(
         // the day in negative-offset timezones).
         if (editingDraft != null) {
             val base = editingDraft!!
-            AlertDialog(
-                tonalElevation = 0.dp,
+            // Design Fix Batch 4: shared dialog shell only — the
+            // form content is unchanged (Chat content = Batch 6).
+            NudgyDialog(
                 onDismissRequest = { editingDraft = null; editingBrainDumpIndex = null },
-                title = { Text(stringResource(R.string.chat_edit_draft)) },
-                text = {
+                title = stringResource(R.string.chat_edit_draft),
+                dismissButton = {
+                    NudgyPillButton(
+                        text = stringResource(R.string.common_cancel),
+                        onClick = { editingDraft = null; editingBrainDumpIndex = null },
+                        modifier = Modifier.fillMaxWidth(),
+                        variant = NudgyPillButtonVariant.Ghost
+                    )
+                },
+                confirmButton = {
+                    NudgyPillButton(
+                        text = stringResource(R.string.common_save),
+                        onClick = {
+                            val updated = base.withTitle(editTitle.trim().ifBlank { base.title })
+                                .withStartTime(editStartMillis)
+                            // Chat fix (2026-12-03): a combined-card row
+                            // routes back with its index; the single
+                            // draft routes through onDraftEdited.
+                            val brainDumpIndex = editingBrainDumpIndex
+                            if (brainDumpIndex != null) {
+                                onBrainDumpDraftEdited(brainDumpIndex, updated)
+                            } else {
+                                onDraftEdited(updated)
+                            }
+                            editingDraft = null
+                            editingBrainDumpIndex = null
+                        },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            ) {
                     Column {
                         OutlinedTextField(
                             shape = NudgyTokens.fieldRadius,
@@ -1533,28 +1565,7 @@ fun ChatScreen(
                             }
                         }
                     }
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        val updated = base.withTitle(editTitle.trim().ifBlank { base.title })
-                            .withStartTime(editStartMillis)
-                        // Chat fix (2026-12-03): a combined-card row
-                        // routes back with its index; the single
-                        // draft routes through onDraftEdited.
-                        val brainDumpIndex = editingBrainDumpIndex
-                        if (brainDumpIndex != null) {
-                            onBrainDumpDraftEdited(brainDumpIndex, updated)
-                        } else {
-                            onDraftEdited(updated)
-                        }
-                        editingDraft = null
-                        editingBrainDumpIndex = null
-                    }) { Text(stringResource(R.string.common_save)) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { editingDraft = null; editingBrainDumpIndex = null }) { Text(stringResource(R.string.common_cancel)) }
-                }
-            )
+            }
         }
         if (showEditDatePicker && editingDraft != null) {
             val (year, month, day) = localDateParts(editStartMillis)

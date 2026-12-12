@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: true
+      record_paparazzi:
+        description: 'TEMPORARY (Batch 4): record Paparazzi goldens and upload them'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -114,9 +119,25 @@ jobs:
       # regression fails the build (and skips the release) by design.
       # Re-record goldens with: ./gradlew recordPaparazziDebug --tests "*SnapshotTest"
       - name: Verify Paparazzi snapshots
+        if: ${{ github.event.inputs.record_paparazzi != 'true' }}
         timeout-minutes: 10
         run: |
           ./gradlew verifyPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
+
+      # TEMPORARY (Design Batch 4): record goldens, upload for review.
+      - name: Record Paparazzi snapshots
+        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
+        timeout-minutes: 10
+        run: |
+          ./gradlew recordPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
+
+      - name: Upload recorded goldens
+        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nudgy-paparazzi-goldens
+          path: app/src/test/snapshots/**
+          retention-days: 3
 
             # No reflective Moshi adapters: a Moshi adapter found by reflection
       # breaks under R8 (ci-345 launch crash — the generated adapter was

@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -67,6 +66,9 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.model.SavedViewFilter
+import com.nextgentool.nudgy.ui.components.NudgyDialog
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.QuickAddTask
 import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.SampleChip
@@ -570,22 +572,22 @@ fun TasksScreen(
 
     // Save-view dialog.
     if (showSaveViewDialog) {
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Design Fix Batch 4: shared dialog shell only — the field
+        // is unchanged (Tasks content = Batch 7).
+        NudgyDialog(
             onDismissRequest = { showSaveViewDialog = false },
-            title = { Text(stringResource(R.string.tasks_save_this_view)) },
-            text = {
-                OutlinedTextField(
-                    value = saveViewName,
-                    onValueChange = { saveViewName = it },
-                    placeholder = { Text(stringResource(R.string.tasks_view_name)) },
-                    singleLine = true,
-                    shape = NudgyTokens.fieldRadius,
-                    modifier = Modifier.fillMaxWidth()
+            title = stringResource(R.string.tasks_save_this_view),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { showSaveViewDialog = false },
+                    modifier = Modifier.fillMaxWidth(),
+                    variant = NudgyPillButtonVariant.Ghost
                 )
             },
             confirmButton = {
-                TextButton(
+                NudgyPillButton(
+                    text = stringResource(R.string.common_save),
                     onClick = {
                         if (saveViewName.isNotBlank()) {
                             viewModel.saveCurrentView(saveViewName)
@@ -593,13 +595,20 @@ fun TasksScreen(
                             showSaveViewDialog = false
                         }
                     },
+                    modifier = Modifier.fillMaxWidth(),
                     enabled = saveViewName.isNotBlank()
-                ) { Text(stringResource(R.string.common_save), color = NudgyAccent) }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSaveViewDialog = false }) { Text(stringResource(R.string.common_cancel)) }
+                )
             }
-        )
+        ) {
+            OutlinedTextField(
+                value = saveViewName,
+                onValueChange = { saveViewName = it },
+                placeholder = { Text(stringResource(R.string.tasks_view_name)) },
+                singleLine = true,
+                shape = NudgyTokens.fieldRadius,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 
