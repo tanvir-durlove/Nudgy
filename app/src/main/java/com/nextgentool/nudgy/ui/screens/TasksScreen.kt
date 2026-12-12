@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,8 +48,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -73,7 +78,10 @@ import com.nextgentool.nudgy.ui.components.QuickAddTask
 import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
+import com.nextgentool.nudgy.ui.components.BOARD_PAGE_SCROLL_EDGE
+import com.nextgentool.nudgy.ui.components.BOARD_PAGE_SCROLL_STEP
 import com.nextgentool.nudgy.ui.components.TaskBoard
+import com.nextgentool.nudgy.ui.components.boardDragAutoScrollHandler
 import com.nextgentool.nudgy.ui.components.TaskDetailSheet
 import com.nextgentool.nudgy.ui.components.TaskViewMode
 import com.nextgentool.nudgy.ui.components.colorFromHex
@@ -158,6 +166,22 @@ fun TasksScreen(
     var saveViewName by remember { mutableStateOf("") }
     // Sprint 1-4 — List / Board toggle (Feature 5). Local UI state only.
     var viewMode by remember { mutableStateOf(TaskViewMode.LIST) }
+    // Design Batch 5b — Board page auto-scroll seam: the stacked Board
+    // lives in this LazyColumn, so dragging a card to a below-fold
+    // section scrolls the page. The list state + its root bounds are
+    // the host half; TaskBoard reports the pointer's root y and the
+    // handler steps the list near the viewport edges.
+    val tasksListState = rememberLazyListState()
+    var tasksListBounds by remember { mutableStateOf<Rect?>(null) }
+    val tasksDensity = LocalDensity.current
+    val boardDragAutoScroll = remember(tasksListState, tasksDensity) {
+        boardDragAutoScrollHandler(
+            listState = tasksListState,
+            viewportBounds = { tasksListBounds },
+            edgePx = with(tasksDensity) { BOARD_PAGE_SCROLL_EDGE.toPx() },
+            stepPx = with(tasksDensity) { BOARD_PAGE_SCROLL_STEP.toPx() }
+        )
+    }
     // Sprint 1-4 — file picker target: the task open in the detail sheet.
     var pendingAttachmentTaskId by remember { mutableStateOf<String?>(null) }
     val context = LocalContext.current
@@ -234,9 +258,11 @@ fun TasksScreen(
         }
 
         LazyColumn(
+            state = tasksListState,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("tasks_list")
+                .onGloballyPositioned { tasksListBounds = it.boundsInRoot() }
                 .padding(horizontal = NudgyTokens.screenPadding),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
@@ -357,7 +383,7 @@ fun TasksScreen(
                             if (viewMode == TaskViewMode.LIST) {
                                 R.string.tasks_view_hint_list
                             } else {
-                                R.string.tasks_view_hint_board
+                                R.string.tasks_board_seg_hint
                             }
                         ),
                         style = MaterialTheme.typography.bodySmall,
@@ -422,8 +448,8 @@ fun TasksScreen(
                             onMoveTask = { task, status, index, visibleItems ->
                                 viewModel.moveTaskToPosition(task, status, index, visibleItems)
                             },
-                            onToggle = { viewModel.toggleTask(it) },
                             onTaskClick = { viewModel.selectTask(it.id) },
+                            onDragAutoScroll = boardDragAutoScroll,
                             // Sprint 6-3 — the board card carries the
                             // sample delete too (same deleteTask).
                             onDeleteSample = { viewModel.deleteTask(it) }
