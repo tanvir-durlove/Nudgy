@@ -446,7 +446,7 @@
     <string name="tasks_new_task_label">নতুন টাস্ক</string>
     <!-- Design fix 14 (K-4) — the prototype's NEW TASK placeholder. -->
     <string name="tasks_new_task_placeholder">টাস্কের শিরোনাম…</string>
-    <string name="tasks_new_task_note">সেভ করা টাস্কে আজকের তারিখ বসে — টাস্কের ডিটেইলস থেকে যেকোনো সময় বদলাতে পারবে।</string>
+    <string name="tasks_new_task_note">সেভ করা টাস্কে কোনো তারিখ থাকে না — টাস্কের ডিটেইলস থেকে যেকোনো সময় তারিখ বসাতে পারবে।</string>
     <string name="tasks_empty_filtered_title">এই ভিউতে কোনো টাস্ক মিলছে না।</string>
     <string name="tasks_empty_filtered_sub">অন্য ফিল্টার চেষ্টা করো, বা সার্চ সাফ করো।</string>
     <string name="tasks_empty_first_sub">নিচে তোমার প্রথম টাস্ক যোগ করো।</string>

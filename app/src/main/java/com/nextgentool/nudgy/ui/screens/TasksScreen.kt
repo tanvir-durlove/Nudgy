@@ -22,17 +22,15 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -45,9 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
@@ -55,7 +51,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -68,8 +67,10 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.model.SavedViewFilter
+import com.nextgentool.nudgy.ui.components.NudgyChip
 import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonSize
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgyTaskRow
 import com.nextgentool.nudgy.ui.components.QuickAddTask
@@ -88,7 +89,9 @@ import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
@@ -126,6 +129,21 @@ import java.util.Locale
  * deviations: the muted total count stays next to the title (the
  * prototype shows none — it is live information); the "Clear filter"
  * affordance stays in the empty state (the prototype has no such row).
+ *
+ * Design Batch 7 part 3 (brief §3, D5/D6/D8/D9/D10): backbar
+ * geometry (40dp button at x10, gap 6, Templates .btn-soft.btn-sm
+ * at the 18dp inset, 12dp bottom margin), search field spec
+ * (placeholder --muted, text 15.5, line->teal border), saved/filter
+ * chips on the shared NudgyChip (D6: RadioButton saved views,
+ * Checkbox multi-toggle filters, user-colour leading dots kept),
+ * note/hint tiny12, seg shadow 4 -> 1, prototype vertical rhythm
+ * (search ->12-> saved ->8-> filters ->8-> note ->16-> seg ->8->
+ * hint ->14-> rows mb10 ->6-> NEW TASK), NEW TASK label 13/700
+ * ls .04em + empty-Save note swap (D5) + no-date note copy (D9),
+ * empty card kept-and-restyled (D8), hardcoded whites -> tokens.
+ * The Board host seam (list state, bounds, userScrollEnabled,
+ * auto-scroll) is untouched; rhythm is per-item top padding so
+ * item indices and section bounds behave exactly as before.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -156,6 +174,13 @@ fun TasksScreen(
             viewModel.selectTask(openTaskId)
             onOpenTaskIdConsumed()
         }
+    }
+    // Design Batch 7 (D5): an empty NEW TASK Save tap swaps the
+    // note line to the type-first copy (existing string, reused);
+    // a successful create restores the standing note.
+    var newTaskEmptyHint by remember { mutableStateOf(false) }
+    LaunchedEffect(uiState.lastCreatedTaskId) {
+        if (uiState.lastCreatedTaskId != null) newTaskEmptyHint = false
     }
     var showSaveViewDialog by remember { mutableStateOf(false) }
     var saveViewName by remember { mutableStateOf("") }
@@ -200,50 +225,11 @@ fun TasksScreen(
             .background(NudgyCanvas)
     ) {
         // Top bar (back — Tasks is not a bottom destination).
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-        ) {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal
-                )
-            }
-            Text(
-                text = stringResource(R.string.today_all_tasks),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                ),
-                color = NudgyCharcoal
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = "${uiState.totalCount}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyMuted
-            )
-            Spacer(modifier = Modifier.width(16.dp))
-            // Sprint 1-4 — templates (Feature 13). Sprint 7: a soft
-            // small button (prototype .btn-soft) instead of the accent
-            // TextButton; the testTag stays.
-            Button(
-                onClick = onNavigateToTemplates,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colorResource(R.color.nudgy_teal_soft),
-                    contentColor = colorResource(R.color.nudgy_teal_dark)
-                ),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
-                shape = CircleShape,
-                modifier = Modifier.testTag("templates_button")
-            ) {
-                Text(stringResource(R.string.templates_title))
-            }
-        }
+        TasksBackBar(
+            totalCount = uiState.totalCount,
+            onBackClick = onBackClick,
+            onNavigateToTemplates = onNavigateToTemplates
+        )
 
         if (uiState.isLoading) {
             Column(
@@ -264,29 +250,22 @@ fun TasksScreen(
                 .fillMaxSize()
                 .testTag("tasks_list")
                 .onGloballyPositioned { tasksListBounds = it.boundsInRoot() }
-                .padding(horizontal = NudgyTokens.screenPadding),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .padding(horizontal = NudgyTokens.screenPadding)
+            // Design Batch 7 (D10): no uniform arrangement — the
+            // prototype rhythm is per-item top padding below
+            // (search ->12-> saved ->8-> filters ->8-> note ->16->
+            // seg ->8-> hint ->14-> rows mb10 ->6-> NEW TASK), so
+            // item indices, the list state and the Board bounds
+            // seam behave exactly as before.
         ) {
             // Sprint 7 — the quick-add moved to the BOTTOM of the list
             // (the NEW TASK card, last item): the prototype order is
             // search → filters → seg → list → new task.
             // Search (title / description / tag name — Tasks only, not global).
             item(key = "search") {
-                OutlinedTextField(
+                TasksSearchField(
                     value = uiState.filter.text,
-                    onValueChange = { viewModel.setSearchText(it) },
-                    placeholder = { Text(stringResource(R.string.tasks_search_hint), color = NudgyMuted) },
-                    leadingIcon = {
-                        Icon(
-                            modifier = Modifier.size(18.dp),
-                            imageVector = NudgyIcons.Search,
-                            contentDescription = null,
-                            tint = NudgyMuted
-                        )
-                    },
-                    singleLine = true,
-                    shape = NudgyTokens.fieldRadius,
-                    modifier = Modifier.fillMaxWidth()
+                    onValueChange = { viewModel.setSearchText(it) }
                 )
             }
 
@@ -296,38 +275,36 @@ fun TasksScreen(
             item(key = "saved_views") {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // Prototype: chiprow margin-top 12, padding
+                        // 3x2 — the 12 is the rhythm gap, the 3 the
+                        // chiprow's own vertical padding.
+                        .padding(top = 12.dp)
+                        .padding(vertical = 3.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.tasks_my_filters_label),
-                        fontSize = 12.5.sp,
+                        // Prototype .tiny 12/700 (MY FILTERS).
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted,
-                        modifier = Modifier.padding(end = 8.dp)
+                        modifier = Modifier.padding(start = 2.dp, end = 8.dp)
                     )
                     LazyRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(end = 2.dp),
                         modifier = Modifier.weight(1f)
                     ) {
                         items(uiState.savedViews, key = { it.id }) { view ->
-                            val active = uiState.activeViewId == view.id
-                            FilterChip(
-                                shape = CircleShape,
-                                selected = active,
+                            // Design Batch 7 (D6): shared NudgyChip;
+                            // saved views are single-choice, so the
+                            // selected announcement is RadioButton.
+                            NudgyChip(
+                                label = view.name,
+                                selected = uiState.activeViewId == view.id,
                                 onClick = { viewModel.applySavedView(view) },
-                                label = { Text(view.name) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colorResource(R.color.nudgy_teal),
-                                    selectedLabelColor = Color.White,
-                                    // Unselected: explicit theme-aware
-                                    // colors — the M3 defaults put a light
-                                    // onSurface label on a transparent
-                                    // container, invisible over a light
-                                    // background in dark mode (device
-                                    // 2026-11-21: washed-out filter chips).
-                                    containerColor = NudgyCard,
-                                    labelColor = NudgyCharcoal
-                                )
+                                role = Role.RadioButton
                             )
                         }
                     }
@@ -350,7 +327,13 @@ fun TasksScreen(
             // Filter chips + the prototype's tiny note (the chips
             // toggle off on re-tap — that is what the note describes).
             item(key = "filters") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    // Prototype: filter chiprow margin-top 8; the
+                    // note below it is margin 8/2/0 (the Column's
+                    // 8 + the note's 2dp start inset).
+                    modifier = Modifier.padding(top = 8.dp)
+                ) {
                     FilterChipRow(
                         filter = uiState.filter,
                         tags = uiState.tags,
@@ -359,8 +342,10 @@ fun TasksScreen(
                     )
                     Text(
                         text = stringResource(R.string.tasks_filters_note),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyMuted
+                        // Prototype .tiny: 12, sub.
+                        fontSize = 12.sp,
+                        color = NudgyMuted,
+                        modifier = Modifier.padding(start = 2.dp)
                     )
                 }
             }
@@ -374,7 +359,12 @@ fun TasksScreen(
             // so the S14 Board test keeps working. The hint below the
             // seg follows the mode.
             item(key = "view_mode") {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    // Prototype: seg margin-top 16, hint margin
+                    // 8/2/0 below it.
+                    modifier = Modifier.padding(top = 16.dp)
+                ) {
                     ViewModeSeg(
                         viewMode = viewMode,
                         onModeChange = { viewMode = it }
@@ -387,8 +377,9 @@ fun TasksScreen(
                                 R.string.tasks_board_seg_hint
                             }
                         ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyMuted
+                        fontSize = 12.sp,
+                        color = NudgyMuted,
+                        modifier = Modifier.padding(start = 2.dp)
                     )
                 }
             }
@@ -398,15 +389,25 @@ fun TasksScreen(
             val doneItems = uiState.items.filter { it.task.isCompleted }
             if (uiState.items.isEmpty()) {
                 item(key = "empty_state") {
+                    // Design Batch 7 (D8): kept-and-restyled — the
+                    // card + Clear filter stay (approved function;
+                    // the prototype has centred text only), at row
+                    // radius 18 with the prototype's 22x10 centred
+                    // padding.
                     Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = NudgyTokens.cardRadius,
-                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 14.dp),
+                        shape = NudgyTokens.rowRadius,
+                        color = NudgyCard,
                         shadowElevation = NudgyTokens.cardElevation,
                         border = BorderStroke(1.dp, NudgyCardBorder)
                     ) {
                         Column(
-                            modifier = Modifier.padding(24.dp),
+                            modifier = Modifier.padding(
+                                horizontal = 10.dp,
+                                vertical = 22.dp
+                            ),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
@@ -417,7 +418,8 @@ fun TasksScreen(
                                     stringResource(R.string.tasks_empty_filtered_title)
                                 },
                                 style = MaterialTheme.typography.titleMedium,
-                                color = NudgyCharcoal
+                                color = NudgyCharcoal,
+                                textAlign = TextAlign.Center
                             )
                             Text(
                                 text = if (uiState.filter.isEmpty()) {
@@ -427,8 +429,10 @@ fun TasksScreen(
                                 } else {
                                     stringResource(R.string.tasks_empty_filtered_sub)
                                 },
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = NudgyMuted
+                                // Prototype .small: 13, sub.
+                                fontSize = 13.sp,
+                                color = NudgyMuted,
+                                textAlign = TextAlign.Center
                             )
                             if (!uiState.filter.isEmpty()) {
                                 TextButton(onClick = { viewModel.clearFilter() }) {
@@ -443,7 +447,11 @@ fun TasksScreen(
                 // items as the List, grouped by status. Dragging a card
                 // moves it; ticking in the List moves it to Done here.
                 item(key = "board") {
-                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        // Prototype: board wrap margin-top 14.
+                        modifier = Modifier.padding(top = 14.dp)
+                    ) {
                         TaskBoard(
                             items = uiState.items,
                             onMoveTask = { task, status, index, visibleItems ->
@@ -460,32 +468,52 @@ fun TasksScreen(
                         // columns (the drag behaviour itself is unchanged).
                         Text(
                             text = stringResource(R.string.tasks_board_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NudgyMuted
+                            fontSize = 12.sp,
+                            color = NudgyMuted,
+                            modifier = Modifier.padding(start = 2.dp)
                         )
                     }
                 }
             } else {
-                items(activeItems, key = { it.task.id }) { item ->
-                    TaskRow(
-                        item = item,
-                        onToggle = { viewModel.toggleTask(item.task) },
-                        onClick = { viewModel.selectTask(item.task.id) },
-                        onDeleteSample = { viewModel.deleteTask(it) }
-                    )
-                }
-                if (doneItems.isNotEmpty()) {
-                    // Design fix 14 (K-5) — the prototype's task list is
-                    // flat: no "Completed (N)" header. Done rows render
-                    // right after the active ones, still recognisable
-                    // by the checked checkbox + strikethrough title.
-                    items(doneItems, key = { it.task.id }) { item ->
+                itemsIndexed(activeItems, key = { _, it -> it.task.id }) { index, item ->
+                    // Prototype: list wrap margin-top 14, rows
+                    // margin-bottom 10 (top padding here, so the
+                    // item indices never move).
+                    Box(
+                        modifier = Modifier.padding(
+                            top = if (index == 0) 14.dp else 10.dp
+                        )
+                    ) {
                         TaskRow(
                             item = item,
                             onToggle = { viewModel.toggleTask(item.task) },
                             onClick = { viewModel.selectTask(item.task.id) },
                             onDeleteSample = { viewModel.deleteTask(it) }
                         )
+                    }
+                }
+                if (doneItems.isNotEmpty()) {
+                    // Design fix 14 (K-5) — the prototype's task list is
+                    // flat: no "Completed (N)" header. Done rows render
+                    // right after the active ones, still recognisable
+                    // by the checked checkbox + strikethrough title.
+                    itemsIndexed(doneItems, key = { _, it -> it.task.id }) { index, item ->
+                        Box(
+                            modifier = Modifier.padding(
+                                top = if (activeItems.isEmpty() && index == 0) {
+                                    14.dp
+                                } else {
+                                    10.dp
+                                }
+                            )
+                        ) {
+                            TaskRow(
+                                item = item,
+                                onToggle = { viewModel.toggleTask(item.task) },
+                                onClick = { viewModel.selectTask(item.task.id) },
+                                onDeleteSample = { viewModel.deleteTask(it) }
+                            )
+                        }
                     }
                 }
             }
@@ -497,18 +525,35 @@ fun TasksScreen(
             // as it was at the top; only the position changed.
             item(key = "new_task") {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        // Prototype: card margin-top 6 after the
+                        // last row's margin-bottom 10 (16 total);
+                        // after the empty state / Board (no row
+                        // margin) the gap is the 6 alone.
+                        .padding(
+                            top = if (
+                                viewMode == TaskViewMode.LIST &&
+                                uiState.items.isNotEmpty()
+                            ) {
+                                16.dp
+                            } else {
+                                6.dp
+                            }
+                        ),
                     shape = NudgyTokens.cardRadius,
-                    color = MaterialTheme.colorScheme.surface,
+                    color = NudgyCard,
                     shadowElevation = NudgyTokens.cardElevation,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                    border = BorderStroke(1.dp, NudgyCardBorder)
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = stringResource(R.string.tasks_new_task_label),
-                            fontSize = 13.5.sp,
+                            // Prototype label: 13/700, sub, ls .04em.
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
-                            color = NudgyMuted
+                            color = NudgyMuted,
+                            letterSpacing = 0.52.sp
                         )
                         Spacer(modifier = Modifier.height(9.dp))
                         val lastCreated = uiState.items
@@ -523,19 +568,41 @@ fun TasksScreen(
                             // Design fix 14 (K-4) — the prototype's
                             // NEW TASK placeholder ("Task title…").
                             placeholder = stringResource(R.string.tasks_new_task_placeholder),
-                            showSaveButton = true
+                            showSaveButton = true,
+                            // Design Batch 7 (D5): empty Save swaps
+                            // the note below (the field refocuses
+                            // inside QuickAddTask) — the Tasks half
+                            // of the shared always-teal Save.
+                            onEmptySubmit = { newTaskEmptyHint = true }
                         )
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
-                            text = stringResource(R.string.tasks_new_task_note),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NudgyMuted
+                            text = stringResource(
+                                if (newTaskEmptyHint) {
+                                    R.string.group_quickadd_type_first
+                                } else {
+                                    R.string.tasks_new_task_note
+                                }
+                            ),
+                            // Prototype .tiny: 12, sub, margin 8/2/0.
+                            fontSize = 12.sp,
+                            color = NudgyMuted,
+                            modifier = Modifier.padding(start = 2.dp)
                         )
                     }
                 }
             }
 
-            item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(84.dp)) }
+            // Design Batch 7 (D10): bottom spacer reviewed in code
+            // — the shell Scaffold's innerPadding already insets
+            // this list above the bottom nav (the centre button
+            // sits inside the bar, no overlay), so the old 84dp
+            // tail double-padded against the prototype's 110
+            // (which includes its overlay nav). 42 = the D10
+            // Today tail (18 screen padding + 24), so the NEW
+            // TASK card clears the nav with the same breathing
+            // room on both screens. Device check confirms.
+            item(key = "bottom_spacer") { Spacer(modifier = Modifier.height(42.dp)) }
         }
     }
 
@@ -600,8 +667,9 @@ fun TasksScreen(
 
     // Save-view dialog.
     if (showSaveViewDialog) {
-        // Design Fix Batch 4: shared dialog shell only — the field
-        // is unchanged (Tasks content = Batch 7).
+        // Design Fix Batch 4: shared dialog shell. Design Batch 7:
+        // the field takes the prototype .field spec (text 15.5,
+        // placeholder --muted, line -> teal border), same as search.
         NudgyDialog(
             onDismissRequest = { showSaveViewDialog = false },
             title = stringResource(R.string.tasks_save_this_view),
@@ -631,13 +699,138 @@ fun TasksScreen(
             OutlinedTextField(
                 value = saveViewName,
                 onValueChange = { saveViewName = it },
-                placeholder = { Text(stringResource(R.string.tasks_view_name)) },
+                textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+                placeholder = {
+                    Text(
+                        stringResource(R.string.tasks_view_name),
+                        fontSize = 15.5.sp,
+                        color = NudgyDim
+                    )
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colorResource(R.color.nudgy_teal),
+                    unfocusedBorderColor = NudgyCardBorder,
+                    focusedContainerColor = NudgyCard,
+                    unfocusedContainerColor = NudgyCard,
+                    focusedTextColor = NudgyCharcoal,
+                    unfocusedTextColor = NudgyCharcoal,
+                    cursorColor = colorResource(R.color.nudgy_teal)
+                ),
                 singleLine = true,
                 shape = NudgyTokens.fieldRadius,
                 modifier = Modifier.fillMaxWidth()
             )
         }
     }
+}
+
+/**
+ * Design Batch 7 — the Tasks backbar (prototype .backbar, P:618):
+ * margin 2/0/12/-8 inside the 18dp screen padding, so the 40dp
+ * back button sits at x10, gap 6 to the 21/800 title, Templates
+ * (.btn-soft.btn-sm via NudgyPillButton Soft+Small) flush at the
+ * 18dp right inset, 12dp bottom margin before the search field.
+ * Screen top padding is the prototype 6 + backbar margin-top 2.
+ * The muted total count stays (D8 keep-and-restyle — live
+ * information the prototype does not show). Internal so the
+ * Batch 7 specimen renders the real backbar.
+ */
+@Composable
+internal fun TasksBackBar(
+    totalCount: Int,
+    onBackClick: () -> Unit,
+    onNavigateToTemplates: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(start = 10.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)
+    ) {
+        IconButton(
+            onClick = onBackClick,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Icon(
+                modifier = Modifier.size(22.dp),
+                imageVector = NudgyIcons.ChevronLeft,
+                contentDescription = stringResource(R.string.common_back),
+                tint = NudgyCharcoal
+            )
+        }
+        Spacer(modifier = Modifier.width(6.dp))
+        Text(
+            text = stringResource(R.string.today_all_tasks),
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
+            ),
+            color = NudgyCharcoal
+        )
+        Spacer(modifier = Modifier.weight(1f))
+        Text(
+            text = "$totalCount",
+            style = MaterialTheme.typography.bodyMedium,
+            color = NudgyMuted
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        // Sprint 1-4 — templates (Feature 13). Design Batch 7:
+        // prototype .btn-soft.btn-sm exactly (min-height 38,
+        // padding 7x14, 14/500); the testTag stays.
+        NudgyPillButton(
+            text = stringResource(R.string.templates_title),
+            onClick = onNavigateToTemplates,
+            variant = NudgyPillButtonVariant.Soft,
+            size = NudgyPillButtonSize.Small,
+            testTag = "templates_button"
+        )
+    }
+}
+
+/**
+ * Design Batch 7 — the Tasks search field (prototype .field,
+ * P:620-623): text 15.5, placeholder --muted (NudgyDim), 18dp
+ * sub search icon, line border -> teal on focus, white container,
+ * radius 16. Field height stays M3 56dp (D5 — the shared
+ * BasicTextField height is a B8/global call). Internal so the
+ * Batch 7 specimen renders the real field.
+ */
+@Composable
+internal fun TasksSearchField(
+    value: String,
+    onValueChange: (String) -> Unit
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+        placeholder = {
+            Text(
+                stringResource(R.string.tasks_search_hint),
+                fontSize = 15.5.sp,
+                color = NudgyDim
+            )
+        },
+        leadingIcon = {
+            Icon(
+                modifier = Modifier.size(18.dp),
+                imageVector = NudgyIcons.Search,
+                contentDescription = null,
+                tint = NudgyMuted
+            )
+        },
+        colors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = colorResource(R.color.nudgy_teal),
+            unfocusedBorderColor = NudgyCardBorder,
+            focusedContainerColor = NudgyCard,
+            unfocusedContainerColor = NudgyCard,
+            focusedTextColor = NudgyCharcoal,
+            unfocusedTextColor = NudgyCharcoal,
+            cursorColor = colorResource(R.color.nudgy_teal)
+        ),
+        singleLine = true,
+        shape = NudgyTokens.fieldRadius,
+        modifier = Modifier.fillMaxWidth()
+    )
 }
 
 /**
@@ -648,10 +841,13 @@ fun TasksScreen(
  * the old teal fill + cream label was wrong — the prototype's .seg
  * .on is white, not teal. The testTags stay `view_mode_list` /
  * `view_mode_board` so the S14 Board test keeps working. Local UI
- * state only — the caller owns viewMode.
+ * state only — the caller owns viewMode. Design Batch 7: selected
+ * shadow 4dp -> 1dp (prototype 0 1px 4px alpha .12, the B3/B5
+ * precedent), track/transparent hardcoded colours -> tokens.
+ * Internal so the Batch 7 specimen renders the real seg.
  */
 @Composable
-private fun ViewModeSeg(
+internal fun ViewModeSeg(
     viewMode: TaskViewMode,
     onModeChange: (TaskViewMode) -> Unit
 ) {
@@ -659,7 +855,7 @@ private fun ViewModeSeg(
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = colorResource(R.color.nudgy_track),
+                color = NudgyTrack,
                 shape = CircleShape
             )
             .padding(4.dp),
@@ -673,18 +869,12 @@ private fun ViewModeSeg(
                     .heightIn(min = 38.dp)
                     .then(
                         if (viewMode == mode) {
-                            Modifier.shadow(4.dp, CircleShape)
+                            Modifier
+                                .shadow(1.dp, CircleShape)
+                                .background(NudgyCard, CircleShape)
                         } else {
                             Modifier
                         }
-                    )
-                    .background(
-                        color = if (viewMode == mode) {
-                            NudgyCard
-                        } else {
-                            Color.Transparent
-                        },
-                        shape = CircleShape
                     )
                     .clickable { onModeChange(mode) }
                     .testTag("view_mode_${mode.name.lowercase()}")
@@ -707,6 +897,15 @@ private fun ViewModeSeg(
     }
 }
 
+/**
+ * Design Batch 7 (D6) — the filter chip row on the shared
+ * [NudgyChip] spec (prototype .chip: min-height 36, padding 7x13,
+ * 13.5/500, selected teal/white, no M3 checkmark). Filters are
+ * multi-toggle, so the selected announcement is Role.Checkbox;
+ * project/tag chips keep their 8dp user-colour leading dot via
+ * the chip's leading-dot slot. Chip order, keys and toggle logic
+ * are unchanged. Prototype .chiprow padding 3x2.
+ */
 @Composable
 private fun FilterChipRow(
     filter: SavedViewFilter,
@@ -714,132 +913,99 @@ private fun FilterChipRow(
     projects: List<ProjectEntity>,
     onFilterChange: (SavedViewFilter) -> Unit
 ) {
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    LazyRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 3.dp)
+    ) {
         item(key = "chip_all") {
-            FilterChip(
-                shape = CircleShape,
+            NudgyChip(
+                label = stringResource(R.string.tasks_filter_all),
                 selected = filter.isEmpty(),
                 onClick = { onFilterChange(SavedViewFilter.empty()) },
-                label = { Text(stringResource(R.string.tasks_filter_all)) },
-                colors = filterChipColors()
+                role = Role.Checkbox
             )
         }
         projects.forEach { project ->
             item(key = "chip_project_${project.id}") {
                 val selected = filter.projectId == project.id
-                FilterChip(
-                    shape = CircleShape,
+                NudgyChip(
+                    label = stringResource(R.string.tasks_filter_project, project.name),
                     selected = selected,
                     onClick = {
                         onFilterChange(
                             filter.copy(projectId = if (selected) null else project.id)
                         )
                     },
-                    label = { Text(stringResource(R.string.tasks_filter_project, project.name)) },
-                    leadingIcon = {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(colorFromHex(project.color))
-                        )
-                    },
-                    colors = filterChipColors()
+                    role = Role.Checkbox,
+                    leadingDotColor = colorFromHex(project.color)
                 )
             }
         }
         tags.forEach { tag ->
             item(key = "chip_tag_${tag.id}") {
                 val selected = tag.id in filter.tagIds
-                FilterChip(
-                    shape = CircleShape,
+                NudgyChip(
+                    label = stringResource(R.string.tasks_filter_tag, tag.name),
                     selected = selected,
                     onClick = {
                         onFilterChange(
                             filter.copy(tagIds = if (selected) emptyList() else listOf(tag.id))
                         )
                     },
-                    label = { Text(stringResource(R.string.tasks_filter_tag, tag.name)) },
-                    leadingIcon = {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(CircleShape)
-                                .background(colorFromHex(tag.color))
-                        )
-                    },
-                    colors = filterChipColors()
+                    role = Role.Checkbox,
+                    leadingDotColor = colorFromHex(tag.color)
                 )
             }
         }
         Priority.entries.forEach { priority ->
             item(key = "chip_priority_${priority.name}") {
                 val selected = filter.priority == priority
-                FilterChip(
-                    shape = CircleShape,
+                NudgyChip(
+                    label = priorityLabel(priority),
                     selected = selected,
                     onClick = {
                         onFilterChange(
                             filter.copy(priority = if (selected) null else priority)
                         )
                     },
-                    label = { Text(priorityLabel(priority)) },
-                    colors = filterChipColors()
+                    role = Role.Checkbox
                 )
             }
         }
         TaskStatus.entries.forEach { status ->
             item(key = "chip_status_${status.name}") {
                 val selected = filter.status == status
-                FilterChip(
-                    shape = CircleShape,
+                NudgyChip(
+                    label = stringResource(
+                        R.string.tasks_filter_status,
+                        stringResource(
+                            when (status) {
+                                TaskStatus.TODO -> R.string.task_detail_status_todo
+                                TaskStatus.IN_PROGRESS -> R.string.task_detail_status_in_progress
+                                TaskStatus.DONE -> R.string.task_detail_status_done
+                            }
+                        )
+                    ),
                     selected = selected,
                     onClick = {
                         onFilterChange(
                             filter.copy(status = if (selected) null else status)
                         )
                     },
-                    label = {
-                        Text(
-                            stringResource(
-                                R.string.tasks_filter_status,
-                                stringResource(
-                                    when (status) {
-                                        TaskStatus.TODO -> R.string.task_detail_status_todo
-                                        TaskStatus.IN_PROGRESS -> R.string.task_detail_status_in_progress
-                                        TaskStatus.DONE -> R.string.task_detail_status_done
-                                    }
-                                )
-                            )
-                        )
-                    },
-                    colors = filterChipColors()
+                    role = Role.Checkbox
                 )
             }
         }
         item(key = "chip_group") {
-            FilterChip(
-                shape = CircleShape,
+            NudgyChip(
+                label = stringResource(R.string.tasks_filter_group),
                 selected = filter.groupOnly,
                 onClick = { onFilterChange(filter.copy(groupOnly = !filter.groupOnly)) },
-                label = { Text(stringResource(R.string.tasks_filter_group)) },
-                colors = filterChipColors()
+                role = Role.Checkbox
             )
         }
     }
 }
-
-@Composable
-private fun filterChipColors() = FilterChipDefaults.filterChipColors(
-    selectedContainerColor = colorResource(R.color.nudgy_teal),
-    selectedLabelColor = Color.White,
-    // Unselected: explicit theme-aware colors — the M3 defaults put a
-    // light onSurface label on a transparent container, which reads as
-    // washed-out / invisible over a light background in dark mode
-    // (device 2026-11-21: "Low / Medium / High / To do" unreadable).
-    containerColor = NudgyCard,
-    labelColor = NudgyCharcoal
-)
 
 
 /**
@@ -848,10 +1014,11 @@ private fun filterChipColors() = FilterChipDefaults.filterChipColors(
  * padding 14, D7 rich meta with project/tag chips — Tasks
  * populates that data). Row tap opens the detail sheet; the
  * checkbox toggle and the sample delete stay outside/above that
- * clickable exactly as before.
+ * clickable exactly as before. Internal so the Batch 7 specimen
+ * renders the real row.
  */
 @Composable
-private fun TaskRow(
+internal fun TaskRow(
     item: TaskListItem,
     onToggle: () -> Unit,
     onClick: () -> Unit,

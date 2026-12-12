@@ -255,105 +255,13 @@ fun TodayScreen(
             )
             .onGloballyPositioned { columnCoords = it }
     ) {
-        // Hero card (prototype scr-today): title + date + Plan in
-        // the left column, the 104px donut on the right, flex gap
-        // 16. Design Batch 7 (D4): Focus (approved T-8, no
-        // prototype slot) stacks under Plan in the same column —
-        // the old action row below the hero is gone. Both buttons
-        // take the prototype .btn spec (min-height 44, padding
-        // 10x20, 15/500, pill, icon 18 + gap 8); Focus is the
-        // .btn-ghost (white, 1px line border, ink), not teal-edged.
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = NudgyTokens.cardRadius,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(16.dp),
-                modifier = Modifier.padding(18.dp)
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.today_hero_title),
-                        fontSize = 24.sp,
-                        fontWeight = FontWeight.Black,
-                        color = NudgyCharcoal
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = heroDateLine,
-                        fontSize = 13.5.sp,
-                        // Prototype .small line-height 1.5.
-                        lineHeight = 20.25.sp,
-                        color = NudgyMuted
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    Button(
-                        onClick = onPlanClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colorResource(R.color.nudgy_teal),
-                            contentColor = NudgyCard
-                        ),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(
-                            horizontal = 20.dp,
-                            vertical = 10.dp
-                        ),
-                        modifier = Modifier.defaultMinSize(minHeight = 44.dp)
-                    ) {
-                        Icon(
-                            imageVector = NudgyIcons.Calendar,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = stringResource(R.string.today_plan_my_day),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = NudgyCard
-                        )
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    // Sprint 4-1 — Focus timer entry (Q10=(a)).
-                    // The testTag lives ON the Button itself — a
-                    // testTag inside a clickable is invisible in
-                    // the merged tree.
-                    Button(
-                        onClick = onFocusClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = NudgyCharcoal
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            MaterialTheme.colorScheme.outlineVariant
-                        ),
-                        shape = CircleShape,
-                        contentPadding = PaddingValues(
-                            horizontal = 20.dp,
-                            vertical = 10.dp
-                        ),
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 44.dp)
-                            .testTag("focus_button")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.focus_title),
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = NudgyCharcoal
-                        )
-                    }
-                }
-                // Design fix 2 — the progress ring opens the
-                // Statistics screen (prototype JS index.html:1729).
-                DonutRing(percent = percent, onClick = onStatisticsClick)
-            }
-        }
+        TodayHeroCard(
+            dateLine = heroDateLine,
+            percent = percent,
+            onPlanClick = onPlanClick,
+            onFocusClick = onFocusClick,
+            onStatisticsClick = onStatisticsClick
+        )
         // Plan nudge (Q7) — Sprint 7-2a: it lives inside the Today
         // tab, after My Day (prototype order), not above the
         // quick-add. See the Today pane below.
@@ -1057,6 +965,123 @@ fun TodayScreen(
 }
 
 /**
+ * Design Batch 7 part 3 — the hero card extracted verbatim from
+ * [TodayScreen] as a declared specimen seam (brief §9: the
+ * stateful screen is not statically renderable; the specimen
+ * seeds a fixed percent/date line). Rendering and callbacks are
+ * unchanged; [dateLine] is the caller's formatted
+ * "Monday, Nov 16 · 2 of 5 done" line.
+ */
+@Composable
+internal fun TodayHeroCard(
+    dateLine: String,
+    percent: Int,
+    onPlanClick: () -> Unit,
+    onFocusClick: () -> Unit,
+    onStatisticsClick: () -> Unit
+) {
+    // Hero card (prototype scr-today): title + date + Plan in
+    // the left column, the 104px donut on the right, flex gap
+    // 16. Design Batch 7 (D4): Focus (approved T-8, no
+    // prototype slot) stacks under Plan in the same column —
+    // the old action row below the hero is gone. Both buttons
+    // take the prototype .btn spec (min-height 44, padding
+    // 10x20, 15/500, pill, icon 18 + gap 8); Focus is the
+    // .btn-ghost (white, 1px line border, ink), not teal-edged.
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = NudgyTokens.cardRadius,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(18.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.today_hero_title),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = NudgyCharcoal
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = dateLine,
+                    fontSize = 13.5.sp,
+                    // Prototype .small line-height 1.5.
+                    lineHeight = 20.25.sp,
+                    color = NudgyMuted
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = onPlanClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorResource(R.color.nudgy_teal),
+                        contentColor = NudgyCard
+                    ),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(
+                        horizontal = 20.dp,
+                        vertical = 10.dp
+                    ),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                ) {
+                    Icon(
+                        imageVector = NudgyIcons.Calendar,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.today_plan_my_day),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NudgyCard
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                // Sprint 4-1 — Focus timer entry (Q10=(a)).
+                // The testTag lives ON the Button itself — a
+                // testTag inside a clickable is invisible in
+                // the merged tree.
+                Button(
+                    onClick = onFocusClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = NudgyCharcoal
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(
+                        horizontal = 20.dp,
+                        vertical = 10.dp
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 44.dp)
+                        .testTag("focus_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.focus_title),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NudgyCharcoal
+                    )
+                }
+            }
+            // Design fix 2 — the progress ring opens the
+            // Statistics screen (prototype JS index.html:1729).
+            DonutRing(percent = percent, onClick = onStatisticsClick)
+        }
+    }
+}
+
+/**
  * Sprint 7-2a — the prototype's donut (scr-today): a 104px ring, teal
  * arc over the #E7ECEA track, the percent + "of My Day" in the centre.
  * The whole ring is the button to the weekly review.
@@ -1395,7 +1420,7 @@ private fun TimelineRow(
  * at the end for sample tasks only; its own clickable wins the tap.
  */
 @Composable
-private fun TimelineTaskContent(
+internal fun TimelineTaskContent(
     item: TaskListItem,
     metaLabel: String,
     onToggle: () -> Unit,

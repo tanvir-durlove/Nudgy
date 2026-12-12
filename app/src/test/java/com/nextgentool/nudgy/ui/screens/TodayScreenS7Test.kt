@@ -335,8 +335,9 @@ class TodayScreenS7Test {
         composeRule.onNodeWithTag("timeline_section").assertExists()
         composeRule.onNodeWithText("Timeline").assertExists()
         composeRule.onNodeWithText("Dentist").assertExists()
-        // The block's meta line: range + duration.
-        composeRule.onNodeWithText("3:00 PM – 3:45 PM · 45 min", substring = true)
+        // The block's meta line: range + duration. Design Batch 7
+        // (D11): single-meridiem range via formatTimeRange.
+        composeRule.onNodeWithText("3:00 – 3:45 PM · 45 min", substring = true)
             .assertExists()
         // The NOW line pill (uppercase, prototype .tl-now).
         composeRule.onNodeWithText("NOW ·", substring = true).assertExists()
