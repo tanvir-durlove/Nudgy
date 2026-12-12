@@ -26,7 +26,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -104,10 +103,15 @@ val NudgyPillButtonMinHeight = 44.dp
 fun NudgySheet(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
-    sheetState: SheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    // Boolean, not SheetState: the experimental type in the public
+    // signature would force @OptIn onto every call site.
+    skipPartiallyExpanded: Boolean = true,
     applyContentPadding: Boolean = true,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(
+        skipPartiallyExpanded = skipPartiallyExpanded
+    )
     val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
