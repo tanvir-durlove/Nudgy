@@ -553,7 +553,8 @@ private fun planRowDetail(task: TaskEntity, timeMillis: Long?): String {
 
 /**
  * Design fix 13 (P-1) — the prototype's "Carried over" tagchip
- * (cream bg, #FBE3D3 border, ink text), SampleChip's pattern.
+ * (cream bg, #FBE3D3 border, ink text), the tagchip-family
+ * pattern (Batch 7 SampleChip is the same family).
  */
 @Composable
 private fun PlanCarriedOverChip(modifier: Modifier = Modifier) {

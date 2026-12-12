@@ -258,7 +258,7 @@ fun CalendarScreen(
     // mid-gesture (which hangs the test worker). Null in production.
     onDragPositionChanged: ((Offset) -> Unit)? = null,
     onDragSlotChanged: ((Long?) -> Unit)? = null,
-    // Test seam (S2-2, like the Board's boardScrollState): an
+    // Test seam (S2-2, like the Board's drag seams): an
     // externally owned screen scroll state, so a test can assert the
     // drag auto-scroll moved the screen. Null/default in production.
     screenScrollState: ScrollState? = null,
