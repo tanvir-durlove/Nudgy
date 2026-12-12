@@ -338,7 +338,7 @@ fun NudgyCheckbox(
             modifier = Modifier
                 .size(34.dp)
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-                .semantics { contentDescription = description }
+                .semantics { this.contentDescription = description }
                 .toggleable(
                     value = checked,
                     enabled = enabled,
