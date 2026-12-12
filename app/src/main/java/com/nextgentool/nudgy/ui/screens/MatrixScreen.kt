@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -37,6 +35,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
+import androidx.compose.foundation.layout.size
 
 /**
  * Sprint 7 — Priority matrix screen (spec §4, prototype scr-matrix).
@@ -119,7 +119,8 @@ fun MatrixScreenContent(
         ) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )

@@ -4,8 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -20,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
+import androidx.compose.foundation.layout.size
 
 /**
  * Sprint 6-3 (feature 40, Q3=(a)) — the onboarding sample marker.
@@ -68,7 +67,8 @@ fun SampleDeleteButton(
         modifier = modifier.testTag("sample_delete_${task.id}")
     ) {
         Icon(
-            imageVector = Icons.Filled.Delete,
+            modifier = Modifier.size(18.dp),
+            imageVector = NudgyIcons.Trash,
             contentDescription = stringResource(R.string.sample_delete_content),
             tint = NudgyAccent
         )

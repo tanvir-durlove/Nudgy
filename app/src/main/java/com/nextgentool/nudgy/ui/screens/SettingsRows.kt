@@ -17,22 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccessTime
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Help
-import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Restore
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material.icons.filled.VpnKey
-import androidx.compose.material.icons.filled.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -69,6 +53,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 6-1 — the real Settings rows (spec §4).
@@ -138,14 +123,14 @@ private fun RowScope.SettingsRowTexts(title: String, subtitle: String, titleColo
     }
 }
 
-/** A prototype leading icon (muted, 24dp) for a Settings row. */
+/** A prototype leading icon (muted, 22dp) for a Settings row. */
 @Composable
 private fun SettingsRowIcon(icon: ImageVector) {
     Icon(
         imageVector = icon,
         contentDescription = null,
         tint = NudgyMuted,
-        modifier = Modifier.size(24.dp)
+        modifier = Modifier.size(22.dp)
     )
     Spacer(modifier = Modifier.width(12.dp))
 }
@@ -281,7 +266,7 @@ fun SettingsCalendarRow(
             }
         }
     ) {
-        SettingsRowIcon(Icons.Filled.CalendarMonth)
+        SettingsRowIcon(NudgyIcons.Calendar)
         SettingsRowTexts(
             title = stringResource(R.string.settings_calendar_title),
             subtitle = if (connected) stringResource(R.string.settings_calendar_connected_sub)
@@ -355,7 +340,7 @@ fun SettingsNotificationsRow(
     ) {
         Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
             NotificationToggleRow(
-                icon = Icons.Filled.Notifications,
+                icon = NudgyIcons.Bell,
                 title = stringResource(R.string.settings_task_reminders_title),
                 subtitle = stringResource(R.string.settings_task_reminders_sub),
                 checked = taskRemindersEnabled,
@@ -364,7 +349,7 @@ fun SettingsNotificationsRow(
             )
             Spacer(modifier = Modifier.height(12.dp))
             NotificationToggleRow(
-                icon = Icons.Filled.AccessTime,
+                icon = NudgyIcons.Clock,
                 title = stringResource(R.string.settings_repeat_until_done_title),
                 subtitle = stringResource(R.string.settings_repeat_until_done_sub),
                 checked = repeatUntilDoneEnabled,
@@ -373,7 +358,7 @@ fun SettingsNotificationsRow(
             )
             Spacer(modifier = Modifier.height(12.dp))
             NotificationToggleRow(
-                icon = Icons.Filled.WbSunny,
+                icon = NudgyIcons.Sun,
                 title = stringResource(R.string.settings_morning_plan_title),
                 subtitle = stringResource(R.string.settings_morning_plan_sub),
                 checked = morningBriefEnabled,
@@ -382,7 +367,7 @@ fun SettingsNotificationsRow(
             )
             Spacer(modifier = Modifier.height(12.dp))
             NotificationToggleRow(
-                icon = Icons.Filled.VolumeUp,
+                icon = NudgyIcons.Volume,
                 title = stringResource(R.string.settings_sound_title),
                 subtitle = stringResource(R.string.settings_sound_sub),
                 checked = soundEnabled,
@@ -517,7 +502,7 @@ fun SettingsLanguageRow(
     onClick: () -> Unit
 ) {
     SettingsRowCard(slug = "language", onClick = onClick) {
-        SettingsRowIcon(Icons.Filled.Language)
+        SettingsRowIcon(NudgyIcons.Globe)
         SettingsRowTexts(
             title = stringResource(R.string.settings_section_language),
             subtitle = if (language == SettingsPreferences.LANGUAGE_BENGALI) {
@@ -561,7 +546,7 @@ fun SettingsAppLockRow(
                 .fillMaxWidth()
                 .padding(16.dp)
         ) {
-            SettingsRowIcon(Icons.Filled.Lock)
+            SettingsRowIcon(NudgyIcons.Lock)
             SettingsRowTexts(
                 title = stringResource(R.string.settings_section_app_lock),
                 subtitle = if (appLockEnabled) {
@@ -620,7 +605,7 @@ fun SettingsDataRow(
                     .clickable { onExportClick() }
                     .testTag("settings_export_row")
             ) {
-                SettingsRowIcon(Icons.Filled.Download)
+                SettingsRowIcon(NudgyIcons.Download)
                 SettingsRowTexts(
                     title = stringResource(R.string.settings_export_title),
                     subtitle = stringResource(R.string.settings_export_sub)
@@ -635,7 +620,7 @@ fun SettingsDataRow(
                     .clickable { onRestoreClick() }
                     .testTag("settings_restore_row")
             ) {
-                SettingsRowIcon(Icons.Filled.Restore)
+                SettingsRowIcon(NudgyIcons.Refresh)
                 SettingsRowTexts(
                     title = stringResource(R.string.settings_restore_title),
                     subtitle = stringResource(R.string.settings_restore_sub)

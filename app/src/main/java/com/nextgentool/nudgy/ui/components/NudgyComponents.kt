@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -244,7 +240,8 @@ fun NudgyTopBar(
                 .testTag("search_button")
         ) {
             Icon(
-                imageVector = Icons.Filled.Search,
+                modifier = Modifier.size(22.dp),
+                imageVector = NudgyIcons.Search,
                 contentDescription = stringResource(R.string.search_title),
                 tint = NudgyCharcoal
             )
@@ -287,10 +284,10 @@ fun NudgyCheckbox(
     ) {
         if (checked) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = NudgyIcons.Check,
                 contentDescription = stringResource(R.string.nudgy_checked_cd),
                 tint = Color.White,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
     }
@@ -479,10 +476,10 @@ fun NudgyInsightCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.AutoAwesome,
+                    imageVector = NudgyIcons.Sparkle,
                     contentDescription = null,
                     tint = NudgyButterText,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))

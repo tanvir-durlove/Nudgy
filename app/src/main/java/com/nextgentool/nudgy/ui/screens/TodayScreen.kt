@@ -25,14 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -104,6 +96,7 @@ import com.nextgentool.nudgy.ui.viewmodel.TodayTab
 import com.nextgentool.nudgy.ui.viewmodel.TodayTimelineEntry
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
 import com.nextgentool.nudgy.ui.viewmodel.startOfTodayMillis
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -291,7 +284,7 @@ fun TodayScreen(
                         )
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CalendarToday,
+                            imageVector = NudgyIcons.Calendar,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -370,14 +363,14 @@ fun TodayScreen(
         Spacer(modifier = Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton(
-                icon = Icons.Filled.List,
+                icon = NudgyIcons.List,
                 text = stringResource(R.string.today_all_tasks),
                 onClick = onAllTasksClick,
                 testTag = "all_tasks_button",
                 modifier = Modifier.weight(1f)
             )
             GhostButton(
-                icon = Icons.Filled.GridView,
+                icon = NudgyIcons.Grid,
                 text = stringResource(R.string.templates_title),
                 onClick = onTemplatesClick,
                 testTag = "templates_button",
@@ -413,7 +406,7 @@ fun TodayScreen(
                         .padding(horizontal = 18.dp, vertical = 16.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = NudgyIcons.Refresh,
                         contentDescription = null,
                         tint = colorResource(R.color.nudgy_teal),
                         modifier = Modifier
@@ -598,7 +591,7 @@ fun TodayScreen(
                             .padding(horizontal = 18.dp, vertical = 16.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Explore,
+                            imageVector = NudgyIcons.Rocket,
                             contentDescription = null,
                             tint = colorResource(R.color.nudgy_teal),
                             modifier = Modifier
@@ -800,7 +793,7 @@ fun TodayScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MoreTile(
-                            icon = Icons.Filled.Schedule,
+                            icon = NudgyIcons.Clock,
                             title = stringResource(R.string.today_more_focus_timer),
                             subtitle = stringResource(R.string.today_more_focus_subtitle),
                             testTag = "more_tile_focus",
@@ -808,7 +801,7 @@ fun TodayScreen(
                             modifier = Modifier.weight(1f)
                         )
                         MoreTile(
-                            icon = Icons.Filled.Whatshot,
+                            icon = NudgyIcons.Flame,
                             title = stringResource(R.string.habit_title),
                             subtitle = stringResource(R.string.today_more_habits_subtitle),
                             testTag = "more_tile_habits",
@@ -834,7 +827,7 @@ fun TodayScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MoreTile(
-                            icon = Icons.Filled.GridView,
+                            icon = NudgyIcons.Grid,
                             title = stringResource(R.string.matrix_title),
                             subtitle = stringResource(R.string.today_more_matrix_subtitle),
                             testTag = "more_tile_matrix",
@@ -1096,7 +1089,7 @@ private fun MoreTile(
                 imageVector = icon,
                 contentDescription = null,
                 tint = colorResource(R.color.nudgy_teal),
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(22.dp)
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(

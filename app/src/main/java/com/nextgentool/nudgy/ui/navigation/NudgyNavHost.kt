@@ -23,12 +23,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.outlined.CalendarMonth
-import androidx.compose.material.icons.outlined.Group
-import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -116,6 +110,7 @@ import com.nextgentool.nudgy.ui.viewmodel.ShareIntentViewModel
 import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.components.NudgyToastHost
 import com.nextgentool.nudgy.ui.components.NudgyTopBar
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 0 — NavHost + bottom navigation for the scratch rebuild (v2).
@@ -1133,11 +1128,11 @@ private data class BottomNavEntry(
 )
 
 private val bottomNavEntries = listOf(
-    BottomNavEntry(NudgyRoute.Today, R.string.nav_today, Icons.Outlined.Home),
-    BottomNavEntry(NudgyRoute.Calendar, R.string.nav_calendar, Icons.Outlined.CalendarMonth),
-    BottomNavEntry(NudgyRoute.Chat, R.string.nav_chat, Icons.Filled.Add, isCentreChat = true),
-    BottomNavEntry(NudgyRoute.Groups, R.string.nav_groups, Icons.Outlined.Group),
-    BottomNavEntry(NudgyRoute.Settings, R.string.nav_settings, Icons.Outlined.Settings)
+    BottomNavEntry(NudgyRoute.Today, R.string.nav_today, NudgyIcons.Home),
+    BottomNavEntry(NudgyRoute.Calendar, R.string.nav_calendar, NudgyIcons.Calendar),
+    BottomNavEntry(NudgyRoute.Chat, R.string.nav_chat, NudgyIcons.Add, isCentreChat = true),
+    BottomNavEntry(NudgyRoute.Groups, R.string.nav_groups, NudgyIcons.Groups),
+    BottomNavEntry(NudgyRoute.Settings, R.string.nav_settings, NudgyIcons.Sliders)
 )
 
 /**
@@ -1258,7 +1253,7 @@ fun NudgyBottomNav(
                                     )
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.Add,
+                                    imageVector = NudgyIcons.Add,
                                     contentDescription = stringResource(R.string.quick_chat_title),
                                     tint = Color.White,
                                     modifier = Modifier.size(26.dp)
@@ -1279,7 +1274,7 @@ fun NudgyBottomNav(
                     NavigationBarItem(
                         selected = selected,
                         onClick = { navigateTo(navController, entry.route) },
-                        icon = { Icon(entry.icon, contentDescription = stringResource(entry.titleRes)) },
+                        icon = { Icon(entry.icon, contentDescription = stringResource(entry.titleRes), modifier = Modifier.size(22.dp)) },
                         label = { Text(stringResource(entry.titleRes)) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor = selectedColor,

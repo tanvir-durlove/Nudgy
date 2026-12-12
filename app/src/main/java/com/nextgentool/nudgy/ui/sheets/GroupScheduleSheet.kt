@@ -17,11 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +60,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -183,10 +179,10 @@ fun GroupScheduleSheet(
                     .background(NudgyTealSoft)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Schedule,
+                    imageVector = NudgyIcons.Clock,
                     contentDescription = null,
                     tint = NudgyPrimary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
@@ -234,7 +230,8 @@ fun GroupScheduleSheet(
                     color = NudgyCharcoal
                 )
                 Icon(
-                    imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = if (showMoreOptions) NudgyIcons.ChevronUp else NudgyIcons.ChevronDown,
                     contentDescription = if (showMoreOptions) stringResource(R.string.common_hide_more_options) else stringResource(R.string.common_show_more_options),
                     tint = NudgyPrimary
                 )
@@ -393,10 +390,10 @@ fun GroupScheduleSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DateRange,
+                            imageVector = NudgyIcons.Calendar,
                             contentDescription = stringResource(R.string.common_pick_a_specific_date),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -415,7 +412,7 @@ fun GroupScheduleSheet(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.DateRange,
+                    imageVector = NudgyIcons.Calendar,
                     contentDescription = stringResource(R.string.group_schedule_pick_a_date_cd),
                     tint = NudgyPrimary,
                     modifier = Modifier.size(18.dp)
@@ -514,10 +511,10 @@ fun GroupScheduleSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Schedule,
+                            imageVector = NudgyIcons.Clock,
                             contentDescription = stringResource(R.string.common_pick_a_custom_time),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -535,7 +532,7 @@ fun GroupScheduleSheet(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Schedule,
+                    imageVector = NudgyIcons.Clock,
                     contentDescription = null,
                     tint = NudgyPrimary,
                     modifier = Modifier.size(18.dp)

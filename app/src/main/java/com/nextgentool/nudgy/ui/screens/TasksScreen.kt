@@ -23,9 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +87,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -184,7 +182,8 @@ fun TasksScreen(
         ) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
@@ -250,7 +249,8 @@ fun TasksScreen(
                     placeholder = { Text(stringResource(R.string.tasks_search_hint), color = NudgyMuted) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            modifier = Modifier.size(18.dp),
+                            imageVector = NudgyIcons.Search,
                             contentDescription = null,
                             tint = NudgyMuted
                         )

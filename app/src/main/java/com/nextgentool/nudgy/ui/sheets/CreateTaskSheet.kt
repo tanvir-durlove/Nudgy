@@ -22,13 +22,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.Notifications
 import java.util.Locale
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -87,6 +80,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -214,7 +208,8 @@ fun CreateTaskSheet(
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.Close,
                         contentDescription = stringResource(R.string.common_close),
                         tint = NudgyCharcoal
                     )
@@ -371,10 +366,10 @@ fun CreateTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DateRange,
+                            imageVector = NudgyIcons.Calendar,
                             contentDescription = stringResource(R.string.common_pick_a_specific_date),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -397,7 +392,7 @@ fun CreateTaskSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.DateRange,
+                        imageVector = NudgyIcons.Calendar,
                         contentDescription = stringResource(R.string.create_task_pick_due_date_cd),
                         tint = NudgyPrimary,
                         modifier = Modifier.size(18.dp)
@@ -506,10 +501,10 @@ fun CreateTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Schedule,
+                            imageVector = NudgyIcons.Clock,
                             contentDescription = stringResource(R.string.common_pick_a_custom_time),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -531,7 +526,7 @@ fun CreateTaskSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = NudgyIcons.Clock,
                         contentDescription = stringResource(R.string.create_task_pick_custom_time_cd),
                         tint = NudgyPrimary,
                         modifier = Modifier.size(18.dp)
@@ -602,7 +597,8 @@ fun CreateTaskSheet(
                     color = NudgyCharcoal
                 )
                 Icon(
-                    imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = if (showMoreOptions) NudgyIcons.ChevronUp else NudgyIcons.ChevronDown,
                     contentDescription = if (showMoreOptions) stringResource(R.string.common_hide_more_options) else stringResource(R.string.common_show_more_options),
                     tint = NudgyPrimary
                 )
@@ -696,7 +692,7 @@ fun CreateTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Notifications,
+                            imageVector = NudgyIcons.Bell,
                             contentDescription = null,
                             tint = if (reminderSet) NudgyPrimary else NudgyMuted,
                             modifier = Modifier.size(18.dp)

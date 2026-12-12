@@ -30,14 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -123,6 +115,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyErrorContainer
 import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgySlotBackground
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -703,7 +696,7 @@ fun CalendarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = NudgyIcons.Add,
                         contentDescription = stringResource(R.string.calendar_add_event),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(22.dp)
@@ -804,7 +797,7 @@ fun CalendarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ChevronLeft,
+                        imageVector = NudgyIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.calendar_prev_week),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(22.dp)
@@ -864,7 +857,7 @@ fun CalendarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = NudgyIcons.ChevronRight,
                         contentDescription = stringResource(R.string.calendar_next_week),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(22.dp)
@@ -1445,10 +1438,10 @@ fun CalendarScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.Schedule,
+                                imageVector = NudgyIcons.Clock,
                                 contentDescription = stringResource(R.string.calendar_pick_time_cd),
                                 tint = NudgyPrimary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
@@ -2199,7 +2192,7 @@ private fun CalendarDayEventRow(
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DeleteOutline,
+                        imageVector = NudgyIcons.Trash,
                         contentDescription = stringResource(R.string.calendar_delete_event_cd),
                         tint = NudgyMuted,
                         modifier = Modifier.size(18.dp)

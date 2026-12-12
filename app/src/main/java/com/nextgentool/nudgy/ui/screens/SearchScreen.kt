@@ -19,11 +19,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.CalendarMonth
-import androidx.compose.material.icons.filled.Description
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,6 +54,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.GroupSearchMeta
 import com.nextgentool.nudgy.ui.viewmodel.SearchViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -195,7 +191,8 @@ fun SearchScreen(
         ) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
@@ -213,7 +210,7 @@ fun SearchScreen(
             onValueChange = { viewModel.setQuery(it) },
             placeholder = { Text(stringResource(R.string.search_hint)) },
             leadingIcon = {
-                Icon(Icons.Filled.Search, contentDescription = null)
+                Icon(NudgyIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
             },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
@@ -511,10 +508,10 @@ private fun SearchScheduleSection(
                         onClick = { onScheduleClick(event) }
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CalendarMonth,
+                            imageVector = NudgyIcons.Calendar,
                             contentDescription = null,
                             tint = NudgyMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         SearchRowTexts(
@@ -569,10 +566,10 @@ private fun SearchNoteSection(
                         onClick = { onTaskClick(task) }
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Description,
+                            imageVector = NudgyIcons.File,
                             contentDescription = null,
                             tint = NudgyMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         SearchRowTexts(

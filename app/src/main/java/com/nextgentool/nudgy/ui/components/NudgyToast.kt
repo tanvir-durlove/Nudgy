@@ -3,8 +3,6 @@ package com.nextgentool.nudgy.ui.components
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Surface
@@ -92,10 +90,10 @@ fun NudgyToastHost(modifier: Modifier = Modifier) {
                 verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Check,
+                    imageVector = NudgyIcons.Check,
                     contentDescription = null,
                     tint = NudgyPrimaryLight,
-                    modifier = Modifier.size(16.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = shown.text,

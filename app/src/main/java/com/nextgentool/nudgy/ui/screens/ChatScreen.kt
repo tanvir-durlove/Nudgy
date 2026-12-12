@@ -32,12 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,6 +96,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyWhoOnTeal
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -358,7 +353,8 @@ fun ChatScreen(
             ) {
                 IconButton(onClick = onNavigateBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.common_back),
                         tint = ink
                     )
@@ -567,10 +563,10 @@ fun ChatScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Icon(
-                                                            imageVector = Icons.Outlined.TaskAlt,
+                                                            imageVector = NudgyIcons.CheckCircle,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Text(
@@ -624,10 +620,10 @@ fun ChatScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Schedule,
+                                                            imageVector = NudgyIcons.Clock,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Text(
@@ -656,7 +652,7 @@ fun ChatScreen(
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Check,
+                                                            imageVector = NudgyIcons.Check,
                                                             contentDescription = null,
                                                             tint = teal,
                                                             modifier = Modifier.size(14.dp)
@@ -693,10 +689,10 @@ fun ChatScreen(
                                             Column(modifier = Modifier.padding(14.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = if (draft.kind == DraftKind.SCHEDULE || draft.kind == DraftKind.FOCUS_EVENT) Icons.Default.Schedule else Icons.Outlined.TaskAlt,
+                                                        imageVector = if (draft.kind == DraftKind.SCHEDULE || draft.kind == DraftKind.FOCUS_EVENT) NudgyIcons.Clock else NudgyIcons.CheckCircle,
                                                         contentDescription = null,
                                                         tint = teal,
-                                                        modifier = Modifier.size(16.dp)
+                                                        modifier = Modifier.size(18.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
@@ -733,10 +729,10 @@ fun ChatScreen(
                                                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Outlined.TaskAlt,
+                                                                imageVector = NudgyIcons.CheckCircle,
                                                                 contentDescription = null,
                                                                 tint = teal,
-                                                                modifier = Modifier.size(16.dp)
+                                                                modifier = Modifier.size(18.dp)
                                                             )
                                                             Spacer(modifier = Modifier.width(6.dp))
                                                             Text(
@@ -750,10 +746,10 @@ fun ChatScreen(
                                                                 modifier = Modifier.testTag("split_subtask_remove_$index").size(28.dp)
                                                             ) {
                                                                 Icon(
-                                                                    imageVector = Icons.Default.Close,
+                                                                    imageVector = NudgyIcons.Close,
                                                                     contentDescription = stringResource(R.string.common_remove_item, sub),
                                                                     tint = muted,
-                                                                    modifier = Modifier.size(16.dp)
+                                                                    modifier = Modifier.size(18.dp)
                                                                 )
                                                             }
                                                         }
@@ -966,10 +962,10 @@ fun ChatScreen(
                                                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                                     ) {
                                                         Icon(
-                                                            imageVector = if (item.kind == DraftKind.SCHEDULE || item.kind == DraftKind.FOCUS_EVENT) Icons.Default.Schedule else Icons.Outlined.TaskAlt,
+                                                            imageVector = if (item.kind == DraftKind.SCHEDULE || item.kind == DraftKind.FOCUS_EVENT) NudgyIcons.Clock else NudgyIcons.CheckCircle,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
@@ -1005,10 +1001,10 @@ fun ChatScreen(
                                                             modifier = Modifier.testTag("brain_dump_remove_$index").size(28.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Default.Close,
+                                                                imageVector = NudgyIcons.Close,
                                                                 contentDescription = stringResource(R.string.common_remove_item, item.title),
                                                                 tint = muted,
-                                                                modifier = Modifier.size(16.dp)
+                                                                modifier = Modifier.size(18.dp)
                                                             )
                                                         }
                                                     }
@@ -1086,10 +1082,10 @@ fun ChatScreen(
                                                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Schedule,
+                                                            imageVector = NudgyIcons.Clock,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
@@ -1111,10 +1107,10 @@ fun ChatScreen(
                                                             modifier = Modifier.testTag("day_plan_remove_$index").size(28.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Default.Close,
+                                                                imageVector = NudgyIcons.Close,
                                                                 contentDescription = stringResource(R.string.common_remove_item, item.title),
                                                                 tint = muted,
-                                                                modifier = Modifier.size(16.dp)
+                                                                modifier = Modifier.size(18.dp)
                                                             )
                                                         }
                                                     }
@@ -1168,10 +1164,10 @@ fun ChatScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Schedule,
+                                                            imageVector = NudgyIcons.Clock,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Text(
@@ -1208,7 +1204,7 @@ fun ChatScreen(
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Default.Check,
+                                                                imageVector = NudgyIcons.Check,
                                                                 contentDescription = null,
                                                                 tint = teal,
                                                                 modifier = Modifier.size(14.dp)

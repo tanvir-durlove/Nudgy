@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +50,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -144,10 +142,10 @@ fun SharedListItemSheet(
                         .testTag("shared_list_item_sheet_close")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = NudgyIcons.Close,
                         contentDescription = stringResource(R.string.shared_list_close_item_cd),
                         tint = NudgyCharcoal,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -261,7 +259,7 @@ fun SharedListItemSheet(
                                     .testTag("delete_shared_list_comment_${comment.id}")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
+                                    imageVector = NudgyIcons.Trash,
                                     contentDescription = stringResource(R.string.shared_list_delete_comment_cd),
                                     tint = NudgyMuted,
                                     modifier = Modifier.size(18.dp)

@@ -9,8 +9,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +34,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
+import androidx.compose.foundation.layout.size
 
 /**
  * Sprint 4-4 — the weekly review screen (spec §7, Q9=(a)).
@@ -94,7 +94,8 @@ fun WeeklyReviewScreenContent(
                 modifier = Modifier.testTag("weekly_review_back")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )

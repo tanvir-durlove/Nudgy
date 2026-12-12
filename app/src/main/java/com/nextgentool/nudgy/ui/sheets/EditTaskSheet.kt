@@ -18,13 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +75,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.TimeZone
@@ -140,7 +134,7 @@ fun EditTaskSheet(
                     }
                 ) {
                     Icon(
-                        imageVector = if (task.isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                        imageVector = if (task.isCompleted) NudgyIcons.CheckCircle else NudgyIcons.Circle,
                         contentDescription = stringResource(R.string.edit_task_toggle_status_cd),
                         tint = if (task.isCompleted) NudgyPrimary else NudgyMuted,
                         modifier = Modifier.size(22.dp)
@@ -158,14 +152,16 @@ fun EditTaskSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showDeleteConfirmDialog = true }) {
                         Icon(
-                            imageVector = Icons.Default.Delete,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Trash,
                             contentDescription = stringResource(R.string.common_delete_task),
                             tint = NudgyError
                         )
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Close,
                             contentDescription = stringResource(R.string.common_close),
                             tint = NudgyCharcoal
                         )
@@ -221,10 +217,10 @@ fun EditTaskSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = NudgyIcons.Clock,
                         contentDescription = stringResource(R.string.edit_task_edit_due_cd),
                         tint = NudgyPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -405,7 +401,7 @@ fun EditTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Notifications,
+                            imageVector = NudgyIcons.Bell,
                             contentDescription = null,
                             tint = if (reminderSet) NudgyPrimary else NudgyMuted,
                             modifier = Modifier.size(18.dp)

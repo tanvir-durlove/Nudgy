@@ -22,8 +22,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -62,6 +60,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.FocusUiState
 import com.nextgentool.nudgy.ui.viewmodel.FocusViewModel
 import com.nextgentool.nudgy.ui.viewmodel.PomodoroPhase
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 4-1 — the Pomodoro timer screen (spec §4, Q10=(a)).
@@ -138,7 +137,8 @@ fun FocusScreenContent(
                 modifier = Modifier.testTag("focus_back")
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )

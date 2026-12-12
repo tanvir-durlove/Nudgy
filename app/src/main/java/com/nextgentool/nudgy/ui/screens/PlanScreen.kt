@@ -21,12 +21,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.PlayArrow
-import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -75,6 +69,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.PlanRow
 import com.nextgentool.nudgy.ui.viewmodel.PlanViewModel
 import com.nextgentool.nudgy.ui.viewmodel.startOfTodayMillis
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 1-2 — Plan My Day (Feature 14, spec §6).
@@ -122,7 +117,8 @@ fun PlanScreen(
         Row(verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
@@ -219,7 +215,8 @@ fun PlanScreen(
                     .testTag("plan_start_button")
             ) {
                 Icon(
-                    imageVector = Icons.Filled.PlayArrow,
+                    modifier = Modifier.size(18.dp),
+                    imageVector = NudgyIcons.Play,
                     contentDescription = null
                 )
                 Spacer(modifier = Modifier.width(8.dp))
@@ -256,10 +253,10 @@ private fun PlanCarryBanner(carryCount: Int) {
         verticalAlignment = Alignment.Top
     ) {
         Icon(
-            imageVector = Icons.Filled.Refresh,
+            imageVector = NudgyIcons.Refresh,
             contentDescription = null,
             tint = colorResource(R.color.nudgy_teal),
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(22.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column {
@@ -415,7 +412,8 @@ private fun PlanPickedRow(
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 IconButton(onClick = onMoveUp, enabled = canMoveUp) {
                     Icon(
-                        imageVector = Icons.Filled.KeyboardArrowUp,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.ChevronUp,
                         contentDescription = stringResource(R.string.plan_move_up, task.title),
                         tint = if (canMoveUp) {
                             NudgyCharcoal
@@ -426,7 +424,8 @@ private fun PlanPickedRow(
                 }
                 IconButton(onClick = onMoveDown, enabled = canMoveDown) {
                     Icon(
-                        imageVector = Icons.Filled.KeyboardArrowDown,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.ChevronDown,
                         contentDescription = stringResource(R.string.plan_move_down, task.title),
                         tint = if (canMoveDown) {
                             NudgyCharcoal

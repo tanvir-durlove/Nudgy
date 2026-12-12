@@ -21,13 +21,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AttachFile
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.OpenInNew
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -224,7 +217,8 @@ fun TaskDetailSheet(
                                 trailingIcon = {
                                     IconButton(onClick = { editingTitle = false }) {
                                         Icon(
-                                            imageVector = Icons.Filled.Check,
+                                            modifier = Modifier.size(22.dp),
+                                            imageVector = NudgyIcons.Check,
                                             contentDescription = null,
                                             tint = NudgyAccent
                                         )
@@ -260,7 +254,8 @@ fun TaskDetailSheet(
                             .testTag("task_detail_close")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Close,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Close,
                             contentDescription = stringResource(R.string.task_detail_close),
                             tint = NudgyCharcoal
                         )
@@ -526,7 +521,8 @@ selectedLabelColor = Color.White,
                                 if (!isGroup) {
                                     IconButton(onClick = { onDeleteSubtask(subtask.id) }) {
                                         Icon(
-                                            imageVector = Icons.Filled.Delete,
+                                            modifier = Modifier.size(22.dp),
+                                            imageVector = NudgyIcons.Trash,
                                             contentDescription = stringResource(R.string.task_detail_delete_subtask_cd),
                                             tint = NudgyMuted
                                         )
@@ -652,7 +648,8 @@ selectedLabelColor = Color.White,
                                 .testTag("reminder_summary_button")
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Notifications,
+                                modifier = Modifier.size(22.dp),
+                                imageVector = NudgyIcons.Bell,
                                 contentDescription = null,
                                 tint = NudgyMuted
                             )
@@ -1192,7 +1189,8 @@ private fun AttachmentSection(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = Icons.Filled.AttachFile,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.Paperclip,
                     contentDescription = null,
                     tint = NudgyMuted
                 )
@@ -1214,14 +1212,16 @@ private fun AttachmentSection(
                 }
                 IconButton(onClick = { onOpen(attachment) }) {
                     Icon(
-                        imageVector = Icons.Filled.OpenInNew,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.OpenInNew,
                         contentDescription = stringResource(R.string.task_detail_open_file_cd, attachment.fileName),
                         tint = colorResource(R.color.nudgy_teal)
                     )
                 }
                 IconButton(onClick = { onDelete(attachment.id) }) {
                     Icon(
-                        imageVector = Icons.Filled.Delete,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.Trash,
                         contentDescription = stringResource(R.string.task_detail_delete_item_cd, attachment.fileName),
                         tint = NudgyMuted
                     )
@@ -1244,10 +1244,10 @@ private fun AttachmentSection(
                 .testTag("attach_file_button")
         ) {
             Icon(
-                imageVector = Icons.Filled.AttachFile,
+                imageVector = NudgyIcons.Paperclip,
                 contentDescription = null,
                 tint = colorResource(R.color.nudgy_teal),
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
             Text(
@@ -1334,7 +1334,8 @@ fun LabelSelectorDialog(
                                             editingId = null
                                         }) {
                                             Icon(
-                                                imageVector = Icons.Filled.Check,
+                                                modifier = Modifier.size(22.dp),
+                                                imageVector = NudgyIcons.Check,
                                                 contentDescription = stringResource(R.string.task_detail_save_name_cd)
                                             )
                                         }
@@ -1356,7 +1357,8 @@ fun LabelSelectorDialog(
                             }
                             IconButton(onClick = { onDelete(label.id) }) {
                                 Icon(
-                                    imageVector = Icons.Filled.Delete,
+                                    modifier = Modifier.size(22.dp),
+                                    imageVector = NudgyIcons.Trash,
                                     contentDescription = stringResource(R.string.task_detail_delete_item_cd, label.name),
                                     tint = NudgyMuted
                                 )
@@ -1386,7 +1388,7 @@ fun LabelSelectorDialog(
                         ) {
                             if (newColor == hex) {
                                 Icon(
-                                    imageVector = Icons.Filled.Check,
+                                    imageVector = NudgyIcons.Check,
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(14.dp)

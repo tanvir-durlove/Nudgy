@@ -25,17 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -123,6 +112,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
 import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
@@ -729,10 +719,10 @@ fun GroupsScreen(
                             }
                         }
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowRight,
+                            imageVector = NudgyIcons.ChevronRight,
                             contentDescription = null,
                             tint = NudgyMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -859,7 +849,7 @@ fun GroupsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = Icons.Default.Add,
+                    imageVector = NudgyIcons.Add,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
@@ -978,10 +968,10 @@ fun GroupsScreen(
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = NudgyIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.group_back_to_groups),
                         tint = NudgyCharcoal,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Text(
@@ -1015,10 +1005,10 @@ fun GroupsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Campaign,
+                            imageVector = NudgyIcons.Megaphone,
                             contentDescription = null,
                             tint = teal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(9.dp))
                         Text(
@@ -1462,7 +1452,7 @@ fun GroupsScreen(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = NudgyIcons.Check,
                                             contentDescription = null,
                                             tint = tealDark,
                                             modifier = Modifier.size(14.dp)
@@ -1490,7 +1480,7 @@ fun GroupsScreen(
                                             .testTag("assign_task_open")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.PersonAdd,
+                                            imageVector = NudgyIcons.PersonAdd,
                                             contentDescription = stringResource(R.string.group_assign_task),
                                             tint = NudgyMuted,
                                             modifier = Modifier.size(18.dp)
@@ -1502,7 +1492,7 @@ fun GroupsScreen(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = NudgyIcons.Trash,
                                         contentDescription = stringResource(R.string.group_delete_task_cd),
                                         tint = NudgyMuted,
                                         modifier = Modifier.size(18.dp)
@@ -1609,7 +1599,7 @@ fun GroupsScreen(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = NudgyIcons.Trash,
                                         contentDescription = stringResource(R.string.group_delete_schedule_cd),
                                         tint = NudgyMuted,
                                         modifier = Modifier.size(18.dp)
@@ -1738,10 +1728,10 @@ fun GroupsScreen(
                                     .background(tealSoft)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.List,
+                                    imageVector = NudgyIcons.List,
                                     contentDescription = null,
                                     tint = tealDark,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
@@ -1759,10 +1749,10 @@ fun GroupsScreen(
                                 )
                             }
                             Icon(
-                                imageVector = Icons.Default.KeyboardArrowRight,
+                                imageVector = NudgyIcons.ChevronRight,
                                 contentDescription = null,
                                 tint = NudgyMuted,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -1781,7 +1771,7 @@ fun GroupsScreen(
                     .testTag("new_shared_list_open")
             ) {
                 Icon(
-                    imageVector = Icons.Default.Add,
+                    imageVector = NudgyIcons.Add,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
@@ -2067,10 +2057,10 @@ fun GroupsScreen(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = NudgyIcons.ChevronLeft,
                             contentDescription = stringResource(R.string.group_back_to_group),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Text(
@@ -2095,10 +2085,10 @@ fun GroupsScreen(
                                 .testTag("delete_shared_list_${sharedList.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DeleteOutline,
+                                imageVector = NudgyIcons.Trash,
                                 contentDescription = stringResource(R.string.group_delete_list_cd),
                                 tint = NudgyMuted,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -2184,7 +2174,7 @@ fun GroupsScreen(
                                                 .testTag("delete_shared_list_item_${item.id}")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.DeleteOutline,
+                                                imageVector = NudgyIcons.Trash,
                                                 contentDescription = stringResource(R.string.group_delete_item_cd),
                                                 tint = NudgyMuted,
                                                 modifier = Modifier.size(18.dp)

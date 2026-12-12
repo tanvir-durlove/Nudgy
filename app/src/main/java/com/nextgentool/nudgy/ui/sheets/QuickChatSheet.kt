@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -33,6 +31,8 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
+import com.nextgentool.nudgy.ui.components.NudgyIcons
+import androidx.compose.foundation.layout.size
 
 /**
  * Sprint 3-1 — Quick Chat sheet (spec Q8(a)): the centre + button
@@ -125,7 +125,8 @@ internal fun QuickChatSheetContent(
                 Spacer(modifier = Modifier.weight(1f))
                 IconButton(onClick = onExpandToFullChat) {
                     Icon(
-                        imageVector = Icons.Filled.OpenInFull,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.Expand,
                         contentDescription = stringResource(R.string.quick_chat_open_full_cd),
                         tint = teal
                     )
