@@ -898,6 +898,8 @@ fun NudgyNavHost(
                 // Shared lists (micro-task 5): the item sheet (Mark
                 // done / assign / comments / activity).
                 onObserveSharedListComments = { itemId -> groupsViewModel.observeSharedListComments(itemId) },
+                // Design Batch 3 (D5): per-item comment counts for the row chip.
+                onObserveSharedListCommentCounts = { listId -> groupsViewModel.observeSharedListCommentCounts(listId) },
                 onAssignSharedListItem = { groupId, listId, itemId, assigneeUid -> groupsViewModel.assignSharedListItem(groupId, listId, itemId, assigneeUid) },
                 onAddSharedListComment = { groupId, listId, itemId, text -> groupsViewModel.addSharedListComment(groupId, listId, itemId, text) },
                 onDeleteSharedListComment = { groupId, listId, itemId, commentId -> groupsViewModel.deleteSharedListComment(groupId, listId, itemId, commentId) },

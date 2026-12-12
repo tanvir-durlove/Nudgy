@@ -3,10 +3,12 @@ package com.nextgentool.nudgy.ui.sheets
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -18,7 +20,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -47,6 +48,9 @@ import java.util.Locale
  * Read-only detail for a group task, shown to members (non-creators).
  * Members can only toggle their own local completion — never edit or delete
  * the shared item. Creators get EditTaskSheet instead (see GroupsScreen).
+ * Design Batch 3 (S18): local geometry only — pad20, title 19/700,
+ * Mark-done pill44; the shared sheet chrome system is Batch 4. The
+ * extra Close button is gone (drag/scrim dismiss; Batch 3 S17 rule).
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -73,13 +77,13 @@ fun GroupTaskDetailSheet(
             modifier = modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
         ) {
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(100.dp))
                     .background(NudgyTealSoft)
-                    .padding(horizontal = 10.dp, vertical = 4.dp)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = groupName,
@@ -92,7 +96,9 @@ fun GroupTaskDetailSheet(
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold
+                ),
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -149,19 +155,20 @@ fun GroupTaskDetailSheet(
             Button(
                 onClick = { onToggleComplete(task); onDismiss() },
                 colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(100.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
             ) {
                 Text(
                     text = if (task.isCompleted) stringResource(R.string.common_mark_not_done) else stringResource(R.string.common_mark_as_done),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium
+                    ),
                     color = Color.White
                 )
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.common_close), color = NudgyMuted)
-            }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

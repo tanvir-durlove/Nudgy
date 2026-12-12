@@ -138,6 +138,8 @@ class GroupsScreenTest {
         initialSelectedSharedList: SharedListEntity? = null,
         // Shared lists (micro-task 5): the item sheet.
         sharedListCommentsOverride: List<SharedListCommentEntity> = emptyList(),
+        // Design Batch 3 (D5): per-item comment counts for the row chip.
+        sharedListCommentCountsOverride: Map<String, Int> = emptyMap(),
         sharedListCommentsFlowOverride: Flow<List<SharedListCommentEntity>>? = null,
         onAssignSharedListItem: (String, String, String, String?) -> Unit = { _, _, _, _ -> },
         onAddSharedListComment: (String, String, String, String) -> Unit = { _, _, _, _ -> },
@@ -214,6 +216,7 @@ class GroupsScreenTest {
                     onDeleteSharedListItem = onDeleteSharedListItem,
                     onDeleteSharedList = onDeleteSharedList,
                     onObserveSharedListComments = { sharedListCommentsFlowOverride ?: flowOf(sharedListCommentsOverride) },
+                    onObserveSharedListCommentCounts = { flowOf(sharedListCommentCountsOverride) },
                     onAssignSharedListItem = onAssignSharedListItem,
                     onAddSharedListComment = onAddSharedListComment,
                     onDeleteSharedListComment = onDeleteSharedListComment,
@@ -420,8 +423,17 @@ class GroupsScreenTest {
         // visibility is scroll-position, and the avatar size itself is
         // locked in by the bounds test below.
         composeRule.onNodeWithText("Tanvir").assertExists()
-        composeRule.onNodeWithText("Creator").assertIsDisplayed()
-        composeRule.onNodeWithText("You").assertExists()
+        // Batch 3 (D23): tiny role under the name, no right pills —
+        // Ayesha (creator, not self) reads "Admin"; Tanvir (self,
+        // member) reads "Member", which also matches the backbar
+        // RolePill, so exactly two "Member" nodes.
+        composeRule.onNodeWithText("Admin").assertIsDisplayed()
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Member").fetchSemanticsNodes().size
+        )
+        composeRule.onNodeWithText("Creator").assertDoesNotExist()
+        composeRule.onNodeWithText("You").assertDoesNotExist()
         // The placeholder sits at the bottom of the scrollable detail,
         // below the fold in the harness viewport — assertExists, not
         // assertIsDisplayed (the below-fold lesson from the board tests).
@@ -627,8 +639,14 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("২/২ করেছে").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Who completed this").assertIsDisplayed()
-        // "Ayesha" appears twice — the members list AND the dialog —
+        // Batch 3 (D6): bottom sheet, count title, Done pills.
+        composeRule.onNodeWithTag("who_completed_sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("Homework — 2 of 2 done").assertIsDisplayed()
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Done").fetchSemanticsNodes().size
+        )
+        // "Ayesha" appears twice — the members list AND the sheet —
         // so onNodeWithText (exactly one node) fails; count both via
         // fetchSemanticsNodes (assertCountEquals does not exist in
         // Compose 1.7 — same member-only API gap as onAllNodes).
@@ -636,20 +654,19 @@ class GroupsScreenTest {
             2,
             composeRule.onAllNodesWithText("Ayesha").fetchSemanticsNodes().size
         )
-        // user-2 has a blank display name: the dialog falls back to
-        // "Member", never a blank row. "Member" now appears three
-        // times — the detail header's RolePill (Sprint 7), the dialog
-        // fallback, AND the members-list row (i18n PR-1 §4.3: the
-        // screen substitutes the localized fallback even when the
-        // members are passed in directly, bypassing the ViewModel).
+        // user-2 has a blank display name: the sheet falls back to
+        // "Member", never a blank row. "Member" now appears four
+        // times — the detail header's RolePill (Sprint 7), the
+        // members-list row's name fallback AND its tiny role
+        // (Batch 3 D23), and the sheet row's name fallback.
         assertEquals(
-            3,
+            4,
             composeRule.onAllNodesWithText("Member").fetchSemanticsNodes().size
         )
     }
 
     @Test
-    fun `tapping the count with no completions says no one has completed it`() {
+    fun `tapping the count with no completions shows every member as not yet`() {
         render(
             allTasks = listOf(groupTask()),
             completions = emptyMap(),
@@ -660,8 +677,16 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("০/২ করেছে").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Who completed this").assertIsDisplayed()
-        composeRule.onNodeWithText("No one has completed this yet.").assertIsDisplayed()
+        // Batch 3 (D6): no completions = every memberrow reads
+        // "Not yet" under a 0-of-N count title (the old dialog's
+        // "No one has completed this yet." line is gone).
+        composeRule.onNodeWithTag("who_completed_sheet").assertIsDisplayed()
+        composeRule.onNodeWithText("Homework — 0 of 2 done").assertIsDisplayed()
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Not yet").fetchSemanticsNodes().size
+        )
+        composeRule.onNodeWithText("No one has completed this yet.").assertDoesNotExist()
     }
 
     @Test
@@ -1102,6 +1127,7 @@ class GroupsScreenTest {
                 sharedListItem(),
                 sharedListItem(id = "i-2", text = "Rice 10 kg", addedByUid = "user-2", done = true)
             ),
+            sharedListCommentCountsOverride = mapOf("i-1" to 2),
             initialSelectedGroup = group(),
             initialSelectedSharedList = sharedList()
         )
@@ -1110,6 +1136,13 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("Monthly shopping").assertExists()
         composeRule.onNodeWithText("Milk 2 L").assertExists()
         composeRule.onNodeWithText("Rice 10 kg").assertExists()
+        // Batch 3 (S4): assignee/done meta line per row.
+        composeRule.onNodeWithText("Unassigned — tap to assign").assertExists()
+        composeRule.onNodeWithText("Unassigned — tap to assign · Done").assertExists()
+        // Batch 3 (S5/D5): comments chip counts (2 on i-1, 0 on i-2).
+        composeRule.onNodeWithTag("shared_list_item_comments_i-1").assertExists()
+        composeRule.onNodeWithText("2 comments").assertExists()
+        composeRule.onNodeWithText("0 comments").assertExists()
         composeRule.onNodeWithText("ADD AN ITEM").assertExists()
         composeRule.onNodeWithTag("add_shared_list_item_field").assertExists()
         composeRule.onNodeWithTag("add_shared_list_item_submit").assertExists()
@@ -1284,6 +1317,8 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("Mark done").assertExists()
         composeRule.onNodeWithText("Not assigned yet — anyone can take it.").assertExists()
         composeRule.onNodeWithText("Buy the low-fat one").assertExists()
+        // Batch 3 (S13): comment bubble who line is uppercase.
+        composeRule.onNodeWithText("AYESHA").assertExists()
         composeRule.onNodeWithTag("delete_shared_list_comment_c-1").assertExists()
         composeRule.onNodeWithText("Comments").assertExists()
         // "Activity history" renders in the detail AND the sheet (2);
@@ -1425,7 +1460,7 @@ class GroupsScreenTest {
     }
 
     @Test
-    fun `shared list item assign picker assigns through the callback`() {
+    fun `shared list item assign chiprow assigns through the callback`() {
         val assigned = mutableListOf<String>()
         render(
             groupTasksEnabled = true,
@@ -1438,17 +1473,20 @@ class GroupsScreenTest {
             initialSheetSharedListItem = sharedListItem()
         )
 
-        composeRule.onNodeWithTag("shared_list_item_sheet_assign_open").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("assign_shared_list_item_dialog").assertExists()
-        composeRule.onNodeWithTag("assign_shared_list_item_member_row_user-2").performClick()
+        // Batch 3 (D6): the chiprow is inline in the sheet — no
+        // picker dialog to open. Self (user-2, Tanvir) reads
+        // "Tanvir (you)".
+        composeRule.onNodeWithTag("assign_shared_list_item_chiprow").assertExists()
+        composeRule.onNodeWithText("Tanvir (you)").assertExists()
+        composeRule.onNodeWithTag("assign_shared_list_item_chip_user-2")
+            .performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(listOf("g-1|l-1|i-1|user-2"), assigned)
     }
 
     @Test
-    fun `shared list item assign picker nobody unassigns`() {
+    fun `shared list item assign chiprow nobody unassigns`() {
         val assigned = mutableListOf<String?>()
         val item = sharedListItem().copy(assigneeUid = "user-1", assigneeName = "Ayesha")
         render(
@@ -1460,10 +1498,14 @@ class GroupsScreenTest {
             initialSheetSharedListItem = item
         )
 
-        composeRule.onNodeWithText("Assigned to Ayesha").assertExists()
-        composeRule.onNodeWithTag("shared_list_item_sheet_assign_open").performScrollTo().performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("assign_shared_list_item_member_row_nobody").performClick()
+        // Batch 3 S4: the assignee meta line on the shared row plus
+        // the sheet's own line — the text now exists twice.
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Assigned to Ayesha").fetchSemanticsNodes().size
+        )
+        composeRule.onNodeWithTag("assign_shared_list_item_chip_nobody")
+            .performScrollTo().performClick()
         composeRule.waitForIdle()
 
         assertEquals(listOf<String?>(null), assigned)
@@ -1529,7 +1571,12 @@ class GroupsScreenTest {
             initialSelectedGroup = group()
         )
 
-        composeRule.onNodeWithText("Schedule").assertExists()
+        // Batch 3 (D3): "Schedule" is the section title AND the
+        // row's Schedule chip — exactly two nodes.
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Schedule").fetchSemanticsNodes().size
+        )
         composeRule.onNodeWithText("1 events").assertExists()
         composeRule.onNodeWithText("Planning meet").assertExists()
     }
@@ -1632,14 +1679,13 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("Assigned to Tanvir").assertExists()
     }
 
-    // Design fix 20 (GD-3) — the task meta is the audit target,
-    // already in the code: "Fri, Nov 20 · 5:00 PM" shape, no "Due"
-    // prefix, and the assignee on its own line (a separate Text node
-    // after the meta). The expected meta is built with the same
-    // formatter as the code — never a hardcoded, timezone-bound
-    // string.
+    // Batch 3 (D15/D17) — one meta line: "Fri, Nov 20 · 5:00 PM"
+    // shape, no "Due" prefix, assignee inline in the same meta row
+    // (a separate Text element beside the date, wrapping per D8).
+    // The expected meta is built with the same formatter as the
+    // code — never a hardcoded, timezone-bound string.
     @Test
-    fun `group detail task meta has no Due prefix and the assignee is a separate line`() {
+    fun `group detail task meta has no Due prefix and the assignee is inline`() {
         val expectedMeta = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
             .format(Date(1_800_000_000_000L))
         render(
@@ -1655,12 +1701,11 @@ class GroupsScreenTest {
         // The meta node is exactly the formatted date — no "Due" prefix.
         composeRule.onNodeWithText(expectedMeta).assertExists()
         composeRule.onNodeWithText("Due", substring = true).assertDoesNotExist()
-        // The assignee is a separate Text, not folded into the meta
-        // string — but the row merges its descendants into one semantics
-        // node, so a traversal-index proof cannot separate them (both
-        // read at the same index). Instead read that node's Text list:
-        // merging concatenates the children's lists, so the two Texts
-        // stay separate elements.
+        // The assignee is its own Text element in the meta FlowRow,
+        // not folded into the date string — the row merges its
+        // descendants into one semantics node, so read that node's
+        // Text list: merging concatenates the children's lists, so
+        // the two Texts stay separate elements.
         val metaNode = composeRule.onNodeWithText(expectedMeta).fetchSemanticsNode()
         val nodeTexts = metaNode.config[SemanticsProperties.Text].map { it.text }
         assertTrue("meta should be its own text element", nodeTexts.contains(expectedMeta))
@@ -1671,7 +1716,7 @@ class GroupsScreenTest {
     }
 
     @Test
-    fun `creator assign button opens the dialog and picking a member fires the callback`() {
+    fun `creator assign button opens the chiprow sheet and picking a member fires the callback`() {
         val assigned = mutableListOf<Triple<String, String, String?>>()
         render(
             user = creator,
@@ -1684,6 +1729,7 @@ class GroupsScreenTest {
 
         composeRule.onNodeWithTag("assign_task_open").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("assign_task_sheet").assertIsDisplayed()
         composeRule.onNodeWithText("Assign task").assertIsDisplayed()
         composeRule.onNodeWithTag("assign_member_row_user-2").performClick()
         composeRule.waitForIdle()
@@ -1692,7 +1738,7 @@ class GroupsScreenTest {
     }
 
     @Test
-    fun `assign dialog marks the current assignee and Nobody unassigns`() {
+    fun `assign sheet marks the current assignee chip and Nobody unassigns`() {
         val assigned = mutableListOf<Triple<String, String, String?>>()
         render(
             user = creator,
@@ -1707,7 +1753,10 @@ class GroupsScreenTest {
 
         composeRule.onNodeWithTag("assign_task_open").performScrollTo().performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("Tanvir (assigned)").assertExists()
+        // Batch 3 (D6): the current assignee is the teal .on chip —
+        // the label is the plain name now, no "(assigned)" suffix.
+        composeRule.onNodeWithTag("assign_member_row_user-2").assertExists()
+        composeRule.onNodeWithText("Tanvir (assigned)").assertDoesNotExist()
         composeRule.onNodeWithTag("assign_member_row_nobody").performClick()
         composeRule.waitForIdle()
 
@@ -1748,66 +1797,68 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("Ayesha created task \u201CHomework\u201D").assertExists()
     }
 
-    // Design fix 20 (GD-5) — the activity entry is sentence above
-    // date (audit target, already in the code): each sentence precedes
-    // its own date in traversal order. The two dates are an hour
-    // apart so their formatted strings are distinct — the 2s/3s
-    // seeds above format to the same minute. Expected dates are built
-    // with the same formatter as the code, never hardcoded.
+    // Batch 3 (D30/X14, D7) — activity kv rows: short date LEFT,
+    // sentence RIGHT, same line, so in traversal order each date
+    // precedes its sentence. Seeds are relative (now / yesterday)
+    // so the short forms are "Today, h:mm a" / "Yesterday" in any
+    // timezone; the expected Today string is built with the same
+    // formatter as the code, never hardcoded.
     @Test
-    fun `activity entries show the sentence above its date`() {
-        val dateFormatter = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+    fun `activity entries show the short date left of the sentence`() {
+        val now = System.currentTimeMillis()
+        val yesterday = now - 86_400_000L
+        val expectedToday = "Today, " + SimpleDateFormat("h:mm a", Locale.getDefault())
+            .format(Date(now))
         render(
             user = creator,
             groupTasksEnabled = true,
             groupAssignEnabled = true,
             activityOverride = listOf(
-                activity("a-2", GroupActivityType.TASK_ASSIGNED, assigneeName = "Tanvir", createdAt = 3_600_000L),
-                activity("a-1", GroupActivityType.TASK_CREATED, createdAt = 7_200_000L)
+                activity("a-2", GroupActivityType.TASK_ASSIGNED, assigneeName = "Tanvir", createdAt = now),
+                activity("a-1", GroupActivityType.TASK_CREATED, createdAt = yesterday)
             ),
             initialSelectedGroup = group()
         )
 
         val texts = traversalTexts()
-        val firstSentence = "Ayesha assigned \u201CHomework\u201D to Tanvir"
-        val firstDate = dateFormatter.format(Date(3_600_000L))
-        val secondSentence = "Ayesha created task \u201CHomework\u201D"
-        val secondDate = dateFormatter.format(Date(7_200_000L))
-        val firstSentenceIndex = texts.indexOfFirst { it.contains(firstSentence) }
-        val firstDateIndex = texts.indexOfFirst { it.contains(firstDate) }
-        val secondSentenceIndex = texts.indexOfFirst { it.contains(secondSentence) }
-        val secondDateIndex = texts.indexOfFirst { it.contains(secondDate) }
+        val firstDateIndex = texts.indexOfFirst { it.contains(expectedToday) }
+        val firstSentenceIndex = texts.indexOfFirst {
+            it.contains("Ayesha assigned \u201CHomework\u201D to Tanvir")
+        }
+        val secondDateIndex = texts.indexOfFirst { it.contains("Yesterday") }
+        val secondSentenceIndex = texts.indexOfFirst {
+            it.contains("Ayesha created task \u201CHomework\u201D")
+        }
+        assertTrue("today date should render", firstDateIndex >= 0)
         assertTrue("first sentence should render", firstSentenceIndex >= 0)
-        assertTrue("first date should render", firstDateIndex >= 0)
+        assertTrue("yesterday date should render", secondDateIndex >= 0)
         assertTrue("second sentence should render", secondSentenceIndex >= 0)
-        assertTrue("second date should render", secondDateIndex >= 0)
         assertTrue(
-            "first sentence ($firstSentenceIndex) should precede its date ($firstDateIndex)",
-            firstSentenceIndex < firstDateIndex
+            "today date ($firstDateIndex) should precede its sentence ($firstSentenceIndex)",
+            firstDateIndex < firstSentenceIndex
         )
         assertTrue(
-            "second sentence ($secondSentenceIndex) should precede its date ($secondDateIndex)",
-            secondSentenceIndex < secondDateIndex
+            "yesterday date ($secondDateIndex) should precede its sentence ($secondSentenceIndex)",
+            secondDateIndex < secondSentenceIndex
         )
     }
 
-    // Design fix 21 (SL-2) — the shared-list detail's activity card
-    // is the same sentence-above-date shape as the group detail's
-    // (GD-5): each sentence precedes its own date in traversal
-    // order. The two dates are an hour apart so their formatted
-    // strings are distinct — the GD-5 test's seeds format to the same
-    // minute. Expected dates are built with the same formatter as
-    // the code, never hardcoded. The activity() helper's hardcoded
-    // itemId "i-1" passes the list filter (sharedListItem()'s id is
-    // "i-1"), so no helper change is needed.
+    // Batch 3 (S9) — the shared-list detail's activity card is the
+    // same kv shape as the group detail's: short date left of the
+    // sentence. The activity() helper's hardcoded itemId "i-1"
+    // passes the list filter (sharedListItem()'s id is "i-1"), so
+    // no helper change is needed.
     @Test
-    fun `shared list activity entries show the sentence above its date`() {
-        val dateFormatter = SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+    fun `shared list activity entries show the short date left of the sentence`() {
+        val now = System.currentTimeMillis()
+        val yesterday = now - 86_400_000L
+        val expectedToday = "Today, " + SimpleDateFormat("h:mm a", Locale.getDefault())
+            .format(Date(now))
         render(
             sharedListItemsOverride = listOf(sharedListItem()),
             activityOverride = listOf(
-                activity("a-2", GroupActivityType.LIST_ITEM_ADDED, createdAt = 3_600_000L),
-                activity("a-1", GroupActivityType.LIST_ITEM_COMPLETED, createdAt = 7_200_000L)
+                activity("a-2", GroupActivityType.LIST_ITEM_ADDED, createdAt = now),
+                activity("a-1", GroupActivityType.LIST_ITEM_COMPLETED, createdAt = yesterday)
             ),
             initialSelectedGroup = group(),
             initialSelectedSharedList = sharedList()
@@ -1816,25 +1867,25 @@ class GroupsScreenTest {
         composeRule.onNodeWithTag("shared_list_activity_card").assertExists()
 
         val texts = traversalTexts()
-        val firstSentence = "Ayesha added \u201CHomework\u201D"
-        val firstDate = dateFormatter.format(Date(3_600_000L))
-        val secondSentence = "Ayesha completed \u201CHomework\u201D"
-        val secondDate = dateFormatter.format(Date(7_200_000L))
-        val firstSentenceIndex = texts.indexOfFirst { it.contains(firstSentence) }
-        val firstDateIndex = texts.indexOfFirst { it.contains(firstDate) }
-        val secondSentenceIndex = texts.indexOfFirst { it.contains(secondSentence) }
-        val secondDateIndex = texts.indexOfFirst { it.contains(secondDate) }
+        val firstDateIndex = texts.indexOfFirst { it.contains(expectedToday) }
+        val firstSentenceIndex = texts.indexOfFirst {
+            it.contains("Ayesha added \u201CHomework\u201D")
+        }
+        val secondDateIndex = texts.indexOfFirst { it.contains("Yesterday") }
+        val secondSentenceIndex = texts.indexOfFirst {
+            it.contains("Ayesha completed \u201CHomework\u201D")
+        }
+        assertTrue("today date should render", firstDateIndex >= 0)
         assertTrue("first sentence should render", firstSentenceIndex >= 0)
-        assertTrue("first date should render", firstDateIndex >= 0)
+        assertTrue("yesterday date should render", secondDateIndex >= 0)
         assertTrue("second sentence should render", secondSentenceIndex >= 0)
-        assertTrue("second date should render", secondDateIndex >= 0)
         assertTrue(
-            "first sentence ($firstSentenceIndex) should precede its date ($firstDateIndex)",
-            firstSentenceIndex < firstDateIndex
+            "today date ($firstDateIndex) should precede its sentence ($firstSentenceIndex)",
+            firstDateIndex < firstSentenceIndex
         )
         assertTrue(
-            "second sentence ($secondSentenceIndex) should precede its date ($secondDateIndex)",
-            secondSentenceIndex < secondDateIndex
+            "yesterday date ($secondDateIndex) should precede its sentence ($secondSentenceIndex)",
+            secondDateIndex < secondSentenceIndex
         )
     }
 

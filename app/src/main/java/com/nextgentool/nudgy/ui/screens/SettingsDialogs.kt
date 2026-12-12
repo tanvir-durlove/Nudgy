@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -38,14 +39,15 @@ import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
 import com.nextgentool.nudgy.settings.SettingsPreferences
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
+import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
-import com.nextgentool.nudgy.ui.theme.NudgyError
-import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 6-1 — the Settings dialogs (spec §4–§5, v1 texts verbatim).
@@ -107,7 +109,7 @@ fun MemoriesDialog(
                         shape = NudgyTokens.fieldRadius,
                         value = newMemoryInput,
                         onValueChange = { newMemoryInput = it },
-                        placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.5.sp) },
+                        placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.5.sp, color = NudgyDim) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("settings_memory_input"),
@@ -120,6 +122,7 @@ fun MemoriesDialog(
                                 newMemoryInput = ""
                             }
                         },
+                        modifier = Modifier.heightIn(min = 44.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
                         enabled = newMemoryInput.isNotBlank()
                     ) {
@@ -164,7 +167,7 @@ fun MemoriesDialog(
                                     )
                                     IconButton(
                                         onClick = { onDeleteMemory(memory.id) },
-                                        modifier = Modifier.size(28.dp)
+                                        modifier = Modifier.size(40.dp)
                                     ) {
                                         Icon(
                                             imageVector = NudgyIcons.Trash,
@@ -183,6 +186,7 @@ fun MemoriesDialog(
         confirmButton = {
             Button(
                 onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 44.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
             ) {
                 Text(stringResource(R.string.settings_memories_done), color = Color.White)
@@ -231,7 +235,7 @@ fun ProfileEditDialog(
             Button(
                 onClick = { onSave(input.trim()) },
                 enabled = input.isNotBlank() && !isSaving,
-                modifier = Modifier.testTag("profile_edit_save"),
+                modifier = Modifier.heightIn(min = 44.dp).testTag("profile_edit_save"),
                 colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
             ) {
                 Text(stringResource(R.string.settings_byok_save), color = Color.White)
@@ -241,7 +245,7 @@ fun ProfileEditDialog(
             TextButton(
                 onClick = onDismiss,
                 enabled = !isSaving,
-                modifier = Modifier.testTag("profile_edit_cancel")
+                modifier = Modifier.heightIn(min = 44.dp).testTag("profile_edit_cancel")
             ) {
                 Text(stringResource(R.string.settings_delete_cancel))
             }
@@ -272,6 +276,7 @@ fun DeleteAccountDialog(
         confirmButton = {
             Button(
                 onClick = onConfirm,
+                modifier = Modifier.heightIn(min = 44.dp),
                 enabled = !isDeleting,
                 colors = ButtonDefaults.buttonColors(containerColor = NudgyError)
             ) {
@@ -284,6 +289,7 @@ fun DeleteAccountDialog(
         dismissButton = {
             TextButton(
                 onClick = onDismiss,
+                modifier = Modifier.heightIn(min = 44.dp),
                 enabled = !isDeleting
             ) {
                 Text(stringResource(R.string.settings_delete_cancel))
@@ -348,7 +354,7 @@ fun LanguageDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = onDismiss) {
+            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 44.dp)) {
                 Text(stringResource(R.string.settings_memories_done))
             }
         }

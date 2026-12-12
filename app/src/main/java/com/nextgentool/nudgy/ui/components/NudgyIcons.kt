@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.dp
  * Material icons these replace. Sizes are set at call sites: 22dp default,
  * 18dp small (rows/meta/chips), 26dp large (FAB), 14dp inline chip.
  * Prototype glyphs with no live site yet (alarm-clock, matrix-quad,
- * share-nodes, list-checks, chat bubble) are added when a screen batch
- * needs them.
+ * share-nodes) are added when a screen batch needs them; list-checks
+ * and the chat bubble landed in Design Batch 3 (Groups).
  */
 object NudgyIcons {
 
@@ -1396,6 +1396,66 @@ object NudgyIcons {
         ).build()
     }
 
+
+    /** Prototype chat bubble (Design Batch 3, shared-item comments chip, P:2032). */
+    val ChatBubble: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "NudgyIcons.ChatBubble",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f
+        ).addPath(
+            pathData = listOf(
+                PathNode.MoveTo(21.0f, 12.0f),
+                PathNode.ArcTo(8.0f, 8.0f, 0.0f, false, true, 13.0f, 20.0f),
+                PathNode.LineTo(4.0f, 20.0f),
+                PathNode.LineTo(6.3f, 17.1f),
+                PathNode.ArcTo(8.0f, 8.0f, 0.0f, false, true, 21.0f, 12.0f),
+                PathNode.Close
+            ),
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ).build()
+    }
+
+    /** Prototype list-checks (Design Batch 3, shared-list row avatar, P:871). */
+    val ListChecks: ImageVector by lazy {
+        ImageVector.Builder(
+            name = "NudgyIcons.ListChecks",
+            defaultWidth = 24.dp,
+            defaultHeight = 24.dp,
+            viewportWidth = 24f,
+            viewportHeight = 24f, autoMirror = true
+        ).addPath(
+            pathData = listOf(
+                PathNode.MoveTo(8.0f, 6.0f),
+                PathNode.LineTo(21.0f, 6.0f),
+                PathNode.MoveTo(8.0f, 12.0f),
+                PathNode.LineTo(21.0f, 12.0f),
+                PathNode.MoveTo(8.0f, 18.0f),
+                PathNode.LineTo(21.0f, 18.0f),
+                PathNode.MoveTo(3.5f, 6.0f),
+                PathNode.LineTo(4.5f, 7.0f),
+                PathNode.LineTo(6.5f, 4.8f),
+                PathNode.MoveTo(3.5f, 12.0f),
+                PathNode.LineTo(4.5f, 13.0f),
+                PathNode.LineTo(6.5f, 10.8f),
+                PathNode.MoveTo(3.5f, 18.0f),
+                PathNode.LineTo(4.5f, 19.0f),
+                PathNode.LineTo(6.5f, 16.8f)
+            ),
+            fill = null,
+            stroke = SolidColor(Color.Black),
+            strokeLineWidth = 2f,
+            strokeLineCap = StrokeCap.Round,
+            strokeLineJoin = StrokeJoin.Round
+        ).build()
+    }
+
     /** Every glyph, for the specimen snapshot + sanity tests. */
     val all: List<ImageVector>
         get() = listOf(
@@ -1407,6 +1467,7 @@ object NudgyIcons {
             Download, ShieldCheck, Help, Book, File, Home,
             Groups, Sliders, Close, Paperclip, Trash, Pencil,
             Sparkle, Info, PersonAdd, Stop, CheckCircle, Circle,
-            ChevronUp, ChevronDown, OpenInNew, Expand, Volume
+            ChevronUp, ChevronDown, OpenInNew, Expand, Volume,
+            ChatBubble, ListChecks
         )
 }

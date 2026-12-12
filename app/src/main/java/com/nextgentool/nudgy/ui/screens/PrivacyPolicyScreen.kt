@@ -1,7 +1,7 @@
 package com.nextgentool.nudgy.ui.screens
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -9,7 +9,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
@@ -26,13 +28,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
-import com.nextgentool.nudgy.ui.components.NudgyIcons
-import androidx.compose.foundation.layout.size
 
 /**
  * Step 5b (polish item 2) — the Privacy Policy as an in-app screen
@@ -60,8 +61,9 @@ import androidx.compose.foundation.layout.size
  * the header keeps the real "Last updated November 6, 2026" date
  * from the content file; the intro paragraphs sit in one card and
  * each of the eleven sections sits in its own white card (22dp
- * radius, 16dp padding), heading 17sp/Bold + body text with a
- * 22sp line height for readability; the web link row keeps its
+ * radius, 18dp padding), heading 17sp/Bold + body text 13sp/
+ * 19.5sp line height in the sub colour (Batch 3 geometry;
+ * backbar 40dp / -8 offset / gap 6); the web link row keeps its
  * behavior and sits in a card at the bottom.
  *
  * Disclosed deviations (accepted, design-only): the prototype
@@ -94,12 +96,13 @@ fun PrivacyPolicyScreen(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .offset(x = (-8).dp)
+                .padding(top = 2.dp, bottom = 12.dp)
                 .testTag("privacy_backbar"),
         ) {
             IconButton(
                 onClick = onBackClick,
-                modifier = Modifier.testTag("privacy_back_button"),
+                modifier = Modifier.size(40.dp).testTag("privacy_back_button"),
             ) {
                 Icon(
                     modifier = Modifier.size(22.dp),
@@ -108,14 +111,15 @@ fun PrivacyPolicyScreen(
                     tint = NudgyCharcoal,
                 )
             }
+            Spacer(modifier = Modifier.size(6.dp))
             Text(
                 text = stringResource(R.string.settings_section_privacy),
                 fontSize = 21.sp,
+                lineHeight = 26.sp,
                 fontWeight = FontWeight.ExtraBold,
                 color = NudgyCharcoal,
             )
         }
-        Spacer(modifier = Modifier.height(8.dp))
         Text(
             text = stringResource(R.string.privacy_last_updated, PRIVACY_POLICY_LAST_UPDATED),
             style = MaterialTheme.typography.bodySmall,
@@ -148,10 +152,9 @@ fun PrivacyPolicyScreen(
                     if (index > 0) Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = paragraph,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            lineHeight = 22.sp,
-                        ),
-                        color = NudgyCharcoal,
+                        fontSize = 13.sp,
+                        lineHeight = 19.5.sp,
+                        color = NudgyMuted,
                     )
                 }
             }
@@ -170,6 +173,7 @@ fun PrivacyPolicyScreen(
                     Text(
                         text = section.heading,
                         fontSize = 17.sp,
+                        lineHeight = 21.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyCharcoal,
                         modifier = Modifier.testTag("privacy_section_${index + 1}"),
@@ -179,10 +183,9 @@ fun PrivacyPolicyScreen(
                         if (paragraphIndex > 0) Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = paragraph,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                lineHeight = 22.sp,
-                            ),
-                            color = NudgyCharcoal,
+                            fontSize = 13.sp,
+                            lineHeight = 19.5.sp,
+                            color = NudgyMuted,
                         )
                     }
                 }

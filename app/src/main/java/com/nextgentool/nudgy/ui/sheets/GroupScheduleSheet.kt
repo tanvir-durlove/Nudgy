@@ -6,19 +6,25 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -26,14 +32,11 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TimePicker
 import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,22 +53,23 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
-import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
-import com.nextgentool.nudgy.ui.components.NudgyIcons
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
-import java.util.TimeZone
 import java.util.Locale
+import java.util.TimeZone
 
 /**
  * Create a schedule inside a group (creator only). Mirrors CreateTaskSheet's
@@ -169,7 +173,8 @@ fun GroupScheduleSheet(
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(horizontal = 24.dp, vertical = 24.dp)
+                // Batch 3 (S19): local pad20; chrome system is Batch 4.
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
         ) {
             Box(
                 contentAlignment = Alignment.Center,
@@ -188,7 +193,9 @@ fun GroupScheduleSheet(
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.group_schedule_title),
-                style = MaterialTheme.typography.titleLarge,
+                style = MaterialTheme.typography.titleLarge.copy(
+                    fontSize = 19.sp, fontWeight = FontWeight.Bold
+                ),
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(6.dp))
@@ -204,7 +211,12 @@ fun GroupScheduleSheet(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text(stringResource(R.string.common_title)) },
-                placeholder = { Text(stringResource(R.string.group_schedule_title_hint)) },
+                placeholder = {
+                    Text(
+                        stringResource(R.string.group_schedule_title_hint),
+                        color = NudgyDim
+                    )
+                },
                 singleLine = true,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NudgyPrimary,
@@ -220,6 +232,7 @@ fun GroupScheduleSheet(
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
                     .clickable { showMoreOptions = !showMoreOptions }
+                    .heightIn(min = 40.dp)
                     .padding(horizontal = 4.dp, vertical = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -274,8 +287,8 @@ fun GroupScheduleSheet(
                                 CircleShape
                             )
                             .clickable { selectedType = type }
-                            .height(48.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -366,8 +379,8 @@ fun GroupScheduleSheet(
                                 CircleShape
                             )
                             .clickable { hasCustomDate = false; selectedDayOption = index }
-                            .height(48.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -383,7 +396,7 @@ fun GroupScheduleSheet(
                 if (!hasCustomDate) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .border(1.dp, NudgyFieldBorder, CircleShape)
                             .clickable { showDatePicker() },
@@ -487,8 +500,8 @@ fun GroupScheduleSheet(
                                 CircleShape
                             )
                             .clickable { hasCustomTime = false; selectedTimeOption = index }
-                            .height(48.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -504,7 +517,7 @@ fun GroupScheduleSheet(
                 if (!hasCustomTime) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(40.dp)
                             .clip(CircleShape)
                             .border(1.dp, NudgyFieldBorder, CircleShape)
                             .clickable { showTimePicker() },
@@ -601,8 +614,8 @@ fun GroupScheduleSheet(
                                 CircleShape
                             )
                             .clickable { selectedDurationOption = index }
-                            .height(48.dp)
-                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                            .heightIn(min = 36.dp)
+                            .padding(horizontal = 13.dp, vertical = 7.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -646,16 +659,20 @@ fun GroupScheduleSheet(
                 },
                 enabled = title.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
-                shape = MaterialTheme.shapes.large,
-                modifier = Modifier.fillMaxWidth()
+                shape = RoundedCornerShape(100.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
             ) {
                 Text(
                     text = stringResource(R.string.group_schedule_post),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium
+                    ),
                     color = Color.White
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
         }
     }
 }

@@ -189,6 +189,12 @@
 
     <!-- Settings screen -->
     <string name="settings_title">সেটিংস</string>
+    <!-- Design Batch 3 — Settings group titles (Notifications/Language reuse section keys) -->
+    <string name="settings_group_general">সাধারণ</string>
+    <string name="settings_group_connected_ai">সংযুক্ত ও AI</string>
+    <string name="settings_group_security_data">নিরাপত্তা ও ডেটা</string>
+    <string name="settings_group_about">সম্পর্কে</string>
+    <string name="settings_memories_saved_value">%1$dটি সংরক্ষিত</string>
     <string name="settings_section_profile">প্রোফাইল</string>
     <string name="settings_section_profile_sub">তোমার নাম, ইমেইল আর ছবি</string>
     <string name="settings_section_sign_in">সাইন ইন</string>
@@ -208,7 +214,7 @@
     <string name="settings_section_privacy">গোপনীয়তা নীতি</string>
     <string name="settings_section_privacy_sub">তোমার ডেটা কীভাবে ব্যবহার হয়</string>
     <string name="settings_section_help_feedback">সাহায্য ও মতামত</string>
-    <string name="settings_section_help_feedback_sub">সাহায্য নাও বা মতামত পাঠাও</string>
+    <string name="settings_section_help_feedback_sub">nextgentoolbd@gmail.com-এ ইমেইল পাঠায়</string>
     <string name="settings_section_memories">স্মৃতি</string>
     <string name="settings_section_memories_sub">Nudgy তোমার সম্পর্কে যা মনে রেখেছে</string>
     <string name="settings_section_delete_account">অ্যাকাউন্ট মুছে ফেলো</string>
@@ -685,6 +691,15 @@
     <string name="group_shared_intro">এখানে যোগ করা যেকোনো কিছু সবার নিজের তালিকায় যায় — টাস্ক তাদের টাস্ক তালিকায়, শিডিউল তাদের ক্যালেন্ডারে। টাস্কের “done” চিপে ট্যাপ করলে দেখবে কে শেষ করেছে।</string>
     <string name="group_task_lands">গ্রুপ টাস্ক সবার তালিকায় যায়। গ্রুপ শিডিউল সবার ক্যালেন্ডারে যায়।</string>
     <string name="group_assigned_to">%1$s-কে দেওয়া হয়েছে</string>
+    <!-- Design Batch 3 Part B (Groups): member role composites, who-completed sheet, assign chiprow, activity kv dates. -->
+    <string name="group_member_role_admin_you">অ্যাডমিন · তুমি</string>
+    <string name="group_member_role_admin">অ্যাডমিন</string>
+    <string name="group_who_done">শেষ</string>
+    <string name="group_who_not_yet">এখনো না</string>
+    <string name="group_who_completed_count">%1$s — %3$d জনের মধ্যে %2$d জন শেষ করেছে</string>
+    <string name="group_assign_you">%1$s (তুমি)</string>
+    <string name="group_activity_today">আজ, %1$s</string>
+    <string name="group_activity_yesterday">গতকাল</string>
     <string name="group_shared_placeholder">ভাগ করা টাস্ক আর অ্যাডমিনের নোটিশ এখানে দেখাবে।</string>
     <string name="group_events_count">%1$dটি ইভেন্ট</string>
     <string name="group_shared_list_intro">ভাগ করা তালিকা পুরো গ্রুপের — বাজার, জিনিসপত্র, যেকোনো কিছু। প্রতিটি আইটেম একজন মেম্বারকে দেওয়া যায়, আর সবাই মন্তব্য করতে পারে। খুলতে তালিকায় ট্যাপ করো।</string>
@@ -960,6 +975,14 @@
     <string name="shared_list_assign_item">আইটেমের দায়িত্ব দাও</string>
     <string name="shared_list_members_loading">মেম্বার লোড হচ্ছে…</string>
     <string name="shared_list_assigned_suffix">%1$s (দায়িত্বপ্রাপ্ত)</string>
+    <!-- Design Batch 3 Part B (Groups): shared-item meta line + comments chip. -->
+    <string name="shared_list_unassigned_tap">কাউকে দেওয়া হয়নি — দিতে ট্যাপ করো</string>
+    <string name="shared_list_done_suffix">" · শেষ"</string>
+    <string name="shared_list_comments_cd">%1$s-এ মন্তব্য</string>
+    <plurals name="shared_list_comments_count">
+        <item quantity="one">%1$dটি মন্তব্য</item>
+        <item quantity="other">%1$dটি মন্তব্য</item>
+    </plurals>
     <string name="your_nudgy_title">তোমার Nudgy</string>
     <string name="your_nudgy_guest_mode">গেস্ট মোড</string>
     <string name="your_nudgy_signed_in_google">Google দিয়ে সাইন ইন হয়েছে</string>

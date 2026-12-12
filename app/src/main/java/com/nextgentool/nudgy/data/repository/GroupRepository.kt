@@ -2152,6 +2152,15 @@ class GroupRepository(
     fun observeSharedListComments(itemId: String): Flow<List<SharedListCommentEntity>> =
         sharedListCommentDao.getCommentsFlow(itemId)
 
+    /**
+     * Design Batch 3 (D5): live per-item comment counts for one list,
+     * keyed by item id — the shared-list row chip. Items with no
+     * comments are absent from the map (the row reads 0).
+     */
+    fun observeSharedListCommentCounts(listId: String): Flow<Map<String, Int>> =
+        sharedListCommentDao.getCommentCountsFlow(listId)
+            .map { rows -> rows.associate { it.itemId to it.count } }
+
     /** "N items" for a list row (group detail). */
     suspend fun getSharedListItemCount(listId: String): Int =
         withContext(Dispatchers.IO) { sharedListItemDao.getItemCount(listId) }

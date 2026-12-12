@@ -16,6 +16,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,16 +30,19 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Icon
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -49,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -56,7 +62,11 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -80,9 +90,9 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.GroupActivityEntry
 import com.nextgentool.nudgy.data.repository.GroupCompletion
+import com.nextgentool.nudgy.data.repository.GroupError
 import com.nextgentool.nudgy.data.repository.GroupMember
 import com.nextgentool.nudgy.data.repository.GroupNotice
-import com.nextgentool.nudgy.data.repository.GroupError
 import com.nextgentool.nudgy.data.repository.GroupResult
 import com.nextgentool.nudgy.data.repository.MAX_NOTICE_TEXT_LENGTH
 import com.nextgentool.nudgy.data.repository.activityDisplayText
@@ -90,30 +100,31 @@ import com.nextgentool.nudgy.data.repository.effectiveCompletion
 import com.nextgentool.nudgy.data.repository.formatCompletionCount
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
-import com.nextgentool.nudgy.ui.components.priorityDotColor
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.components.NudgyToast
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.sheets.EditTaskSheet
 import com.nextgentool.nudgy.ui.sheets.GroupScheduleSheet
 import com.nextgentool.nudgy.ui.sheets.GroupTaskDetailSheet
 import com.nextgentool.nudgy.ui.sheets.SharedListItemSheet
 import com.nextgentool.nudgy.ui.theme.NudgyAvatarPalettes
-import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
-import com.nextgentool.nudgy.ui.theme.NudgyGreen
-import com.nextgentool.nudgy.ui.theme.NudgyLavender
-import com.nextgentool.nudgy.ui.theme.NudgyMemberPillText
-import com.nextgentool.nudgy.ui.theme.NudgySage
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
+import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
+import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
-import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
-import com.nextgentool.nudgy.ui.theme.NudgyError
-import com.nextgentool.nudgy.ui.components.NudgyIcons
+import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
@@ -171,6 +182,14 @@ import kotlinx.coroutines.launch
  *   assignee's name shows on the task row (and in the member's own
  *   list, from the denormalized name on the row); the Activity card
  *   lists who did what, newest first, live via the listener.
+ * - Design Batch 3 Part B (Groups geometry/structure): prototype
+ *   geometry throughout (backbar 40/gap6/-8, seg white-selected,
+ *   memberrow role-under-name, activity kv date-left, shared-item
+ *   assignee meta + comments chip, comment bubbles); who-completed
+ *   and assign are bottom sheets / chiprows (D6); the Schedule
+ *   section stays separate, restyled (D3). Behaviour guardrails
+ *   unchanged: creator-only create/edit/assign/delete, members
+ *   only complete, shared lists any-member.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -227,7 +246,7 @@ fun GroupsScreen(
     onRefreshNotices: suspend (groupId: String) -> List<GroupNotice> = { emptyList() },
     onSendNotice: (groupId: String, text: String) -> Unit = { _, _ -> },
     // Sprint 5-5 — assign + activity history (feature 36, Q10=(a)).
-    // Same observe + refresh pattern as notices; the assign dialog is
+    // Same observe + refresh pattern as notices; the assign sheet is
     // creator-only (Q3=(b) — assigning is an edit). A null assignee
     // unassigns.
     groupAssignEnabled: Boolean = false,
@@ -261,6 +280,9 @@ fun GroupsScreen(
     // micro-task 4 toggle), assign (any member, Q1=(a)), comments,
     // this item's activity. No attachments (Q2, parked to Phase 2).
     onObserveSharedListComments: (itemId: String) -> Flow<List<SharedListCommentEntity>> = { flowOf(emptyList()) },
+    // Design Batch 3 (D5): live per-item comment counts for the
+    // shared-list row chip (bubble + count), keyed by item id.
+    onObserveSharedListCommentCounts: (listId: String) -> Flow<Map<String, Int>> = { flowOf(emptyMap()) },
     onAssignSharedListItem: (groupId: String, listId: String, itemId: String, assigneeUid: String?) -> Unit = { _, _, _, _ -> },
     onAddSharedListComment: (groupId: String, listId: String, itemId: String, text: String) -> Unit = { _, _, _, _ -> },
     onDeleteSharedListComment: (groupId: String, listId: String, itemId: String, commentId: String) -> Unit = { _, _, _, _ -> },
@@ -346,7 +368,7 @@ fun GroupsScreen(
     var detailTask by remember { mutableStateOf<TaskEntity?>(null) }
     // Sprint 5-2 — the task whose "who completed" list is open.
     var whoCompletedTask by remember { mutableStateOf<TaskEntity?>(null) }
-    // Sprint 5-5 — the task whose assign dialog is open (creator only).
+    // Sprint 5-5 — the task whose assign sheet is open (creator only).
     var assignTask by remember { mutableStateOf<TaskEntity?>(null) }
     var schedulePendingDelete by remember { mutableStateOf<CalendarEventEntity?>(null) }
     var taskPendingDelete by remember { mutableStateOf<TaskEntity?>(null) }
@@ -481,6 +503,12 @@ fun GroupsScreen(
         else onObserveSharedListItems(selectedSharedListId)
     }
     val sharedListItems by sharedListItemsFlow.collectAsState(initial = emptyList())
+    // Design Batch 3 (D5): comment counts for the open list's rows.
+    val commentCountsFlow = remember(selectedSharedListId) {
+        if (selectedSharedListId == null) flowOf(emptyMap())
+        else onObserveSharedListCommentCounts(selectedSharedListId)
+    }
+    val sharedListCommentCounts by commentCountsFlow.collectAsState(initial = emptyMap())
     var newSharedListItemText by remember(selectedSharedListId) { mutableStateOf("") }
     var pendingSharedListItemTotal by remember(selectedSharedListId) { mutableStateOf<Int?>(null) }
     LaunchedEffect(sharedListItems, pendingSharedListItemTotal) {
@@ -529,7 +557,15 @@ fun GroupsScreen(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = NudgyTokens.screenPadding, vertical = 16.dp)
+            // Prototype screen pad: 6 top, 18 sides. The Scaffold's
+            // innerPadding already clears the bottom bar, so no
+            // banner spacer is needed at the list's end (Batch 3 G15).
+            .padding(
+                start = NudgyTokens.screenPadding,
+                end = NudgyTokens.screenPadding,
+                top = 6.dp,
+                bottom = 16.dp
+            )
     ) {
         if (user.isGuest) {
             Text(
@@ -541,7 +577,7 @@ fun GroupsScreen(
             )
             Spacer(modifier = Modifier.height(12.dp))
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = NudgyTokens.cardRadius,
                 color = NudgyCard,
                 border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier.fillMaxWidth()
@@ -549,7 +585,7 @@ fun GroupsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(20.dp),
+                        .padding(18.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -572,11 +608,15 @@ fun GroupsScreen(
                             containerColor = NudgyPrimary,
                             contentColor = Color.White
                         ),
-                        shape = RoundedCornerShape(100.dp)
+                        shape = RoundedCornerShape(100.dp),
+                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                        modifier = Modifier.heightIn(min = 44.dp)
                     ) {
                         Text(
                             stringResource(R.string.group_sign_in),
-                            fontWeight = FontWeight.Bold,
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 15.sp, fontWeight = FontWeight.Medium
+                            ),
                             color = Color.White
                         )
                     }
@@ -603,7 +643,8 @@ fun GroupsScreen(
             Text(
                 stringResource(R.string.group_intro),
                 style = MaterialTheme.typography.bodyMedium,
-                color = NudgyMuted
+                color = NudgyMuted,
+                modifier = Modifier.padding(horizontal = 2.dp)
             )
             Spacer(modifier = Modifier.height(14.dp))
             // Design fix 19 (G-3) — the prototype has no empty-state
@@ -654,14 +695,18 @@ fun GroupsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.name,
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontSize = 15.5.sp, fontWeight = FontWeight.Medium
+                                ),
                                 color = NudgyCharcoal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Spacer(modifier = Modifier.height(4.dp))
+                            Spacer(modifier = Modifier.height(5.dp))
+                            // D8: meta wraps (bn length), never the
+                            // prototype's nowrap-scroll clip.
                             FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 // Design fix 19 (G-1) — the prototype
@@ -752,11 +797,11 @@ fun GroupsScreen(
                 border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
                         stringResource(R.string.group_join_title),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold, fontSize = 16.sp
+                            fontWeight = FontWeight.Bold, fontSize = 15.5.sp
                         ),
                         color = NudgyCharcoal
                     )
@@ -777,7 +822,12 @@ fun GroupsScreen(
                                 joinCode = it.uppercase().filter { ch -> ch.isLetterOrDigit() }
                                 joinError = null
                             },
-                            placeholder = { Text(stringResource(R.string.group_join_code_hint)) },
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.group_join_code_hint),
+                                    color = NudgyDim
+                                )
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -806,11 +856,15 @@ fun GroupsScreen(
                             },
                             enabled = joinCode.isNotBlank() && !joinBusy,
                             colors = ButtonDefaults.buttonColors(containerColor = teal),
-                            shape = RoundedCornerShape(100.dp)
+                            shape = RoundedCornerShape(100.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                            modifier = Modifier.heightIn(min = 44.dp)
                         ) {
                             Text(
                                 text = if (joinBusy) stringResource(R.string.group_joining) else stringResource(R.string.group_join),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 15.sp, fontWeight = FontWeight.Medium
+                                ),
                                 color = Color.White
                             )
                         }
@@ -842,22 +896,28 @@ fun GroupsScreen(
                     contentColor = tealDark
                 ),
                 shape = RoundedCornerShape(100.dp),
-                modifier = Modifier.fillMaxWidth()
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 44.dp)
             ) {
                 Icon(
                     imageVector = NudgyIcons.Add,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.group_create_group_title),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium
+                    ),
                     color = tealDark
                 )
             }
             if (showCreateCard) {
-                Spacer(modifier = Modifier.height(12.dp))
+                // Batch 3 (G13): the New-group card sits flush under
+                // the Create button, no spacer.
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
@@ -865,11 +925,11 @@ fun GroupsScreen(
                     border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(18.dp)) {
                         Text(
                             stringResource(R.string.group_new_group),
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold, fontSize = 16.sp
+                                fontWeight = FontWeight.Bold, fontSize = 15.5.sp
                             ),
                             color = NudgyCharcoal
                         )
@@ -877,7 +937,12 @@ fun GroupsScreen(
                         OutlinedTextField(
                             value = createName,
                             onValueChange = { createName = it; createError = null },
-                            placeholder = { Text(stringResource(R.string.group_name_hint)) },
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.group_name_hint),
+                                    color = NudgyDim
+                                )
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -917,11 +982,16 @@ fun GroupsScreen(
                             enabled = createName.isNotBlank() && !createBusy,
                             colors = ButtonDefaults.buttonColors(containerColor = teal),
                             shape = RoundedCornerShape(100.dp),
-                            modifier = Modifier.fillMaxWidth()
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 44.dp)
                         ) {
                             Text(
                                 text = if (createBusy) stringResource(R.string.group_creating) else stringResource(R.string.group_create_group),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 15.sp, fontWeight = FontWeight.Medium
+                                ),
                                 color = Color.White
                             )
                         }
@@ -934,10 +1004,9 @@ fun GroupsScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            // Reserved banner slot: empty space only (no ad SDK) so a future
-            // banner slots in without layout shift.
-            Spacer(modifier = Modifier.height(64.dp))
+            // Batch 3 (G15): the reserved 64+12 banner spacer is gone
+            // — ads are OFF, there is no banner, and the Scaffold's
+            // innerPadding already clears the bottom bar.
         } else if (selectedSharedList == null) {
             // ------------------------------------------------ detail view
             val isCreator = group.creatorUid == user.uid
@@ -951,9 +1020,11 @@ fun GroupsScreen(
             // avatar block — the name + role live in the bar now.
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .offset(x = (-8).dp)
+                    .padding(top = 2.dp, bottom = 12.dp)
                     .testTag("group_detail_backbar")
             ) {
                 IconButton(
@@ -961,7 +1032,7 @@ fun GroupsScreen(
                         selectedGroup = null
                         selectedSharedList = null
                     },
-                    modifier = Modifier.size(32.dp)
+                    modifier = Modifier.size(40.dp)
                 ) {
                     Icon(
                         imageVector = NudgyIcons.ChevronLeft,
@@ -988,7 +1059,7 @@ fun GroupsScreen(
             // author is always the creator — a blank name reads "Admin"
             // (display names are "" until the Sprint 6 auth flow).
             if (groupNoticesEnabled) {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(2.dp))
             Surface(
                 shape = NudgyTokens.cardRadius,
                 color = NudgyCard,
@@ -998,7 +1069,7 @@ fun GroupsScreen(
                     .fillMaxWidth()
                     .testTag("notices_card")
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = NudgyIcons.Megaphone,
@@ -1095,12 +1166,15 @@ fun GroupsScreen(
                             onClick = { showSendNotice = !showSendNotice },
                             colors = ButtonDefaults.buttonColors(containerColor = teal),
                             shape = RoundedCornerShape(100.dp),
-                            modifier = Modifier.testTag("send_notice_open")
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                            modifier = Modifier
+                                .heightIn(min = 38.dp)
+                                .testTag("send_notice_open")
                         ) {
                             Text(
                                 stringResource(R.string.group_post_new_notice),
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontWeight = FontWeight.Medium
+                                    fontSize = 14.sp, fontWeight = FontWeight.Medium
                                 ),
                                 color = Color.White
                             )
@@ -1114,7 +1188,7 @@ fun GroupsScreen(
             // same onSendNotice callback; failures still surface on
             // the shared group-error toast (no inline result).
             if (showSendNotice) {
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
@@ -1127,7 +1201,12 @@ fun GroupsScreen(
                             shape = NudgyTokens.fieldRadius,
                             value = noticeText,
                             onValueChange = { noticeText = it.take(MAX_NOTICE_TEXT_LENGTH) },
-                            placeholder = { Text(stringResource(R.string.group_notice_hint)) },
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.group_notice_hint),
+                                    color = NudgyDim
+                                )
+                            },
                             minLines = 3,
                             maxLines = 6,
                             colors = OutlinedTextFieldDefaults.colors(
@@ -1138,14 +1217,14 @@ fun GroupsScreen(
                                 .fillMaxWidth()
                                 .testTag("send_notice_field")
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Text(
                             text = "${noticeText.length} / $MAX_NOTICE_TEXT_LENGTH",
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted,
                             modifier = Modifier.align(Alignment.End)
                         )
-                        Spacer(modifier = Modifier.height(8.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = {
                                 onSendNotice(group.groupId, noticeText.trim())
@@ -1155,11 +1234,19 @@ fun GroupsScreen(
                             enabled = noticeText.isNotBlank(),
                             colors = ButtonDefaults.buttonColors(containerColor = teal),
                             shape = RoundedCornerShape(100.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 44.dp)
                                 .testTag("send_notice_submit")
                         ) {
-                            Text(stringResource(R.string.group_post_notice))
+                            Text(
+                                stringResource(R.string.group_post_notice),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 15.sp, fontWeight = FontWeight.Medium
+                                ),
+                                color = Color.White
+                            )
                         }
                     }
                 }
@@ -1175,7 +1262,7 @@ fun GroupsScreen(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
                 color = NudgyCharcoal,
-                modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 6.dp)
             )
             Text(
                 stringResource(R.string.group_shared_intro),
@@ -1228,11 +1315,15 @@ fun GroupsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
+                        // Batch 3 (D11): prototype seg — track
+                        // #E7ECEA pad4 gap4, selected WHITE/ink with
+                        // shadow, unselected sub, total h46. (Was
+                        // inverted: teal selected.)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(100.dp))
-                                .background(colorResource(R.color.nudgy_track))
+                                .background(NudgyTrack)
                                 .padding(4.dp),
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -1240,9 +1331,17 @@ fun GroupsScreen(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .then(
+                                        if (quickAddMode == GroupQuickAddMode.TASK) {
+                                            Modifier.shadow(1.dp, RoundedCornerShape(100.dp))
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .clip(RoundedCornerShape(100.dp))
                                     .background(
-                                        if (quickAddMode == GroupQuickAddMode.TASK) teal
+                                        if (quickAddMode == GroupQuickAddMode.TASK) NudgyCard
                                         else Color.Transparent
                                     )
                                     .clickable { quickAddMode = GroupQuickAddMode.TASK }
@@ -1251,19 +1350,27 @@ fun GroupsScreen(
                                 Text(
                                     stringResource(R.string.group_add_a_task),
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium
+                                        fontSize = 14.sp, fontWeight = FontWeight.Medium
                                     ),
-                                    color = if (quickAddMode == GroupQuickAddMode.TASK) Color.White
-                                    else NudgyCharcoal
+                                    color = if (quickAddMode == GroupQuickAddMode.TASK) NudgyCharcoal
+                                    else NudgyMuted
                                 )
                             }
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
                                     .weight(1f)
+                                    .heightIn(min = 38.dp)
+                                    .then(
+                                        if (quickAddMode == GroupQuickAddMode.SCHEDULE) {
+                                            Modifier.shadow(1.dp, RoundedCornerShape(100.dp))
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
                                     .clip(RoundedCornerShape(100.dp))
                                     .background(
-                                        if (quickAddMode == GroupQuickAddMode.SCHEDULE) teal
+                                        if (quickAddMode == GroupQuickAddMode.SCHEDULE) NudgyCard
                                         else Color.Transparent
                                     )
                                     .clickable { quickAddMode = GroupQuickAddMode.SCHEDULE }
@@ -1272,10 +1379,10 @@ fun GroupsScreen(
                                 Text(
                                     stringResource(R.string.group_add_a_schedule),
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium
+                                        fontSize = 14.sp, fontWeight = FontWeight.Medium
                                     ),
-                                    color = if (quickAddMode == GroupQuickAddMode.SCHEDULE) Color.White
-                                    else NudgyCharcoal
+                                    color = if (quickAddMode == GroupQuickAddMode.SCHEDULE) NudgyCharcoal
+                                    else NudgyMuted
                                 )
                             }
                         }
@@ -1291,7 +1398,8 @@ fun GroupsScreen(
                                 placeholder = {
                                     Text(
                                         if (quickAddMode == GroupQuickAddMode.TASK) quickAddTaskHint
-                                        else quickAddScheduleHint
+                                        else quickAddScheduleHint,
+                                        color = NudgyDim
                                     )
                                 },
                                 singleLine = true,
@@ -1311,15 +1419,15 @@ fun GroupsScreen(
                                 onClick = saveQuickAdd,
                                 colors = ButtonDefaults.buttonColors(containerColor = teal),
                                 shape = RoundedCornerShape(100.dp),
-                                contentPadding = PaddingValues(horizontal = 16.dp),
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                                 modifier = Modifier
-                                    .height(56.dp)
+                                    .heightIn(min = 44.dp)
                                     .testTag("group_quickadd_save")
                             ) {
                                 Text(
                                     text = stringResource(R.string.group_quickadd_save),
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Medium
+                                        fontSize = 15.sp, fontWeight = FontWeight.Medium
                                     ),
                                     color = Color.White
                                 )
@@ -1343,7 +1451,7 @@ fun GroupsScreen(
             // Schedule card); delete/leave stay behind groupWorkEnabled
             // for S5-4.
             if (groupTasksEnabled) {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             // Sprint 7 — task rows as prototype .task buttons
             // (scr-group-detail): checkbox + priority dot + title/meta +
             // donechip. No card wrapper, no "SHARED WORK" header, no
@@ -1366,7 +1474,9 @@ fun GroupsScreen(
                             .padding(bottom = 10.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            // Batch 3 (D17): prototype .task is
+                            // flex-start; the pdot carries margin-top 6.
+                            verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -1381,7 +1491,8 @@ fun GroupsScreen(
                             )
                             Box(
                                 modifier = Modifier
-                                    .size(10.dp)
+                                    .padding(top = 6.dp)
+                                    .size(9.dp)
                                     .clip(CircleShape)
                                     .background(priorityDotColor(task.priority))
                             )
@@ -1389,7 +1500,7 @@ fun GroupsScreen(
                                 Text(
                                     text = task.title,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 14.5.sp
+                                        fontSize = 15.5.sp, fontWeight = FontWeight.Medium
                                     ),
                                     color = if (task.isCompleted) NudgyMuted else NudgyCharcoal,
                                     textDecoration = if (task.isCompleted) {
@@ -1398,25 +1509,29 @@ fun GroupsScreen(
                                         TextDecoration.None
                                     }
                                 )
-                                Text(
-                                    text = taskDateFormatter.format(task.dueDateEpochMillis),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                    color = NudgyMuted
-                                )
-                                // Sprint 5-5 (feature 36): the
-                                // assignee's name — denormalized
-                                // on the row, so it shows in the
-                                // member's own list too. Blank
-                                // reads the localized "Member"
-                                // fallback (memberDisplayName).
-                                // Shown only when the task is
-                                // assigned.
-                                if (task.assigneeUid != null) {
+                                // Batch 3 (D15/D17): one meta line —
+                                // date + assignee inline, mt5, gap
+                                // 6x10, wrapping (D8). The assignee
+                                // name is denormalized on the row;
+                                // blank reads the localized "Member"
+                                // fallback. Shown only when assigned.
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 5.dp)
+                                ) {
                                     Text(
-                                        text = stringResource(R.string.group_assigned_to, memberDisplayName(task.assigneeName)),
+                                        text = taskDateFormatter.format(task.dueDateEpochMillis),
                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                         color = NudgyMuted
                                     )
+                                    if (task.assigneeUid != null) {
+                                        Text(
+                                            text = stringResource(R.string.group_assigned_to, memberDisplayName(task.assigneeName)),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                            color = NudgyMuted
+                                        )
+                                    }
                                 }
                             }
                             // Sprint 5-2 (feature 31): the shared
@@ -1468,11 +1583,11 @@ fun GroupsScreen(
                             if (isCreator) {
                                 // Sprint 5-5 (feature 36): assign
                                 // is creator-only (Q3=(b)) — the
-                                // button opens the assign dialog.
+                                // button opens the assign sheet.
                                 if (groupAssignEnabled) {
                                     IconButton(
                                         onClick = { assignTask = task },
-                                        modifier = Modifier.size(32.dp)
+                                        modifier = Modifier.size(40.dp)
                                             .testTag("assign_task_open")
                                     ) {
                                         Icon(
@@ -1485,7 +1600,7 @@ fun GroupsScreen(
                                 }
                                 IconButton(
                                     onClick = { taskPendingDelete = task },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         imageVector = NudgyIcons.Trash,
@@ -1500,11 +1615,11 @@ fun GroupsScreen(
                 }
             }
             } else {
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             // Sprint 5-1 placeholder — shown while the task sections are
             // off (S5-2); the notices card has its own flag (S5-3).
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = NudgyTokens.cardRadius,
                 color = NudgyCard,
                 shadowElevation = 0.dp,
                 border = BorderStroke(1.dp, NudgyCardBorder),
@@ -1512,7 +1627,7 @@ fun GroupsScreen(
                     .fillMaxWidth()
                     .testTag("group_work_placeholder")
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
                         stringResource(R.string.group_tasks_notices),
                         style = MaterialTheme.typography.titleMedium.copy(
@@ -1530,12 +1645,14 @@ fun GroupsScreen(
             }
             }
             if (groupTasksEnabled) {
-            Spacer(modifier = Modifier.height(20.dp))
-            // Sprint 7 — schedule rows as prototype .task buttons
-            // (scr-group-detail): the prototype shows no schedule rows,
-            // so the section keeps the app's existing structure with
-            // the new row shape. Sec-title + count; no card wrapper.
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            // Batch 3 (D3, PO decision): the Schedule section stays
+            // separate from the task list (delete semantics differ),
+            // restyled to the .task row shape with a Schedule chip +
+            // pdot. Sec-title rhythm: mt22, mb10.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 10.dp)
+            ) {
                 Text(
                     stringResource(R.string.group_schedule),
                     style = MaterialTheme.typography.titleMedium.copy(
@@ -1550,7 +1667,6 @@ fun GroupsScreen(
                     color = NudgyMuted
                 )
             }
-            Spacer(modifier = Modifier.height(10.dp))
             if (groupEvents.isEmpty()) {
                 Text(
                     stringResource(R.string.group_no_schedules),
@@ -1569,30 +1685,45 @@ fun GroupsScreen(
                             .padding(bottom = 10.dp)
                     ) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(14.dp)
                         ) {
+                            Box(
+                                modifier = Modifier
+                                    .padding(top = 6.dp)
+                                    .size(9.dp)
+                                    .clip(CircleShape)
+                                    .background(teal)
+                            )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = event.title,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 14.5.sp
+                                        fontSize = 15.5.sp, fontWeight = FontWeight.Medium
                                     ),
                                     color = NudgyCharcoal
                                 )
-                                Text(
-                                    text = eventTimeFormatter.format(event.startEpochMillis) +
-                                        (event.locationOrLink?.let { " · $it" } ?: ""),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                    color = NudgyMuted
-                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(top = 5.dp)
+                                ) {
+                                    Text(
+                                        text = eventTimeFormatter.format(event.startEpochMillis) +
+                                            (event.locationOrLink?.let { " · $it" } ?: ""),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                        color = NudgyMuted
+                                    )
+                                    DetailTagChip(stringResource(R.string.group_schedule))
+                                }
                             }
                             if (isCreator) {
                                 IconButton(
                                     onClick = { schedulePendingDelete = event },
-                                    modifier = Modifier.size(32.dp)
+                                    modifier = Modifier.size(40.dp)
                                 ) {
                                     Icon(
                                         imageVector = NudgyIcons.Trash,
@@ -1607,19 +1738,18 @@ fun GroupsScreen(
                 }
             }
             }
-            Spacer(modifier = Modifier.height(20.dp))
             // Sprint 7 — "Members · N" sec-title (prototype
             // scr-group-detail) above the card; the card keeps the
-            // member rows. The Creator/You pills stay (established
-            // model) instead of the prototype's "Admin · You" tiny
-            // text.
+            // member rows. Batch 3 (D23): name 500 + tiny role under
+            // the name ("Admin · You" / "Admin" / "Member"), no
+            // right-side pills.
             Text(
                 text = if (members != null) stringResource(R.string.group_members_count, members!!.size) else stringResource(R.string.group_members_title),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
                 color = NudgyCharcoal,
-                modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 10.dp)
             )
             Surface(
                 shape = NudgyTokens.cardRadius,
@@ -1630,20 +1760,20 @@ fun GroupsScreen(
                     .fillMaxWidth()
                     .testTag("group_members")
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     if (members == null) {
                         Text(
                             stringResource(R.string.group_loading),
                             style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted,
-                            modifier = Modifier.padding(top = 12.dp)
+                            modifier = Modifier.padding(vertical = 11.dp)
                         )
                     } else if (members!!.isEmpty()) {
                         Text(
                             stringResource(R.string.group_no_members),
                             style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted,
-                            modifier = Modifier.padding(top = 12.dp)
+                            modifier = Modifier.padding(vertical = 11.dp)
                         )
                     } else {
                         members!!.forEachIndexed { index, member ->
@@ -1662,7 +1792,6 @@ fun GroupsScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
             // Shared lists (micro-task 3, prototype scr-group-detail):
             // sec-title + verbatim intro + .task rows (list icon +
             // name + "N items · M done · tap to open" + chevron) +
@@ -1678,7 +1807,7 @@ fun GroupsScreen(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
                 color = NudgyCharcoal,
-                modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 6.dp)
             )
             Text(
                 stringResource(R.string.group_shared_list_intro),
@@ -1719,29 +1848,30 @@ fun GroupsScreen(
                             Box(
                                 contentAlignment = Alignment.Center,
                                 modifier = Modifier
-                                    .size(40.dp)
+                                    .size(44.dp)
                                     .clip(CircleShape)
                                     .background(tealSoft)
                             ) {
                                 Icon(
-                                    imageVector = NudgyIcons.List,
+                                    imageVector = NudgyIcons.ListChecks,
                                     contentDescription = null,
                                     tint = tealDark,
-                                    modifier = Modifier.size(22.dp)
+                                    modifier = Modifier.size(18.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = sharedList.name,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontSize = 14.5.sp
+                                        fontSize = 15.5.sp, fontWeight = FontWeight.Medium
                                     ),
                                     color = NudgyCharcoal
                                 )
                                 Text(
                                     text = stringResource(R.string.group_list_meta, counts.first, counts.second),
                                     style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                    color = NudgyMuted
+                                    color = NudgyMuted,
+                                    modifier = Modifier.padding(top = 5.dp)
                                 )
                             }
                             Icon(
@@ -1754,7 +1884,7 @@ fun GroupsScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Button(
                 onClick = { showCreateSharedList = !showCreateSharedList },
                 colors = ButtonDefaults.buttonColors(
@@ -1762,8 +1892,10 @@ fun GroupsScreen(
                     contentColor = tealDark
                 ),
                 shape = RoundedCornerShape(100.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 44.dp)
                     .testTag("new_shared_list_open")
             ) {
                 Icon(
@@ -1771,15 +1903,17 @@ fun GroupsScreen(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.width(4.dp))
+                Spacer(modifier = Modifier.width(8.dp))
                 Text(
                     stringResource(R.string.group_new_shared_list),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium
+                    ),
                     color = tealDark
                 )
             }
             if (showCreateSharedList) {
-                Spacer(modifier = Modifier.height(12.dp))
+                // Batch 3 (D27): new-list card pad14, flush under the button.
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
@@ -1787,11 +1921,16 @@ fun GroupsScreen(
                     border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(14.dp)) {
                         OutlinedTextField(
                             value = newSharedListName,
                             onValueChange = { newSharedListName = it },
-                            placeholder = { Text(stringResource(R.string.group_list_name_hint)) },
+                            placeholder = {
+                                Text(
+                                    stringResource(R.string.group_list_name_hint),
+                                    color = NudgyDim
+                                )
+                            },
                             singleLine = true,
                             shape = RoundedCornerShape(16.dp),
                             colors = OutlinedTextFieldDefaults.colors(
@@ -1802,7 +1941,7 @@ fun GroupsScreen(
                                 .fillMaxWidth()
                                 .testTag("new_shared_list_field")
                         )
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(10.dp))
                         Button(
                             onClick = {
                                 val name = newSharedListName.trim()
@@ -1813,13 +1952,17 @@ fun GroupsScreen(
                             enabled = newSharedListName.isNotBlank(),
                             colors = ButtonDefaults.buttonColors(containerColor = teal),
                             shape = RoundedCornerShape(100.dp),
+                            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .heightIn(min = 44.dp)
                                 .testTag("create_shared_list_submit")
                         ) {
                             Text(
                                 stringResource(R.string.group_create_shared_list),
-                                style = MaterialTheme.typography.titleMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 15.sp, fontWeight = FontWeight.Medium
+                                ),
                                 color = Color.White
                             )
                         }
@@ -1832,7 +1975,6 @@ fun GroupsScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(20.dp))
             // Sprint 7 — "Invite members" (prototype scr-group-detail):
             // sec-title + cream codebox (JOIN CODE + code + Share code)
             // + verbatim tiny note. Copy stays (existing affordance).
@@ -1842,7 +1984,7 @@ fun GroupsScreen(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
                 color = NudgyCharcoal,
-                modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 10.dp)
             )
             Surface(
                 shape = RoundedCornerShape(16.dp),
@@ -1852,14 +1994,15 @@ fun GroupsScreen(
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.padding(14.dp, 16.dp)
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp)
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.group_join_code_label),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.65.sp
+                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.6.sp
                             ),
                             color = NudgyMuted
                         )
@@ -1902,12 +2045,13 @@ fun GroupsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                         shape = RoundedCornerShape(100.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
+                        modifier = Modifier.heightIn(min = 38.dp)
                     ) {
                         Text(
                             stringResource(R.string.group_share_code),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium
+                                fontSize = 14.sp, fontWeight = FontWeight.Medium
                             ),
                             color = Color.White
                         )
@@ -1926,14 +2070,13 @@ fun GroupsScreen(
             // by the pure activityDisplayText — the screen never
             // invents wording.
             if (groupAssignEnabled) {
-            Spacer(modifier = Modifier.height(20.dp))
             Text(
                 stringResource(R.string.group_activity_history),
                 style = MaterialTheme.typography.titleMedium.copy(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
                 color = NudgyCharcoal,
-                modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
+                modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 10.dp)
             )
             Surface(
                 shape = NudgyTokens.cardRadius,
@@ -1944,56 +2087,47 @@ fun GroupsScreen(
                     .fillMaxWidth()
                     .testTag("activity_card")
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                // Batch 3 (D30/X14, D7): card 6x16, kv one-line rows —
+                // short date left, sentence right (500, right-aligned).
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                     if (activity.isEmpty()) {
                         Text(
                             stringResource(R.string.group_no_activity),
                             style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted,
-                            modifier = Modifier.padding(top = 12.dp)
+                            modifier = Modifier.padding(vertical = 11.dp)
                         )
                     } else {
-                        Column {
-                            activity.forEachIndexed { index, entry ->
-                                Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                                    Text(
-                                        text = activityDisplayText(entry),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                        color = NudgyCharcoal
-                                    )
-                                    if (entry.createdAtEpochMillis > 0L) {
-                                        Spacer(modifier = Modifier.height(4.dp))
-                                        Text(
-                                            text = taskDateFormatter.format(entry.createdAtEpochMillis),
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                            color = NudgyMuted
-                                        )
-                                    }
-                                }
-                                if (index != activity.lastIndex) {
-                                    HorizontalDivider(
-                                        color = NudgyBorder,
-                                        thickness = 1.dp
-                                    )
-                                }
+                        activity.forEachIndexed { index, entry ->
+                            if (index > 0) {
+                                HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
                             }
+                            ActivityKvRow(entry)
                         }
                     }
                 }
             }
             }
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(18.dp))
             if (groupWorkEnabled) {
+            // Batch 3 (D31): prototype ghost pill form — white fill,
+            // line border, pill radius, h44. The single-button truth
+            // stays (creator Delete / member Leave, never both).
             if (isCreator) {
                 OutlinedButton(
                     onClick = { deleteGroupTarget = group },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(100.dp),
+                    border = BorderStroke(1.dp, NudgyCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = NudgyCard),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
                 ) {
                     Text(
                         stringResource(R.string.group_delete_group),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 14.sp
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp, fontWeight = FontWeight.Medium
                         ),
                         color = NudgyError
                     )
@@ -2001,15 +2135,20 @@ fun GroupsScreen(
             } else {
                 OutlinedButton(
                     onClick = { leaveGroupTarget = group },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+                    shape = RoundedCornerShape(100.dp),
+                    border = BorderStroke(1.dp, NudgyCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(containerColor = NudgyCard),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(min = 44.dp)
                 ) {
                     Text(
                         stringResource(R.string.group_leave_group),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontSize = 14.sp
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp, fontWeight = FontWeight.Medium
                         ),
-                        color = NudgyError
+                        color = NudgyCharcoal
                     )
                 }
             }
@@ -2043,14 +2182,16 @@ fun GroupsScreen(
                 // name 21sp/800 + "{group} group" tagchip.
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
+                        .offset(x = (-8).dp)
+                        .padding(top = 2.dp, bottom = 12.dp)
                         .testTag("shared_list_detail_backbar")
                 ) {
                     IconButton(
                         onClick = { selectedSharedList = null },
-                        modifier = Modifier.size(32.dp)
+                        modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
                             imageVector = NudgyIcons.ChevronLeft,
@@ -2077,7 +2218,7 @@ fun GroupsScreen(
                         IconButton(
                             onClick = { sharedListPendingDelete = sharedList },
                             modifier = Modifier
-                                .size(32.dp)
+                                .size(40.dp)
                                 .testTag("delete_shared_list_${sharedList.id}")
                         ) {
                             Icon(
@@ -2092,18 +2233,19 @@ fun GroupsScreen(
                 // Intro (prototype scr-shared-list, "attach a file"
                 // left out on purpose — attachments are parked to
                 // Phase 2, Q2).
-                Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = buildAnnotatedString {
                         append(stringResource(R.string.group_shared_list_intro_start, group.name))
-                        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
+                        withStyle(
+                            SpanStyle(color = NudgyCharcoal, fontWeight = FontWeight.Bold)
+                        ) {
                             append(stringResource(R.string.group_shared_list_intro_bold))
                         }
                         append(stringResource(R.string.group_shared_list_intro_end))
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
+                    modifier = Modifier.padding(horizontal = 2.dp).padding(bottom = 14.dp)
                 )
                 // Items card (prototype scr-shared-list): checkbox +
                 // text per row; done mirrors the group task row
@@ -2118,23 +2260,26 @@ fun GroupsScreen(
                         .fillMaxWidth()
                         .testTag("shared_list_items_card")
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         if (sharedListItems.isEmpty()) {
                             Text(
                                 stringResource(R.string.group_no_items),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NudgyMuted,
-                                modifier = Modifier.padding(top = 12.dp)
+                                modifier = Modifier.padding(vertical = 11.dp)
                             )
                         } else {
                             sharedListItems.forEachIndexed { index, item ->
+                                if (index > 0) {
+                                    HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
+                                }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { sheetSharedListItem = item }
-                                        .padding(vertical = 12.dp)
+                                        .padding(vertical = 11.dp)
                                 ) {
                                     NudgyCheckbox(
                                         checked = item.done,
@@ -2149,7 +2294,7 @@ fun GroupsScreen(
                                         Text(
                                             text = item.text,
                                             style = MaterialTheme.typography.titleMedium.copy(
-                                                fontSize = 14.5.sp
+                                                fontSize = 15.sp, fontWeight = FontWeight.Medium
                                             ),
                                             color = if (item.done) NudgyMuted else NudgyCharcoal,
                                             textDecoration = if (item.done) {
@@ -2158,6 +2303,76 @@ fun GroupsScreen(
                                                 TextDecoration.None
                                             }
                                         )
+                                        // Batch 3 (S4): assignee/done
+                                        // meta line (prototype
+                                        // renderSharedItems) — data is
+                                        // already on the item row.
+                                        Text(
+                                            text = (
+                                                if (item.assigneeUid != null) {
+                                                    stringResource(
+                                                        R.string.group_assigned_to,
+                                                        memberDisplayName(item.assigneeName)
+                                                    )
+                                                } else {
+                                                    stringResource(R.string.shared_list_unassigned_tap)
+                                                }
+                                                ) + if (item.done) {
+                                                stringResource(R.string.shared_list_done_suffix)
+                                            } else {
+                                                ""
+                                            },
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                            color = NudgyMuted
+                                        )
+                                    }
+                                    // Batch 3 (S5/D5): comments chip
+                                    // — bubble 14 + count, h30, pad
+                                    // 5x10, gap5, 12/600. Tapping it
+                                    // opens the item sheet (the row
+                                    // tap does the same).
+                                    val commentCount = sharedListCommentCounts[item.id] ?: 0
+                                    val commentsCd = stringResource(
+                                        R.string.shared_list_comments_cd, item.text
+                                    )
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier
+                                            .heightIn(min = 30.dp)
+                                            .clip(RoundedCornerShape(100.dp))
+                                            .background(NudgyCard)
+                                            .border(
+                                                BorderStroke(1.dp, NudgyCardBorder),
+                                                RoundedCornerShape(100.dp)
+                                            )
+                                            .clickable(role = Role.Button) { sheetSharedListItem = item }
+                                            .semantics { contentDescription = commentsCd }
+                                            .padding(horizontal = 10.dp, vertical = 5.dp)
+                                            .testTag("shared_list_item_comments_${item.id}")
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = NudgyIcons.ChatBubble,
+                                                contentDescription = null,
+                                                tint = NudgyMuted,
+                                                modifier = Modifier.size(14.dp)
+                                            )
+                                            Text(
+                                                text = pluralStringResource(
+                                                    R.plurals.shared_list_comments_count,
+                                                    commentCount,
+                                                    commentCount
+                                                ),
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                ),
+                                                color = NudgyMuted
+                                            )
+                                        }
                                     }
                                     // Delete is adder-or-creator only
                                     // (the repo enforces it too); anyone
@@ -2166,7 +2381,7 @@ fun GroupsScreen(
                                         IconButton(
                                             onClick = { sharedListItemPendingDelete = item },
                                             modifier = Modifier
-                                                .size(32.dp)
+                                                .size(40.dp)
                                                 .testTag("delete_shared_list_item_${item.id}")
                                         ) {
                                             Icon(
@@ -2177,12 +2392,6 @@ fun GroupsScreen(
                                             )
                                         }
                                     }
-                                }
-                                if (index != sharedListItems.lastIndex) {
-                                    HorizontalDivider(
-                                        color = NudgyBorder,
-                                        thickness = 1.dp
-                                    )
                                 }
                             }
                         }
@@ -2202,7 +2411,8 @@ fun GroupsScreen(
                         Text(
                             stringResource(R.string.group_add_an_item),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.52.sp
                             ),
                             color = NudgyMuted,
                             modifier = Modifier.padding(bottom = 9.dp)
@@ -2215,7 +2425,12 @@ fun GroupsScreen(
                             OutlinedTextField(
                                 value = newSharedListItemText,
                                 onValueChange = { newSharedListItemText = it },
-                                placeholder = { Text(stringResource(R.string.group_item_hint)) },
+                                placeholder = {
+                                    Text(
+                                        stringResource(R.string.group_item_hint),
+                                        color = NudgyDim
+                                    )
+                                },
                                 singleLine = true,
                                 shape = RoundedCornerShape(16.dp),
                                 colors = OutlinedTextFieldDefaults.colors(
@@ -2236,11 +2451,16 @@ fun GroupsScreen(
                                 enabled = newSharedListItemText.isNotBlank(),
                                 colors = ButtonDefaults.buttonColors(containerColor = teal),
                                 shape = RoundedCornerShape(100.dp),
-                                modifier = Modifier.testTag("add_shared_list_item_submit")
+                                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                                modifier = Modifier
+                                    .heightIn(min = 44.dp)
+                                    .testTag("add_shared_list_item_submit")
                             ) {
                                 Text(
                                     text = stringResource(R.string.group_add),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 15.sp, fontWeight = FontWeight.Medium
+                                    ),
                                     color = Color.White
                                 )
                             }
@@ -2252,14 +2472,13 @@ fun GroupsScreen(
                 // activityDisplayText — the screen never invents
                 // wording. LIST_CREATED / LIST_DELETED carry the
                 // list id; item actions carry the item id.
-                Spacer(modifier = Modifier.height(20.dp))
                 Text(
                     stringResource(R.string.group_activity_history),
                     style = MaterialTheme.typography.titleMedium.copy(
                         fontSize = 17.sp, fontWeight = FontWeight.Bold
                     ),
                     color = NudgyCharcoal,
-                    modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
+                    modifier = Modifier.padding(start = 2.dp, top = 22.dp, bottom = 10.dp)
                 )
                 Surface(
                     shape = NudgyTokens.cardRadius,
@@ -2270,39 +2489,21 @@ fun GroupsScreen(
                         .fillMaxWidth()
                         .testTag("shared_list_activity_card")
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    // Batch 3 (S9): same kv rows as the group detail.
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
                         if (listActivity.isEmpty()) {
                             Text(
                                 stringResource(R.string.group_no_activity),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = NudgyMuted,
-                                modifier = Modifier.padding(top = 12.dp)
+                                modifier = Modifier.padding(vertical = 11.dp)
                             )
                         } else {
-                            Column {
-                                listActivity.forEachIndexed { index, entry ->
-                                    Column(modifier = Modifier.padding(vertical = 12.dp)) {
-                                        Text(
-                                            text = activityDisplayText(entry),
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                            color = NudgyCharcoal
-                                        )
-                                        if (entry.createdAtEpochMillis > 0L) {
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = taskDateFormatter.format(entry.createdAtEpochMillis),
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                                color = NudgyMuted
-                                            )
-                                        }
-                                    }
-                                    if (index != listActivity.lastIndex) {
-                                        HorizontalDivider(
-                                            color = NudgyBorder,
-                                            thickness = 1.dp
-                                        )
-                                    }
+                            listActivity.forEachIndexed { index, entry ->
+                                if (index > 0) {
+                                    HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
                                 }
+                                ActivityKvRow(entry)
                             }
                         }
                     }
@@ -2403,120 +2604,41 @@ fun GroupsScreen(
         }
     }
     // Sprint 5-2 (feature 31, Q5=(a)): who completed this task — every
-    // member sees the names. UIDs are resolved against the member list;
-    // an unresolvable UID (members still loading) reads as "Member".
+    // member sees the names. Batch 3 (D6, PO decision): a bottom sheet
+    // of memberrows with Done / Not-yet pills (prototype sheet-who),
+    // title "{task} — N of M done". Visible to all members, unchanged.
     whoCompletedTask?.let { task ->
         val memberList = members
         val completion = effectiveCompletion(
             completions[task.id] ?: GroupCompletion(),
             memberList?.map { it.uid }?.toSet() ?: emptySet()
         )
-        val names = completion.completedBy.map { uid ->
-            memberDisplayName(memberList?.firstOrNull { it.uid == uid }?.displayName)
-        }
-        AlertDialog(
-            tonalElevation = 0.dp,
-            onDismissRequest = { whoCompletedTask = null },
-            title = { Text(stringResource(R.string.group_who_completed)) },
-            text = {
-                Column {
-                    Text(
-                        text = task.title,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = NudgyCharcoal
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (names.isEmpty()) {
-                        Text(
-                            stringResource(R.string.group_no_completed),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NudgyMuted
-                        )
-                    } else {
-                        names.forEach { name ->
-                            Text(
-                                text = name,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                color = NudgyCharcoal,
-                                modifier = Modifier.padding(vertical = 2.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { whoCompletedTask = null }) {
-                    Text(stringResource(R.string.common_close))
-                }
-            }
+        WhoCompletedSheet(
+            taskTitle = task.title,
+            members = memberList,
+            completedBy = completion.completedBy.toSet(),
+            onDismiss = { whoCompletedTask = null }
         )
     }
     // Sprint 5-5 (feature 36): assign this task — the creator-only
-    // button on the task row opens it. Members resolve against the
-    // member list (already observed for the detail); "Nobody"
-    // unassigns. The current assignee is marked in the list.
+    // button on the task row opens it. Batch 3 (D6, PO re-opened the
+    // K7 dialog pattern): a bottom sheet with a member chiprow
+    // (prototype .chiprow/.chip); the current assignee's chip is the
+    // teal .on state, "Nobody" unassigns, self reads "Name (you)".
     if (groupAssignEnabled) {
     assignTask?.let { task ->
         val groupId = task.groupId
-        val memberList = members
         if (groupId != null) {
-            AlertDialog(
-                tonalElevation = 0.dp,
-                onDismissRequest = { assignTask = null },
-                title = { Text(stringResource(R.string.group_assign_task)) },
-                text = {
-                    Column(modifier = Modifier.testTag("assign_dialog")) {
-                        Text(
-                            text = task.title,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = NudgyCharcoal
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        if (task.assigneeUid != null) {
-                            Text(
-                                stringResource(R.string.group_nobody),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                color = NudgyCharcoal,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("assign_member_row_nobody")
-                                    .clickable {
-                                        onAssignGroupTask(groupId, task.id, null)
-                                        assignTask = null
-                                    }
-                                    .padding(vertical = 6.dp)
-                            )
-                        }
-                        memberList?.forEach { member ->
-                            Text(
-                                text = if (member.uid == task.assigneeUid) {
-                                    stringResource(R.string.group_assigned, memberDisplayName(member.displayName))
-                                } else {
-                                    memberDisplayName(member.displayName)
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                color = NudgyCharcoal,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("assign_member_row_${member.uid}")
-                                    .clickable {
-                                        onAssignGroupTask(groupId, task.id, member.uid)
-                                        assignTask = null
-                                    }
-                                    .padding(vertical = 6.dp)
-                            )
-                        }
-                    }
+            AssignTaskSheet(
+                taskTitle = task.title,
+                members = members,
+                assigneeUid = task.assigneeUid,
+                currentUserUid = user.uid,
+                onAssign = { assigneeUid ->
+                    onAssignGroupTask(groupId, task.id, assigneeUid)
+                    assignTask = null
                 },
-                confirmButton = {
-                    TextButton(onClick = { assignTask = null }) {
-                        Text(stringResource(R.string.common_cancel))
-                    }
-                }
+                onDismiss = { assignTask = null }
             )
         }
     }
@@ -2712,17 +2834,7 @@ fun groupInviteText(
     template: String = "Join \"%1${'$'}s\" on Nudgy: %2${'$'}s"
 ): String = template.format(groupName, groupJoinLink(code))
 
-/** Initials for the group avatar: first letters of the first two letter-led words. */
-private fun groupInitials(name: String): String {
-    val words = name.split(" ", "·", "-", "_")
-        .filter { it.isNotEmpty() && it[0].isLetter() }
-    return when {
-        words.size >= 2 -> "${words[0][0]}${words[1][0]}".uppercase()
-        words.size == 1 && words[0].length >= 2 -> words[0].take(2).uppercase()
-        words.size == 1 -> words[0].uppercase()
-        else -> "G"
-    }
-}
+/** Batch 3 (D10): avatars are one letter — the two-initial groupInitials helper is gone. */
 
 /** Stable pastel avatar palette, hashed by group name (same group, same colors). */
 private fun groupAvatarPalette(name: String): Pair<Color, Color> {
@@ -2751,7 +2863,7 @@ private fun RolePill(isCreator: Boolean) {
                 BorderStroke(1.dp, colorResource(R.color.nudgy_cream_dark)),
                 RoundedCornerShape(100.dp)
             )
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
         Text(
             text = if (isCreator) stringResource(R.string.group_you_are_admin) else stringResource(R.string.group_role_member),
@@ -2808,7 +2920,7 @@ private fun DetailTagChip(text: String) {
                 BorderStroke(1.dp, colorResource(R.color.nudgy_cream_dark)),
                 RoundedCornerShape(100.dp)
             )
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
         Text(
             text = text,
@@ -2826,76 +2938,385 @@ private fun DetailTagChip(text: String) {
  * The ViewModel no longer substitutes a fallback for blank names,
  * so the substitution lives here, localized: a blank (or missing)
  * name reads as "Member" in EN / "মেম্বার" in Bengali. Used at the
- * assignee line, the who-completed dialog, the member picker and
- * the member row — NOT for avatars (groupInitials handles blank)
- * and NOT for the role pill ("Member" there is G-41, PR-2).
+ * assignee line, the who-completed sheet, the assign chiprow and
+ * the member row (whose avatar takes its first letter, Batch 3 D10).
  */
 @Composable
 private fun memberDisplayName(name: String?): String =
     if (name.isNullOrBlank()) stringResource(R.string.group_member_fallback) else name
 
-/** Member row: avatar initials + display name + role pill, in the members card. */
+/**
+ * Batch 3 (D10/D24): member avatar — 44dp, ONE letter (prototype
+ * .avatar 16/700), palette hashed by name as before.
+ */
+@Composable
+private fun GroupMemberAvatar(member: GroupMember, testTag: String? = null) {
+    val (avatarBg, avatarText) = groupAvatarPalette(member.displayName)
+    val displayName = memberDisplayName(member.displayName)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(avatarBg)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    ) {
+        Text(
+            text = displayName.firstOrNull { it.isLetter() }?.uppercase() ?: "M",
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontWeight = FontWeight.Bold, fontSize = 16.sp
+            ),
+            color = avatarText
+        )
+    }
+}
+
+/**
+ * Member row (prototype .memberrow, Batch 3 D22/D23): pad11, gap12,
+ * name 500 with the tiny role under it — "Admin · You" / "Admin" /
+ * "Member" — and no right-side pills.
+ */
 @Composable
 private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) {
-    val (avatarBg, avatarText) = groupAvatarPalette(member.displayName)
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 12.dp)
+            .padding(vertical = 11.dp)
     ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(44.dp)
-                .clip(CircleShape)
-                .background(avatarBg)
-                .testTag("member_avatar")
-        ) {
+        GroupMemberAvatar(member, testTag = "member_avatar")
+        Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = groupInitials(member.displayName),
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontWeight = FontWeight.Bold, fontSize = 13.sp
+                text = memberDisplayName(member.displayName),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 15.sp, fontWeight = FontWeight.Medium
                 ),
-                color = avatarText
+                color = NudgyCharcoal
+            )
+            Text(
+                text = when {
+                    isCreator && isSelf -> stringResource(R.string.group_member_role_admin_you)
+                    isCreator -> stringResource(R.string.group_member_role_admin)
+                    else -> stringResource(R.string.group_role_member)
+                },
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                color = NudgyMuted
             )
         }
-        Spacer(modifier = Modifier.width(12.dp))
+    }
+}
+
+/**
+ * Batch 3 (D7/D30): the activity kv date, short form — "Today,
+ * 9:12 AM" / "Yesterday" / "Nov 14" (year added when it is not the
+ * current year, so old entries never read as this year's). The
+ * Today/Yesterday labels are localized resources; the date/time
+ * itself formats in the default locale like every other formatter
+ * on this screen (bn renders Bengali digits/AM-PM there).
+ */
+internal fun activityKvDateText(
+    epochMillis: Long,
+    todayFormat: String,
+    yesterdayLabel: String,
+    nowMillis: Long = System.currentTimeMillis()
+): String {
+    val dayMillis = 86_400_000L
+    val dayDiff = (startOfDayMillis(nowMillis) - startOfDayMillis(epochMillis)) / dayMillis
+    val locale = Locale.getDefault()
+    return when {
+        dayDiff == 0L -> todayFormat.format(
+            SimpleDateFormat("h:mm a", locale).format(epochMillis)
+        )
+        dayDiff == 1L -> yesterdayLabel
+        Calendar.getInstance().apply { timeInMillis = epochMillis }
+            .get(Calendar.YEAR) ==
+            Calendar.getInstance().apply { timeInMillis = nowMillis }
+                .get(Calendar.YEAR) ->
+            SimpleDateFormat("MMM d", locale).format(epochMillis)
+        else -> SimpleDateFormat("MMM d, yyyy", locale).format(epochMillis)
+    }
+}
+
+/**
+ * Batch 3 (D30/X14): one activity kv row (prototype .kv) — pad9,
+ * gap12, short date left (sub), sentence right (500, right-aligned),
+ * same line; the sentence wraps within its share, never truncates.
+ */
+@Composable
+internal fun ActivityKvRow(entry: GroupActivityEntry) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 9.dp)
+    ) {
+        if (entry.createdAtEpochMillis > 0L) {
+            Text(
+                text = activityKvDateText(
+                    entry.createdAtEpochMillis,
+                    stringResource(R.string.group_activity_today),
+                    stringResource(R.string.group_activity_yesterday)
+                ),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                color = NudgyMuted
+            )
+        }
         Text(
-            text = memberDisplayName(member.displayName),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
+            text = activityDisplayText(entry),
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 14.sp, fontWeight = FontWeight.Medium
+            ),
+            color = NudgyCharcoal,
+            textAlign = TextAlign.End,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+/**
+ * Batch 3 (D6): one assign chip (prototype .chip) — h36, pad 7x13,
+ * 13.5/500, white/line border; the selected chip is teal/white
+ * (.chip.on). Shared by the group-task assign sheet and the
+ * shared-item sheet chiprow.
+ */
+@Composable
+internal fun AssignChip(
+    label: String,
+    selected: Boolean,
+    testTag: String,
+    onClick: () -> Unit
+) {
+    val teal = colorResource(R.color.nudgy_teal)
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .heightIn(min = 36.dp)
+            .clip(RoundedCornerShape(100.dp))
+            .background(if (selected) teal else NudgyCard)
+            .border(
+                BorderStroke(1.dp, if (selected) teal else NudgyCardBorder),
+                RoundedCornerShape(100.dp)
+            )
+            .clickable(role = Role.Button) { onClick() }
+            .padding(horizontal = 13.dp, vertical = 7.dp)
+            .testTag(testTag)
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontSize = 13.5.sp, fontWeight = FontWeight.Medium
+            ),
+            color = if (selected) Color.White else NudgyCharcoal
+        )
+    }
+}
+
+/** Batch 3 sheet header: h3 19/700 + close 40/22 (local values; the shared sheet chrome system is Batch 4). */
+@Composable
+private fun GroupSheetHeader(title: String, closeCd: String, onDismiss: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge.copy(
+                fontSize = 19.sp, fontWeight = FontWeight.Bold
+            ),
             color = NudgyCharcoal,
             modifier = Modifier.weight(1f)
         )
-        if (isCreator) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(NudgySage)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
+        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
+            Icon(
+                imageVector = NudgyIcons.Close,
+                contentDescription = closeCd,
+                tint = NudgyCharcoal,
+                modifier = Modifier.size(22.dp)
+            )
+        }
+    }
+}
+
+/**
+ * Batch 3 (D6): who-completed bottom sheet (prototype sheet-who) —
+ * memberrows with Done (teal-soft pill-note) / Not-yet (bg/line
+ * pill) on the right. Sheet local pad 10x20x22; chrome system is
+ * Batch 4.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun WhoCompletedSheet(
+    taskTitle: String,
+    members: List<GroupMember>?,
+    completedBy: Set<String>,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        tonalElevation = 0.dp,
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = NudgyCard,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
+                .testTag("who_completed_sheet")
+        ) {
+            GroupSheetHeader(
+                title = stringResource(
+                    R.string.group_who_completed_count,
+                    taskTitle,
+                    completedBy.size,
+                    members?.size ?: 0
+                ),
+                closeCd = stringResource(R.string.common_close),
+                onDismiss = onDismiss
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            if (members == null) {
                 Text(
-                    stringResource(R.string.group_creator),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 11.5.sp, fontWeight = FontWeight.Bold
-                    ),
-                    color = NudgyGreen
+                    stringResource(R.string.group_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NudgyMuted,
+                    modifier = Modifier.padding(vertical = 11.dp)
                 )
+            } else {
+                members.forEachIndexed { index, member ->
+                    if (index > 0) {
+                        HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 11.dp)
+                    ) {
+                        GroupMemberAvatar(member)
+                        Text(
+                            text = memberDisplayName(member.displayName),
+                            style = MaterialTheme.typography.bodyMedium.copy(
+                                fontSize = 15.sp, fontWeight = FontWeight.Medium
+                            ),
+                            color = NudgyCharcoal,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val done = member.uid in completedBy
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(100.dp))
+                                .background(if (done) NudgyTealSoft else NudgyCanvas)
+                                .then(
+                                    if (done) {
+                                        Modifier
+                                    } else {
+                                        Modifier.border(
+                                            BorderStroke(1.dp, NudgyCardBorder),
+                                            RoundedCornerShape(100.dp)
+                                        )
+                                    }
+                                )
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = if (done) {
+                                    stringResource(R.string.group_who_done)
+                                } else {
+                                    stringResource(R.string.group_who_not_yet)
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 12.5.sp, fontWeight = FontWeight.Medium
+                                ),
+                                color = if (done) NudgyTealDark else NudgyMuted
+                            )
+                        }
+                    }
+                }
             }
-        } else if (isSelf) {
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(100.dp))
-                    .background(NudgyLavender)
-                    .padding(horizontal = 8.dp, vertical = 3.dp)
-            ) {
+        }
+    }
+}
+
+/**
+ * Batch 3 (D6): group-task assign bottom sheet — member chiprow
+ * (prototype .chiprow: gap8, pad 3x2, horizontal scroll) instead of
+ * the old AlertDialog list. Creator-only entry, unchanged.
+ */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@Composable
+private fun AssignTaskSheet(
+    taskTitle: String,
+    members: List<GroupMember>?,
+    assigneeUid: String?,
+    currentUserUid: String,
+    onAssign: (String?) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        tonalElevation = 0.dp,
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = NudgyCard,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
+                .testTag("assign_task_sheet")
+        ) {
+            GroupSheetHeader(
+                title = stringResource(R.string.group_assign_task),
+                closeCd = stringResource(R.string.common_close),
+                onDismiss = onDismiss
+            )
+            Text(
+                text = taskTitle,
+                style = MaterialTheme.typography.bodyMedium,
+                color = NudgyMuted,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            if (members == null) {
                 Text(
-                    stringResource(R.string.group_you),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 11.5.sp, fontWeight = FontWeight.Bold
-                    ),
-                    color = NudgyMemberPillText
+                    stringResource(R.string.group_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NudgyMuted,
+                    modifier = Modifier.padding(vertical = 11.dp)
                 )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.padding(horizontal = 2.dp, vertical = 3.dp)
+                ) {
+                    if (assigneeUid != null) {
+                        AssignChip(
+                            label = stringResource(R.string.group_nobody),
+                            selected = false,
+                            testTag = "assign_member_row_nobody",
+                            onClick = { onAssign(null) }
+                        )
+                    }
+                    members.forEach { member ->
+                        val name = memberDisplayName(member.displayName)
+                        AssignChip(
+                            label = if (member.uid == currentUserUid) {
+                                stringResource(R.string.group_assign_you, name)
+                            } else {
+                                name
+                            },
+                            selected = member.uid == assigneeUid,
+                            testTag = "assign_member_row_${member.uid}",
+                            onClick = { onAssign(member.uid) }
+                        )
+                    }
+                }
             }
         }
     }

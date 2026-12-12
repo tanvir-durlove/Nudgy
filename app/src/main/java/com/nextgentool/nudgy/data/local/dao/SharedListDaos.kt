@@ -112,6 +112,15 @@ interface SharedListCommentDao {
     @Query("SELECT * FROM shared_list_comments WHERE itemId = :itemId ORDER BY createdAtEpochMillis ASC")
     suspend fun getCommentsOnce(itemId: String): List<SharedListCommentEntity>
 
+    // Design Batch 3 (D5): per-item comment counts for the shared-
+    // list row chip, one query for the whole list (no N+1 observe).
+    // Items with no comments simply have no row in the result.
+    @Query(
+        "SELECT itemId, COUNT(*) AS count FROM shared_list_comments " +
+            "WHERE listId = :listId GROUP BY itemId"
+    )
+    fun getCommentCountsFlow(listId: String): Flow<List<SharedListCommentCount>>
+
     @Query("SELECT * FROM shared_list_comments WHERE id = :commentId LIMIT 1")
     suspend fun getCommentById(commentId: String): SharedListCommentEntity?
 
@@ -134,3 +143,9 @@ interface SharedListCommentDao {
     @Query("DELETE FROM shared_list_comments")
     suspend fun clearAllComments()
 }
+
+/** One row of [SharedListCommentDao.getCommentCountsFlow] (Batch 3 D5). */
+data class SharedListCommentCount(
+    val itemId: String,
+    val count: Int
+)

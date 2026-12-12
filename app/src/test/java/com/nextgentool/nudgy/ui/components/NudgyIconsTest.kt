@@ -16,7 +16,8 @@ class NudgyIconsTest {
 
     @Test
     fun `every glyph is 24 viewport with unspecified tint`() {
-        assertEquals(47, NudgyIcons.all.size)
+        // 47 (Batch 2) + chat bubble + list-checks (Batch 3 Groups).
+        assertEquals(49, NudgyIcons.all.size)
         NudgyIcons.all.forEach { icon ->
             assertEquals(24f, icon.viewportWidth, 0f)
             assertEquals(24f, icon.viewportHeight, 0f)
