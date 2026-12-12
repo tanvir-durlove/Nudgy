@@ -424,9 +424,14 @@ class BoardScrollReproTest {
         )
         composeRule.runOnIdle {}
         // Drag a visible card up in steps into the top edge zone
-        // (y < 56dp), 50ms of event time apart: three ticks in the
-        // zone, so 3 x 24dp = 72dp of up scroll, with no clock
-        // advance — the mirror of test i.
+        // (y < 56dp), 50ms of event time apart: five moves end in
+        // the zone (y = 40/30/20/15/10dp), so up to 5 x 24dp =
+        // 120dp of up scroll, with no clock advance — the mirror
+        // of test i. Five in-zone moves, not three: the first
+        // record run landed under the 50dp assert with three
+        // (one tick lost to event coalescing on a loaded runner
+        // is enough), so the margin now absorbs two lost ticks
+        // while a broken up-tick still fails at zero scroll.
         val startY = fingerOf("board_card_t6").y
         composeRule.onNodeWithTag("board_card_t6").performTouchInput {
             down(center)
@@ -440,6 +445,10 @@ class BoardScrollReproTest {
             moveBy(Offset(0f, -px(10)))
             advanceEventTime(50)
             moveBy(Offset(0f, -px(10)))
+            advanceEventTime(50)
+            moveBy(Offset(0f, -px(5)))
+            advanceEventTime(50)
+            moveBy(Offset(0f, -px(5)))
             up()
         }
         composeRule.runOnIdle {
