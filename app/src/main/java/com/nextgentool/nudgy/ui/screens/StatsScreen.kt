@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -29,6 +30,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -41,7 +43,9 @@ import com.nextgentool.nudgy.domain.usecase.WeeklyReview
 import com.nextgentool.nudgy.domain.usecase.WeeklyReviewStats
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
 import com.nextgentool.nudgy.ui.components.NudgyBackBar
@@ -120,7 +124,8 @@ fun StatsScreenContent(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(scrollState)
-            .padding(NudgyTokens.screenPadding)
+            // Batch 8b (G2): prototype .screen padding 6/18.
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
     ) {
         // Backbar (prototype). Batch 8a: shared NudgyBackBar;
         // tag/callback unchanged. Screen geometry is 8b.
@@ -130,14 +135,19 @@ fun StatsScreenContent(
             testTag = "stats_backbar"
         )
         if (review == null) {
+            // Batch 8b (S6): loading line keeps, padding aligns
+            // to the screen inset (was an extra 8 horizontal).
             Text(
                 text = stringResource(R.string.stats_loading),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 16.dp)
+                modifier = Modifier.padding(vertical = 16.dp)
             )
         } else {
-            Spacer(modifier = Modifier.height(8.dp))
+            // Batch 8b (S5): rhythm 14/22/10/14 — 14 after the
+            // backbar (its own 12 + 2), sec-title 22/10, card
+            // gaps 14.
+            Spacer(modifier = Modifier.height(2.dp))
             // 4 statboxes — the prototype's statgrid (design fix 9):
             // completed this week, best streak (with its habit),
             // focus minutes this week, completion rate.
@@ -152,8 +162,9 @@ fun StatsScreenContent(
                     bestStreakHabit.habit.title
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Batch 8b (S1): prototype .statgrid gap 12.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatsBox(
                         value = "${review.finished.size}",
                         label = stringResource(R.string.stats_completed_this_week),
@@ -167,7 +178,7 @@ fun StatsScreenContent(
                         modifier = Modifier.weight(1f)
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     StatsBox(
                         value = formatMinutesLocalized(stats?.focusMinutesThisWeek ?: 0),
                         label = stringResource(R.string.stats_focus_minutes_this_week),
@@ -182,20 +193,21 @@ fun StatsScreenContent(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             CompletedPerDayCard(review = review)
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(22.dp))
             Column(modifier = Modifier.testTag("stats_weekly_review")) {
                 Text(
                     text = stringResource(R.string.settings_section_weekly_review),
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
-                    color = NudgyCharcoal
+                    color = NudgyCharcoal,
+                    modifier = Modifier.padding(start = 2.dp)
                 )
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
                 WeeklyReviewCard(review = review, stats = stats, showHeader = false)
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
             StreaksCard(stats = stats)
         }
         Spacer(modifier = Modifier.height(24.dp))
@@ -210,13 +222,14 @@ private fun StatsBox(
     testTag: String,
     modifier: Modifier = Modifier
 ) {
+    // Batch 8b (S1/G9): prototype .statbox — padding 16, no
+    // border (white on canvas).
     Surface(
         modifier = modifier.testTag(testTag),
         shape = NudgyTokens.cardRadius,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surface
     ) {
-        Column(modifier = Modifier.padding(13.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = value,
                 fontSize = 26.sp,
@@ -261,7 +274,8 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
     // (Mon..Sun in EN, so tags "stats_bar_Mon" and labels hold).
     val dayLabels = localizedShortDayLabels(review.weekStartMillis)
     val max = counts.maxOrNull() ?: 0
-    val chartHeight = 120.dp
+    // Batch 8b (S2): prototype .bars height 96, padding-top 8.
+    val chartHeight = 96.dp
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -271,7 +285,8 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
         shadowElevation = NudgyTokens.cardElevation,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        // Batch 8b (S2): prototype .card padding 18.
+        Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.stats_completed_per_day),
@@ -286,12 +301,12 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                     color = NudgyMuted
                 )
             }
-            Spacer(modifier = Modifier.height(12.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(chartHeight + 24.dp),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    .padding(top = 8.dp)
+                    .height(chartHeight),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 counts.forEachIndexed { index, count ->
                     // Prototype proportions: count / max × 78% of the
@@ -308,19 +323,25 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.Bottom
                     ) {
+                        // Batch 8b (S2): bar max-width 30 centred,
+                        // radius 8/3, dim = #CBD5D1 (existing
+                        // NudgySwitchOff token — no new token).
                         Box(
                             modifier = Modifier
+                                .widthIn(max = 30.dp)
                                 .fillMaxWidth()
                                 .height(barHeight)
                                 .background(
                                     color = if (count == 0) {
-                                        colorResource(R.color.nudgy_track)
+                                        NudgySwitchOff
                                     } else {
                                         colorResource(R.color.nudgy_teal)
                                     },
                                     shape = RoundedCornerShape(
-                                        topStart = 4.dp,
-                                        topEnd = 4.dp
+                                        topStart = 8.dp,
+                                        topEnd = 8.dp,
+                                        bottomStart = 3.dp,
+                                        bottomEnd = 3.dp
                                     )
                                 )
                         )
@@ -332,6 +353,7 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                                 "${dayLabels[index]} · $count"
                             },
                             fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium,
                             color = NudgyMuted
                         )
                     }
@@ -353,16 +375,17 @@ private fun StreaksCard(stats: WeeklyReviewStats?) {
         shadowElevation = NudgyTokens.cardElevation,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
+        // Batch 8b (S4): prototype .card padding 18; kv rows
+        // below (9/0, dividers, name 14 sub / value 14/500 ink
+        // — the emphasis was inverted).
+        Column(modifier = Modifier.padding(18.dp)) {
             Text(
                 text = stringResource(R.string.stats_streaks),
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
+            Spacer(modifier = Modifier.height(6.dp))
             if (stats == null || (stats.habits.isEmpty() && stats.planningStreak == 0)) {
                 Text(
                     text = stringResource(R.string.stats_no_habits),
@@ -371,23 +394,35 @@ private fun StreaksCard(stats: WeeklyReviewStats?) {
                     modifier = Modifier.testTag("stats_no_habits")
                 )
             } else {
-                stats.habits.forEach { habitStreak ->
+                stats.habits.forEachIndexed { index, habitStreak ->
+                    if (index > 0) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(NudgyCardBorder)
+                        )
+                    }
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = 9.dp)
                             .testTag("stats_streak_${habitStreak.habit.id}")
                     ) {
                         Text(
                             text = habitStreak.habit.title,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NudgyCharcoal,
+                            fontSize = 14.sp,
+                            color = NudgyMuted,
                             modifier = Modifier.weight(1f)
                         )
                         Text(
                             text = streakDaysLabel(habitStreak.currentStreak),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NudgyMuted
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = NudgyCharcoal,
+                            textAlign = TextAlign.End
                         )
                     }
                 }
@@ -396,22 +431,34 @@ private fun StreaksCard(stats: WeeklyReviewStats?) {
                 // card has any streak content (0 included — real data,
                 // like a habit's 0-day row); it never feeds the
                 // best-streak statbox (that label names a habit).
+                if (stats.habits.isNotEmpty()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(NudgyCardBorder)
+                    )
+                }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(vertical = 9.dp)
                         .testTag("stats_streak_planning")
                 ) {
                     Text(
                         text = stringResource(R.string.stats_planning_the_day),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NudgyCharcoal,
+                        fontSize = 14.sp,
+                        color = NudgyMuted,
                         modifier = Modifier.weight(1f)
                     )
                     Text(
                         text = streakDaysLabel(stats.planningStreak),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NudgyMuted
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NudgyCharcoal,
+                        textAlign = TextAlign.End
                     )
                 }
             }

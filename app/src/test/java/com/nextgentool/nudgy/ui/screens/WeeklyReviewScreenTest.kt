@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -72,7 +73,15 @@ class WeeklyReviewScreenTest {
         }
 
         composeRule.onNodeWithTag("weekly_review_summary").assertIsDisplayed()
-        composeRule.onNodeWithText("This week you finished 1 task.").assertIsDisplayed()
+        // Batch 8b (W1): the week label moved into the summary
+        // line and the card header is hidden — one heading.
+        composeRule.onNodeWithText(
+            "This week you finished 1 task. · Nov 16 – Nov 22"
+        ).assertIsDisplayed()
+        assertTrue(
+            composeRule.onAllNodesWithText("Weekly review")
+                .fetchSemanticsNodes().size == 1
+        )
         composeRule.onNodeWithTag("weekly_review_focus_minutes").assertIsDisplayed()
         composeRule.onNodeWithText("50 min").assertIsDisplayed()
         composeRule.onNodeWithTag("weekly_review_current_streak").assertIsDisplayed()
@@ -96,8 +105,9 @@ class WeeklyReviewScreenTest {
             )
         }
 
-        // "Weekly review" appears twice (screen title + card title),
-        // so pin the card by tag instead of a bare text match.
+        // Batch 8b (W1): "Weekly review" appears once (the
+        // backbar; the card header is hidden). Pin the card by
+        // tag and the single heading by count.
         composeRule.onNodeWithTag("weekly_review_card").assertExists()
         composeRule.onNodeWithText("Nothing finished yet").assertIsDisplayed()
         composeRule.onNodeWithTag("weekly_review_focus_minutes").assertDoesNotExist()

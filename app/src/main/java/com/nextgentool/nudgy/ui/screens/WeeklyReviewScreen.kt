@@ -87,7 +87,8 @@ fun WeeklyReviewScreenContent(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(scrollState)
-            .padding(NudgyTokens.screenPadding)
+            // Batch 8b (G2): prototype .screen padding 6/18.
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
     ) {
         // Batch 8a: shared NudgyBackBar; weekly_review_back tag
         // on the back button + callback unchanged. Geometry is 8b.
@@ -96,7 +97,6 @@ fun WeeklyReviewScreenContent(
             onBack = onBackClick,
             backTestTag = "weekly_review_back"
         )
-        Spacer(modifier = Modifier.height(16.dp))
         if (review == null) {
             Text(
                 text = stringResource(R.string.weekly_review_loading),
@@ -106,18 +106,24 @@ fun WeeklyReviewScreenContent(
         } else {
             // The summary line: completed count + focus minutes +
             // streaks, from the same data as the card below.
+            // Batch 8b (W1): the week label lives here now and
+            // the card header is hidden (Stats precedent) — one
+            // "Weekly review" heading (the backbar), not two.
             Text(
                 text = pluralStringResource(
                     R.plurals.weekly_review_summary,
                     review.finished.size,
                     review.finished.size
-                ),
+                ) + " · " + review.weekLabel,
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted,
-                modifier = Modifier.testTag("weekly_review_summary")
+                modifier = Modifier
+                    .padding(horizontal = 2.dp)
+                    .testTag("weekly_review_summary")
             )
-            Spacer(modifier = Modifier.height(16.dp))
-            WeeklyReviewCard(review = review, stats = stats)
+            // Batch 8b (W2): spacer 14 before the card.
+            Spacer(modifier = Modifier.height(14.dp))
+            WeeklyReviewCard(review = review, stats = stats, showHeader = false)
         }
         Spacer(modifier = Modifier.height(24.dp))
     }
