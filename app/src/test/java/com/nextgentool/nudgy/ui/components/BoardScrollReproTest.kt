@@ -423,39 +423,31 @@ class BoardScrollReproTest {
             onDragPositionChanged = { positions.add(it) }
         )
         composeRule.runOnIdle {}
-        // Drag a visible card up in steps into the top edge zone
-        // (y < 56dp), 50ms of event time apart: five moves end in
-        // the zone (y = 40/30/20/15/10dp), so up to 5 x 24dp =
-        // 120dp of up scroll, with no clock advance — the mirror
-        // of test i. Five in-zone moves, not three: the first
-        // record run landed under the 50dp assert with three
-        // (one tick lost to event coalescing on a loaded runner
-        // is enough), so the margin now absorbs two lost ticks
-        // while a broken up-tick still fails at zero scroll.
+        // Mirror of q, upward: jump into the top edge zone (y = 20dp
+        // of the 400dp viewport), then dwell there with small moves
+        // 50ms apart, each one a scroll-on-move tick (24dp up). The
+        // earlier stepped form (40/40/10/10dp moves ending in the
+        // zone) failed twice in CI with the drag reporting positions
+        // but the page not scrolling >= 50dp; q's jump+dwell form is
+        // the proven shape in this harness, so l uses it too. 15
+        // ticks x 24dp = 360dp of up scroll against 200dp of room —
+        // the offset must land near zero; a broken up-tick fails at
+        // the full 200dp.
         val startY = fingerOf("board_card_t6").y
         composeRule.onNodeWithTag("board_card_t6").performTouchInput {
             down(center)
             advanceEventTime(1000)
-            moveBy(Offset(0f, -(startY - px(120))))
-            advanceEventTime(50)
-            moveBy(Offset(0f, -px(40)))
-            advanceEventTime(50)
-            moveBy(Offset(0f, -px(40)))
-            advanceEventTime(50)
-            moveBy(Offset(0f, -px(10)))
-            advanceEventTime(50)
-            moveBy(Offset(0f, -px(10)))
-            advanceEventTime(50)
-            moveBy(Offset(0f, -px(5)))
-            advanceEventTime(50)
-            moveBy(Offset(0f, -px(5)))
+            moveBy(Offset(0f, px(20) - startY))
+            repeat(15) {
+                advanceEventTime(50)
+                moveBy(Offset(0f, -px(2)))
+            }
             up()
         }
         composeRule.runOnIdle {
             assertTrue(positions.isNotEmpty())
-            assertTrue(
-                listState.firstVisibleItemScrollOffset < px(200).toInt() - px(50).toInt()
-            )
+            assertTrue(positions.last().y < px(56))
+            assertTrue(listState.firstVisibleItemScrollOffset < px(50).toInt())
         }
     }
 
