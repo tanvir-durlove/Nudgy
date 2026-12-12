@@ -550,7 +550,8 @@ private fun builtInDisplayName(template: TaskTemplate): String? = when (template
  */
 
 @Composable
-private fun TemplateCard(
+// Internal so the Batch 8b specimen renders the real card.
+internal fun TemplateCard(
     template: TaskTemplate,
     onUse: () -> Unit,
     onEdit: () -> Unit,

@@ -385,7 +385,8 @@ private fun PlanTimeBudgetCard(totalMinutes: Int) {
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlanPickedRow(
+// Internal so the Batch 8b specimen renders the real row.
+internal fun PlanPickedRow(
     row: PlanRow,
     startMillis: Long?,
     canMoveUp: Boolean,
