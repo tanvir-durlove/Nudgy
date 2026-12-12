@@ -11,7 +11,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,19 +19,10 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,24 +31,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.usecase.Recurrence
 import com.nextgentool.nudgy.reminders.ReminderManager
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
-import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -191,11 +178,12 @@ fun ReminderSection(
                 } else {
                     option.label()
                 }
-                FilterChip(
-                    shape = CircleShape,
+                // 9-option set + Feature-6 shape approved — geometry
+                // only: shared chip, single-choice semantics.
+                NudgyChip(
+                    label = label,
                     selected = selected == option,
                     onClick = {
-                        if (!enabled) return@FilterChip
                         customTimeError = false
                         if (option == ReminderOption.OFF) {
                             onUpdateTask(task.copy(reminderSet = false, reminderEpochMillis = null))
@@ -207,15 +195,7 @@ fun ReminderSection(
                             }
                         }
                     },
-                    label = { Text(label) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = Color.White,
-                        // Unselected: explicit theme-aware colors (same
-                        // M3-defaults trap as the task-list chips).
-                        containerColor = NudgyCard,
-                        labelColor = NudgyCharcoal
-                    )
+                    enabled = enabled
                 )
             }
         }
@@ -251,22 +231,13 @@ selectedLabelColor = Color.White,
             )
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(repeatOptions, key = { it.first?.toString() ?: "off" }) { (minutes, label) ->
-                    FilterChip(
-                        shape = CircleShape,
+                    NudgyChip(
+                        label = label,
                         selected = task.reminderRepeatMinutes == minutes,
                         onClick = {
-                            if (!enabled) return@FilterChip
                             onUpdateTask(task.copy(reminderRepeatMinutes = minutes))
                         },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = Color.White,
-                            // Unselected: explicit theme-aware colors (same
-                            // M3-defaults trap as the task-list chips).
-                            containerColor = NudgyCard,
-                            labelColor = NudgyCharcoal
-                        )
+                        enabled = enabled
                     )
                 }
             }
@@ -386,7 +357,6 @@ fun reminderSummaryLabel(task: TaskEntity): String {
  * every N minutes, exact alarms via system settings, snooze from the
  * notification) stays as it is.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ReminderSheet(
     task: TaskEntity,
@@ -395,45 +365,22 @@ fun ReminderSheet(
     onUpdateTask: (TaskEntity) -> Unit,
     onDismiss: () -> Unit
 ) {
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-        containerColor = NudgyCard
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp)
-                .padding(bottom = 32.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = stringResource(R.string.common_reminder),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = NudgyCharcoal,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = onDismiss,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .testTag("reminder_sheet_close")
-                ) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.Close,
-                        contentDescription = stringResource(R.string.task_detail_close),
-                        tint = NudgyCharcoal
-                    )
-                }
-            }
+    // Batch 4 — shared sheet chrome + header (testTag preserved).
+    NudgySheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            NudgySheetHeader(
+                title = stringResource(R.string.common_reminder),
+                onClose = onDismiss,
+                closeContentDescription = stringResource(R.string.task_detail_close),
+                closeTestTag = "reminder_sheet_close"
+            )
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.task_detail_reminder_intro),
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
+            Spacer(modifier = Modifier.height(18.dp))
             ReminderSection(
                 task = task,
                 exactAlarmsAllowed = exactAlarmsAllowed,
@@ -441,25 +388,13 @@ fun ReminderSheet(
                 onUpdateTask = onUpdateTask,
                 showHeader = false
             )
-            Button(
+            Spacer(modifier = Modifier.height(20.dp))
+            NudgyPillButton(
+                text = stringResource(R.string.task_detail_save_reminder),
                 onClick = onDismiss,
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = colorResource(R.color.nudgy_teal),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .testTag("reminder_sheet_save")
-            ) {
-                Text(
-                    text = stringResource(R.string.task_detail_save_reminder),
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Medium,
-                    color = Color.White
-                )
-            }
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "reminder_sheet_save"
+            )
         }
     }
 }
@@ -585,11 +520,10 @@ fun RecurrenceSection(
         }
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(RepeatType.entries, key = { it.name }) { repeatType ->
-                FilterChip(
-                    shape = CircleShape,
+                NudgyChip(
+                    label = repeatType.label(),
                     selected = type == repeatType,
                     onClick = {
-                        if (!enabled) return@FilterChip
                         type = repeatType
                         applyRule(
                             when (repeatType) {
@@ -603,15 +537,7 @@ fun RecurrenceSection(
                             }
                         )
                     },
-                    label = { Text(repeatType.label()) },
-                    colors = FilterChipDefaults.filterChipColors(
-                        selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = Color.White,
-                        // Unselected: explicit theme-aware colors (same
-                        // M3-defaults trap as the task-list chips).
-                        containerColor = NudgyCard,
-                        labelColor = NudgyCharcoal
-                    )
+                    enabled = enabled
                 )
             }
         }
@@ -628,23 +554,15 @@ selectedLabelColor = Color.White,
             ).map { it to shortWeekdays[it] }
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(days, key = { it.first }) { (day, label) ->
-                    FilterChip(
-                        shape = CircleShape,
+                    NudgyChip(
+                        label = label,
                         selected = day in weeklyDays,
                         onClick = {
-                            if (!enabled) return@FilterChip
                             weeklyDays = if (day in weeklyDays) weeklyDays - day else weeklyDays + day
                             applyRule(ruleForCurrentPicker())
                         },
-                        label = { Text(label) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = colorResource(R.color.nudgy_teal),
-selectedLabelColor = Color.White,
-                            // Unselected: explicit theme-aware colors (same
-                            // M3-defaults trap as the task-list chips).
-                            containerColor = NudgyCard,
-                            labelColor = NudgyCharcoal
-                        )
+                        enabled = enabled,
+                        role = Role.Checkbox
                     )
                 }
             }

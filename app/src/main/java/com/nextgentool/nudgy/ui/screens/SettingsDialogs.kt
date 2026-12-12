@@ -3,7 +3,9 @@ package com.nextgentool.nudgy.ui.screens
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -11,17 +13,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -29,23 +29,29 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
 import com.nextgentool.nudgy.settings.SettingsPreferences
+import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyIcons
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
+import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
-import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 
@@ -62,6 +68,10 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
  * v1 dialog text — NEVER the hardcoded fake example v1's "Nudgy
  * remembers" card showed with zero memories ("You prefer focus time
  * in the morning and studying at 7 PM."). That was a v1 bug.
+ *
+ * Design Fix Batch 4 — all four dialogs sit on the shared
+ * [NudgyDialog] shell (white r24, pad 22, ghost/teal flex pill
+ * pair; destructive red for delete; single Done full-width teal).
  */
 
 /** The Privacy Policy link (v1 YourNudgySheet PRIVACY_POLICY_URL). */
@@ -83,116 +93,118 @@ fun MemoriesDialog(
     onDismiss: () -> Unit
 ) {
     var newMemoryInput by remember { mutableStateOf("") }
-    AlertDialog(
-        tonalElevation = 0.dp,
+    NudgyDialog(
         modifier = Modifier.testTag("settings_memories_dialog"),
         onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.settings_memories_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal)
-        },
-        text = {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.settings_memories_body),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedTextField(
-                        shape = NudgyTokens.fieldRadius,
-                        value = newMemoryInput,
-                        onValueChange = { newMemoryInput = it },
-                        placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.5.sp, color = NudgyDim) },
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("settings_memory_input"),
-                        singleLine = true
+        title = stringResource(R.string.settings_memories_title),
+        confirmButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.settings_memories_done),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        Text(
+            text = stringResource(R.string.settings_memories_body),
+            style = MaterialTheme.typography.bodyMedium,
+            color = NudgyMuted
+        )
+        Spacer(Modifier.height(12.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            OutlinedTextField(
+                shape = NudgyTokens.fieldRadius,
+                value = newMemoryInput,
+                onValueChange = { newMemoryInput = it },
+                textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+                placeholder = {
+                    Text(
+                        stringResource(R.string.settings_memories_hint),
+                        fontSize = 15.5.sp,
+                        color = NudgyDim
                     )
-                    Button(
-                        onClick = {
-                            if (newMemoryInput.isNotBlank()) {
-                                onAddMemory(newMemoryInput.trim())
-                                newMemoryInput = ""
-                            }
-                        },
-                        modifier = Modifier.heightIn(min = 44.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
-                        enabled = newMemoryInput.isNotBlank()
-                    ) {
-                        Text(stringResource(R.string.settings_memories_add))
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = NudgyPrimary,
+                    unfocusedBorderColor = NudgyFieldBorder
+                ),
+                modifier = Modifier
+                    .weight(1f)
+                    .testTag("settings_memory_input"),
+                singleLine = true
+            )
+            NudgyPillButton(
+                text = stringResource(R.string.settings_memories_add),
+                onClick = {
+                    if (newMemoryInput.isNotBlank()) {
+                        onAddMemory(newMemoryInput.trim())
+                        newMemoryInput = ""
                     }
-                }
-                Column(
+                },
+                enabled = newMemoryInput.isNotBlank()
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        // The shell caps at 88% and does not scroll — the list
+        // scrolls in the space left between composer and Done.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (memories.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.settings_memories_empty_dialog),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NudgyMuted,
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (memories.isEmpty()) {
-                        Text(
-                            text = stringResource(R.string.settings_memories_empty_dialog),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NudgyMuted,
-                            modifier = Modifier
-                                .padding(vertical = 8.dp)
-                                .testTag("settings_memories_empty")
-                        )
-                    } else {
-                        memories.forEach { memory ->
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_memory_item"),
-                                shape = RoundedCornerShape(12.dp),
-                                color = Color.White,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, NudgyBorder)
+                        .padding(vertical = 8.dp)
+                        .testTag("settings_memories_empty")
+                )
+            } else {
+                memories.forEach { memory ->
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_memory_item"),
+                        shape = RoundedCornerShape(12.dp),
+                        color = NudgyBackground,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyBorder)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = memory.content,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = NudgyCharcoal,
+                                modifier = Modifier.weight(1f)
+                            )
+                            IconButton(
+                                onClick = { onDeleteMemory(memory.id) },
+                                modifier = Modifier.size(40.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Text(
-                                        text = memory.content,
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = NudgyCharcoal,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    IconButton(
-                                        onClick = { onDeleteMemory(memory.id) },
-                                        modifier = Modifier.size(40.dp)
-                                    ) {
-                                        Icon(
-                                            imageVector = NudgyIcons.Trash,
-                                            contentDescription = stringResource(R.string.settings_delete_memory),
-                                            tint = NudgyError,
-                                            modifier = Modifier.size(18.dp)
-                                        )
-                                    }
-                                }
+                                Icon(
+                                    imageVector = NudgyIcons.Trash,
+                                    contentDescription = stringResource(R.string.settings_delete_memory),
+                                    tint = NudgyError,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
                         }
                     }
                 }
             }
-        },
-        confirmButton = {
-            Button(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 44.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(stringResource(R.string.settings_memories_done), color = Color.White)
-            }
         }
-    )
+    }
 }
 
 /**
@@ -203,6 +215,10 @@ fun MemoriesDialog(
  * while the field is blank or a rename is already running; the
  * dialog stays open on failure (the ViewModel toasts the error)
  * and closes only on [SettingsViewModel.renameCompleted].
+ *
+ * Design Fix Batch 4 (D5): placeholder-only field — the old
+ * floating label is the placeholder, kept as the semantics
+ * contentDescription so TalkBack still names the field.
  */
 @Composable
 fun ProfileEditDialog(
@@ -212,45 +228,48 @@ fun ProfileEditDialog(
     onDismiss: () -> Unit
 ) {
     var input by remember { mutableStateOf(initialName) }
-    AlertDialog(
-        tonalElevation = 0.dp,
+    val fieldLabel = stringResource(R.string.settings_profile_edit_label)
+    NudgyDialog(
         modifier = Modifier.testTag("settings_profile_edit_dialog"),
         onDismissRequest = { if (!isSaving) onDismiss() },
-        title = {
-            Text(stringResource(R.string.settings_profile_edit_title), fontWeight = FontWeight.Bold, color = NudgyCharcoal)
-        },
-        text = {
-            OutlinedTextField(
-                shape = NudgyTokens.fieldRadius,
-                value = input,
-                onValueChange = { input = it.take(256) },
-                label = { Text(stringResource(R.string.settings_profile_edit_label)) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("profile_edit_field"),
-                singleLine = true
+        title = stringResource(R.string.settings_profile_edit_title),
+        dismissButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.settings_delete_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isSaving,
+                variant = NudgyPillButtonVariant.Ghost,
+                testTag = "profile_edit_cancel"
             )
         },
         confirmButton = {
-            Button(
+            NudgyPillButton(
+                text = stringResource(R.string.settings_byok_save),
                 onClick = { onSave(input.trim()) },
+                modifier = Modifier.fillMaxWidth(),
                 enabled = input.isNotBlank() && !isSaving,
-                modifier = Modifier.heightIn(min = 44.dp).testTag("profile_edit_save"),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(stringResource(R.string.settings_byok_save), color = Color.White)
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                enabled = !isSaving,
-                modifier = Modifier.heightIn(min = 44.dp).testTag("profile_edit_cancel")
-            ) {
-                Text(stringResource(R.string.settings_delete_cancel))
-            }
+                testTag = "profile_edit_save"
+            )
         }
-    )
+    ) {
+        OutlinedTextField(
+            shape = NudgyTokens.fieldRadius,
+            value = input,
+            onValueChange = { input = it.take(256) },
+            textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+            placeholder = { Text(fieldLabel, fontSize = 15.5.sp, color = NudgyDim) },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = NudgyPrimary,
+                unfocusedBorderColor = NudgyFieldBorder
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("profile_edit_field")
+                .semantics { contentDescription = fieldLabel },
+            singleLine = true
+        )
+    }
 }
 
 /**
@@ -265,35 +284,29 @@ fun DeleteAccountDialog(
     onConfirm: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    AlertDialog(
-        tonalElevation = 0.dp,
+    NudgyDialog(
         modifier = Modifier.testTag("settings_delete_dialog"),
         onDismissRequest = { if (!isDeleting) onDismiss() },
-        title = { Text(stringResource(R.string.settings_delete_title)) },
-        text = {
-            Text(stringResource(R.string.settings_delete_body))
+        title = stringResource(R.string.settings_delete_title),
+        text = stringResource(R.string.settings_delete_body),
+        dismissButton = {
+            NudgyPillButton(
+                text = stringResource(R.string.settings_delete_cancel),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = !isDeleting,
+                variant = NudgyPillButtonVariant.Ghost
+            )
         },
         confirmButton = {
-            Button(
+            NudgyPillButton(
+                text = if (isDeleting) stringResource(R.string.settings_delete_deleting)
+                else stringResource(R.string.settings_delete_confirm),
                 onClick = onConfirm,
-                modifier = Modifier.heightIn(min = 44.dp),
+                modifier = Modifier.fillMaxWidth(),
                 enabled = !isDeleting,
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyError)
-            ) {
-                Text(
-                    if (isDeleting) stringResource(R.string.settings_delete_deleting)
-                    else stringResource(R.string.settings_delete_confirm)
-                )
-            }
-        },
-        dismissButton = {
-            TextButton(
-                onClick = onDismiss,
-                modifier = Modifier.heightIn(min = 44.dp),
-                enabled = !isDeleting
-            ) {
-                Text(stringResource(R.string.settings_delete_cancel))
-            }
+                variant = NudgyPillButtonVariant.Destructive
+            )
         }
     )
 }
@@ -317,46 +330,46 @@ fun LanguageDialog(
         SettingsPreferences.LANGUAGE_ENGLISH to stringResource(R.string.settings_language_english),
         SettingsPreferences.LANGUAGE_BENGALI to stringResource(R.string.settings_language_bengali)
     )
-    AlertDialog(
-        tonalElevation = 0.dp,
+    NudgyDialog(
         modifier = Modifier.testTag("settings_language_dialog"),
         onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(R.string.settings_section_language), fontWeight = FontWeight.Bold, color = NudgyCharcoal)
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                options.forEach { (code, label) ->
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .selectable(
-                                selected = currentLanguage == code,
-                                onClick = { onSelect(code) },
-                                role = Role.RadioButton
-                            )
-                            .padding(vertical = 8.dp)
-                            .testTag("settings_language_$code")
-                    ) {
-                        RadioButton(
-                            selected = currentLanguage == code,
-                            onClick = { onSelect(code) }
-                        )
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NudgyCharcoal,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                    }
-                }
-            }
-        },
+        title = stringResource(R.string.settings_section_language),
         confirmButton = {
-            TextButton(onClick = onDismiss, modifier = Modifier.heightIn(min = 44.dp)) {
-                Text(stringResource(R.string.settings_memories_done))
+            NudgyPillButton(
+                text = stringResource(R.string.settings_memories_done),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    ) {
+        options.forEach { (code, label) ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .selectable(
+                        selected = currentLanguage == code,
+                        onClick = { onSelect(code) },
+                        role = Role.RadioButton
+                    )
+                    .testTag("settings_language_$code")
+            ) {
+                RadioButton(
+                    selected = currentLanguage == code,
+                    onClick = { onSelect(code) },
+                    colors = RadioButtonDefaults.colors(selectedColor = NudgyPrimary)
+                )
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = NudgyCharcoal,
+                    modifier = Modifier.padding(start = 8.dp)
+                )
             }
         }
-    )
+    }
 }

@@ -15,11 +15,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -50,6 +48,9 @@ import com.nextgentool.nudgy.domain.PendingDropConflict
 import com.nextgentool.nudgy.domain.formatTimeRange
 import com.nextgentool.nudgy.domain.slotBlockMinutes
 import com.nextgentool.nudgy.domain.timeLabel
+import com.nextgentool.nudgy.ui.components.NudgyDialog
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
@@ -435,51 +436,45 @@ fun CalendarBusySlotDialog(
     val suggestedText = pending.suggestedStartMillis?.let {
         formatTimeRange(it, it + slotBlockMinutes(pending.task) * 60_000L)
     }
-    AlertDialog(
-        tonalElevation = 0.dp,
+    // Design Fix Batch 4: shared dialog shell. With no free slot
+    // there is no confirm at all — the lone ghost Cancel takes the
+    // full width instead of leaving an empty half.
+    NudgyDialog(
+        modifier = Modifier.testTag("busy_slot_dialog"),
         onDismissRequest = onDismiss,
-        title = {
-            Text(
-                text = stringResource(R.string.calendar_busy_title),
-                fontWeight = FontWeight.Bold,
-                color = NudgyCharcoal,
-                modifier = Modifier.testTag("busy_slot_dialog")
+        title = stringResource(R.string.calendar_busy_title),
+        text = if (suggestedText != null) {
+            stringResource(
+                R.string.calendar_busy_move,
+                pending.conflictingTitle ?: stringResource(R.string.calendar_busy_something),
+                suggestedText
             )
-        },
-        text = {
-            Text(
-                text = if (suggestedText != null) {
-                    stringResource(
-                        R.string.calendar_busy_move,
-                        pending.conflictingTitle ?: stringResource(R.string.calendar_busy_something),
-                        suggestedText
-                    )
-                } else {
-                    stringResource(
-                        R.string.calendar_busy_no_slot,
-                        pending.conflictingTitle ?: stringResource(R.string.calendar_busy_something)
-                    )
-                },
-                color = NudgyCharcoal
+        } else {
+            stringResource(
+                R.string.calendar_busy_no_slot,
+                pending.conflictingTitle ?: stringResource(R.string.calendar_busy_something)
             )
-        },
-        confirmButton = {
-            if (pending.suggestedStartMillis != null) {
-                TextButton(
-                    onClick = onAccept,
-                    modifier = Modifier.testTag("busy_slot_accept")
-                ) {
-                    Text(stringResource(R.string.calendar_busy_move_here), color = NudgyPrimary, fontWeight = FontWeight.Bold)
-                }
-            }
         },
         dismissButton = {
-            TextButton(
+            NudgyPillButton(
+                text = stringResource(R.string.common_cancel),
                 onClick = onDismiss,
-                modifier = Modifier.testTag("busy_slot_cancel")
-            ) {
-                Text(stringResource(R.string.common_cancel), color = NudgyMuted)
+                modifier = Modifier.fillMaxWidth(),
+                variant = NudgyPillButtonVariant.Ghost,
+                testTag = "busy_slot_cancel"
+            )
+        },
+        confirmButton = if (pending.suggestedStartMillis != null) {
+            {
+                NudgyPillButton(
+                    text = stringResource(R.string.calendar_busy_move_here),
+                    onClick = onAccept,
+                    modifier = Modifier.fillMaxWidth(),
+                    testTag = "busy_slot_accept"
+                )
             }
+        } else {
+            null
         }
     )
 }

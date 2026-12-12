@@ -8,29 +8,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -40,9 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -53,33 +44,37 @@ import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
 import com.nextgentool.nudgy.data.repository.GroupActivityEntry
 import com.nextgentool.nudgy.data.repository.GroupMember
 import com.nextgentool.nudgy.ui.components.NudgyIcons
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgySheet
 import com.nextgentool.nudgy.ui.screens.ActivityKvRow
 import com.nextgentool.nudgy.ui.screens.AssignChip
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
-import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 
 /**
  * Shared-list item sheet (micro-task 5, prototype sheet-listitem):
  * Mark done, Assigned to, Comments, this item's Activity history.
  *
- * Mirrors [GroupTaskDetailSheet] (ModalBottomSheet, skipPartiallyExpanded,
- * NudgyCard, 28dp top corners, verticalScroll). Design Batch 3 (D6,
+ * Mirrors [GroupTaskDetailSheet] (shared NudgySheet chrome since
+ * Batch 4, verticalScroll). Design Batch 3 (D6,
  * PO re-opened the K7 dialog pattern): assign is the prototype's
  * member chiprow, comments are .bubble.ai bubbles, activity is kv
  * rows, and the extra Close button is gone (the header close +
- * drag/scrim dismiss carry the a11y). Sheet local pad 10x20x22,
- * h3 19/700, close 40/22 — the shared sheet chrome system is
- * Batch 4. Still NO Attachments section (parked, Q2). Any member
+ * drag/scrim dismiss carry the a11y). Batch 4: NudgySheet chrome,
+ * Mark done/Post are NudgyPillButtons; header close was already
+ * 40/22 and the comment bubbles already at radius 18/6, pad 11x14,
+ * who-label 11/700 (canvas-tint+border deviation stands). Still NO
+ * Attachments section (parked, Q2). Any member
  * may assign (Q1=(a)) — unlike group tasks, where only the creator
  * may assign (Q3=(b)); the repo enforces it.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SharedListItemSheet(
     item: SharedListItemEntity,
@@ -97,8 +92,6 @@ fun SharedListItemSheet(
     onDeleteComment: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val teal = colorResource(R.color.nudgy_teal)
     // The comment field clears only when the new comment actually lands
     // in the flow (same pending-total pattern as the add-item card).
     var newCommentText by remember(item.id) { mutableStateOf("") }
@@ -112,18 +105,11 @@ fun SharedListItemSheet(
     }
     val itemActivity = activity.filter { it.itemId == item.id }
 
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = NudgyCard,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    ) {
+    NudgySheet(onDismissRequest = onDismiss) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
         ) {
             // Header (prototype sheet-listitem): title + meta + close.
             Row(verticalAlignment = Alignment.Top) {
@@ -158,24 +144,16 @@ fun SharedListItemSheet(
                 }
             }
             Spacer(modifier = Modifier.height(14.dp))
-            Button(
+            NudgyPillButton(
+                text = if (item.done) {
+                    stringResource(R.string.common_mark_not_done)
+                } else {
+                    stringResource(R.string.task_detail_mark_done)
+                },
                 onClick = { onToggleDone(item) },
-                colors = ButtonDefaults.buttonColors(containerColor = teal),
-                shape = RoundedCornerShape(100.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-                    .testTag("shared_list_item_sheet_mark_done")
-            ) {
-                Text(
-                    text = if (item.done) stringResource(R.string.common_mark_not_done) else stringResource(R.string.task_detail_mark_done),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp, fontWeight = FontWeight.Medium
-                    ),
-                    color = Color.White
-                )
-            }
+                modifier = Modifier.fillMaxWidth(),
+                testTag = "shared_list_item_sheet_mark_done"
+            )
             // Assigned to (prototype sheet-listitem): the line, then
             // the member chiprow (Batch 3 D6 — the PO re-opened the
             // K7 dialog pattern). Any member may assign (Q1=(a));
@@ -357,36 +335,24 @@ fun SharedListItemSheet(
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = teal,
+                        focusedBorderColor = NudgyPrimary,
                         unfocusedBorderColor = NudgyFieldBorder
                     ),
                     modifier = Modifier
                         .weight(1f)
                         .testTag("add_shared_list_comment_field")
                 )
-                Button(
+                NudgyPillButton(
+                    text = stringResource(R.string.shared_list_post),
                     onClick = {
                         val text = newCommentText.trim()
-                        if (text.isEmpty()) return@Button
+                        if (text.isEmpty()) return@NudgyPillButton
                         pendingCommentTotal = comments.size
                         onAddComment(text)
                     },
                     enabled = newCommentText.isNotBlank(),
-                    colors = ButtonDefaults.buttonColors(containerColor = teal),
-                    shape = RoundedCornerShape(100.dp),
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                    modifier = Modifier
-                        .heightIn(min = 44.dp)
-                        .testTag("add_shared_list_comment_submit")
-                ) {
-                    Text(
-                        text = stringResource(R.string.shared_list_post),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontSize = 15.sp, fontWeight = FontWeight.Medium
-                        ),
-                        color = Color.White
-                    )
-                }
+                    testTag = "add_shared_list_comment_submit"
+                )
             }
             // Activity history for THIS item only (prototype
             // sheet-listitem): Batch 3 (S16) kv rows — short date

@@ -9,13 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -44,8 +41,6 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.TaskRepository
-import com.nextgentool.nudgy.ui.theme.NudgyCard
-import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -248,21 +243,11 @@ fun QuickAddTask(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Priority.entries.forEach { priority ->
                             val selected = lastCreatedTask.priority == priority
-                            FilterChip(
-                                shape = CircleShape,
+                            // Design Batch 4 (D4): shared chip spec.
+                            NudgyChip(
+                                label = priorityLabel(priority),
                                 selected = selected,
-                                onClick = { onLastCreatedPriority(priority) },
-                                label = { Text(priorityLabel(priority)) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = colorResource(R.color.nudgy_teal),
-                                    selectedLabelColor = Color.White,
-                                    // Unselected: explicit theme-aware
-                                    // colors (same M3-defaults trap as the
-                                    // task-list chips — light label on a
-                                    // transparent container in dark mode).
-                                    containerColor = NudgyCard,
-                                    labelColor = NudgyCharcoal
-                                )
+                                onClick = { onLastCreatedPriority(priority) }
                             )
                         }
                     }

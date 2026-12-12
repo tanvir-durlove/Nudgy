@@ -6,7 +6,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,25 +17,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,22 +32,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.NudgyChip
+import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
 import com.nextgentool.nudgy.ui.components.NudgyIcons
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.components.NudgySheetHeader
+import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
-import com.nextgentool.nudgy.ui.theme.NudgyCard
-import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
-import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -80,7 +69,6 @@ import java.util.TimeZone
  * edit flow; that lands in Phase 3). Task edit is fully supported via
  * EditTaskSheet reuse in GroupsScreen.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun GroupScheduleSheet(
     onDismiss: () -> Unit,
@@ -98,8 +86,6 @@ fun GroupScheduleSheet(
     initialTitle: String = "",
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-
     var title by remember(initialTitle) { mutableStateOf(initialTitle) }
     var location by remember { mutableStateOf("") }
     var selectedType by remember { mutableStateOf("EVENT") }
@@ -161,42 +147,20 @@ fun GroupScheduleSheet(
         formatCustomTime(19, 0)
     )
 
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = NudgyCard,
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
+    // Batch 4: shared sheet chrome (top-28 shape fix, handle, scrim,
+    // 88% cap, 20/22 padding). The 48dp clock icon tile is gone; the
+    // shared 19/700 header + 40dp close replaces it (D1).
+    NudgySheet(onDismissRequest = onDismiss) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                // Batch 3 (S19): local pad20; chrome system is Batch 4.
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(48.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(NudgyTealSoft)
-            ) {
-                Icon(
-                    imageVector = NudgyIcons.Clock,
-                    contentDescription = null,
-                    tint = NudgyPrimary,
-                    modifier = Modifier.size(22.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Text(
-                text = stringResource(R.string.group_schedule_title),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 19.sp, fontWeight = FontWeight.Bold
-                ),
-                color = NudgyCharcoal
+            NudgySheetHeader(
+                title = stringResource(R.string.group_schedule_title),
+                onClose = onDismiss,
+                closeContentDescription = stringResource(R.string.common_close)
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -206,11 +170,13 @@ fun GroupScheduleSheet(
             )
             Spacer(modifier = Modifier.height(20.dp))
 
+            // D5: placeholder-only field; the old floating label
+            // survives as the semantics label.
+            val titleFieldLabel = stringResource(R.string.common_title)
             OutlinedTextField(
                 shape = NudgyTokens.fieldRadius,
                 value = title,
                 onValueChange = { title = it },
-                label = { Text(stringResource(R.string.common_title)) },
                 placeholder = {
                     Text(
                         stringResource(R.string.group_schedule_title_hint),
@@ -222,7 +188,9 @@ fun GroupScheduleSheet(
                     focusedBorderColor = NudgyPrimary,
                     unfocusedBorderColor = NudgyFieldBorder
                 ),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = titleFieldLabel }
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -252,17 +220,21 @@ fun GroupScheduleSheet(
 
             if (showMoreOptions) {
                 Spacer(modifier = Modifier.height(12.dp))
+                val locationFieldLabel =
+                    stringResource(R.string.group_schedule_location_label)
                 OutlinedTextField(
                     shape = NudgyTokens.fieldRadius,
                     value = location,
                     onValueChange = { location = it },
-                    label = { Text(stringResource(R.string.group_schedule_location_label)) },
+                    placeholder = { Text(locationFieldLabel, color = NudgyDim) },
                     singleLine = true,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = NudgyPrimary,
                         unfocusedBorderColor = NudgyFieldBorder
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .semantics { contentDescription = locationFieldLabel }
                 )
 
                 Spacer(modifier = Modifier.height(18.dp))
@@ -275,38 +247,19 @@ fun GroupScheduleSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 typeOptions.forEach { type ->
                     val isSelected = selectedType == type
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(
-                                if (isSelected) NudgyPrimary else Color.Transparent
-                            )
-                            .border(
-                                1.dp,
-                                if (isSelected) NudgyPrimary else NudgyCardBorder,
-                                CircleShape
-                            )
-                            .clickable { selectedType = type }
-                            .heightIn(min = 36.dp)
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            // i18n PR-5 (§2.6.4): type labels are
-                            // resources, not derived from the key.
-                            text = stringResource(
-                                when (type) {
-                                    "MEETING" -> R.string.calendar_type_meeting
-                                    "FOCUS_TIME" -> R.string.group_schedule_type_focus_time
-                                    else -> R.string.group_schedule_type_event
-                                }
-                            ),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = if (isSelected) Color.White else NudgyCharcoal
-                        )
-                    }
+                    // i18n PR-5 (§2.6.4): type labels are
+                    // resources, not derived from the key.
+                    NudgyChip(
+                        label = stringResource(
+                            when (type) {
+                                "MEETING" -> R.string.calendar_type_meeting
+                                "FOCUS_TIME" -> R.string.group_schedule_type_focus_time
+                                else -> R.string.group_schedule_type_event
+                            }
+                        ),
+                        selected = isSelected,
+                        onClick = { selectedType = type }
+                    )
                 }
             }
 
@@ -330,33 +283,26 @@ fun GroupScheduleSheet(
                     set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
-                val datePickerState = rememberDatePickerState(initialSelectedDateMillis = baseUtc.timeInMillis)
-                DatePickerDialog(
-                    onDismissRequest = { showM3DatePicker = false },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            datePickerState.selectedDateMillis?.let { picked ->
-                                val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
-                                customDueDateMillis = Calendar.getInstance().apply {
-                                    set(Calendar.YEAR, utc.get(Calendar.YEAR))
-                                    set(Calendar.MONTH, utc.get(Calendar.MONTH))
-                                    set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
-                                    set(Calendar.HOUR_OF_DAY, 0)
-                                    set(Calendar.MINUTE, 0)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }.timeInMillis
-                                hasCustomDate = true
-                            }
-                            showM3DatePicker = false
-                        }) { Text(stringResource(R.string.common_ok)) }
+                // D9: shared picker; the UTC-midnight -> local
+                // conversion is unchanged from the inline copy.
+                NudgyDatePickerDialog(
+                    initialDateMillis = baseUtc.timeInMillis,
+                    onDateSelected = { picked ->
+                        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
+                        customDueDateMillis = Calendar.getInstance().apply {
+                            set(Calendar.YEAR, utc.get(Calendar.YEAR))
+                            set(Calendar.MONTH, utc.get(Calendar.MONTH))
+                            set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
+                            set(Calendar.HOUR_OF_DAY, 0)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        hasCustomDate = true
+                        showM3DatePicker = false
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showM3DatePicker = false }) { Text(stringResource(R.string.common_cancel)) }
-                    }
-                ) {
-                    DatePicker(state = datePickerState)
-                }
+                    onDismiss = { showM3DatePicker = false }
+                )
             }
 
             Spacer(modifier = Modifier.height(18.dp))
@@ -369,28 +315,11 @@ fun GroupScheduleSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 dayOptions.forEachIndexed { index, label ->
                     val isSelected = !hasCustomDate && selectedDayOption == index
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isSelected) NudgyPrimary else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (isSelected) NudgyPrimary else NudgyCardBorder,
-                                CircleShape
-                            )
-                            .clickable { hasCustomDate = false; selectedDayOption = index }
-                            .heightIn(min = 36.dp)
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = if (isSelected) Color.White else NudgyCharcoal
-                        )
-                    }
+                    NudgyChip(
+                        label = label,
+                        selected = isSelected,
+                        onClick = { hasCustomDate = false; selectedDayOption = index }
+                    )
                 }
                 // Custom-date picker entry (shown only when no custom date is picked).
                 if (!hasCustomDate) {
@@ -420,9 +349,10 @@ fun GroupScheduleSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
+                    .background(NudgyTealSoft)
                     .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showDatePicker() }
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Icon(
                     imageVector = NudgyIcons.Calendar,
@@ -440,8 +370,10 @@ fun GroupScheduleSheet(
                     } else {
                         stringResource(R.string.common_pick_a_specific_date)
                     },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyCharcoal,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = NudgyAccent,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
@@ -456,27 +388,18 @@ fun GroupScheduleSheet(
             // Custom-time picker (shared by the clock button and the banner row).
             val showTimePicker = { showM3TimePicker = true }
             if (showM3TimePicker) {
-                val timePickerState = rememberTimePickerState(
+                // D9: shared picker (locale 12/24h + title unified
+                // there); initial time unchanged.
+                NudgyTimePickerDialog(
                     initialHour = if (hasCustomTime) customHour else 14,
                     initialMinute = if (hasCustomTime) customMinute else 0,
-                    is24Hour = false
-                )
-                AlertDialog(
-                    tonalElevation = 0.dp,
-                    onDismissRequest = { showM3TimePicker = false },
-                    title = { Text(stringResource(R.string.common_pick_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
-                    text = { TimePicker(state = timePickerState) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            customHour = timePickerState.hour
-                            customMinute = timePickerState.minute
-                            hasCustomTime = true
-                            showM3TimePicker = false
-                        }) { Text(stringResource(R.string.common_ok)) }
+                    onTimeSelected = { hour, minute ->
+                        customHour = hour
+                        customMinute = minute
+                        hasCustomTime = true
+                        showM3TimePicker = false
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showM3TimePicker = false }) { Text(stringResource(R.string.common_cancel)) }
-                    }
+                    onDismiss = { showM3TimePicker = false }
                 )
             }
 
@@ -490,28 +413,11 @@ fun GroupScheduleSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 timeOptions.forEachIndexed { index, label ->
                     val isSelected = !hasCustomTime && selectedTimeOption == index
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isSelected) NudgyPrimary else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (isSelected) NudgyPrimary else NudgyCardBorder,
-                                CircleShape
-                            )
-                            .clickable { hasCustomTime = false; selectedTimeOption = index }
-                            .heightIn(min = 36.dp)
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = if (isSelected) Color.White else NudgyCharcoal
-                        )
-                    }
+                    NudgyChip(
+                        label = label,
+                        selected = isSelected,
+                        onClick = { hasCustomTime = false; selectedTimeOption = index }
+                    )
                 }
                 // Custom-time picker entry (shown only when no custom time is picked).
                 if (!hasCustomTime) {
@@ -540,9 +446,10 @@ fun GroupScheduleSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
+                    .background(NudgyTealSoft)
                     .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showTimePicker() }
-                    .padding(horizontal = 14.dp, vertical = 12.dp)
+                    .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
                 Icon(
                     imageVector = NudgyIcons.Clock,
@@ -556,8 +463,10 @@ fun GroupScheduleSheet(
                         R.string.common_custom_time_format,
                         formatCustomTime(customHour, customMinute)
                     ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyCharcoal,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontWeight = FontWeight.Medium
+                    ),
+                    color = NudgyAccent,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
@@ -604,37 +513,21 @@ fun GroupScheduleSheet(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 durationOptions.forEachIndexed { index, label ->
                     val isSelected = selectedDurationOption == index
-                    Box(
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .background(if (isSelected) NudgyPrimary else Color.Transparent)
-                            .border(
-                                1.dp,
-                                if (isSelected) NudgyPrimary else NudgyCardBorder,
-                                CircleShape
-                            )
-                            .clickable { selectedDurationOption = index }
-                            .heightIn(min = 36.dp)
-                            .padding(horizontal = 13.dp, vertical = 7.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.Medium
-                            ),
-                            color = if (isSelected) Color.White else NudgyCharcoal
-                        )
-                    }
+                    NudgyChip(
+                        label = label,
+                        selected = isSelected,
+                        onClick = { selectedDurationOption = index }
+                    )
                 }
             }
 
             }
 
             Spacer(modifier = Modifier.height(24.dp))
-            Button(
+            NudgyPillButton(
+                text = stringResource(R.string.group_schedule_post),
                 onClick = {
-                    if (title.isBlank()) return@Button
+                    if (title.isBlank()) return@NudgyPillButton
                     val startCalendar = effectiveDayCalendar()
                     startCalendar.set(Calendar.HOUR_OF_DAY, previewHour)
                     startCalendar.set(Calendar.MINUTE, previewMinute)
@@ -658,21 +551,8 @@ fun GroupScheduleSheet(
                     )
                 },
                 enabled = title.isNotBlank(),
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary),
-                shape = RoundedCornerShape(100.dp),
-                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(min = 44.dp)
-            ) {
-                Text(
-                    text = stringResource(R.string.group_schedule_post),
-                    style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 15.sp, fontWeight = FontWeight.Medium
-                    ),
-                    color = Color.White
-                )
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

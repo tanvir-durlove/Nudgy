@@ -27,22 +27,18 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -100,7 +96,13 @@ import com.nextgentool.nudgy.data.repository.effectiveCompletion
 import com.nextgentool.nudgy.data.repository.formatCompletionCount
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
+import com.nextgentool.nudgy.ui.components.NudgyChip
+import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyIcons
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
+import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.components.NudgySheetHeader
 import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.sheets.EditTaskSheet
@@ -2645,29 +2647,32 @@ fun GroupsScreen(
     }
     taskPendingDelete?.let { task ->
         val groupId = task.groupId
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Batch 4: shared dialog shell — ghost Cancel left,
+        // destructive confirm right (D3).
+        NudgyDialog(
             onDismissRequest = { taskPendingDelete = null },
-            title = { Text(stringResource(R.string.group_delete_task_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.group_delete_task_body, task.title)
+            title = stringResource(R.string.group_delete_task_title),
+            text = stringResource(R.string.group_delete_task_body, task.title),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { taskPendingDelete = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    if (groupId != null) {
-                        onDeleteGroupItem(groupId, task.id, true)
-                    }
-                    taskPendingDelete = null
-                }) {
-                    Text(stringResource(R.string.common_delete), color = NudgyError)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { taskPendingDelete = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        if (groupId != null) {
+                            onDeleteGroupItem(groupId, task.id, true)
+                        }
+                        taskPendingDelete = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         )
     }
@@ -2675,27 +2680,30 @@ fun GroupsScreen(
     // come from the item itself (groupId + listId), so the dialog
     // needs no selected state.
     sharedListItemPendingDelete?.let { item ->
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Batch 4: shared dialog shell — ghost Cancel left,
+        // destructive confirm right (D3).
+        NudgyDialog(
             onDismissRequest = { sharedListItemPendingDelete = null },
-            title = { Text(stringResource(R.string.group_delete_item_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.group_delete_item_body, item.text)
+            title = stringResource(R.string.group_delete_item_title),
+            text = stringResource(R.string.group_delete_item_body, item.text),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { sharedListItemPendingDelete = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteSharedListItem(item.groupId, item.listId, item.id)
-                    sharedListItemPendingDelete = null
-                }) {
-                    Text(stringResource(R.string.common_delete), color = NudgyError)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { sharedListItemPendingDelete = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        onDeleteSharedListItem(item.groupId, item.listId, item.id)
+                        sharedListItemPendingDelete = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         )
     }
@@ -2703,56 +2711,62 @@ fun GroupsScreen(
     // group creator or the list creator. Confirm closes the detail
     // (the list is gone), like the group delete dialog.
     sharedListPendingDelete?.let { list ->
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Batch 4: shared dialog shell — ghost Cancel left,
+        // destructive confirm right (D3).
+        NudgyDialog(
             onDismissRequest = { sharedListPendingDelete = null },
-            title = { Text(stringResource(R.string.group_delete_list_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.group_delete_list_body, list.name)
+            title = stringResource(R.string.group_delete_list_title),
+            text = stringResource(R.string.group_delete_list_body, list.name),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { sharedListPendingDelete = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteSharedList(list.groupId, list.id)
-                    sharedListPendingDelete = null
-                    selectedSharedList = null
-                }) {
-                    Text(stringResource(R.string.common_delete), color = NudgyError)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { sharedListPendingDelete = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        onDeleteSharedList(list.groupId, list.id)
+                        sharedListPendingDelete = null
+                        selectedSharedList = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         )
     }
     schedulePendingDelete?.let { event ->
         val groupId = event.groupId
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Batch 4: shared dialog shell — ghost Cancel left,
+        // destructive confirm right (D3).
+        NudgyDialog(
             onDismissRequest = { schedulePendingDelete = null },
-            title = { Text(stringResource(R.string.group_delete_schedule_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.group_delete_schedule_body, event.title)
+            title = stringResource(R.string.group_delete_schedule_title),
+            text = stringResource(R.string.group_delete_schedule_body, event.title),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { schedulePendingDelete = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    if (groupId != null) {
-                        onDeleteGroupItem(groupId, event.id, false)
-                    }
-                    schedulePendingDelete = null
-                }) {
-                    Text(stringResource(R.string.common_delete), color = NudgyError)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { schedulePendingDelete = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        if (groupId != null) {
+                            onDeleteGroupItem(groupId, event.id, false)
+                        }
+                        schedulePendingDelete = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         )
     }
@@ -2764,54 +2778,60 @@ fun GroupsScreen(
     // groupWorkEnabled (their buttons are gated above).
     if (groupWorkEnabled) {
     deleteGroupTarget?.let { target ->
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Batch 4: shared dialog shell — ghost Cancel left,
+        // destructive confirm right (D3).
+        NudgyDialog(
             onDismissRequest = { deleteGroupTarget = null },
-            title = { Text(stringResource(R.string.group_delete_group_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.group_delete_group_body, target.name)
+            title = stringResource(R.string.group_delete_group_title),
+            text = stringResource(R.string.group_delete_group_body, target.name),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { deleteGroupTarget = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onDeleteGroup(target.groupId)
-                    deleteGroupTarget = null
-                    selectedGroup = null
-                }) {
-                    Text(stringResource(R.string.common_delete), color = NudgyError)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { deleteGroupTarget = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        onDeleteGroup(target.groupId)
+                        deleteGroupTarget = null
+                        selectedGroup = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         )
     }
     leaveGroupTarget?.let { target ->
-        AlertDialog(
-            tonalElevation = 0.dp,
+        // Batch 4: shared dialog shell — ghost Cancel left,
+        // destructive confirm right (D3).
+        NudgyDialog(
             onDismissRequest = { leaveGroupTarget = null },
-            title = { Text(stringResource(R.string.group_leave_title)) },
-            text = {
-                Text(
-                    stringResource(R.string.group_leave_body, target.name)
+            title = stringResource(R.string.group_leave_title),
+            text = stringResource(R.string.group_leave_body, target.name),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { leaveGroupTarget = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
                 )
             },
             confirmButton = {
-                TextButton(onClick = {
-                    onLeaveGroup(target.groupId)
-                    leaveGroupTarget = null
-                    selectedGroup = null
-                }) {
-                    Text(stringResource(R.string.group_leave), color = NudgyError)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { leaveGroupTarget = null }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
+                NudgyPillButton(
+                    text = stringResource(R.string.group_leave),
+                    onClick = {
+                        onLeaveGroup(target.groupId)
+                        leaveGroupTarget = null
+                        selectedGroup = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         )
     }
@@ -3075,10 +3095,10 @@ internal fun ActivityKvRow(entry: GroupActivityEntry) {
 }
 
 /**
- * Batch 3 (D6): one assign chip (prototype .chip) — h36, pad 7x13,
- * 13.5/500, white/line border; the selected chip is teal/white
- * (.chip.on). Shared by the group-task assign sheet and the
- * shared-item sheet chiprow.
+ * Batch 3 (D6): one assign chip — shared by the group-task assign
+ * sheet and the shared-item sheet chiprow. Batch 4 (D4): delegates
+ * to the shared NudgyChip (same 36/7x13 pill values; selected state
+ * now announced via selectable semantics). testTags unchanged.
  */
 @Composable
 internal fun AssignChip(
@@ -3087,64 +3107,20 @@ internal fun AssignChip(
     testTag: String,
     onClick: () -> Unit
 ) {
-    val teal = colorResource(R.color.nudgy_teal)
-    Box(
-        contentAlignment = Alignment.Center,
-        modifier = Modifier
-            .heightIn(min = 36.dp)
-            .clip(RoundedCornerShape(100.dp))
-            .background(if (selected) teal else NudgyCard)
-            .border(
-                BorderStroke(1.dp, if (selected) teal else NudgyCardBorder),
-                RoundedCornerShape(100.dp)
-            )
-            .clickable(role = Role.Button) { onClick() }
-            .padding(horizontal = 13.dp, vertical = 7.dp)
-            .testTag(testTag)
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(
-                fontSize = 13.5.sp, fontWeight = FontWeight.Medium
-            ),
-            color = if (selected) Color.White else NudgyCharcoal
-        )
-    }
-}
-
-/** Batch 3 sheet header: h3 19/700 + close 40/22 (local values; the shared sheet chrome system is Batch 4). */
-@Composable
-private fun GroupSheetHeader(title: String, closeCd: String, onDismiss: () -> Unit) {
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleLarge.copy(
-                fontSize = 19.sp, fontWeight = FontWeight.Bold
-            ),
-            color = NudgyCharcoal,
-            modifier = Modifier.weight(1f)
-        )
-        IconButton(onClick = onDismiss, modifier = Modifier.size(40.dp)) {
-            Icon(
-                imageVector = NudgyIcons.Close,
-                contentDescription = closeCd,
-                tint = NudgyCharcoal,
-                modifier = Modifier.size(22.dp)
-            )
-        }
-    }
+    NudgyChip(
+        label = label,
+        selected = selected,
+        onClick = onClick,
+        testTag = testTag
+    )
 }
 
 /**
  * Batch 3 (D6): who-completed bottom sheet (prototype sheet-who) —
  * memberrows with Done (teal-soft pill-note) / Not-yet (bg/line
- * pill) on the right. Sheet local pad 10x20x22; chrome system is
- * Batch 4.
+ * pill) on the right. Batch 4: shared NudgySheet chrome; content
+ * and testTag unchanged.
  */
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun WhoCompletedSheet(
     taskTitle: String,
@@ -3152,30 +3128,22 @@ private fun WhoCompletedSheet(
     completedBy: Set<String>,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = NudgyCard,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
+    NudgySheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
                 .testTag("who_completed_sheet")
         ) {
-            GroupSheetHeader(
+            NudgySheetHeader(
                 title = stringResource(
                     R.string.group_who_completed_count,
                     taskTitle,
                     completedBy.size,
                     members?.size ?: 0
                 ),
-                closeCd = stringResource(R.string.common_close),
-                onDismiss = onDismiss
+                onClose = onDismiss,
+                closeContentDescription = stringResource(R.string.common_close)
             )
             Spacer(modifier = Modifier.height(8.dp))
             if (members == null) {
@@ -3247,7 +3215,7 @@ private fun WhoCompletedSheet(
  * (prototype .chiprow: gap8, pad 3x2, horizontal scroll) instead of
  * the old AlertDialog list. Creator-only entry, unchanged.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AssignTaskSheet(
     taskTitle: String,
@@ -3257,24 +3225,18 @@ private fun AssignTaskSheet(
     onAssign: (String?) -> Unit,
     onDismiss: () -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = NudgyCard,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
-    ) {
+    NudgySheet(onDismissRequest = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
+                // Scrolls under the shared 88% cap with many members.
+                .verticalScroll(rememberScrollState())
                 .testTag("assign_task_sheet")
         ) {
-            GroupSheetHeader(
+            NudgySheetHeader(
                 title = stringResource(R.string.group_assign_task),
-                closeCd = stringResource(R.string.common_close),
-                onDismiss = onDismiss
+                onClose = onDismiss,
+                closeContentDescription = stringResource(R.string.common_close)
             )
             Text(
                 text = taskTitle,

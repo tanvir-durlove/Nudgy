@@ -15,34 +15,23 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import java.util.Locale
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TimePicker
-import androidx.compose.material3.rememberDatePickerState
-import androidx.compose.material3.rememberTimePickerState
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -52,7 +41,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -64,14 +52,20 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.ui.components.NudgyChip
+import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.components.NudgySheetHeader
+import com.nextgentool.nudgy.ui.components.NudgySwitch
+import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.categoryLabel
 import com.nextgentool.nudgy.ui.components.PrioritySelector
-import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
-import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
@@ -79,7 +73,6 @@ import com.nextgentool.nudgy.ui.theme.NudgyPrimaryDark
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
-import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
@@ -114,7 +107,6 @@ fun CreateTaskSheet(
     initialReminderSet: Boolean = true,
     modifier: Modifier = Modifier
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var title by remember { mutableStateOf(initialTitle) }
     var description by remember { mutableStateOf(initialDescription) }
     var priority by remember { mutableStateOf(Priority.MEDIUM) }
@@ -181,40 +173,21 @@ fun CreateTaskSheet(
         return String.format(Locale.getDefault(), "%d:%02d %s", displayH, m, amPm)
     }
 
-    ModalBottomSheet(
-        tonalElevation = 0.dp,
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = NudgyCard,
-        shape = MaterialTheme.shapes.extraLarge,
-    ) {
+    // Batch 4: shared sheet chrome (top-28, handle, scrim, 88% cap,
+    // 20h/22+nav padding) — no local shape/padding assumptions.
+    NudgySheet(onDismissRequest = onDismiss) {
         Column(
             modifier = modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .imePadding()
-                .padding(24.dp)
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = headerTitle ?: stringResource(R.string.sheet_new_task),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = NudgyCharcoal
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.Close,
-                        contentDescription = stringResource(R.string.common_close),
-                        tint = NudgyCharcoal
-                    )
-                }
-            }
+            // Header: 19/700 + 40dp close (shared).
+            NudgySheetHeader(
+                title = headerTitle ?: stringResource(R.string.sheet_new_task),
+                onClose = onDismiss,
+                closeContentDescription = stringResource(R.string.common_close)
+            )
 
             headerSubtitle?.let { subtitle ->
                 Spacer(modifier = Modifier.height(6.dp))
@@ -224,13 +197,14 @@ fun CreateTaskSheet(
                     color = NudgyMuted
                 )
             }
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             // Title input
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
-                placeholder = { Text(stringResource(R.string.create_task_title_hint), color = NudgyMuted) },
+                placeholder = { Text(stringResource(R.string.create_task_title_hint), color = NudgyDim) },
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
                 modifier = Modifier.fillMaxWidth(),
                 shape = NudgyTokens.fieldRadius,
                 colors = OutlinedTextFieldDefaults.colors(
@@ -260,42 +234,35 @@ fun CreateTaskSheet(
                     set(Calendar.SECOND, 0)
                     set(Calendar.MILLISECOND, 0)
                 }
-                val datePickerState = rememberDatePickerState(initialSelectedDateMillis = baseUtc.timeInMillis)
-                DatePickerDialog(
-                    onDismissRequest = { showM3DatePicker = false },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            datePickerState.selectedDateMillis?.let { picked ->
-                                val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
-                                customDueDateMillis = Calendar.getInstance().apply {
-                                    set(Calendar.YEAR, utc.get(Calendar.YEAR))
-                                    set(Calendar.MONTH, utc.get(Calendar.MONTH))
-                                    set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
-                                    set(Calendar.HOUR_OF_DAY, 0)
-                                    set(Calendar.MINUTE, 0)
-                                    set(Calendar.SECOND, 0)
-                                    set(Calendar.MILLISECOND, 0)
-                                }.timeInMillis
-                                hasCustomDate = true
-                                // Sprint 2-3 — picking a date is a due
-                                // date: it clears the "No date" state.
-                                hasNoDueDate = false
-                            }
-                            showM3DatePicker = false
-                        }) { Text(stringResource(R.string.common_ok)) }
+                // Batch 4 (D9): shared picker chrome; the picked UTC
+                // date still lands as local midnight, as before.
+                NudgyDatePickerDialog(
+                    initialDateMillis = baseUtc.timeInMillis,
+                    onDateSelected = { picked ->
+                        val utc = Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply { timeInMillis = picked }
+                        customDueDateMillis = Calendar.getInstance().apply {
+                            set(Calendar.YEAR, utc.get(Calendar.YEAR))
+                            set(Calendar.MONTH, utc.get(Calendar.MONTH))
+                            set(Calendar.DAY_OF_MONTH, utc.get(Calendar.DAY_OF_MONTH))
+                            set(Calendar.HOUR_OF_DAY, 0)
+                            set(Calendar.MINUTE, 0)
+                            set(Calendar.SECOND, 0)
+                            set(Calendar.MILLISECOND, 0)
+                        }.timeInMillis
+                        hasCustomDate = true
+                        // Sprint 2-3 — picking a date is a due
+                        // date: it clears the "No date" state.
+                        hasNoDueDate = false
+                        showM3DatePicker = false
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showM3DatePicker = false }) { Text(stringResource(R.string.common_cancel)) }
-                    }
-                ) {
-                    DatePicker(state = datePickerState)
-                }
+                    onDismiss = { showM3DatePicker = false }
+                )
             }
 
             // DUE DATE SELECTOR
             Text(
                 text = stringResource(R.string.create_task_when_due),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, letterSpacing = 0.5.sp),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -310,58 +277,36 @@ fun CreateTaskSheet(
                 )
                 dayOptions.forEachIndexed { index, label ->
                     val isSelected = !hasNoDueDate && !hasCustomDate && selectedDayOption == index
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
-                            .clickable {
-                                hasNoDueDate = false
-                                hasCustomDate = false
-                                selectedDayOption = index
-                            }
-                            .height(48.dp)
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.5.sp
-                        )
-                    }
+                    NudgyChip(
+                        label = label,
+                        selected = isSelected,
+                        onClick = {
+                            hasNoDueDate = false
+                            hasCustomDate = false
+                            selectedDayOption = index
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 // Sprint 2-3 — "No date": a share carries no due date
                 // (Q5(a)), and the user can always opt out of one.
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(CircleShape)
-                        .background(if (hasNoDueDate) MaterialTheme.colorScheme.primary else NudgyChipBackground)
-                        .clickable {
-                            hasNoDueDate = true
-                            hasCustomDate = false
-                        }
-                        .height(48.dp)
-                        .padding(vertical = 10.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.today_no_date),
-                        color = if (hasNoDueDate) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
-                        fontWeight = if (hasNoDueDate) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 13.5.sp
-                    )
-                }
+                NudgyChip(
+                    label = stringResource(R.string.today_no_date),
+                    selected = hasNoDueDate,
+                    onClick = {
+                        hasNoDueDate = true
+                        hasCustomDate = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
                 // Custom-date picker entry (shown only when no custom date is picked;
                 // once picked, the banner row below shows it with Change).
                 if (!hasCustomDate) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .border(1.dp, NudgyFieldBorder, CircleShape)
+                            .border(1.dp, NudgyCardBorder, CircleShape)
                             .clickable { showDatePicker() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -384,7 +329,6 @@ fun CreateTaskSheet(
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
                     .background(NudgyTealSoft)
-                    .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showDatePicker() }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -421,40 +365,31 @@ fun CreateTaskSheet(
             }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(18.dp))
 
             var showM3TimePicker by remember { mutableStateOf(false) }
             // Custom-time picker (shared by the clock button and the banner row).
             val showTimePicker = { showM3TimePicker = true }
             if (showM3TimePicker) {
-                val timePickerState = rememberTimePickerState(
+                // Batch 4 (D9): shared picker — pick-time title,
+                // locale 12/24h, dialog-shell chrome.
+                NudgyTimePickerDialog(
                     initialHour = if (hasCustomTime) customHour else 14,
                     initialMinute = if (hasCustomTime) customMinute else 0,
-                    is24Hour = false
-                )
-                AlertDialog(
-                    tonalElevation = 0.dp,
-                    onDismissRequest = { showM3TimePicker = false },
-                    title = { Text(stringResource(R.string.common_pick_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
-                    text = { TimePicker(state = timePickerState) },
-                    confirmButton = {
-                        TextButton(onClick = {
-                            customHour = timePickerState.hour
-                            customMinute = timePickerState.minute
-                            hasCustomTime = true
-                            showM3TimePicker = false
-                        }) { Text(stringResource(R.string.common_ok)) }
+                    onTimeSelected = { hour, minute ->
+                        customHour = hour
+                        customMinute = minute
+                        hasCustomTime = true
+                        showM3TimePicker = false
                     },
-                    dismissButton = {
-                        TextButton(onClick = { showM3TimePicker = false }) { Text(stringResource(R.string.common_cancel)) }
-                    }
+                    onDismiss = { showM3TimePicker = false }
                 )
             }
 
             // TIME OF DAY SELECTOR
             Text(
                 text = stringResource(R.string.create_task_when_done),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, letterSpacing = 0.5.sp),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -469,34 +404,23 @@ fun CreateTaskSheet(
                 )
                 timeOptions.forEachIndexed { index, label ->
                     val isSelected = !hasCustomTime && selectedTimeOption == index
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (isSelected) NudgyPrimary else NudgyChipBackground)
-                            .clickable {
-                                hasCustomTime = false
-                                selectedTimeOption = index
-                            }
-                            .height(48.dp)
-                            .padding(vertical = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected) Color.White else NudgyCharcoal,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 12.5.sp
-                        )
-                    }
+                    NudgyChip(
+                        label = label,
+                        selected = isSelected,
+                        onClick = {
+                            hasCustomTime = false
+                            selectedTimeOption = index
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
                 // Custom-time picker entry (shown only when no custom time is picked).
                 if (!hasCustomTime) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .border(1.dp, NudgyFieldBorder, CircleShape)
+                            .border(1.dp, NudgyCardBorder, CircleShape)
                             .clickable { showTimePicker() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -518,7 +442,6 @@ fun CreateTaskSheet(
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
                     .background(NudgyTealSoft)
-                    .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showTimePicker() }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -585,6 +508,7 @@ fun CreateTaskSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 40.dp)
                     .clip(MaterialTheme.shapes.medium)
                     .clickable { showMoreOptions = !showMoreOptions }
                     .padding(horizontal = 4.dp, vertical = 8.dp),
@@ -611,7 +535,8 @@ fun CreateTaskSheet(
                 OutlinedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    placeholder = { Text(stringResource(R.string.create_task_notes_hint), color = NudgyMuted) },
+                    placeholder = { Text(stringResource(R.string.create_task_notes_hint), color = NudgyDim) },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
                     modifier = Modifier.fillMaxWidth(),
                     shape = NudgyTokens.fieldRadius,
                     colors = OutlinedTextFieldDefaults.colors(
@@ -626,7 +551,7 @@ fun CreateTaskSheet(
                 // PRIORITY SELECTOR
             Text(
                 text = stringResource(R.string.common_priority_label),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, letterSpacing = 0.5.sp),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -637,7 +562,7 @@ fun CreateTaskSheet(
             // CATEGORY SELECTOR
             Text(
                 text = stringResource(R.string.common_category_label),
-                style = MaterialTheme.typography.labelSmall,
+                style = MaterialTheme.typography.labelSmall.copy(fontSize = 13.sp, letterSpacing = 0.5.sp),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -646,24 +571,12 @@ fun CreateTaskSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 TaskCategory.values().forEach { c ->
-                    val isSelected = c == category
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
-                            .clickable { category = c }
-                            .height(48.dp)
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = categoryLabel(c),
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.5.sp
-                        )
-                    }
+                    NudgyChip(
+                        label = categoryLabel(c),
+                        selected = c == category,
+                        onClick = { category = c },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
 
@@ -673,10 +586,10 @@ fun CreateTaskSheet(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(MaterialTheme.shapes.large)
+                    .clip(RoundedCornerShape(18.dp))
                     .background(NudgyCard)
-                    .border(1.dp, NudgyCardBorder, MaterialTheme.shapes.large)
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .border(1.dp, NudgyCardBorder, RoundedCornerShape(18.dp))
+                    .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
@@ -719,16 +632,9 @@ fun CreateTaskSheet(
                     }
                 }
 
-                Switch(
+                NudgySwitch(
                     checked = reminderSet,
-                    onCheckedChange = { reminderSet = it },
-                    colors = SwitchDefaults.colors(
-                        checkedThumbColor = Color.White,
-                        checkedTrackColor = NudgyPrimary,
-                        uncheckedThumbColor = Color.White,
-                        uncheckedTrackColor = NudgySwitchOff,
-                        uncheckedBorderColor = NudgySwitchOff
-                    )
+                    onCheckedChange = { reminderSet = it }
                 )
             }
 
@@ -761,10 +667,11 @@ fun CreateTaskSheet(
 
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
-            // Save Button
-            Button(
+            // Save Button (pill 44/500; disabled state kept, D7)
+            NudgyPillButton(
+                text = saveButtonText ?: stringResource(R.string.sheet_add_task),
                 onClick = {
                     if (title.isNotBlank()) {
                         // Sprint 2-3 — a share carries no due date
@@ -812,19 +719,8 @@ fun CreateTaskSheet(
                     }
                 },
                 enabled = title.isNotBlank(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = NudgyPrimary)
-            ) {
-                Text(
-                    text = saveButtonText ?: stringResource(R.string.sheet_add_task),
-                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White)
-                )
-            }
-
-            Spacer(modifier = Modifier.height(16.dp))
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
