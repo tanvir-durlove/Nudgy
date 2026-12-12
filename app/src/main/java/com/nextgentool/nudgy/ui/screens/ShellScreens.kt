@@ -7,11 +7,11 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -32,12 +32,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -46,16 +43,17 @@ import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
-import kotlinx.coroutines.flow.SharedFlow
 import com.nextgentool.nudgy.settings.SettingsPreferences
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDeleteBorder
+import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
-import com.nextgentool.nudgy.ui.theme.NudgyError
-import com.nextgentool.nudgy.ui.components.NudgyIcons
+import kotlinx.coroutines.flow.SharedFlow
 
 /**
  * Sprint 0 — shell screens for the scratch rebuild (v2).
@@ -150,108 +148,55 @@ fun CalendarShell() = ShellScaffold(
 )
 
 /**
- * Sprint 6-0 — the Settings sections (foundation shell, spec §4).
+ * Design Batch 3 — Settings regrouped into the prototype's
+ * structure: untitled profile card + six titled group cards
+ * (General, Notifications, Language, Connected & AI, Security &
+ * data, About), rows in prototype order, full-bleed hairline
+ * dividers, then the Sign-out ghost block (signed-in only), the
+ * Delete block and the footer. The card-per-row layout with 15
+ * section headers is gone; every `settings_row_<slug>` testTag
+ * and every callback is unchanged. Guest Sign-in is a block teal
+ * pill under the profile card (D2); Weekly review sits in
+ * General #4 with the bar-chart icon (D2); no Appearance row
+ * (dark locked to light — an "Appearance & language" title would
+ * lie, so the Language group is titled "Language").
  *
- * One section per spec §4 entry, in the v1 sheet's order. S6-1
- * wired profile/sign-in, Memories, BYOK, Privacy, Help & feedback
- * and calendar; S6-2 wired notifications, Appearance and language
- * — no stub row remains on this screen (SettingsStubRow stays
- * only as the `else` fallback in the shell's `when`).
- * The section headers + rows are the contract the later sub-PRs
- * fill in — a later PR replaces a stub row's onClick/behaviour, it
- * never re-lays-out the screen.
- *
- * Sprint 6-2 — the titles/subtitles are string resources (the
- * language setting renders them in বাংলা when "bn" is chosen).
+ * Group geometry (prototype `.sgroup` / `.sgroup-title`): white
+ * card r22, padding 0 (rows own their 15x16 padding), elevation
+ * 0 + 1dp border (Batch 1 rule); title 13sp/700 uppercase,
+ * letter-spacing .05em, sub colour, inset 4dp. CSS margins
+ * collapse, so the rendered gap previous-card -> title is 20dp
+ * total and title -> card is 8dp — stated exactly here, never
+ * 20 + 14.
  */
-private data class SettingsSection(
-    val slug: String,
-    val titleRes: Int,
-    val subtitleRes: Int
-)
-
-private val SETTINGS_SECTIONS = listOf(
-    SettingsSection("profile", R.string.settings_section_profile, R.string.settings_section_profile_sub),
-    SettingsSection("sign_in", R.string.settings_section_sign_in, R.string.settings_section_sign_in_sub),
-    // Sprint 7 — Statistics (prototype scr-settings, General group):
-    // NEW in this task — no such row existed before (the brief's
-    // "keep the current destination" assumed one; there was none).
-    // It opens the Stats screen (PR #141), wired via
-    // onStatisticsClick below.
-    SettingsSection("statistics", R.string.settings_section_statistics, R.string.settings_section_statistics_sub),
-    // Design fix 7 — Widget preview (prototype scr-settings, General
-    // group, after Statistics): opens the Widget screen, wired via
-    // onWidgetClick below.
-    SettingsSection("widget", R.string.settings_section_widget, R.string.settings_section_widget_sub),
-    SettingsSection("notifications", R.string.settings_section_notifications, R.string.settings_section_notifications_sub),
-    SettingsSection("language", R.string.settings_section_language, R.string.settings_section_language_sub),
-    // Sprint 6-6 (step 4d) — the app lock + backup & restore rows
-    // (spec §2 Q6/Q7, §8): same section pattern, after language.
-    SettingsSection("app_lock", R.string.settings_section_app_lock, R.string.settings_section_app_lock_sub),
-    SettingsSection("data", R.string.settings_section_data, R.string.settings_section_data_sub),
-    SettingsSection("calendar", R.string.settings_section_calendar, R.string.settings_section_calendar_sub),
-    SettingsSection("gemini_key", R.string.settings_section_gemini_key, R.string.settings_section_gemini_key_sub),
-    SettingsSection("privacy", R.string.settings_section_privacy, R.string.settings_section_privacy_sub),
-    SettingsSection("help_feedback", R.string.settings_section_help_feedback, R.string.settings_section_help_feedback_sub),
-    // Sprint 6-3 — the tutorial re-view (spec §6): its own row right
-    // after Help & feedback (the help area), same section pattern.
-    SettingsSection("onboarding", R.string.settings_section_onboarding, R.string.settings_section_onboarding_sub),
-    SettingsSection("memories", R.string.settings_section_memories, R.string.settings_section_memories_sub),
-    SettingsSection("delete_account", R.string.settings_section_delete_account, R.string.settings_section_delete_account_sub)
-)
-
 @Composable
-private fun SettingsSectionHeader(title: String, slug: String) {
-    // Sprint 7 — the prototype's group title: 13sp/700, uppercase,
-    // tracked, muted (was labelLarge, 16dp top padding).
+private fun SettingsGroupTitle(title: String, slug: String) {
     Text(
         text = title.uppercase(),
         fontSize = 13.sp,
+        lineHeight = 17.sp,
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.65.sp,
         color = NudgyMuted,
         modifier = Modifier
             .fillMaxWidth()
-            .testTag("settings_section_$slug")
+            .testTag("settings_group_$slug")
             .padding(start = 4.dp, top = 20.dp, bottom = 8.dp)
     )
 }
 
-/** Inert stub row — S6-1/S6-2 replace it with the real row. No onClick: it does nothing. */
+/** One prototype `.sgroup` card: white r22, pad 0, hairline rows inside. */
 @Composable
-private fun SettingsStubRow(section: SettingsSection) {
+private fun SettingsGroupCard(content: @Composable ColumnScope.() -> Unit) {
     Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("settings_row_${section.slug}"),
+        modifier = Modifier.fillMaxWidth(),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = NudgyTokens.cardElevation,
         border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = stringResource(section.titleRes),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NudgyCharcoal
-                )
-                Text(
-                    text = stringResource(section.subtitleRes),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NudgyMuted
-                )
-            }
-            Text(
-                text = stringResource(R.string.shell_soon),
-                style = MaterialTheme.typography.bodySmall,
-                color = NudgyMuted
-            )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            content()
         }
     }
 }
@@ -262,8 +207,8 @@ fun SettingsShell(
     // (spec §7, Q9=(a)). Defaults to no-op so older call sites keep
     // compiling.
     onWeeklyReviewClick: () -> Unit = {},
-    // Sprint 7 — the Statistics row (new section, prototype General
-    // group): opens the Stats screen (NudgyRoute.Stats, PR #141).
+    // Sprint 7 — the Statistics row (prototype General group):
+    // opens the Stats screen (NudgyRoute.Stats, PR #141).
     // Defaults to no-op so older call sites keep compiling.
     onStatisticsClick: () -> Unit = {},
     // Design fix 7 — the Widget row (prototype General group, after
@@ -272,8 +217,8 @@ fun SettingsShell(
     // keep compiling.
     onWidgetClick: () -> Unit = {},
     // Sprint 6-1 — the wired rows (spec §4–§5). All defaulted so the
-    // S6-0 shell test (no params) still renders one row per section:
-    // with no user the profile/sign-in rows render the guest state.
+    // shell test (no params) still renders every group: with no
+    // user the profile/sign-in rows render the guest state.
     user: NudgyUser? = null,
     memories: List<NudgyMemoryEntity> = emptyList(),
     byokKey: String = "",
@@ -293,7 +238,7 @@ fun SettingsShell(
     onAddMemory: (String) -> Unit = {},
     onDeleteMemory: (String) -> Unit = {},
     // Sprint 6-2 — the notifications / appearance / language state
-    // (spec §2 Q8/Q9/Q10). Defaults keep the S6-0 shell test (no
+    // (spec §2 Q8/Q9/Q10). Defaults keep the shell test (no
     // params) rendering: all toggles ON, light theme (dark-locked),
     // English.
     // Design fix 11 (SE-5) — the two new notification toggles.
@@ -310,15 +255,15 @@ fun SettingsShell(
     onThemeModeChange: (String) -> Unit = {},
     onLanguageChange: (String) -> Unit = {},
     // Sprint 6-6 (step 4d) — the app lock toggle + the backup &
-    // restore taps (spec §2 Q6/Q7, §8). Defaults keep the S6-0
-    // shell test (no params) rendering: lock OFF, taps no-op.
+    // restore taps (spec §2 Q6/Q7, §8). Defaults keep the shell
+    // test (no params) rendering: lock OFF, taps no-op.
     appLockEnabled: Boolean = false,
     onAppLockChange: (Boolean) -> Unit = {},
     onExportClick: () -> Unit = {},
     onRestoreClick: () -> Unit = {},
     // Step 2-2 — Profile Edit (name only): the rename dialog state
     // + the rename flow (same shape as the delete dialog above).
-    // Defaults keep the S6-0 shell test (no params) rendering: the
+    // Defaults keep the shell test (no params) rendering: the
     // Edit button is a no-op and no dialog opens.
     isRenaming: Boolean = false,
     renameCompleted: SharedFlow<Unit>? = null,
@@ -337,7 +282,7 @@ fun SettingsShell(
     // Step 2-2 — the Profile Edit dialog.
     var showRenameDialog by remember { mutableStateOf(false) }
     // Sprint 6-2 — the Language dialog. (The Appearance dialog is
-    // gone in Sprint 7 — the row is an inline seg now.)
+    // gone in Sprint 7 — dark-lock removed the row entirely.)
     var showLanguageDialog by remember { mutableStateOf(false) }
     // The delete dialog closes on success (v1 C7: it stays up while
     // the deletion runs, and a failure keeps it open for a retry).
@@ -350,14 +295,11 @@ fun SettingsShell(
         renameCompleted?.collect { showRenameDialog = false }
     }
     val isGuest = user == null || user.isGuest
-    // Sprint 6-0 — the real Settings structure (spec §4): the
-    // static placeholder rows are gone (the S5 fix-round blink
-    // guard stays relevant — no shimmer anywhere on this screen).
-    // Scrollable: fifteen sections + the Weekly review row do not
-    // fit one screen. The Weekly review row is unchanged from
-    // Sprint 4-4 (same testTag, same behaviour). Settings is a
-    // bottom-nav destination, so there is no backbar — the
-    // prototype's title is the 21sp/800 "Settings" heading.
+    // Settings is a bottom-nav destination, so there is no
+    // backbar — the prototype's title is the 21sp/800 "Settings"
+    // heading, margin 4 0 14, profile card immediately below.
+    // Scrollable: six group cards do not fit one screen. No
+    // shimmer anywhere on this screen (S5 blink guard).
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -368,201 +310,229 @@ fun SettingsShell(
         Text(
             text = stringResource(R.string.settings_title),
             fontSize = 21.sp,
+            lineHeight = 26.sp,
             fontWeight = FontWeight.ExtraBold,
             color = NudgyCharcoal,
-            modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+            modifier = Modifier.padding(top = 4.dp, bottom = 14.dp)
         )
-        for (section in SETTINGS_SECTIONS) {
-            // Design fix 11 (SE-13) — a signed-in user has no sign_in
-            // section at all (header included): sign-out lives in the
-            // ghost button at the bottom instead.
-            if (section.slug == "sign_in" && !isGuest) continue
-            SettingsSectionHeader(title = stringResource(section.titleRes), slug = section.slug)
-            // Sprint 6-1 — the wired sections replace their stub row
-            // with the real row (same `settings_row_<slug>` testTag).
-            // Sprint 6-2 — notifications/appearance/language are wired
-            // now; no stub row remains on this screen.
-            when (section.slug) {
-                "profile" -> SettingsProfileRow(
-                    user = user,
-                    onEditNameClick = { showRenameDialog = true }
-                )
-                "sign_in" -> SettingsSignInRow(
-                    isGuest = isGuest,
-                    onSignInClick = onSignInClick
-                )
-                // Sprint 7 — Statistics (new section): opens the Stats
-                // screen via onStatisticsClick (NavHost wires it to
-                // NudgyRoute.Stats).
-                "statistics" -> SettingsActionRow(
-                    slug = "statistics",
-                    title = stringResource(R.string.settings_section_statistics),
-                    subtitle = stringResource(R.string.settings_section_statistics_sub),
-                    icon = NudgyIcons.BarChart,
-                    onClick = onStatisticsClick
-                )
-                // Design fix 7 — Widget preview (new section): opens
-                // the Widget screen via onWidgetClick (NavHost wires
-                // it to NudgyRoute.Widget).
-                "widget" -> SettingsActionRow(
-                    slug = "widget",
-                    title = stringResource(R.string.settings_section_widget),
-                    subtitle = stringResource(R.string.settings_section_widget_sub),
-                    icon = NudgyIcons.Widget,
-                    onClick = onWidgetClick
-                )
-                "notifications" -> SettingsNotificationsRow(
-                    taskRemindersEnabled = taskRemindersEnabled,
-                    repeatUntilDoneEnabled = repeatUntilDoneEnabled,
-                    morningBriefEnabled = morningBriefEnabled,
-                    soundEnabled = soundEnabled,
-                    onTaskRemindersChange = onTaskRemindersChange,
-                    onRepeatUntilDoneChange = onRepeatUntilDoneChange,
-                    onMorningBriefChange = onMorningBriefChange,
-                    onSoundChange = onSoundChange
-                )
-                // Dark-lock (2026-12-03): the Appearance picker is gone —
-                // the app is light-only, so there is no theme to pick.
-                // The "appearance" section itself was removed from the
-                // sections list above; themeMode/onThemeModeChange params
-                // stay (inert) so the picker can return with a designed
-                // dark theme without re-plumbing NavHost.
-                "language" -> SettingsLanguageRow(
-                    language = language,
-                    onClick = { showLanguageDialog = true }
-                )
-                "app_lock" -> SettingsAppLockRow(
-                    appLockEnabled = appLockEnabled,
-                    onAppLockChange = onAppLockChange
-                )
-                "data" -> SettingsDataRow(
-                    onExportClick = onExportClick,
-                    onRestoreClick = onRestoreClick
-                )
-                "calendar" -> SettingsCalendarRow(
-                    connected = calendarConnected,
-                    isSyncing = isCalendarSyncing,
-                    onConnectClick = onCalendarConnectClick,
-                    onSyncClick = onCalendarSyncClick
-                )
-                // Design fix 11 (SE-8) — the Gemini key is an inline
-                // field now (no dialog): the row carries the key.
-                "gemini_key" -> SettingsGeminiKeyRow(
-                    byokKey = byokKey,
-                    onSaveByokKey = onSaveByokKey,
-                    onResetByokKey = onResetByokKey
-                )
-                "privacy" -> SettingsActionRow(
-                    slug = "privacy",
-                    title = stringResource(R.string.settings_section_privacy),
-                    subtitle = stringResource(R.string.settings_section_privacy_sub),
-                    icon = NudgyIcons.ShieldCheck,
-                    onClick = onPrivacyClick
-                )
-                "help_feedback" -> SettingsActionRow(
-                    slug = "help_feedback",
-                    title = stringResource(R.string.settings_section_help_feedback),
-                    subtitle = stringResource(R.string.settings_section_help_feedback_sub),
-                    icon = NudgyIcons.Help,
-                    onClick = onHelpFeedbackClick
-                )
-                "onboarding" -> SettingsActionRow(
-                    slug = "onboarding",
-                    title = stringResource(R.string.settings_section_onboarding),
-                    subtitle = stringResource(R.string.settings_section_onboarding_sub),
-                    icon = NudgyIcons.Book,
-                    onClick = onShowOnboardingClick
-                )
-                "memories" -> SettingsActionRow(
-                    slug = "memories",
-                    title = stringResource(R.string.settings_section_memories),
-                    subtitle = if (memories.isEmpty()) stringResource(R.string.settings_memories_empty)
-                    else stringResource(R.string.settings_memories_facts, memories.size),
-                    icon = NudgyIcons.Heart,
-                    onClick = { showMemoriesDialog = true }
-                )
-                "delete_account" -> SettingsActionRow(
-                    slug = "delete_account",
-                    title = stringResource(R.string.settings_section_delete_account),
-                    subtitle = stringResource(R.string.settings_section_delete_account_sub),
-                    titleColor = NudgyError,
-                    onClick = { showDeleteDialog = true }
-                )
-                else -> SettingsStubRow(section = section)
-            }
-            // Design fix 11 (SE-13) — the full-width ghost Sign out
-            // button: after Memories, before Delete account (the
-            // prototype's order). Signed-in only; guests never see it.
-            if (section.slug == "memories" && !isGuest) {
-                Spacer(modifier = Modifier.height(14.dp))
-                OutlinedButton(
-                    onClick = onSignOutClick,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(min = 44.dp)
-                        .testTag("settings_sign_out_button"),
-                    shape = RoundedCornerShape(100.dp),
-                    border = BorderStroke(1.dp, NudgyCardBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = NudgyCharcoal
-                    )
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_sign_out),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-            }
+        // Profile card (untitled), then the guest sign-in pill.
+        SettingsGroupCard {
+            SettingsProfileRow(
+                user = user,
+                onEditNameClick = { showRenameDialog = true }
+            )
         }
-        SettingsSectionHeader(title = stringResource(R.string.settings_section_weekly_review), slug = "weekly_review")
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("settings_weekly_review"),
-            shape = NudgyTokens.cardRadius,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation,
-            border = BorderStroke(1.dp, NudgyCardBorder)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+        if (isGuest) {
+            Spacer(modifier = Modifier.height(14.dp))
+            SettingsSignInRow(
+                isGuest = isGuest,
+                onSignInClick = onSignInClick
+            )
+        }
+        // General: Statistics, Home-screen widget, Memories,
+        // Weekly review (D2 — prototype-silent, General #4).
+        SettingsGroupTitle(
+            title = stringResource(R.string.settings_group_general),
+            slug = "general"
+        )
+        SettingsGroupCard {
+            SettingsActionRow(
+                slug = "statistics",
+                title = stringResource(R.string.settings_section_statistics),
+                subtitle = stringResource(R.string.settings_section_statistics_sub),
+                icon = NudgyIcons.BarChart,
+                onClick = onStatisticsClick
+            )
+            SettingsRowDivider()
+            SettingsActionRow(
+                slug = "widget",
+                title = stringResource(R.string.settings_section_widget),
+                subtitle = stringResource(R.string.settings_section_widget_sub),
+                icon = NudgyIcons.Widget,
+                onClick = onWidgetClick
+            )
+            SettingsRowDivider()
+            // Memories: app sub (learned facts — never the
+            // prototype's "Days you completed everything") with
+            // the "N saved" value slot (D9).
+            SettingsActionRow(
+                slug = "memories",
+                title = stringResource(R.string.settings_section_memories),
+                subtitle = stringResource(R.string.settings_section_memories_sub),
+                icon = NudgyIcons.Heart,
+                value = stringResource(R.string.settings_memories_saved_value, memories.size),
+                onClick = { showMemoriesDialog = true }
+            )
+            SettingsRowDivider()
+            SettingsActionRow(
+                slug = "weekly_review",
+                title = stringResource(R.string.settings_section_weekly_review),
+                subtitle = stringResource(R.string.settings_weekly_review_sub),
+                icon = NudgyIcons.BarChart,
+                rowTestTag = "settings_weekly_review",
+                onClick = onWeeklyReviewClick
+            )
+        }
+        // Notifications: the four toggle rows (Sound & Haptics
+        // kept — K4, removing it would silently re-enable sound).
+        SettingsGroupTitle(
+            title = stringResource(R.string.settings_section_notifications),
+            slug = "notifications"
+        )
+        SettingsGroupCard {
+            SettingsNotificationsRow(
+                taskRemindersEnabled = taskRemindersEnabled,
+                repeatUntilDoneEnabled = repeatUntilDoneEnabled,
+                morningBriefEnabled = morningBriefEnabled,
+                soundEnabled = soundEnabled,
+                onTaskRemindersChange = onTaskRemindersChange,
+                onRepeatUntilDoneChange = onRepeatUntilDoneChange,
+                onMorningBriefChange = onMorningBriefChange,
+                onSoundChange = onSoundChange
+            )
+        }
+        // Language (title reuses the existing key, D2). Dark-lock
+        // (2026-12-03): no Appearance row — the app is light-only,
+        // so there is no theme to pick. themeMode/onThemeModeChange
+        // params stay (inert) so the picker can return with a
+        // designed dark theme without re-plumbing NavHost.
+        SettingsGroupTitle(
+            title = stringResource(R.string.settings_section_language),
+            slug = "language"
+        )
+        SettingsGroupCard {
+            SettingsLanguageRow(
+                language = language,
+                onClick = { showLanguageDialog = true }
+            )
+        }
+        // Connected & AI: Google Calendar, Gemini key inline
+        // (blank-Save = reset behaviour kept).
+        SettingsGroupTitle(
+            title = stringResource(R.string.settings_group_connected_ai),
+            slug = "connected_ai"
+        )
+        SettingsGroupCard {
+            SettingsCalendarRow(
+                connected = calendarConnected,
+                isSyncing = isCalendarSyncing,
+                onConnectClick = onCalendarConnectClick,
+                onSyncClick = onCalendarSyncClick
+            )
+            SettingsRowDivider()
+            SettingsGeminiKeyRow(
+                byokKey = byokKey,
+                onSaveByokKey = onSaveByokKey,
+                onResetByokKey = onResetByokKey
+            )
+        }
+        // Security & data: App lock, Export, Restore.
+        SettingsGroupTitle(
+            title = stringResource(R.string.settings_group_security_data),
+            slug = "security_data"
+        )
+        SettingsGroupCard {
+            SettingsAppLockRow(
+                appLockEnabled = appLockEnabled,
+                onAppLockChange = onAppLockChange
+            )
+            SettingsRowDivider()
+            SettingsDataRow(
+                onExportClick = onExportClick,
+                onRestoreClick = onRestoreClick
+            )
+        }
+        // About: Privacy Policy (sub kept, D9), Help & feedback
+        // (sub is the email, D9), Replay the tour.
+        SettingsGroupTitle(
+            title = stringResource(R.string.settings_group_about),
+            slug = "about"
+        )
+        SettingsGroupCard {
+            SettingsActionRow(
+                slug = "privacy",
+                title = stringResource(R.string.settings_section_privacy),
+                subtitle = stringResource(R.string.settings_section_privacy_sub),
+                icon = NudgyIcons.ShieldCheck,
+                onClick = onPrivacyClick
+            )
+            SettingsRowDivider()
+            SettingsActionRow(
+                slug = "help_feedback",
+                title = stringResource(R.string.settings_section_help_feedback),
+                subtitle = stringResource(R.string.settings_section_help_feedback_sub),
+                icon = NudgyIcons.Help,
+                onClick = onHelpFeedbackClick
+            )
+            SettingsRowDivider()
+            SettingsActionRow(
+                slug = "onboarding",
+                title = stringResource(R.string.settings_section_onboarding),
+                subtitle = stringResource(R.string.settings_section_onboarding_sub),
+                icon = NudgyIcons.Book,
+                onClick = onShowOnboardingClick
+            )
+        }
+        // Sign-out ghost block (signed-in only; no confirm modal —
+        // D9 defers that behaviour change), then the Delete block:
+        // red text on a white pill, 1.5dp #F3C2B8 border (D9).
+        Spacer(modifier = Modifier.height(14.dp))
+        if (!isGuest) {
+            OutlinedButton(
+                onClick = onSignOutClick,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clickable { onWeeklyReviewClick() }
-                    .padding(16.dp)
+                    .heightIn(min = 44.dp)
+                    .testTag("settings_sign_out_button"),
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, NudgyCardBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = NudgyCharcoal
+                ),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.settings_section_weekly_review),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = NudgyCharcoal
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_weekly_review_sub),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyMuted
-                    )
-                }
                 Text(
-                    text = "›",
-                    fontSize = 20.sp,
-                    color = NudgyMuted
+                    text = stringResource(R.string.settings_sign_out),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
                 )
             }
+            Spacer(modifier = Modifier.height(10.dp))
         }
-        Spacer(modifier = Modifier.height(16.dp))
+        OutlinedButton(
+            onClick = { showDeleteDialog = true },
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 44.dp)
+                .testTag("settings_row_delete_account"),
+            shape = RoundedCornerShape(999.dp),
+            border = BorderStroke(1.5.dp, NudgyDeleteBorder),
+            colors = ButtonDefaults.outlinedButtonColors(
+                containerColor = MaterialTheme.colorScheme.surface,
+                contentColor = NudgyError
+            ),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.settings_section_delete_account),
+                fontSize = 15.sp,
+                fontWeight = FontWeight.Medium
+            )
+        }
         // Design fix 24 (SE-15) — the footer (prototype-verbatim
         // minus "Design prototype": the app is a real product in
-        // closed test, so that phrase would be a lie).
+        // closed test, so that phrase would be a lie). Copy
+        // unchanged in Batch 3; geometry tiny 12sp centred mt14.
         Text(
             text = stringResource(R.string.settings_footer),
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
+            lineHeight = 16.sp,
             color = NudgyMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(top = 14.dp)
                 .testTag("settings_footer")
         )
     }
@@ -592,7 +562,6 @@ fun SettingsShell(
         )
     }
     // Sprint 6-2 — the Language dialog (SettingsDialogs.kt).
-    // (No Appearance dialog any more — Sprint 7 inline seg.)
     if (showLanguageDialog) {
         LanguageDialog(
             currentLanguage = language,

@@ -190,6 +190,12 @@
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
+    <!-- Design Batch 3 — Settings group titles (Notifications/Language reuse section keys) -->
+    <string name="settings_group_general">General</string>
+    <string name="settings_group_connected_ai">Connected &amp; AI</string>
+    <string name="settings_group_security_data">Security &amp; data</string>
+    <string name="settings_group_about">About</string>
+    <string name="settings_memories_saved_value">%1$d saved</string>
     <string name="settings_section_profile">Profile</string>
     <string name="settings_section_profile_sub">Your name, email and photo</string>
     <string name="settings_section_sign_in">Sign in</string>
@@ -209,7 +215,7 @@
     <string name="settings_section_privacy">Privacy Policy</string>
     <string name="settings_section_privacy_sub">How your data is handled</string>
     <string name="settings_section_help_feedback">Help &amp; feedback</string>
-    <string name="settings_section_help_feedback_sub">Get help or send feedback</string>
+    <string name="settings_section_help_feedback_sub">Emails nextgentoolbd@gmail.com</string>
     <string name="settings_section_memories">Memories</string>
     <string name="settings_section_memories_sub">Things Nudgy remembers about you</string>
     <string name="settings_section_delete_account">Delete account</string>

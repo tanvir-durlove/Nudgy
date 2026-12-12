@@ -11,9 +11,13 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Sprint 6-0 — the real Settings structure (spec §4): the three
- * static placeholder rows are gone; the screen renders the fifteen
- * section headers + rows and the Weekly review row.
+ * Design Batch 3 — Settings regrouped into the prototype's
+ * structure: profile card + six titled group cards (General,
+ * Notifications, Language, Connected & AI, Security & data,
+ * About) with hairline dividers, guest sign-in pill, Delete
+ * block and footer. The 15 section headers are gone; every
+ * `settings_row_<slug>` tag survives, and the Weekly review row
+ * (Sprint 4-4, now General #4) keeps `settings_weekly_review`.
  *
  * The waitForIdle() IS the blink guard (S5 fix round): an infinite
  * transition keeps the test clock busy, so reintroducing a shimmer
@@ -27,7 +31,7 @@ class ShellScreensTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `settings shell renders all section headers and the weekly review row, with no placeholder rows`() {
+    fun `settings shell renders the six group titles and every row, with no placeholder rows`() {
         composeRule.setContent {
             NudgyTheme { SettingsShell() }
         }
@@ -38,49 +42,60 @@ class ShellScreensTest {
             composeRule.onAllNodesWithTag("settings_placeholder_row")
                 .fetchSemanticsNodes().size
         )
-        // One header + one stub row per spec §4 section, in order.
-        val slugs = listOf(
-            "profile",
-            "sign_in",
-            // Sprint 7 — the Statistics section (new).
-            "statistics",
-            // Design fix 7 — the Widget section (new).
-            "widget",
+        // One title per prototype group, in order.
+        val groups = listOf(
+            "general",
             "notifications",
             "language",
-            // Sprint 6-6 (step 4d) — the app lock + backup & restore rows.
-            "app_lock",
-            "data",
-            "calendar",
-            "gemini_key",
-            "privacy",
-            "help_feedback",
-            // Sprint 6-3 — the tutorial re-view row (spec §6).
-            "onboarding",
-            "memories",
-            "delete_account"
+            "connected_ai",
+            "security_data",
+            "about"
         )
-        for (slug in slugs) {
+        for (group in groups) {
             assertEquals(
                 1,
-                composeRule.onAllNodesWithTag("settings_section_$slug")
+                composeRule.onAllNodesWithTag("settings_group_$group")
                     .fetchSemanticsNodes().size
             )
+        }
+        // Every row tag from the card-per-row layout survives the
+        // regrouping (guest state: sign-in pill present, no
+        // sign-out block).
+        val rows = listOf(
+            "profile",
+            "sign_in",
+            "statistics",
+            "widget",
+            "memories",
+            "notifications",
+            "language",
+            "calendar",
+            "gemini_key",
+            "app_lock",
+            "data",
+            "privacy",
+            "help_feedback",
+            "onboarding",
+            "delete_account"
+        )
+        for (slug in rows) {
             assertEquals(
                 1,
                 composeRule.onAllNodesWithTag("settings_row_$slug")
                     .fetchSemanticsNodes().size
             )
         }
-        // The Weekly review row (Sprint 4-4) is real, not a stub.
-        assertEquals(
-            1,
-            composeRule.onAllNodesWithTag("settings_section_weekly_review")
-                .fetchSemanticsNodes().size
-        )
+        // The Weekly review row (Sprint 4-4) keeps its historical
+        // tag inside the General group.
         assertEquals(
             1,
             composeRule.onAllNodesWithTag("settings_weekly_review")
+                .fetchSemanticsNodes().size
+        )
+        // Guests never see the sign-out block.
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithTag("settings_sign_out_button")
                 .fetchSemanticsNodes().size
         )
     }

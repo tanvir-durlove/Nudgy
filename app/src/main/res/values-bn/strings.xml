@@ -189,6 +189,12 @@
 
     <!-- Settings screen -->
     <string name="settings_title">সেটিংস</string>
+    <!-- Design Batch 3 — Settings group titles (Notifications/Language reuse section keys) -->
+    <string name="settings_group_general">সাধারণ</string>
+    <string name="settings_group_connected_ai">সংযুক্ত ও AI</string>
+    <string name="settings_group_security_data">নিরাপত্তা ও ডেটা</string>
+    <string name="settings_group_about">সম্পর্কে</string>
+    <string name="settings_memories_saved_value">%1$dটি সংরক্ষিত</string>
     <string name="settings_section_profile">প্রোফাইল</string>
     <string name="settings_section_profile_sub">তোমার নাম, ইমেইল আর ছবি</string>
     <string name="settings_section_sign_in">সাইন ইন</string>
@@ -208,7 +214,7 @@
     <string name="settings_section_privacy">গোপনীয়তা নীতি</string>
     <string name="settings_section_privacy_sub">তোমার ডেটা কীভাবে ব্যবহার হয়</string>
     <string name="settings_section_help_feedback">সাহায্য ও মতামত</string>
-    <string name="settings_section_help_feedback_sub">সাহায্য নাও বা মতামত পাঠাও</string>
+    <string name="settings_section_help_feedback_sub">nextgentoolbd@gmail.com-এ ইমেইল পাঠায়</string>
     <string name="settings_section_memories">স্মৃতি</string>
     <string name="settings_section_memories_sub">Nudgy তোমার সম্পর্কে যা মনে রেখেছে</string>
     <string name="settings_section_delete_account">অ্যাকাউন্ট মুছে ফেলো</string>

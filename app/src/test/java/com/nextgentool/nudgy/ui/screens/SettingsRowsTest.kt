@@ -143,7 +143,8 @@ class SettingsRowsTest {
         // Design fix 24 (SE-1) — the subtitle is the prefixed
         // "Signed in with Google · <email>", not the raw email.
         composeRule.onNodeWithText("Signed in with Google · tanvir@example.com").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_section_sign_in").assertDoesNotExist()
+        // Batch 3: no section headers any more — the sign-in pill's
+        // absence is the pin.
         composeRule.onNodeWithTag("settings_row_sign_in").assertDoesNotExist()
         composeRule.onNodeWithTag("settings_sign_out_button").performScrollTo().performClick()
         assertEquals(1, signOutClicks)
@@ -152,9 +153,12 @@ class SettingsRowsTest {
     @Test
     fun `memories dialog shows the honest empty state and never the v1 fake example`() {
         setGuestShell()
-        // Design fix 24 (SE-4) — the Memories row subtitle with zero
-        // memories is the honest empty state (below-fold: assertExists).
-        composeRule.onNodeWithText("Nothing remembered yet").assertExists()
+        // Batch 3 (D9) — the Memories row carries the app sub plus
+        // the "N saved" value slot; zero memories reads "0 saved"
+        // (below-fold: assertExists). The dialog empty state below
+        // stays the honest SE-4 text.
+        composeRule.onNodeWithText("Things Nudgy remembers about you").assertExists()
+        composeRule.onNodeWithText("0 saved").assertExists()
         composeRule.onNodeWithTag("settings_row_memories").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -203,7 +207,7 @@ class SettingsRowsTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("settings_row_memories").performScrollTo()
-        composeRule.onNodeWithText("1 facts").assertIsDisplayed()
+        composeRule.onNodeWithText("1 saved").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_row_memories").performClick()
         composeRule.waitForIdle()
 
@@ -292,8 +296,8 @@ class SettingsRowsTest {
         )
         composeRule.onNodeWithTag("settings_row_privacy").performScrollTo().performClick()
         composeRule.onNodeWithTag("settings_row_help_feedback").performScrollTo().performClick()
-        // Design fix 24 (SE-11) — the Help row subtitle.
-        composeRule.onNodeWithText("Get help or send feedback").assertExists()
+        // Batch 3 (D9) — the Help row subtitle is the email address.
+        composeRule.onNodeWithText("Emails nextgentoolbd@gmail.com").assertExists()
         assertEquals(1, privacyClicks)
         assertEquals(1, helpClicks)
     }
@@ -454,10 +458,8 @@ class SettingsRowsTest {
      * Sprint 6-6 (step 4d) — the App lock row (spec §2 Q6, §8).
      *
      * The switch reports the flip; the row's subtitle follows the
-     * stored preference (OFF by default). The "App lock" title
-     * repeats in the section header, so it is never asserted by
-     * text — the unique subtitles carry the assertions (the
-     * appearance/language duplicate-text lesson).
+     * stored preference (OFF by default). The unique subtitles
+     * carry the assertions (the duplicate-text lesson).
      */
     @Test
     fun `app lock row shows the switch and toggling fires with the flipped value`() {
@@ -535,17 +537,17 @@ class SettingsRowsTest {
         // pushed this header below the fold at scroll 0 (it was at
         // ~276dp, now ~414dp); scroll it into view first.
         composeRule.onNodeWithText("নোটিফিকেশন").performScrollTo().assertIsDisplayed()
-        // The language row repeats its section title as the row
+        // The language row repeats its group title as the row
         // title, so the Bengali title text exists TWICE —
         // onNodeWithText would throw on the duplicate. Disambiguate by
-        // the unique section-header tag and read the Bengali text off
+        // the unique group-title tag and read the Bengali text off
         // the semantics node (the PlanScreenTest traversal pattern:
         // fetchSemanticsNode + SemanticsProperties.Text + containment —
         // assertTextEquals and the generic assert() do not exist on
         // this Compose 1.7 BOM). Below the fold: scroll into view first.
         // (Dark-lock: the Appearance section is gone, so its header
         // read was removed with it.)
-        val languageText = composeRule.onNodeWithTag("settings_section_language")
+        val languageText = composeRule.onNodeWithTag("settings_group_language")
             .performScrollTo().fetchSemanticsNode()
             .config[SemanticsProperties.Text].toString()
         assertTrue(languageText.contains("ভাষা"))
@@ -560,9 +562,8 @@ class SettingsRowsTest {
      * "Replay the tour" (not "Tutorial") and fires, and the footer
      * sits at the very bottom of the screen. Below-fold: assertExists
      * for reads, performSemanticsAction(OnClick) on the merged row
-     * node (via its title text — the testTag sits on the Surface,
-     * the clickable on the inner Row) — no performScrollTo() in a
-     * new test (hang).
+     * node (via its title text) — no performScrollTo() in a new
+     * test (hang).
      */
     @Test
     fun `tutorial row shows Replay the tour and fires`() {
@@ -576,10 +577,10 @@ class SettingsRowsTest {
 
         composeRule.onNodeWithText("Replay the tour").assertExists()
         composeRule.onNodeWithText("See the first-run tutorial again").assertExists()
-        // The testTag sits on the Surface; the clickable lives on the
-        // inner Row (merged node, carries OnClick). Click that node
-        // via its title text — no scroll needed, and performClick()
-        // on the below-fold Surface never lands (0 clicks in run 1220).
+        // Batch 3: the testTag sits on the clickable row itself
+        // (merged node, carries OnClick). Click that node via its
+        // title text — no scroll needed, and performClick() on a
+        // below-fold row never lands (0 clicks in run 1220).
         composeRule.onNodeWithText("Replay the tour")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, onboardingClicks)

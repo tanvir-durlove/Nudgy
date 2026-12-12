@@ -15,10 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -58,19 +61,19 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.ui.theme.NudgyButter
 import com.nextgentool.nudgy.ui.theme.NudgyButterBorder
 import com.nextgentool.nudgy.ui.theme.NudgyButterText
+import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
-import com.nextgentool.nudgy.ui.theme.NudgyGreen
-import com.nextgentool.nudgy.ui.theme.NudgyCanvas
-import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyCoral
 import com.nextgentool.nudgy.ui.theme.NudgyDim
+import com.nextgentool.nudgy.ui.theme.NudgyGreen
+import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
-import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 
 /**
  * Brand logo mark — the approved logo, drawn in Compose (no cream
@@ -290,6 +293,48 @@ fun NudgyCheckbox(
                 modifier = Modifier.size(14.dp)
             )
         }
+    }
+}
+
+/**
+ * Design Batch 3 (D1) — the shared switch, prototype geometry exact:
+ * 50x30 track (off #CBD5D1 [NudgySwitchOff], on teal), 24dp white
+ * thumb at offset 3 (off) / 23 (on), thumb shadow. Replaces the
+ * stock M3 Switch (52x32) in Settings; Batch 4 inherits it for the
+ * Create/Edit sheets. Semantics are the M3 Switch contract:
+ * toggleable + Role.Switch, so TalkBack announces on/off and the
+ * caller's testTag (passed via [modifier]) is unchanged.
+ */
+@Composable
+fun NudgySwitch(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) NudgyPrimary else NudgySwitchOff,
+        animationSpec = tween(150),
+        label = "nudgySwitchTrack"
+    )
+    val thumbFraction by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = tween(150),
+        label = "nudgySwitchThumb"
+    )
+    Box(
+        modifier = modifier
+            .size(width = 50.dp, height = 30.dp)
+            .clip(RoundedCornerShape(999.dp))
+            .background(trackColor)
+            .toggleable(value = checked, role = Role.Switch) { onCheckedChange(it) }
+    ) {
+        Box(
+            modifier = Modifier
+                .offset(x = (3f + 20f * thumbFraction).dp, y = 3.dp)
+                .size(24.dp)
+                .shadow(elevation = 1.dp, shape = CircleShape)
+                .background(Color.White, CircleShape)
+        )
     }
 }
 
