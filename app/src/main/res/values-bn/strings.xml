@@ -89,9 +89,7 @@
     <string name="calendar_delete_body">\"%1$s\" মুছে যাবে।</string>
     <string name="calendar_edit_event">ইভেন্ট বদলাও</string>
     <string name="calendar_schedule_event">ইভেন্ট শিডিউল করো</string>
-    <string name="calendar_event_name">ইভেন্টের নাম</string>
     <string name="calendar_event_name_hint">যেমন: ডিজাইন রিভিউ</string>
-    <string name="calendar_location_link">জায়গা / লিংক</string>
     <string name="calendar_location_hint">Google Meet বা Room 4B</string>
     <string name="calendar_start_time">শুরুর সময়</string>
     <string name="calendar_pick_time_cd">সময় বেছে নাও</string>
@@ -185,7 +183,6 @@
     <string name="quick_add_set_due">নির্ধারিত তারিখ দাও</string>
     <string name="quick_add_set_time">সময় দাও</string>
     <string name="nudgy_logo_cd">Nudgy লোগো</string>
-    <string name="nudgy_checked_cd">চেক করা হয়েছে</string>
     <string name="nudgy_progress_complete">সম্পন্ন</string>
 
     <!-- Settings screen -->
@@ -1007,7 +1004,6 @@
     <string name="your_nudgy_using_builtin_ai">Nudgy-র বিল্ট-ইন AI ব্যবহার হচ্ছে</string>
     <string name="your_nudgy_reset">রিসেট করো</string>
     <string name="group_task_reminder_set">রিমাইন্ডার সেট করা আছে</string>
-    <string name="quick_chat_open_full_cd">পুরো চ্যাট খোলো</string>
     <string name="quick_chat_greeting">কী করতে সাহায্য করব?</string>
     <string name="quick_chat_expand">পুরো চ্যাট খোলো</string>
     <string name="quick_chat_subtitle">লোকাল-ফার্স্ট আর অফলাইন। তোমার নিশ্চিতকরণ ছাড়া কখনো সংরক্ষণ করি না।</string>
