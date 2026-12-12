@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -24,6 +25,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -41,6 +43,7 @@ import com.nextgentool.nudgy.ui.components.localizedWeekdayNames
 import java.time.LocalDate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -51,6 +54,8 @@ import com.nextgentool.nudgy.data.repository.HabitStreak
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
+import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.HabitUiState
@@ -163,60 +168,90 @@ fun HabitsSectionContent(
         shadowElevation = NudgyTokens.cardElevation,
         border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        // Batch 8b (H1): explicit spacers per the prototype
+        // rhythm (title 17/700 keep, D13; intro = .small ->
+        // bodyMedium) instead of one uniform spacedBy(12).
+        Column(modifier = Modifier.padding(16.dp)) {
             Text(
                 text = stringResource(R.string.habit_title),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.habit_intro),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
+            Spacer(modifier = Modifier.height(14.dp))
             // Add a habit (title only — spec §5: no daily target).
             // The field stays always visible (the prototype's button
             // only reveals one); the soft block button below it is
             // the create action, same callback as before.
+            // Batch 8b (G6/D11): field colours/text copy the B7
+            // TasksSearchField spec; M3 height residual stays.
             OutlinedTextField(
                 value = state.newTitle,
                 onValueChange = onNewTitleChange,
-                placeholder = { Text(stringResource(R.string.habit_new), color = NudgyMuted) },
+                textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+                placeholder = {
+                    Text(
+                        stringResource(R.string.habit_new),
+                        fontSize = 15.5.sp,
+                        color = NudgyDim
+                    )
+                },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { onCreateHabit() }),
                 shape = NudgyTokens.fieldRadius,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colorResource(R.color.nudgy_teal),
+                    unfocusedBorderColor = NudgyCardBorder,
+                    focusedContainerColor = MaterialTheme.colorScheme.surface,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                    focusedTextColor = NudgyCharcoal,
+                    unfocusedTextColor = NudgyCharcoal,
+                    cursorColor = colorResource(R.color.nudgy_teal)
+                ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("habit_new_title")
             )
+            Spacer(modifier = Modifier.height(10.dp))
             Button(
                 onClick = onCreateHabit,
                 enabled = state.newTitle.isNotBlank(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colorResource(R.color.nudgy_teal_soft),
                     contentColor = colorResource(R.color.nudgy_teal_dark),
-                    disabledContainerColor = colorResource(R.color.nudgy_teal_soft),
-                    disabledContentColor = NudgyMuted
+                    // Batch 8b (H2/D13): disabled = grey track +
+                    // dim text (was teal-soft, read as enabled).
+                    disabledContainerColor = colorResource(R.color.nudgy_track),
+                    disabledContentColor = NudgyDim
                 ),
                 shape = RoundedCornerShape(999.dp),
                 contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 44.dp)
                     .testTag("habit_add")
             ) {
+                // Batch 8b (H2): prototype .ic.sm 18 + .btn gap 8.
                 Icon(
-                    modifier = Modifier.size(22.dp),
+                    modifier = Modifier.size(18.dp),
                     imageVector = NudgyIcons.Add,
                     contentDescription = null
                 )
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(text = stringResource(R.string.habit_new))
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = stringResource(R.string.habit_new),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
+            Spacer(modifier = Modifier.height(14.dp))
             if (!state.isLoading && state.habits.isEmpty()) {
                 Text(
                     text = stringResource(R.string.habit_empty),
@@ -257,6 +292,7 @@ fun HabitsSectionContent(
             // no full week (a fabricated state must not render a
             // partial card).
             if (!state.isLoading && state.habits.isNotEmpty() && state.weekDates.size == 7) {
+                Spacer(modifier = Modifier.height(14.dp))
                 HabitWeekCard(
                     habits = state.habits,
                     weekDates = state.weekDates,
@@ -304,7 +340,10 @@ private fun HabitRow(
             ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                // Batch 8b (H3): gap 6 — the checkbox footprint
+                // (40dp target, 22 face) + 6 lands the title at
+                // the prototype x (14 pad + 22 + 12 gap).
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 // Batch 7 (D3): shared checkbox system; the
@@ -316,13 +355,25 @@ private fun HabitRow(
                     contentDescription = habit.habit.title
                 )
                 if (isEditing) {
+                    // Batch 8b (G6/D11): colours/text per the B7
+                    // TasksSearchField spec; height residual.
                     OutlinedTextField(
                         value = editTitle,
                         onValueChange = onEditTitleChange,
+                        textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { onConfirmRename() }),
                         shape = NudgyTokens.fieldRadius,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colorResource(R.color.nudgy_teal),
+                            unfocusedBorderColor = NudgyCardBorder,
+                            focusedContainerColor = MaterialTheme.colorScheme.surface,
+                            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                            focusedTextColor = NudgyCharcoal,
+                            unfocusedTextColor = NudgyCharcoal,
+                            cursorColor = colorResource(R.color.nudgy_teal)
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("habit_edit_field_$id")
@@ -360,7 +411,8 @@ private fun HabitRow(
                         Text(
                             text = streakChipLabel(habit),
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Medium,
+                            // Batch 8b (H3): prototype .streak 600.
+                            fontWeight = FontWeight.SemiBold,
                             color = NudgyCharcoal
                         )
                     }
@@ -379,9 +431,13 @@ private fun HabitRow(
                         Text(text = stringResource(R.string.common_cancel), color = NudgyMuted)
                     }
                 } else {
+                    // Batch 8b (H3): 40dp targets (prototype
+                    // iconbtn), tags/CDs unchanged.
                     IconButton(
                         onClick = onStartRename,
-                        modifier = Modifier.testTag("habit_rename_$id")
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("habit_rename_$id")
                     ) {
                         Icon(
                             modifier = Modifier.size(22.dp),
@@ -392,7 +448,9 @@ private fun HabitRow(
                     }
                     IconButton(
                         onClick = onRequestDelete,
-                        modifier = Modifier.testTag("habit_delete_$id")
+                        modifier = Modifier
+                            .size(40.dp)
+                            .testTag("habit_delete_$id")
                     ) {
                         Icon(
                             modifier = Modifier.size(22.dp),
@@ -415,7 +473,9 @@ private fun HabitRow(
                         onClick = onConfirmDelete,
                         modifier = Modifier.testTag("habit_delete_confirm_$id")
                     ) {
-                        Text(text = stringResource(R.string.common_delete), color = NudgyAccent)
+                        // Batch 8b (H7/D13): destructive red
+                        // (semantic set), was teal accent.
+                        Text(text = stringResource(R.string.common_delete), color = NudgyError)
                     }
                     TextButton(
                         onClick = onCancelDelete,
@@ -490,17 +550,20 @@ private fun HabitWeekCard(
             .fillMaxWidth()
             .testTag("habit_week_card")
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+        // Batch 8b (H5): prototype rhythm — title, first row
+        // margin-top 12, then 10 between rows.
+        Column(modifier = Modifier.padding(18.dp)) {
             Text(
                 text = stringResource(R.string.habit_this_week),
                 fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
-            habits.forEach { habit ->
+            Spacer(modifier = Modifier.height(12.dp))
+            habits.forEachIndexed { index, habit ->
+                if (index > 0) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                }
                 HabitWeekRow(
                     habit = habit,
                     weekDates = weekDates,
@@ -530,7 +593,8 @@ private fun HabitWeekRow(
     ) {
         Text(
             text = habit.habit.title,
-            fontSize = 14.5.sp,
+            // Batch 8b (H5): prototype .small 13.
+            fontSize = 13.sp,
             color = NudgyMuted,
             modifier = Modifier
                 .weight(1f)
@@ -573,17 +637,14 @@ private fun HabitWeekDot(
         isToday -> "$dayName, $todayWord"
         else -> "$dayName, $notDoneWord"
     }
+    // Batch 8b (H6): prototype outline + offset — the today
+    // ring sits OUTSIDE the 22dp face (26dp outer box, 22 face
+    // centred, 2dp teal ring), not drawn over the face edge.
+    // Every dot takes the 26dp box so rows stay aligned; the
+    // semantics/tag stay on the outer box.
     Box(
         modifier = Modifier
-            .size(22.dp)
-            .background(
-                color = if (done) {
-                    colorResource(R.color.nudgy_teal)
-                } else {
-                    colorResource(R.color.nudgy_track)
-                },
-                shape = CircleShape
-            )
+            .size(26.dp)
             .then(
                 if (isToday) {
                     Modifier.border(2.dp, colorResource(R.color.nudgy_teal), CircleShape)
@@ -595,12 +656,26 @@ private fun HabitWeekDot(
             .testTag("habit_week_dot_${habitId}_$index"),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = dayLetter,
-            fontSize = 10.5.sp,
-            fontWeight = FontWeight.Bold,
-            color = if (done) Color.White else NudgyMuted
-        )
+        Box(
+            modifier = Modifier
+                .size(22.dp)
+                .background(
+                    color = if (done) {
+                        colorResource(R.color.nudgy_teal)
+                    } else {
+                        colorResource(R.color.nudgy_track)
+                    },
+                    shape = CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = dayLetter,
+                fontSize = 10.5.sp,
+                fontWeight = FontWeight.Bold,
+                color = if (done) Color.White else NudgyMuted
+            )
+        }
     }
 }
 
