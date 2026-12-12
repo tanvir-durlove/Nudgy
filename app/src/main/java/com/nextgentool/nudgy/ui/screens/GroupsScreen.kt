@@ -3247,8 +3247,7 @@ private fun WhoCompletedSheet(
  * (prototype .chiprow: gap8, pad 3x2, horizontal scroll) instead of
  * the old AlertDialog list. Creator-only entry, unchanged.
  */
-@OptIn(ExperimentalMaterial3Api::class)
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 private fun AssignTaskSheet(
     taskTitle: String,
