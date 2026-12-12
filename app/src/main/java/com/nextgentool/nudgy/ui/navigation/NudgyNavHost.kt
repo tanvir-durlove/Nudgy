@@ -12,23 +12,28 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.shadow
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -49,7 +54,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.fragment.app.FragmentActivity
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -1203,6 +1212,36 @@ private fun isNetworkOnline(context: Context): Boolean {
     return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
 }
 
+/**
+ * Design Batch 8a (D3) — which bottom tab reads selected for a
+ * route: the prototype navMap (P:1448-1449) verbatim, plus
+ * WeeklyReview -> Today (the prototype has no Weekly screen).
+ * Stats/Widget read Today per the prototype even though they are
+ * entered from Settings. Plan is not in NudgyRoute.all, so
+ * fromRoute already resolves it to Today. Pure, so the mapping is
+ * unit-tested without Compose.
+ */
+internal fun navSelectedRoute(current: NudgyRoute): NudgyRoute = when (current) {
+    NudgyRoute.Calendar -> NudgyRoute.Calendar
+    NudgyRoute.Groups -> NudgyRoute.Groups
+    NudgyRoute.Settings, NudgyRoute.PrivacyPolicy -> NudgyRoute.Settings
+    else -> NudgyRoute.Today
+}
+
+/**
+ * Design Batch 8a (D2) — custom bottom nav Row replacing the stock
+ * M3 NavigationBar, which cannot be tuned to the prototype
+ * geometry (P:191-209): 1dp top divider, padding 8/8/8/10,
+ * bottom-aligned items, 52x30 teal-soft pill, 58dp centre FAB
+ * sitting 6dp above the bar's bottom padding. Bar height is
+ * 83dp + navigation-bar inset (divider 1 + top 8 + FAB column
+ * 58+6 + bottom 10; the FAB column is the tallest). The M3
+ * indicator animation is lost — accepted (brief §2.1). Click
+ * behaviour is unchanged: tabs navigateTo (popUpTo/saveState),
+ * the centre opens Quick Chat and is a no-op in full Chat, and
+ * the centre is never selected. TalkBack: tabs are Role.Tab with
+ * the selected state, the centre is Role.Button.
+ */
 @Composable
 fun NudgyBottomNav(
     navController: NavController,
@@ -1213,79 +1252,102 @@ fun NudgyBottomNav(
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = NudgyRoute.fromRoute(navBackStackEntry?.destination?.route)
+    val selectedRoute = navSelectedRoute(currentRoute)
     // 2026-11-28 theme teal fix — prototype .bottomnav: white bg,
     // 1px line border on top, selected pill teal-soft, selected
-    // icon+label teal, unselected sub. M3 defaults are lavender
-    // (secondaryContainer/surfaceContainer), so every color is set
-    // explicitly here. Dark: light teal on a dark teal pill.
+    // icon+label teal, unselected sub. Dark: light teal on a dark
+    // teal pill (dark is locked to light; branches carry over).
     val teal = colorResource(R.color.nudgy_teal)
     val tealSoft = colorResource(R.color.nudgy_teal_soft)
     val selectedColor = if (NudgyIsDarkTheme) NudgyTealBright else teal
     val indicatorColor = if (NudgyIsDarkTheme) NudgyTealContainerDark else tealSoft
-    Column {
+    Column(modifier = Modifier.background(NudgyCard)) {
         HorizontalDivider(
             thickness = 1.dp,
             color = MaterialTheme.colorScheme.outlineVariant
         )
-        NavigationBar(
-            containerColor = NudgyCard
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
+            verticalAlignment = Alignment.Bottom
         ) {
             bottomNavEntries.forEach { entry ->
-                val selected = currentRoute == entry.route
                 if (entry.isCentreChat) {
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            // Already in the full chat — nothing to open.
-                            if (currentRoute != NudgyRoute.Chat) onCentreChatClick()
-                        },
-                        icon = {
-                            Box(
-                                contentAlignment = Alignment.Center,
-                                modifier = Modifier
-                                    .size(58.dp)
-                                    .shadow(
-                                        elevation = 8.dp,
-                                        shape = CircleShape,
-                                        spotColor = teal.copy(alpha = 0.35f)
-                                    )
-                                    .background(
-                                        color = teal,
-                                        shape = CircleShape
-                                    )
-                            ) {
-                                Icon(
-                                    imageVector = NudgyIcons.Add,
-                                    contentDescription = stringResource(R.string.quick_chat_title),
-                                    tint = Color.White,
-                                    modifier = Modifier.size(26.dp)
-                                )
+                    // Prototype .fab: 58dp teal circle, margin 0 4 6,
+                    // white 26 plus, no label, never selected.
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .padding(horizontal = 4.dp)
+                            .padding(bottom = 6.dp)
+                            .size(58.dp)
+                            .shadow(
+                                elevation = 8.dp,
+                                shape = CircleShape,
+                                spotColor = teal.copy(alpha = 0.35f)
+                            )
+                            .background(
+                                color = teal,
+                                shape = CircleShape
+                            )
+                            .clickable(role = Role.Button) {
+                                // Already in the full chat — nothing to open.
+                                if (currentRoute != NudgyRoute.Chat) onCentreChatClick()
                             }
-                        },
-                        // Prototype .fab has no label — the + circle
-                        // stands alone; the contentDescription above
-                        // keeps it accessible. No indicator pill
-                        // behind the circle either.
-                        label = {},
-                        alwaysShowLabel = false,
-                        colors = NavigationBarItemDefaults.colors(
-                            indicatorColor = Color.Transparent
+                    ) {
+                        Icon(
+                            imageVector = NudgyIcons.Add,
+                            contentDescription = stringResource(R.string.quick_chat_title),
+                            tint = Color.White,
+                            modifier = Modifier.size(26.dp)
                         )
-                    )
+                    }
                 } else {
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = { navigateTo(navController, entry.route) },
-                        icon = { Icon(entry.icon, contentDescription = stringResource(entry.titleRes), modifier = Modifier.size(22.dp)) },
-                        label = { Text(stringResource(entry.titleRes)) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = selectedColor,
-                            selectedTextColor = selectedColor,
-                            indicatorColor = indicatorColor,
-                            unselectedIconColor = NudgyMuted,
-                            unselectedTextColor = NudgyMuted
+                    val selected = selectedRoute == entry.route
+                    val itemColor = if (selected) selectedColor else NudgyMuted
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .selectable(
+                                selected = selected,
+                                role = Role.Tab
+                            ) { navigateTo(navController, entry.route) }
+                            .padding(horizontal = 2.dp, vertical = 6.dp)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(width = 52.dp, height = 30.dp)
+                                .background(
+                                    color = if (selected) {
+                                        indicatorColor
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                    shape = RoundedCornerShape(999.dp)
+                                )
+                        ) {
+                            Icon(
+                                entry.icon,
+                                contentDescription = stringResource(entry.titleRes),
+                                tint = itemColor,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                        Text(
+                            text = stringResource(entry.titleRes),
+                            fontSize = 12.sp,
+                            lineHeight = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            color = itemColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
-                    )
+                    }
                 }
             }
         }

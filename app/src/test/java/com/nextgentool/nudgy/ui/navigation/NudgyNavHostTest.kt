@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.navigation
 
 import androidx.navigation.NavController
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -82,5 +83,40 @@ class NudgyNavHostTest {
         inOrder.verify(navController).popBackStack(NudgyRoute.Tasks.route, false)
         inOrder.verify(navController).popBackStack()
         inOrder.verify(navController).navigate(NudgyRoute.Tasks.route)
+    }
+
+    /**
+     * Design Batch 8a (D3) — selected-tab mapping: prototype navMap
+     * verbatim + WeeklyReview -> Today. Every route in
+     * NudgyRoute.all maps to one of the four tabs (the centre Chat
+     * entry is never a selected tab).
+     */
+    @Test
+    fun `navSelectedRoute maps every route to its tab`() {
+        val expected = mapOf(
+            NudgyRoute.Today to NudgyRoute.Today,
+            NudgyRoute.Plan to NudgyRoute.Today,
+            NudgyRoute.Tasks to NudgyRoute.Today,
+            NudgyRoute.Templates to NudgyRoute.Today,
+            NudgyRoute.Stats to NudgyRoute.Today,
+            NudgyRoute.Focus to NudgyRoute.Today,
+            NudgyRoute.Matrix to NudgyRoute.Today,
+            NudgyRoute.Search to NudgyRoute.Today,
+            NudgyRoute.Widget to NudgyRoute.Today,
+            NudgyRoute.Chat to NudgyRoute.Today,
+            NudgyRoute.WeeklyReview to NudgyRoute.Today,
+            NudgyRoute.Calendar to NudgyRoute.Calendar,
+            NudgyRoute.Groups to NudgyRoute.Groups,
+            NudgyRoute.Settings to NudgyRoute.Settings,
+            NudgyRoute.PrivacyPolicy to NudgyRoute.Settings
+        )
+        expected.forEach { (route, tab) ->
+            assertEquals("$route", tab, navSelectedRoute(route))
+        }
+        // No route in `all` is left unmapped, and Chat (the centre
+        // FAB) is never the selected tab.
+        NudgyRoute.all.forEach { route ->
+            assertEquals(true, navSelectedRoute(route) != NudgyRoute.Chat)
+        }
     }
 }
