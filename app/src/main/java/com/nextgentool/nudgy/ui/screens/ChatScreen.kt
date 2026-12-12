@@ -32,12 +32,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.TaskAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -102,6 +96,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyWhoOnTeal
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -358,7 +353,8 @@ fun ChatScreen(
             ) {
                 IconButton(onClick = onNavigateBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.common_back),
                         tint = ink
                     )
@@ -377,7 +373,7 @@ fun ChatScreen(
             // hero item below.
             Text(
                 text = stringResource(R.string.chat_intro),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = muted,
                 modifier = Modifier.padding(bottom = 12.dp)
             )
@@ -421,8 +417,7 @@ fun ChatScreen(
                                 Text(
                                     text = stringResource(R.string.chat_tip),
                                     style = MaterialTheme.typography.bodyLarge.copy(
-                                        color = ink,
-                                        fontSize = 14.5.sp
+                                        color = ink
                                     ),
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
                                 )
@@ -473,8 +468,7 @@ fun ChatScreen(
                                     Text(
                                         text = thinkingTextValue,
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic,
-                                            fontSize = 13.sp
+                                            fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                         ),
                                         color = muted
                                     )
@@ -502,15 +496,14 @@ fun ChatScreen(
                                     // messages, "YOU" on typed ones.
                                     Text(
                                         text = if (message.isVoice) stringResource(R.string.chat_sender_you_voice) else stringResource(R.string.chat_sender_you),
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = NudgyWhoOnTeal
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = message.text,
                                         style = MaterialTheme.typography.bodyLarge.copy(
-                                            color = Color.White,
-                                            fontSize = 14.5.sp
+                                            color = Color.White
                                         )
                                     )
                                 }
@@ -535,15 +528,14 @@ fun ChatScreen(
                                             // (prototype scr-chat).
                                             Text(
                                                 text = "NUDGY",
-                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                style = MaterialTheme.typography.labelSmall,
                                                 color = muted
                                             )
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = message.text,
                                                 style = MaterialTheme.typography.bodyLarge.copy(
-                                                    color = ink,
-                                                    fontSize = 14.5.sp
+                                                    color = ink
                                                 )
                                             )
                                         }
@@ -567,18 +559,15 @@ fun ChatScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Icon(
-                                                            imageVector = Icons.Outlined.TaskAlt,
+                                                            imageVector = NudgyIcons.CheckCircle,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Text(
                                                             text = task.title,
-                                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 15.sp
-                                                            ),
+                                                            style = MaterialTheme.typography.titleMedium,
                                                             color = ink
                                                         )
                                                     }
@@ -589,7 +578,7 @@ fun ChatScreen(
                                                             priorityLabel(task.priority),
                                                             timeFormat.format(task.dueDateEpochMillis)
                                                         ),
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                         color = muted
                                                     )
                                                 }
@@ -600,7 +589,7 @@ fun ChatScreen(
                                                     colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                     modifier = Modifier.padding(start = 8.dp)
                                                 ) {
-                                                    Text(stringResource(R.string.chat_view_task), fontSize = 12.sp, color = Color.White)
+                                                    Text(stringResource(R.string.chat_view_task), fontSize = 12.5.sp, color = Color.White)
                                                 }
                                             }
                                         }
@@ -624,25 +613,22 @@ fun ChatScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Schedule,
+                                                            imageVector = NudgyIcons.Clock,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Text(
                                                             text = event.title,
-                                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 15.sp
-                                                            ),
+                                                            style = MaterialTheme.typography.titleMedium,
                                                             color = ink
                                                         )
                                                     }
                                                     Spacer(modifier = Modifier.height(4.dp))
                                                     Text(
                                                         text = "${timeFormat.format(event.startEpochMillis)} – ${timeFormat.format(event.endEpochMillis)} • ${event.locationOrLink ?: "Google Meet"}",
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                         color = muted
                                                     )
                                                 }
@@ -656,13 +642,13 @@ fun ChatScreen(
                                                         verticalAlignment = Alignment.CenterVertically
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Check,
+                                                            imageVector = NudgyIcons.Check,
                                                             contentDescription = null,
                                                             tint = teal,
                                                             modifier = Modifier.size(14.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(stringResource(R.string.chat_scheduled), color = teal, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                        Text(stringResource(R.string.chat_scheduled), color = teal, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
                                                     }
                                                 }
                                             }
@@ -693,18 +679,15 @@ fun ChatScreen(
                                             Column(modifier = Modifier.padding(14.dp)) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                                     Icon(
-                                                        imageVector = if (draft.kind == DraftKind.SCHEDULE || draft.kind == DraftKind.FOCUS_EVENT) Icons.Default.Schedule else Icons.Outlined.TaskAlt,
+                                                        imageVector = if (draft.kind == DraftKind.SCHEDULE || draft.kind == DraftKind.FOCUS_EVENT) NudgyIcons.Clock else NudgyIcons.CheckCircle,
                                                         contentDescription = null,
                                                         tint = teal,
-                                                        modifier = Modifier.size(16.dp)
+                                                        modifier = Modifier.size(18.dp)
                                                     )
                                                     Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
                                                         text = draft.title,
-                                                        style = MaterialTheme.typography.titleMedium.copy(
-                                                            fontWeight = FontWeight.Bold,
-                                                            fontSize = 15.sp
-                                                        ),
+                                                        style = MaterialTheme.typography.titleMedium,
                                                         color = ink
                                                     )
                                                 }
@@ -724,7 +707,7 @@ fun ChatScreen(
                                                             draft.isBengali,
                                                             draft.subtaskTitles.size
                                                         ),
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                         color = muted
                                                     )
                                                     draft.subtaskTitles.forEachIndexed { index, sub ->
@@ -733,15 +716,15 @@ fun ChatScreen(
                                                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Outlined.TaskAlt,
+                                                                imageVector = NudgyIcons.CheckCircle,
                                                                 contentDescription = null,
                                                                 tint = teal,
-                                                                modifier = Modifier.size(16.dp)
+                                                                modifier = Modifier.size(18.dp)
                                                             )
                                                             Spacer(modifier = Modifier.width(6.dp))
                                                             Text(
                                                                 text = sub,
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                                                style = MaterialTheme.typography.bodyMedium,
                                                                 color = ink,
                                                                 modifier = Modifier.weight(1f)
                                                             )
@@ -750,10 +733,10 @@ fun ChatScreen(
                                                                 modifier = Modifier.testTag("split_subtask_remove_$index").size(28.dp)
                                                             ) {
                                                                 Icon(
-                                                                    imageVector = Icons.Default.Close,
+                                                                    imageVector = NudgyIcons.Close,
                                                                     contentDescription = stringResource(R.string.common_remove_item, sub),
                                                                     tint = muted,
-                                                                    modifier = Modifier.size(16.dp)
+                                                                    modifier = Modifier.size(18.dp)
                                                                 )
                                                             }
                                                         }
@@ -770,7 +753,7 @@ fun ChatScreen(
                                                             colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                             modifier = Modifier.testTag("draft_confirm_button")
                                                         ) {
-                                                            Text(stringResource(R.string.common_save), fontSize = 13.sp, color = Color.White)
+                                                            Text(stringResource(R.string.common_save), fontSize = 13.5.sp, color = Color.White)
                                                         }
                                                         Button(
                                                             onClick = onDiscardDraft,
@@ -782,7 +765,7 @@ fun ChatScreen(
                                                             border = androidx.compose.foundation.BorderStroke(1.dp, track),
                                                             modifier = Modifier.testTag("draft_discard_button")
                                                         ) {
-                                                            Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
+                                                            Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
                                                         }
                                                     }
                                                 } else {
@@ -836,7 +819,7 @@ fun ChatScreen(
                                                         // branch above, never this subtitle.
                                                         DraftKind.SUBTASK_SPLIT -> ""
                                                     },
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                     color = muted
                                                 )
                                                 if (draft.conflictingTitle != null) {
@@ -847,7 +830,7 @@ fun ChatScreen(
                                                             draft.isBengali,
                                                             draft.conflictingTitle ?: ""
                                                         ),
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                         color = NudgyTealDark
                                                     )
                                                 }
@@ -888,7 +871,7 @@ fun ChatScreen(
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_confirm_button")
                                                     ) {
-                                                        Text(stringResource(R.string.common_save), fontSize = 13.sp, color = Color.White)
+                                                        Text(stringResource(R.string.common_save), fontSize = 13.5.sp, color = Color.White)
                                                     }
                                                     Button(
                                                         onClick = {
@@ -904,7 +887,7 @@ fun ChatScreen(
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_edit_button")
                                                     ) {
-                                                        Text(stringResource(R.string.common_edit), fontSize = 13.sp, color = tealDark)
+                                                        Text(stringResource(R.string.common_edit), fontSize = 13.5.sp, color = tealDark)
                                                     }
                                                     Button(
                                                         onClick = onDiscardDraft,
@@ -917,7 +900,7 @@ fun ChatScreen(
                                                         contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
                                                         modifier = Modifier.testTag("draft_discard_button")
                                                     ) {
-                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
+                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
                                                     }
                                                 }
                                                 }
@@ -953,10 +936,7 @@ fun ChatScreen(
                                                         pendingBrainDumpDrafts.size,
                                                         pendingBrainDumpDrafts.size
                                                     ),
-                                                    style = MaterialTheme.typography.titleMedium.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 15.sp
-                                                    ),
+                                                    style = MaterialTheme.typography.titleMedium,
                                                     color = ink
                                                 )
                                                 Spacer(modifier = Modifier.height(8.dp))
@@ -966,21 +946,21 @@ fun ChatScreen(
                                                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                                     ) {
                                                         Icon(
-                                                            imageVector = if (item.kind == DraftKind.SCHEDULE || item.kind == DraftKind.FOCUS_EVENT) Icons.Default.Schedule else Icons.Outlined.TaskAlt,
+                                                            imageVector = if (item.kind == DraftKind.SCHEDULE || item.kind == DraftKind.FOCUS_EVENT) NudgyIcons.Clock else NudgyIcons.CheckCircle,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
                                                                 text = item.title,
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                                                style = MaterialTheme.typography.bodyMedium,
                                                                 color = ink
                                                             )
                                                             Text(
                                                                 text = draftDateTimeFormat.format(item.startEpochMillis),
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
                                                                 color = muted
                                                             )
                                                         }
@@ -998,17 +978,17 @@ fun ChatScreen(
                                                             },
                                                             modifier = Modifier.testTag("brain_dump_edit_$index")
                                                         ) {
-                                                            Text(stringResource(R.string.common_edit), fontSize = 12.sp, color = tealDark)
+                                                            Text(stringResource(R.string.common_edit), fontSize = 12.5.sp, color = tealDark)
                                                         }
                                                         IconButton(
                                                             onClick = { onRemoveBrainDumpDraft(index) },
                                                             modifier = Modifier.testTag("brain_dump_remove_$index").size(28.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Default.Close,
+                                                                imageVector = NudgyIcons.Close,
                                                                 contentDescription = stringResource(R.string.common_remove_item, item.title),
                                                                 tint = muted,
-                                                                modifier = Modifier.size(16.dp)
+                                                                modifier = Modifier.size(18.dp)
                                                             )
                                                         }
                                                     }
@@ -1025,7 +1005,7 @@ fun ChatScreen(
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                         modifier = Modifier.testTag("brain_dump_confirm_button")
                                                     ) {
-                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.sp, color = Color.White)
+                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.5.sp, color = Color.White)
                                                     }
                                                     Button(
                                                         onClick = onDiscardBrainDump,
@@ -1037,7 +1017,7 @@ fun ChatScreen(
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, track),
                                                         modifier = Modifier.testTag("brain_dump_discard_button")
                                                     ) {
-                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
+                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
                                                     }
                                                 }
                                             }
@@ -1073,10 +1053,7 @@ fun ChatScreen(
                                                         pendingPlanDrafts.size,
                                                         pendingPlanDrafts.size
                                                     ),
-                                                    style = MaterialTheme.typography.titleMedium.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 15.sp
-                                                    ),
+                                                    style = MaterialTheme.typography.titleMedium,
                                                     color = ink
                                                 )
                                                 Spacer(modifier = Modifier.height(8.dp))
@@ -1086,23 +1063,23 @@ fun ChatScreen(
                                                         modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                                     ) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Schedule,
+                                                            imageVector = NudgyIcons.Clock,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Column(modifier = Modifier.weight(1f)) {
                                                             Text(
                                                                 text = item.title,
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                                                style = MaterialTheme.typography.bodyMedium,
                                                                 color = ink
                                                             )
                                                             val planEnd = item.endEpochMillis
                                                                 ?: (item.startEpochMillis + item.focusDurationMinutes * 60 * 1000L)
                                                             Text(
                                                                 text = "${timeFormat.format(item.startEpochMillis)} – ${timeFormat.format(planEnd)}",
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
                                                                 color = muted
                                                             )
                                                         }
@@ -1111,10 +1088,10 @@ fun ChatScreen(
                                                             modifier = Modifier.testTag("day_plan_remove_$index").size(28.dp)
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Default.Close,
+                                                                imageVector = NudgyIcons.Close,
                                                                 contentDescription = stringResource(R.string.common_remove_item, item.title),
                                                                 tint = muted,
-                                                                modifier = Modifier.size(16.dp)
+                                                                modifier = Modifier.size(18.dp)
                                                             )
                                                         }
                                                     }
@@ -1131,7 +1108,7 @@ fun ChatScreen(
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                         modifier = Modifier.testTag("day_plan_confirm_button")
                                                     ) {
-                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.sp, color = Color.White)
+                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.5.sp, color = Color.White)
                                                     }
                                                     Button(
                                                         onClick = onDiscardPlan,
@@ -1143,7 +1120,7 @@ fun ChatScreen(
                                                         border = androidx.compose.foundation.BorderStroke(1.dp, track),
                                                         modifier = Modifier.testTag("day_plan_discard_button")
                                                     ) {
-                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.sp, color = ink)
+                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
                                                     }
                                                 }
                                             }
@@ -1168,10 +1145,10 @@ fun ChatScreen(
                                                 Column(modifier = Modifier.weight(1f)) {
                                                     Row(verticalAlignment = Alignment.CenterVertically) {
                                                         Icon(
-                                                            imageVector = Icons.Default.Schedule,
+                                                            imageVector = NudgyIcons.Clock,
                                                             contentDescription = null,
                                                             tint = teal,
-                                                            modifier = Modifier.size(16.dp)
+                                                            modifier = Modifier.size(18.dp)
                                                         )
                                                         Spacer(modifier = Modifier.width(6.dp))
                                                         Text(
@@ -1179,17 +1156,14 @@ fun ChatScreen(
                                                                 R.string.chat_focus_session_title,
                                                                 message.focusDurationMinutes
                                                             ),
-                                                            style = MaterialTheme.typography.titleMedium.copy(
-                                                                fontWeight = FontWeight.Bold,
-                                                                fontSize = 15.sp
-                                                            ),
+                                                            style = MaterialTheme.typography.titleMedium,
                                                             color = ink
                                                         )
                                                     }
                                                     Spacer(modifier = Modifier.height(4.dp))
                                                     Text(
                                                         text = "${timeFormat.format(message.focusStartMillis)} – ${timeFormat.format(message.focusEndMillis)}",
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                         color = muted
                                                     )
                                                 }
@@ -1208,7 +1182,7 @@ fun ChatScreen(
                                                             verticalAlignment = Alignment.CenterVertically
                                                         ) {
                                                             Icon(
-                                                                imageVector = Icons.Default.Check,
+                                                                imageVector = NudgyIcons.Check,
                                                                 contentDescription = null,
                                                                 tint = teal,
                                                                 modifier = Modifier.size(14.dp)
@@ -1217,8 +1191,8 @@ fun ChatScreen(
                                                             Text(
                                                                 text = stringResource(R.string.chat_scheduled),
                                                                 color = teal,
-                                                                fontSize = 12.sp,
-                                                                fontWeight = FontWeight.SemiBold
+                                                                fontSize = 12.5.sp,
+                                                                fontWeight = FontWeight.Bold
                                                             )
                                                         }
                                                     }
@@ -1232,7 +1206,7 @@ fun ChatScreen(
                                                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                         modifier = Modifier.padding(start = 8.dp)
                                                     ) {
-                                                        Text(stringResource(R.string.chat_block_time), fontSize = 12.sp, color = Color.White)
+                                                        Text(stringResource(R.string.chat_block_time), fontSize = 12.5.sp, color = Color.White)
                                                     }
                                                 }
                                             }
@@ -1269,8 +1243,7 @@ fun ChatScreen(
                                                 Text(
                                                     text = stringResource(R.string.chat_apply_order),
                                                     style = MaterialTheme.typography.titleMedium.copy(
-                                                        fontWeight = FontWeight.Bold,
-                                                        fontSize = 14.sp
+                                                        fontSize = 14.5.sp
                                                     ),
                                                     color = ink,
                                                     modifier = Modifier.weight(1f)
@@ -1281,13 +1254,13 @@ fun ChatScreen(
                                                     colors = ButtonDefaults.buttonColors(containerColor = teal),
                                                     modifier = Modifier.testTag("priority_apply_button").padding(start = 8.dp)
                                                 ) {
-                                                    Text(stringResource(R.string.common_apply), fontSize = 12.sp, color = Color.White)
+                                                    Text(stringResource(R.string.common_apply), fontSize = 12.5.sp, color = Color.White)
                                                 }
                                                 TextButton(
                                                     onClick = onDismissPriorityOrder,
                                                     modifier = Modifier.testTag("priority_dismiss_button")
                                                 ) {
-                                                    Text(stringResource(R.string.chat_not_now), fontSize = 12.sp, color = muted)
+                                                    Text(stringResource(R.string.chat_not_now), fontSize = 12.5.sp, color = muted)
                                                 }
                                             }
                                         }
@@ -1312,7 +1285,7 @@ fun ChatScreen(
                                                     Text(
                                                         text = suggestion,
                                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                                            fontSize = 12.sp,
+                                                            fontSize = 12.5.sp,
                                                             fontWeight = FontWeight.Medium
                                                         ),
                                                         color = ink,
@@ -1353,14 +1326,14 @@ fun ChatScreen(
                                 Column {
                                     Text(
                                         text = if (isBrainDumpActive) stringResource(R.string.chat_listening_brain_dump) else stringResource(R.string.chat_listening),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.sp),
+                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
                                         color = ink
                                     )
                                     if (isBrainDumpActive && brainDumpTranscript.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = brainDumpTranscript,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                             color = muted,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -1404,8 +1377,7 @@ fun ChatScreen(
                                     Text(
                                         text = prompt,
                                         style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.SemiBold,
-                                            fontSize = 13.sp
+                                            fontWeight = FontWeight.Medium
                                         ),
                                         color = ink,
                                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
@@ -1465,7 +1437,7 @@ fun ChatScreen(
                                 )
                             },
                             color = muted,
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(12.dp))
@@ -1491,8 +1463,8 @@ fun ChatScreen(
                                     showRewardedRetry -> stringResource(R.string.chat_rewarded_retry)
                                     else -> stringResource(R.string.chat_rewarded_loading)
                                 },
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -1517,7 +1489,7 @@ fun ChatScreen(
             // assistant never saves directly.
             Text(
                 text = stringResource(R.string.chat_footer_note),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                 color = muted,
                 modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
             )

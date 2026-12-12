@@ -10,8 +10,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -47,6 +45,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 6-1 — the Settings dialogs (spec §4–§5, v1 texts verbatim).
@@ -108,7 +107,7 @@ fun MemoriesDialog(
                         shape = NudgyTokens.fieldRadius,
                         value = newMemoryInput,
                         onValueChange = { newMemoryInput = it },
-                        placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.sp) },
+                        placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.5.sp) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("settings_memory_input"),
@@ -168,10 +167,10 @@ fun MemoriesDialog(
                                         modifier = Modifier.size(28.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Delete,
+                                            imageVector = NudgyIcons.Trash,
                                             contentDescription = stringResource(R.string.settings_delete_memory),
                                             tint = NudgyError,
-                                            modifier = Modifier.size(16.dp)
+                                            modifier = Modifier.size(18.dp)
                                         )
                                     }
                                 }

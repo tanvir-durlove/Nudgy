@@ -21,9 +21,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Info
-import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +67,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyDeleteBorder
 import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyErrorContainer
 import com.nextgentool.nudgy.ui.theme.NudgyInk
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -134,8 +132,7 @@ fun SignInScreen(
                 Text(
                     text = stringResource(R.string.signin_title),
                     style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Black
+                        fontSize = 26.sp
                     ),
                     color = NudgyCharcoal,
                     textAlign = TextAlign.Center
@@ -143,7 +140,7 @@ fun SignInScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.signin_subtitle),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp),
                     color = NudgyMuted,
                     textAlign = TextAlign.Center
                 )
@@ -165,15 +162,15 @@ fun SignInScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Icon(
-                                imageVector = Icons.Default.Info,
+                                imageVector = NudgyIcons.Info,
                                 contentDescription = "Error",
                                 tint = NudgyError,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = errorMessage,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = NudgyError,
                                 modifier = Modifier.weight(1f)
                             )
@@ -232,7 +229,6 @@ fun SignInScreen(
                             Text(
                                 text = stringResource(R.string.signin_continue_google),
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Medium,
                                     fontSize = 15.sp
                                 ),
                                 color = NudgyCharcoal
@@ -262,16 +258,15 @@ fun SignInScreen(
                     )
                 ) {
                     Icon(
-                        imageVector = Icons.Default.PersonOutline,
+                        imageVector = NudgyIcons.Person,
                         contentDescription = null,
                         tint = colorResource(R.color.nudgy_teal_dark),
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(18.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = stringResource(R.string.signin_continue_guest),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
                             fontSize = 15.sp
                         )
                     )

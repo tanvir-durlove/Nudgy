@@ -25,14 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Explore
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.filled.Whatshot
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -104,6 +96,7 @@ import com.nextgentool.nudgy.ui.viewmodel.TodayTab
 import com.nextgentool.nudgy.ui.viewmodel.TodayTimelineEntry
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
 import com.nextgentool.nudgy.ui.viewmodel.startOfTodayMillis
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -262,7 +255,7 @@ fun TodayScreen(
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
                             text = heroDateLine,
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             color = NudgyMuted
                         )
                     }
@@ -291,7 +284,7 @@ fun TodayScreen(
                         )
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.CalendarToday,
+                            imageVector = NudgyIcons.Calendar,
                             contentDescription = null,
                             modifier = Modifier.size(18.dp)
                         )
@@ -334,10 +327,10 @@ fun TodayScreen(
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     text = stringResource(R.string.today_quick_add_label),
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyMuted,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.65.sp
                 )
                 Spacer(modifier = Modifier.height(9.dp))
                 val lastCreated = tasksUiState.items
@@ -359,7 +352,7 @@ fun TodayScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(R.string.today_quick_add_hint),
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp)
                 )
@@ -370,14 +363,14 @@ fun TodayScreen(
         Spacer(modifier = Modifier.height(14.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             GhostButton(
-                icon = Icons.Filled.List,
+                icon = NudgyIcons.List,
                 text = stringResource(R.string.today_all_tasks),
                 onClick = onAllTasksClick,
                 testTag = "all_tasks_button",
                 modifier = Modifier.weight(1f)
             )
             GhostButton(
-                icon = Icons.Filled.GridView,
+                icon = NudgyIcons.Grid,
                 text = stringResource(R.string.templates_title),
                 onClick = onTemplatesClick,
                 testTag = "templates_button",
@@ -413,7 +406,7 @@ fun TodayScreen(
                         .padding(horizontal = 18.dp, vertical = 16.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Refresh,
+                        imageVector = NudgyIcons.Refresh,
                         contentDescription = null,
                         tint = colorResource(R.color.nudgy_teal),
                         modifier = Modifier
@@ -427,13 +420,13 @@ fun TodayScreen(
                                 R.string.plan_carry_banner_title,
                                 uiState.carryOverItems.size
                             ),
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = colorResource(R.color.nudgy_ink)
                         )
                         Text(
                             text = stringResource(R.string.today_carry_over_hint),
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 2.dp)
                         )
@@ -457,7 +450,7 @@ fun TodayScreen(
                                     .defaultMinSize(minHeight = 38.dp)
                                     .testTag("carry_over_move_all")
                             ) {
-                                Text(text = stringResource(R.string.today_carry_over_move_all), fontSize = 14.sp, color = Color.White)
+                                Text(text = stringResource(R.string.today_carry_over_move_all), fontSize = 14.5.sp, color = Color.White)
                             }
                             GhostSmallButton(
                                 text = stringResource(R.string.today_carry_over_choose_in_plan),
@@ -598,7 +591,7 @@ fun TodayScreen(
                             .padding(horizontal = 18.dp, vertical = 16.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Explore,
+                            imageVector = NudgyIcons.Rocket,
                             contentDescription = null,
                             tint = colorResource(R.color.nudgy_teal),
                             modifier = Modifier
@@ -609,13 +602,13 @@ fun TodayScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.today_plan_nudge_title),
-                                fontSize = 15.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NudgyCharcoal
                             )
                             Text(
                                 text = stringResource(R.string.plan_nudge_body),
-                                fontSize = 13.sp,
+                                fontSize = 13.5.sp,
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
@@ -800,7 +793,7 @@ fun TodayScreen(
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MoreTile(
-                            icon = Icons.Filled.Schedule,
+                            icon = NudgyIcons.Clock,
                             title = stringResource(R.string.today_more_focus_timer),
                             subtitle = stringResource(R.string.today_more_focus_subtitle),
                             testTag = "more_tile_focus",
@@ -808,7 +801,7 @@ fun TodayScreen(
                             modifier = Modifier.weight(1f)
                         )
                         MoreTile(
-                            icon = Icons.Filled.Whatshot,
+                            icon = NudgyIcons.Flame,
                             title = stringResource(R.string.habit_title),
                             subtitle = stringResource(R.string.today_more_habits_subtitle),
                             testTag = "more_tile_habits",
@@ -834,7 +827,7 @@ fun TodayScreen(
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         MoreTile(
-                            icon = Icons.Filled.GridView,
+                            icon = NudgyIcons.Grid,
                             title = stringResource(R.string.matrix_title),
                             subtitle = stringResource(R.string.today_more_matrix_subtitle),
                             testTag = "more_tile_matrix",
@@ -879,7 +872,7 @@ fun TodayScreen(
                                     Column(modifier = Modifier.padding(14.dp)) {
                                         Text(
                                             text = stringResource(R.string.upcoming_empty_day),
-                                            fontSize = 13.sp,
+                                            fontSize = 13.5.sp,
                                             color = NudgyMuted
                                         )
                                         Spacer(modifier = Modifier.height(10.dp))
@@ -989,7 +982,7 @@ private fun DonutRing(percent: Int, onClick: () -> Unit) {
             )
             Text(
                 text = stringResource(R.string.today_donut_of_my_day),
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = NudgyMuted
             )
@@ -1027,7 +1020,7 @@ private fun SectionHead(title: String, meta: String) {
         )
         Text(
             text = meta,
-            fontSize = 12.sp,
+            fontSize = 12.5.sp,
             color = NudgyMuted
         )
     }
@@ -1060,7 +1053,7 @@ private fun StatBox(
             )
             Text(
                 text = label,
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 color = NudgyMuted
             )
         }
@@ -1096,7 +1089,7 @@ private fun MoreTile(
                 imageVector = icon,
                 contentDescription = null,
                 tint = colorResource(R.color.nudgy_teal),
-                modifier = Modifier.size(24.dp)
+                modifier = Modifier.size(22.dp)
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
@@ -1107,7 +1100,7 @@ private fun MoreTile(
             )
             Text(
                 text = subtitle,
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 color = NudgyMuted
             )
         }
@@ -1224,7 +1217,7 @@ private fun TimelineRow(
     Row(verticalAlignment = Alignment.Top) {
         Text(
             text = whenLabel,
-            fontSize = 12.sp,
+            fontSize = 12.5.sp,
             fontWeight = FontWeight.Medium,
             color = NudgyMuted,
             textAlign = TextAlign.End,
@@ -1646,9 +1639,9 @@ private fun TodayTaskRow(
             timeLabel = timeLabel,
             onToggle = onToggle,
             onDeleteSample = onDeleteSample,
-            titleFontSize = 15.sp,
-            titleWeight = FontWeight.SemiBold,
-            metaFontSize = 12.sp,
+            titleFontSize = 15.5.sp,
+            titleWeight = FontWeight.Medium,
+            metaFontSize = 12.5.sp,
             showDot = true,
             modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp)
         )
@@ -1665,9 +1658,9 @@ private fun TodayTaskRow(
                 timeLabel = timeLabel,
                 onToggle = onToggle,
                 onDeleteSample = onDeleteSample,
-                titleFontSize = 15.sp,
-                titleWeight = FontWeight.SemiBold,
-                metaFontSize = 12.sp,
+                titleFontSize = 15.5.sp,
+                titleWeight = FontWeight.Medium,
+                metaFontSize = 12.5.sp,
                 showDot = true,
                 modifier = Modifier.padding(16.dp)
             )
@@ -1859,7 +1852,7 @@ private fun NowLineRow(atMillis: Long) {
             ) {
                 Text(
                     text = stringResource(R.string.today_now_line, timeLabel(atMillis)),
-                    fontSize = 11.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)

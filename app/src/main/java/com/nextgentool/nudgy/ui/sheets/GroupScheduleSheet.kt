@@ -17,11 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
-import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +60,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -183,22 +179,22 @@ fun GroupScheduleSheet(
                     .background(NudgyTealSoft)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Schedule,
+                    imageVector = NudgyIcons.Clock,
                     contentDescription = null,
                     tint = NudgyPrimary,
-                    modifier = Modifier.size(24.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = stringResource(R.string.group_schedule_title),
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleLarge,
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.group_schedule_subtitle),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(20.dp))
@@ -230,11 +226,12 @@ fun GroupScheduleSheet(
             ) {
                 Text(
                     text = stringResource(R.string.common_more_options),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = NudgyCharcoal
                 )
                 Icon(
-                    imageVector = if (showMoreOptions) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = if (showMoreOptions) NudgyIcons.ChevronUp else NudgyIcons.ChevronDown,
                     contentDescription = if (showMoreOptions) stringResource(R.string.common_hide_more_options) else stringResource(R.string.common_show_more_options),
                     tint = NudgyPrimary
                 )
@@ -258,7 +255,7 @@ fun GroupScheduleSheet(
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
                     text = stringResource(R.string.calendar_type),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium,
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -292,7 +289,7 @@ fun GroupScheduleSheet(
                                 }
                             ),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+                                fontWeight = FontWeight.Medium
                             ),
                             color = if (isSelected) Color.White else NudgyCharcoal
                         )
@@ -352,7 +349,7 @@ fun GroupScheduleSheet(
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = stringResource(R.string.group_schedule_day),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium,
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -376,7 +373,7 @@ fun GroupScheduleSheet(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+                                fontWeight = FontWeight.Medium
                             ),
                             color = if (isSelected) Color.White else NudgyCharcoal
                         )
@@ -393,10 +390,10 @@ fun GroupScheduleSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.DateRange,
+                            imageVector = NudgyIcons.Calendar,
                             contentDescription = stringResource(R.string.common_pick_a_specific_date),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -415,7 +412,7 @@ fun GroupScheduleSheet(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.DateRange,
+                    imageVector = NudgyIcons.Calendar,
                     contentDescription = stringResource(R.string.group_schedule_pick_a_date_cd),
                     tint = NudgyPrimary,
                     modifier = Modifier.size(18.dp)
@@ -430,13 +427,13 @@ fun GroupScheduleSheet(
                     } else {
                         stringResource(R.string.common_pick_a_specific_date)
                     },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = stringResource(R.string.common_change),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = NudgyAccent
                 )
             }
@@ -473,7 +470,7 @@ fun GroupScheduleSheet(
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = stringResource(R.string.calendar_start_time),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium,
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -497,7 +494,7 @@ fun GroupScheduleSheet(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+                                fontWeight = FontWeight.Medium
                             ),
                             color = if (isSelected) Color.White else NudgyCharcoal
                         )
@@ -514,10 +511,10 @@ fun GroupScheduleSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Schedule,
+                            imageVector = NudgyIcons.Clock,
                             contentDescription = stringResource(R.string.common_pick_a_custom_time),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 }
@@ -535,7 +532,7 @@ fun GroupScheduleSheet(
                     .padding(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Icon(
-                    imageVector = Icons.Default.Schedule,
+                    imageVector = NudgyIcons.Clock,
                     contentDescription = null,
                     tint = NudgyPrimary,
                     modifier = Modifier.size(18.dp)
@@ -546,13 +543,13 @@ fun GroupScheduleSheet(
                         R.string.common_custom_time_format,
                         formatCustomTime(customHour, customMinute)
                     ),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyCharcoal,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = stringResource(R.string.common_change),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = NudgyAccent
                 )
             }
@@ -578,7 +575,7 @@ fun GroupScheduleSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.common_past_time_roll_tomorrow),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = NudgyAccent
                 )
             }
@@ -587,7 +584,7 @@ fun GroupScheduleSheet(
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
                     text = stringResource(R.string.calendar_duration),
-                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.labelMedium,
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -611,7 +608,7 @@ fun GroupScheduleSheet(
                         Text(
                             text = label,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold, fontSize = 13.sp
+                                fontWeight = FontWeight.Medium
                             ),
                             color = if (isSelected) Color.White else NudgyCharcoal
                         )
@@ -654,7 +651,7 @@ fun GroupScheduleSheet(
             ) {
                 Text(
                     text = stringResource(R.string.group_schedule_post),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = Color.White
                 )
             }

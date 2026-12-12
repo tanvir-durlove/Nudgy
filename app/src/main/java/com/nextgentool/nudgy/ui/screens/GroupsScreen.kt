@@ -25,17 +25,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Campaign
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.PersonAdd
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -123,6 +112,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
 import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
@@ -564,16 +554,14 @@ fun GroupsScreen(
                 ) {
                     Text(
                         stringResource(R.string.group_sign_in_to_use),
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold
-                        ),
+                        style = MaterialTheme.typography.titleMedium,
                         color = NudgyCharcoal,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         text = stringResource(R.string.group_sign_in_needed_body),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted,
                         textAlign = TextAlign.Center
                     )
@@ -614,7 +602,7 @@ fun GroupsScreen(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 stringResource(R.string.group_intro),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(14.dp))
@@ -666,9 +654,7 @@ fun GroupsScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.name,
-                                style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold
-                                ),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = NudgyCharcoal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -720,7 +706,7 @@ fun GroupsScreen(
                                         Text(
                                             text = stringResource(R.string.common_add_task),
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = 11.5.sp, fontWeight = FontWeight.Bold
+                                                fontSize = 11.5.sp, fontWeight = FontWeight.Medium
                                             ),
                                             color = Color.White
                                         )
@@ -729,10 +715,10 @@ fun GroupsScreen(
                             }
                         }
                         Icon(
-                            imageVector = Icons.Default.KeyboardArrowRight,
+                            imageVector = NudgyIcons.ChevronRight,
                             contentDescription = null,
                             tint = NudgyMuted,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                 }
@@ -750,7 +736,7 @@ fun GroupsScreen(
                         }
                         append(stringResource(R.string.group_tap_hint_end))
                     },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp, top = 2.dp)
                 )
@@ -770,14 +756,14 @@ fun GroupsScreen(
                     Text(
                         stringResource(R.string.group_join_title),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold, fontSize = 15.5.sp
+                            fontWeight = FontWeight.Bold, fontSize = 16.sp
                         ),
                         color = NudgyCharcoal
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         stringResource(R.string.group_join_hint),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted
                     )
                     Spacer(modifier = Modifier.height(10.dp))
@@ -824,7 +810,7 @@ fun GroupsScreen(
                         ) {
                             Text(
                                 text = if (joinBusy) stringResource(R.string.group_joining) else stringResource(R.string.group_join),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
                         }
@@ -833,14 +819,14 @@ fun GroupsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = stringResource(groupErrorStringRes(error)),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyError
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         stringResource(R.string.group_rejoin_hint),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                         color = NudgyMuted
                     )
                 }
@@ -859,14 +845,14 @@ fun GroupsScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
-                    imageVector = Icons.Default.Add,
+                    imageVector = NudgyIcons.Add,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     stringResource(R.string.group_create_group_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = tealDark
                 )
             }
@@ -883,7 +869,7 @@ fun GroupsScreen(
                         Text(
                             stringResource(R.string.group_new_group),
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontWeight = FontWeight.Bold, fontSize = 15.5.sp
+                                fontWeight = FontWeight.Bold, fontSize = 16.sp
                             ),
                             color = NudgyCharcoal
                         )
@@ -904,7 +890,7 @@ fun GroupsScreen(
                             Spacer(modifier = Modifier.height(8.dp))
                             Text(
                                 text = stringResource(groupErrorStringRes(error)),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = NudgyError
                             )
                         }
@@ -935,14 +921,14 @@ fun GroupsScreen(
                         ) {
                             Text(
                                 text = if (createBusy) stringResource(R.string.group_creating) else stringResource(R.string.group_create_group),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             stringResource(R.string.group_become_admin),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted
                         )
                     }
@@ -978,10 +964,10 @@ fun GroupsScreen(
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        imageVector = NudgyIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.group_back_to_groups),
                         tint = NudgyCharcoal,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Text(
@@ -1015,10 +1001,10 @@ fun GroupsScreen(
                 Column(modifier = Modifier.padding(16.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
-                            imageVector = Icons.Default.Campaign,
+                            imageVector = NudgyIcons.Megaphone,
                             contentDescription = null,
                             tint = teal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                         Spacer(modifier = Modifier.width(9.dp))
                         Text(
@@ -1035,7 +1021,7 @@ fun GroupsScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         Text(
                             stringResource(R.string.group_no_notices),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted
                         )
                     } else {
@@ -1044,7 +1030,7 @@ fun GroupsScreen(
                         Text(
                             text = latest.text,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 15.5.sp, fontWeight = FontWeight.SemiBold
+                                fontSize = 15.5.sp, fontWeight = FontWeight.Medium
                             ),
                             color = NudgyCharcoal
                         )
@@ -1056,7 +1042,7 @@ fun GroupsScreen(
                                 } else {
                                     ""
                                 },
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted
                         )
                         if (notices.size > 1) {
@@ -1068,7 +1054,7 @@ fun GroupsScreen(
                                         Text(
                                             text = notice.authorName.ifBlank { stringResource(R.string.group_admin_fallback) },
                                             style = MaterialTheme.typography.bodyMedium.copy(
-                                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold
+                                                fontSize = 12.5.sp, fontWeight = FontWeight.Bold
                                             ),
                                             color = NudgyCharcoal,
                                             modifier = Modifier.weight(1f)
@@ -1076,7 +1062,7 @@ fun GroupsScreen(
                                         if (notice.createdAtEpochMillis > 0L) {
                                             Text(
                                                 text = taskDateFormatter.format(notice.createdAtEpochMillis),
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                 color = NudgyMuted
                                             )
                                         }
@@ -1084,7 +1070,7 @@ fun GroupsScreen(
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
                                         text = notice.text,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                         color = NudgyCharcoal
                                     )
                                 }
@@ -1100,7 +1086,7 @@ fun GroupsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         stringResource(R.string.group_notice_admin_only),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                         color = NudgyMuted
                     )
                     if (isCreator) {
@@ -1114,7 +1100,7 @@ fun GroupsScreen(
                             Text(
                                 stringResource(R.string.group_post_new_notice),
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 ),
                                 color = Color.White
                             )
@@ -1155,7 +1141,7 @@ fun GroupsScreen(
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = "${noticeText.length} / $MAX_NOTICE_TEXT_LENGTH",
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted,
                             modifier = Modifier.align(Alignment.End)
                         )
@@ -1193,7 +1179,7 @@ fun GroupsScreen(
             )
             Text(
                 stringResource(R.string.group_shared_intro),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
             )
@@ -1265,7 +1251,7 @@ fun GroupsScreen(
                                 Text(
                                     stringResource(R.string.group_add_a_task),
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 13.sp, fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     ),
                                     color = if (quickAddMode == GroupQuickAddMode.TASK) Color.White
                                     else NudgyCharcoal
@@ -1286,7 +1272,7 @@ fun GroupsScreen(
                                 Text(
                                     stringResource(R.string.group_add_a_schedule),
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 13.sp, fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     ),
                                     color = if (quickAddMode == GroupQuickAddMode.SCHEDULE) Color.White
                                     else NudgyCharcoal
@@ -1333,7 +1319,7 @@ fun GroupsScreen(
                                 Text(
                                     text = stringResource(R.string.group_quickadd_save),
                                     style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.Medium
                                     ),
                                     color = Color.White
                                 )
@@ -1343,7 +1329,7 @@ fun GroupsScreen(
                         Text(
                             text = quickAddHint
                                 ?: stringResource(R.string.group_task_lands),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted,
                             modifier = Modifier
                                 .padding(start = 2.dp)
@@ -1365,7 +1351,7 @@ fun GroupsScreen(
             if (groupTasks.isEmpty()) {
                 Text(
                     stringResource(R.string.group_no_tasks),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
             } else {
@@ -1403,7 +1389,7 @@ fun GroupsScreen(
                                 Text(
                                     text = task.title,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold, fontSize = 14.sp
+                                        fontSize = 14.5.sp
                                     ),
                                     color = if (task.isCompleted) NudgyMuted else NudgyCharcoal,
                                     textDecoration = if (task.isCompleted) {
@@ -1414,7 +1400,7 @@ fun GroupsScreen(
                                 )
                                 Text(
                                     text = taskDateFormatter.format(task.dueDateEpochMillis),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                     color = NudgyMuted
                                 )
                                 // Sprint 5-5 (feature 36): the
@@ -1428,7 +1414,7 @@ fun GroupsScreen(
                                 if (task.assigneeUid != null) {
                                     Text(
                                         text = stringResource(R.string.group_assigned_to, memberDisplayName(task.assigneeName)),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                         color = NudgyMuted
                                     )
                                 }
@@ -1462,7 +1448,7 @@ fun GroupsScreen(
                                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.Check,
+                                            imageVector = NudgyIcons.Check,
                                             contentDescription = null,
                                             tint = tealDark,
                                             modifier = Modifier.size(14.dp)
@@ -1490,7 +1476,7 @@ fun GroupsScreen(
                                             .testTag("assign_task_open")
                                     ) {
                                         Icon(
-                                            imageVector = Icons.Default.PersonAdd,
+                                            imageVector = NudgyIcons.PersonAdd,
                                             contentDescription = stringResource(R.string.group_assign_task),
                                             tint = NudgyMuted,
                                             modifier = Modifier.size(18.dp)
@@ -1502,7 +1488,7 @@ fun GroupsScreen(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = NudgyIcons.Trash,
                                         contentDescription = stringResource(R.string.group_delete_task_cd),
                                         tint = NudgyMuted,
                                         modifier = Modifier.size(18.dp)
@@ -1537,7 +1523,7 @@ fun GroupsScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                     Text(
                         stringResource(R.string.group_shared_placeholder),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted
                     )
                 }
@@ -1560,7 +1546,7 @@ fun GroupsScreen(
                 )
                 Text(
                     text = stringResource(R.string.group_events_count, groupEvents.size),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
             }
@@ -1568,7 +1554,7 @@ fun GroupsScreen(
             if (groupEvents.isEmpty()) {
                 Text(
                     stringResource(R.string.group_no_schedules),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
             } else {
@@ -1592,14 +1578,14 @@ fun GroupsScreen(
                                 Text(
                                     text = event.title,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold, fontSize = 14.sp
+                                        fontSize = 14.5.sp
                                     ),
                                     color = NudgyCharcoal
                                 )
                                 Text(
                                     text = eventTimeFormatter.format(event.startEpochMillis) +
                                         (event.locationOrLink?.let { " · $it" } ?: ""),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                     color = NudgyMuted
                                 )
                             }
@@ -1609,7 +1595,7 @@ fun GroupsScreen(
                                     modifier = Modifier.size(32.dp)
                                 ) {
                                     Icon(
-                                        imageVector = Icons.Default.DeleteOutline,
+                                        imageVector = NudgyIcons.Trash,
                                         contentDescription = stringResource(R.string.group_delete_schedule_cd),
                                         tint = NudgyMuted,
                                         modifier = Modifier.size(18.dp)
@@ -1648,14 +1634,14 @@ fun GroupsScreen(
                     if (members == null) {
                         Text(
                             stringResource(R.string.group_loading),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 12.dp)
                         )
                     } else if (members!!.isEmpty()) {
                         Text(
                             stringResource(R.string.group_no_members),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 12.dp)
                         )
@@ -1696,14 +1682,14 @@ fun GroupsScreen(
             )
             Text(
                 stringResource(R.string.group_shared_list_intro),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
             )
             if (sharedLists.isEmpty()) {
                 Text(
                     stringResource(R.string.group_no_shared_lists),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
             } else {
@@ -1738,31 +1724,31 @@ fun GroupsScreen(
                                     .background(tealSoft)
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.List,
+                                    imageVector = NudgyIcons.List,
                                     contentDescription = null,
                                     tint = tealDark,
-                                    modifier = Modifier.size(20.dp)
+                                    modifier = Modifier.size(22.dp)
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = sharedList.name,
                                     style = MaterialTheme.typography.titleMedium.copy(
-                                        fontWeight = FontWeight.SemiBold, fontSize = 14.sp
+                                        fontSize = 14.5.sp
                                     ),
                                     color = NudgyCharcoal
                                 )
                                 Text(
                                     text = stringResource(R.string.group_list_meta, counts.first, counts.second),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                     color = NudgyMuted
                                 )
                             }
                             Icon(
-                                imageVector = Icons.Default.KeyboardArrowRight,
+                                imageVector = NudgyIcons.ChevronRight,
                                 contentDescription = null,
                                 tint = NudgyMuted,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
@@ -1781,14 +1767,14 @@ fun GroupsScreen(
                     .testTag("new_shared_list_open")
             ) {
                 Icon(
-                    imageVector = Icons.Default.Add,
+                    imageVector = NudgyIcons.Add,
                     contentDescription = null,
                     modifier = Modifier.size(18.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     stringResource(R.string.group_new_shared_list),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = tealDark
                 )
             }
@@ -1833,14 +1819,14 @@ fun GroupsScreen(
                         ) {
                             Text(
                                 stringResource(R.string.group_create_shared_list),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = Color.White
                             )
                         }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             stringResource(R.string.group_shared_list_note),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted
                         )
                     }
@@ -1872,16 +1858,16 @@ fun GroupsScreen(
                         Text(
                             stringResource(R.string.group_join_code_label),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 12.sp, fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp
+                                fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.65.sp
                             ),
                             color = NudgyMuted
                         )
                         Text(
                             text = group.code,
                             style = MaterialTheme.typography.titleMedium.copy(
-                                fontSize = 20.sp, fontWeight = FontWeight.ExtraBold,
-                                letterSpacing = 1.4.sp
+                                fontSize = 20.sp, fontWeight = FontWeight.Black,
+                                letterSpacing = 2.8.sp
                             ),
                             color = NudgyCharcoal
                         )
@@ -1890,7 +1876,7 @@ fun GroupsScreen(
                         Text(
                             stringResource(R.string.group_copy),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             ),
                             color = teal
                         )
@@ -1921,7 +1907,7 @@ fun GroupsScreen(
                         Text(
                             stringResource(R.string.group_share_code),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             ),
                             color = Color.White
                         )
@@ -1931,7 +1917,7 @@ fun GroupsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 stringResource(R.string.group_code_note),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp)
             )
@@ -1962,7 +1948,7 @@ fun GroupsScreen(
                     if (activity.isEmpty()) {
                         Text(
                             stringResource(R.string.group_no_activity),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 12.dp)
                         )
@@ -1972,14 +1958,14 @@ fun GroupsScreen(
                                 Column(modifier = Modifier.padding(vertical = 12.dp)) {
                                     Text(
                                         text = activityDisplayText(entry),
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                         color = NudgyCharcoal
                                     )
                                     if (entry.createdAtEpochMillis > 0L) {
                                         Spacer(modifier = Modifier.height(4.dp))
                                         Text(
                                             text = taskDateFormatter.format(entry.createdAtEpochMillis),
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                             color = NudgyMuted
                                         )
                                     }
@@ -2007,7 +1993,7 @@ fun GroupsScreen(
                     Text(
                         stringResource(R.string.group_delete_group),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold, fontSize = 14.sp
+                            fontSize = 14.sp
                         ),
                         color = NudgyError
                     )
@@ -2021,7 +2007,7 @@ fun GroupsScreen(
                     Text(
                         stringResource(R.string.group_leave_group),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.Bold, fontSize = 14.sp
+                            fontSize = 14.sp
                         ),
                         color = NudgyError
                     )
@@ -2032,7 +2018,7 @@ fun GroupsScreen(
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 stringResource(R.string.group_delete_leave_note),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                 color = NudgyMuted,
                 modifier = Modifier.padding(start = 2.dp)
             )
@@ -2067,10 +2053,10 @@ fun GroupsScreen(
                         modifier = Modifier.size(32.dp)
                     ) {
                         Icon(
-                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = NudgyIcons.ChevronLeft,
                             contentDescription = stringResource(R.string.group_back_to_group),
                             tint = NudgyCharcoal,
-                            modifier = Modifier.size(20.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Text(
@@ -2095,10 +2081,10 @@ fun GroupsScreen(
                                 .testTag("delete_shared_list_${sharedList.id}")
                         ) {
                             Icon(
-                                imageVector = Icons.Default.DeleteOutline,
+                                imageVector = NudgyIcons.Trash,
                                 contentDescription = stringResource(R.string.group_delete_list_cd),
                                 tint = NudgyMuted,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }
@@ -2115,7 +2101,7 @@ fun GroupsScreen(
                         }
                         append(stringResource(R.string.group_shared_list_intro_end))
                     },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp, bottom = 12.dp)
                 )
@@ -2136,7 +2122,7 @@ fun GroupsScreen(
                         if (sharedListItems.isEmpty()) {
                             Text(
                                 stringResource(R.string.group_no_items),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(top = 12.dp)
                             )
@@ -2163,7 +2149,7 @@ fun GroupsScreen(
                                         Text(
                                             text = item.text,
                                             style = MaterialTheme.typography.titleMedium.copy(
-                                                fontWeight = FontWeight.SemiBold, fontSize = 14.sp
+                                                fontSize = 14.5.sp
                                             ),
                                             color = if (item.done) NudgyMuted else NudgyCharcoal,
                                             textDecoration = if (item.done) {
@@ -2184,7 +2170,7 @@ fun GroupsScreen(
                                                 .testTag("delete_shared_list_item_${item.id}")
                                         ) {
                                             Icon(
-                                                imageVector = Icons.Default.DeleteOutline,
+                                                imageVector = NudgyIcons.Trash,
                                                 contentDescription = stringResource(R.string.group_delete_item_cd),
                                                 tint = NudgyMuted,
                                                 modifier = Modifier.size(18.dp)
@@ -2216,7 +2202,7 @@ fun GroupsScreen(
                         Text(
                             stringResource(R.string.group_add_an_item),
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 13.sp, fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             ),
                             color = NudgyMuted,
                             modifier = Modifier.padding(bottom = 9.dp)
@@ -2254,7 +2240,7 @@ fun GroupsScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.group_add),
-                                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                    style = MaterialTheme.typography.titleMedium,
                                     color = Color.White
                                 )
                             }
@@ -2288,7 +2274,7 @@ fun GroupsScreen(
                         if (listActivity.isEmpty()) {
                             Text(
                                 stringResource(R.string.group_no_activity),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                                style = MaterialTheme.typography.bodyMedium,
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(top = 12.dp)
                             )
@@ -2298,14 +2284,14 @@ fun GroupsScreen(
                                     Column(modifier = Modifier.padding(vertical = 12.dp)) {
                                         Text(
                                             text = activityDisplayText(entry),
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                             color = NudgyCharcoal
                                         )
                                         if (entry.createdAtEpochMillis > 0L) {
                                             Spacer(modifier = Modifier.height(4.dp))
                                             Text(
                                                 text = taskDateFormatter.format(entry.createdAtEpochMillis),
-                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                                 color = NudgyMuted
                                             )
                                         }
@@ -2437,7 +2423,7 @@ fun GroupsScreen(
                     Text(
                         text = task.title,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         ),
                         color = NudgyCharcoal
                     )
@@ -2445,14 +2431,14 @@ fun GroupsScreen(
                     if (names.isEmpty()) {
                         Text(
                             stringResource(R.string.group_no_completed),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted
                         )
                     } else {
                         names.forEach { name ->
                             Text(
                                 text = name,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                 color = NudgyCharcoal,
                                 modifier = Modifier.padding(vertical = 2.dp)
                             )
@@ -2485,7 +2471,7 @@ fun GroupsScreen(
                         Text(
                             text = task.title,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold
+                                fontWeight = FontWeight.Medium
                             ),
                             color = NudgyCharcoal
                         )
@@ -2493,7 +2479,7 @@ fun GroupsScreen(
                         if (task.assigneeUid != null) {
                             Text(
                                 stringResource(R.string.group_nobody),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                 color = NudgyCharcoal,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2512,7 +2498,7 @@ fun GroupsScreen(
                                 } else {
                                     memberDisplayName(member.displayName)
                                 },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                 color = NudgyCharcoal,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -2877,7 +2863,7 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
         Spacer(modifier = Modifier.width(12.dp))
         Text(
             text = memberDisplayName(member.displayName),
-            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
             color = NudgyCharcoal,
             modifier = Modifier.weight(1f)
         )
@@ -2891,7 +2877,7 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
                 Text(
                     stringResource(R.string.group_creator),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold
+                        fontSize = 11.5.sp, fontWeight = FontWeight.Bold
                     ),
                     color = NudgyGreen
                 )
@@ -2906,7 +2892,7 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
                 Text(
                     stringResource(R.string.group_you),
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 10.sp, fontWeight = FontWeight.Bold
+                        fontSize = 11.5.sp, fontWeight = FontWeight.Bold
                     ),
                     color = NudgyMemberPillText
                 )

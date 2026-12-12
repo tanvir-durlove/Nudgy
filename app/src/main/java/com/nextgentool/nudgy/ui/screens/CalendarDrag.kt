@@ -165,7 +165,7 @@ fun CalendarTaskStrip(
         )
         Text(
             text = stringResource(R.string.calendar_drag_hint),
-            style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+            style = MaterialTheme.typography.titleLarge,
             color = NudgyCharcoal
         )
         if (tasks.isEmpty()) {
@@ -234,7 +234,7 @@ private fun StripTaskCard(
         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                style = MaterialTheme.typography.titleMedium,
                 color = NudgyCharcoal,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -338,7 +338,7 @@ fun CalendarHourGrid(
                         Text(
                             text = event.title,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp
                             ),
                             color = NudgyCharcoal,
@@ -374,7 +374,7 @@ fun CalendarHourGrid(
                         Text(
                             text = task.title,
                             style = MaterialTheme.typography.bodyMedium.copy(
-                                fontWeight = FontWeight.SemiBold,
+                                fontWeight = FontWeight.Medium,
                                 fontSize = 12.sp
                             ),
                             color = NudgyCharcoal,

@@ -16,10 +16,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowUpward
-import androidx.compose.material.icons.outlined.Mic
-import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
@@ -134,7 +130,7 @@ fun ChatInputBar(
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = if (isListening) Icons.Outlined.Stop else Icons.Outlined.Mic,
+                imageVector = if (isListening) NudgyIcons.Stop else NudgyIcons.Mic,
                 contentDescription = stringResource(R.string.chat_voice_input_cd),
                 tint = if (isListening) teal else ink,
                 modifier = Modifier.size(22.dp)
@@ -163,7 +159,7 @@ fun ChatInputBar(
                         Text(
                             text = if (isListening) stringResource(R.string.chat_listening_voice) else stringResource(R.string.chat_input_hint),
                             color = muted,
-                            fontSize = 14.sp
+                            fontSize = 14.5.sp
                         )
                     },
                     colors = TextFieldDefaults.colors(
@@ -239,10 +235,10 @@ fun ChatInputBar(
                 )
             } else {
                 Icon(
-                    imageVector = Icons.Default.ArrowUpward,
+                    imageVector = NudgyIcons.ArrowUp,
                     contentDescription = stringResource(R.string.chat_send_cd),
                     tint = Color.White,
-                    modifier = Modifier.size(18.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
         }

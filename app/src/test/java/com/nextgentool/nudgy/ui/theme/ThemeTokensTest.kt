@@ -2,7 +2,9 @@ package com.nextgentool.nudgy.ui.theme
 
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.ui.components.TagColorPalette
 import com.nextgentool.nudgy.ui.components.colorFromHex
@@ -153,5 +155,65 @@ class ThemeTokensTest {
         assertEquals(Color(0xFF0F766E), colorFromHex("#F97360"))
         assertEquals(Color(0xFF0F766E), colorFromHex("#7C3AED"))
         assertEquals(Color(0xFF0F766E), colorFromHex("not-a-colour"))
+    }
+
+    @Test
+    fun `type scale is prototype sizes and weights`() {
+        // Design Batch 2: titles 15.5/14.5 Medium, body 13.5/12.5,
+        // display Black, back-bar ExtraBold, headings Bold.
+        assertEquals(26.sp, Typography.displayLarge.fontSize)
+        assertEquals(FontWeight.Black, Typography.displayLarge.fontWeight)
+        assertEquals(24.sp, Typography.displayMedium.fontSize)
+        assertEquals(FontWeight.Black, Typography.displayMedium.fontWeight)
+        assertEquals(22.sp, Typography.displaySmall.fontSize)
+        assertEquals(FontWeight.Black, Typography.displaySmall.fontWeight)
+        assertEquals(21.sp, Typography.headlineLarge.fontSize)
+        assertEquals(FontWeight.ExtraBold, Typography.headlineLarge.fontWeight)
+        assertEquals(19.sp, Typography.headlineMedium.fontSize)
+        assertEquals(FontWeight.Bold, Typography.headlineMedium.fontWeight)
+        assertEquals(17.sp, Typography.headlineSmall.fontSize)
+        assertEquals(18.sp, Typography.titleLarge.fontSize)
+        assertEquals(FontWeight.Bold, Typography.titleLarge.fontWeight)
+        assertEquals(15.5.sp, Typography.titleMedium.fontSize)
+        assertEquals(FontWeight.Medium, Typography.titleMedium.fontWeight)
+        assertEquals(14.5.sp, Typography.titleSmall.fontSize)
+        assertEquals(FontWeight.Medium, Typography.titleSmall.fontWeight)
+        assertEquals(14.5.sp, Typography.bodyLarge.fontSize)
+        assertEquals(FontWeight.Normal, Typography.bodyLarge.fontWeight)
+        assertEquals(13.5.sp, Typography.bodyMedium.fontSize)
+        assertEquals(12.5.sp, Typography.bodySmall.fontSize)
+        assertEquals(15.sp, Typography.labelLarge.fontSize)
+        assertEquals(FontWeight.Medium, Typography.labelLarge.fontWeight)
+        assertEquals(12.sp, Typography.labelMedium.fontSize)
+        assertEquals(FontWeight.Medium, Typography.labelMedium.fontWeight)
+        assertEquals(12.sp, Typography.labelSmall.fontSize)
+        assertEquals(FontWeight.Bold, Typography.labelSmall.fontWeight)
+    }
+
+    @Test
+    fun `no SemiBold or tracking in type roles`() {
+        val roles = listOf(
+            Typography.displayLarge, Typography.displayMedium,
+            Typography.displaySmall, Typography.headlineLarge,
+            Typography.headlineMedium, Typography.headlineSmall,
+            Typography.titleLarge, Typography.titleMedium,
+            Typography.titleSmall, Typography.bodyLarge,
+            Typography.bodyMedium, Typography.bodySmall,
+            Typography.labelLarge, Typography.labelMedium,
+            Typography.labelSmall
+        )
+        roles.forEach { role ->
+            assertFalse(
+                "SemiBold is not a prototype weight",
+                role.fontWeight == FontWeight.SemiBold
+            )
+        }
+        // Body/label tracking removed (was 0.2/0.3/0.5sp); only display
+        // negative tracking and the overline 0.6sp remain.
+        assertEquals(0.sp, Typography.bodyMedium.letterSpacing)
+        assertEquals(0.sp, Typography.bodySmall.letterSpacing)
+        assertEquals(0.sp, Typography.labelLarge.letterSpacing)
+        assertEquals(0.sp, Typography.labelMedium.letterSpacing)
+        assertEquals(0.6.sp, Typography.labelSmall.letterSpacing)
     }
 }

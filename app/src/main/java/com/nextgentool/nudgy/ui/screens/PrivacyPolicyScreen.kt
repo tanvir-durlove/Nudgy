@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +31,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.components.NudgyIcons
+import androidx.compose.foundation.layout.size
 
 /**
  * Step 5b (polish item 2) — the Privacy Policy as an in-app screen
@@ -102,7 +102,8 @@ fun PrivacyPolicyScreen(
                 modifier = Modifier.testTag("privacy_back_button"),
             ) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal,
                 )

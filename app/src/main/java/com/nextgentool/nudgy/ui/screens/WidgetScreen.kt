@@ -19,8 +19,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -63,6 +61,7 @@ import com.nextgentool.nudgy.widget.widgetAgendaRowLine
 import com.nextgentool.nudgy.widget.widgetHeaderDateLabel
 import com.nextgentool.nudgy.widget.widgetHeaderTitle
 import com.nextgentool.nudgy.widget.widgetPriorityDotColor
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Design fix 7 — Widget in-app screen (prototype scr-widget).
@@ -159,7 +158,8 @@ fun WidgetScreenContent(
         ) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
@@ -197,7 +197,7 @@ fun WidgetScreenContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = headerTitle,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyCharcoal,
                         modifier = Modifier.weight(1f)
@@ -208,7 +208,7 @@ fun WidgetScreenContent(
                             doneCount,
                             totalCount
                         ),
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted
                     )
@@ -243,7 +243,7 @@ fun WidgetScreenContent(
                                 Spacer(modifier = Modifier.width(9.dp))
                                 Text(
                                     text = widgetAgendaRowLine(item),
-                                    fontSize = 14.sp,
+                                    fontSize = 14.5.sp,
                                     color = NudgyCharcoal,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -346,7 +346,7 @@ private fun WidgetSizeRow(label: String, value: String, testTag: String) {
         Text(
             text = value,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = NudgyCharcoal
         )
     }

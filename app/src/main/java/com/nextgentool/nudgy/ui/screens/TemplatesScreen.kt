@@ -20,12 +20,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -83,6 +77,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyInk
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -173,7 +168,8 @@ fun TemplatesScreen(
             ) {
                 IconButton(onClick = onBack) {
                     Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.common_back),
                         tint = NudgyCharcoal
                     )
@@ -233,7 +229,8 @@ fun TemplatesScreen(
                             .testTag("new_template_button")
                     ) {
                         Icon(
-                            imageVector = Icons.Filled.Add,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Add,
                             contentDescription = null
                         )
                         Spacer(modifier = Modifier.width(8.dp))
@@ -406,7 +403,8 @@ private fun TemplateUseSheet(
                 )
                 IconButton(onClick = onDismiss) {
                     Icon(
-                        imageVector = Icons.Filled.Close,
+                        modifier = Modifier.size(22.dp),
+                        imageVector = NudgyIcons.Close,
                         contentDescription = stringResource(R.string.common_close),
                         tint = NudgyCharcoal
                     )
@@ -619,10 +617,10 @@ private fun TemplateCard(
                     )
                 } else {
                     IconButton(onClick = onEdit) {
-                        Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.templates_edit))
+                        Icon(NudgyIcons.Pencil, contentDescription = stringResource(R.string.templates_edit), modifier = Modifier.size(22.dp))
                     }
                     IconButton(onClick = onDelete) {
-                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.templates_delete))
+                        Icon(NudgyIcons.Trash, contentDescription = stringResource(R.string.templates_delete), modifier = Modifier.size(22.dp))
                     }
                 }
             }
@@ -675,7 +673,7 @@ private fun TemplateCard(
                         text = draft.estimatedMinutes?.let { formatMinutesCompactLocalized(it) }
                             ?: stringResource(R.string.templates_no_estimate),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         ),
                         color = NudgyMuted
                     )

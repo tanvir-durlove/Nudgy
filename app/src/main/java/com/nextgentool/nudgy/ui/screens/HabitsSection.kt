@@ -18,10 +18,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -61,6 +57,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.HabitUiState
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 4-2 — the Habits section inside Today (spec §5, Q10=(a)).
@@ -214,7 +211,8 @@ fun HabitsSectionContent(
                     .testTag("habit_add")
             ) {
                 Icon(
-                    imageVector = Icons.Filled.Add,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.Add,
                     contentDescription = null
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -363,7 +361,7 @@ private fun HabitRow(
                         Text(
                             text = streakChipLabel(habit),
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = NudgyCharcoal
                         )
                     }
@@ -387,7 +385,8 @@ private fun HabitRow(
                         modifier = Modifier.testTag("habit_rename_$id")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Edit,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Pencil,
                             contentDescription = stringResource(R.string.habit_rename),
                             tint = NudgyMuted
                         )
@@ -397,7 +396,8 @@ private fun HabitRow(
                         modifier = Modifier.testTag("habit_delete_$id")
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Delete,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Trash,
                             contentDescription = stringResource(R.string.habit_delete),
                             tint = NudgyMuted
                         )
@@ -531,7 +531,7 @@ private fun HabitWeekRow(
     ) {
         Text(
             text = habit.habit.title,
-            fontSize = 14.sp,
+            fontSize = 14.5.sp,
             color = NudgyMuted,
             modifier = Modifier
                 .weight(1f)

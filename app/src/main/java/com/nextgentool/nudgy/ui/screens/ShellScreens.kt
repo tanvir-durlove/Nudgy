@@ -21,13 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BarChart
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Help
-import androidx.compose.material.icons.filled.MenuBook
-import androidx.compose.material.icons.filled.Shield
-import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -62,6 +55,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
  * Sprint 0 — shell screens for the scratch rebuild (v2).
@@ -214,7 +208,7 @@ private fun SettingsSectionHeader(title: String, slug: String) {
         text = title.uppercase(),
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp,
+        letterSpacing = 0.65.sp,
         color = NudgyMuted,
         modifier = Modifier
             .fillMaxWidth()
@@ -404,7 +398,7 @@ fun SettingsShell(
                     slug = "statistics",
                     title = stringResource(R.string.settings_section_statistics),
                     subtitle = stringResource(R.string.settings_section_statistics_sub),
-                    icon = Icons.Filled.BarChart,
+                    icon = NudgyIcons.BarChart,
                     onClick = onStatisticsClick
                 )
                 // Design fix 7 — Widget preview (new section): opens
@@ -414,7 +408,7 @@ fun SettingsShell(
                     slug = "widget",
                     title = stringResource(R.string.settings_section_widget),
                     subtitle = stringResource(R.string.settings_section_widget_sub),
-                    icon = Icons.Filled.Widgets,
+                    icon = NudgyIcons.Widget,
                     onClick = onWidgetClick
                 )
                 "notifications" -> SettingsNotificationsRow(
@@ -462,21 +456,21 @@ fun SettingsShell(
                     slug = "privacy",
                     title = stringResource(R.string.settings_section_privacy),
                     subtitle = stringResource(R.string.settings_section_privacy_sub),
-                    icon = Icons.Filled.Shield,
+                    icon = NudgyIcons.ShieldCheck,
                     onClick = onPrivacyClick
                 )
                 "help_feedback" -> SettingsActionRow(
                     slug = "help_feedback",
                     title = stringResource(R.string.settings_section_help_feedback),
                     subtitle = stringResource(R.string.settings_section_help_feedback_sub),
-                    icon = Icons.Filled.Help,
+                    icon = NudgyIcons.Help,
                     onClick = onHelpFeedbackClick
                 )
                 "onboarding" -> SettingsActionRow(
                     slug = "onboarding",
                     title = stringResource(R.string.settings_section_onboarding),
                     subtitle = stringResource(R.string.settings_section_onboarding_sub),
-                    icon = Icons.Filled.MenuBook,
+                    icon = NudgyIcons.Book,
                     onClick = onShowOnboardingClick
                 )
                 "memories" -> SettingsActionRow(
@@ -484,7 +478,7 @@ fun SettingsShell(
                     title = stringResource(R.string.settings_section_memories),
                     subtitle = if (memories.isEmpty()) stringResource(R.string.settings_memories_empty)
                     else stringResource(R.string.settings_memories_facts, memories.size),
-                    icon = Icons.Filled.Favorite,
+                    icon = NudgyIcons.Heart,
                     onClick = { showMemoriesDialog = true }
                 )
                 "delete_account" -> SettingsActionRow(
@@ -564,7 +558,7 @@ fun SettingsShell(
         // closed test, so that phrase would be a lie).
         Text(
             text = stringResource(R.string.settings_footer),
-            fontSize = 12.sp,
+            fontSize = 12.5.sp,
             color = NudgyMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier

@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -152,7 +149,8 @@ fun QuickAddTask(
                     {
                         IconButton(onClick = { submit() }, enabled = canCreate) {
                             Icon(
-                                imageVector = Icons.Filled.Add,
+                                modifier = Modifier.size(22.dp),
+                                imageVector = NudgyIcons.Add,
                                 contentDescription = stringResource(R.string.quick_add_title),
                                 tint = if (canCreate) {
                                     colorResource(R.color.nudgy_teal)
@@ -220,7 +218,7 @@ fun QuickAddTask(
                             modifier = Modifier.size(28.dp)
                         ) {
                             Icon(
-                                imageVector = Icons.Filled.Close,
+                                imageVector = NudgyIcons.Close,
                                 contentDescription = stringResource(R.string.focus_dismiss),
                                 tint = colorResource(R.color.nudgy_muted),
                                 modifier = Modifier.size(18.dp)

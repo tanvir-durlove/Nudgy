@@ -30,14 +30,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ChevronLeft
-import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -123,6 +115,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyErrorContainer
 import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgySlotBackground
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -703,7 +696,7 @@ fun CalendarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Add,
+                        imageVector = NudgyIcons.Add,
                         contentDescription = stringResource(R.string.calendar_add_event),
                         tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(22.dp)
@@ -760,7 +753,7 @@ fun CalendarScreen(
                             R.string.calendar_sync_not_connected
                         }
                     ),
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = NudgyMuted
                 )
@@ -804,7 +797,7 @@ fun CalendarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ChevronLeft,
+                        imageVector = NudgyIcons.ChevronLeft,
                         contentDescription = stringResource(R.string.calendar_prev_week),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(22.dp)
@@ -839,7 +832,7 @@ fun CalendarScreen(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyMuted
                                 )
                             )
@@ -849,7 +842,6 @@ fun CalendarScreen(
                                 maxLines = 1,
                                 softWrap = false,
                                 style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal
                                 )
                             )
@@ -864,7 +856,7 @@ fun CalendarScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
-                        imageVector = Icons.Default.ChevronRight,
+                        imageVector = NudgyIcons.ChevronRight,
                         contentDescription = stringResource(R.string.calendar_next_week),
                         tint = NudgyCharcoal,
                         modifier = Modifier.size(22.dp)
@@ -925,7 +917,7 @@ fun CalendarScreen(
                                         // suffix is a format key, never a
                                         // quoted leading-space string.
                                         text = if (item.isEvent) stringResource(R.string.calendar_event_suffix, item.title) else item.title,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         color = NudgyCharcoal,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -971,7 +963,7 @@ fun CalendarScreen(
                             )
                             Text(
                                 text = event.title,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = NudgyCharcoal
                             )
                         }
@@ -1060,7 +1052,7 @@ fun CalendarScreen(
                 // tap a slot — or drag the chip into the grid below.
                 Text(
                     text = stringResource(R.string.calendar_schedule_hint),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
                 // The dragchips: the S2-2 strip's tasks (due today
@@ -1158,7 +1150,7 @@ fun CalendarScreen(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_focus_added) else pluralStringResource(R.plurals.calendar_minutes_free, suggestedDuration, suggestedDuration),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                         color = NudgyMuted
                     )
                 }
@@ -1445,15 +1437,15 @@ fun CalendarScreen(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             Icon(
-                                imageVector = Icons.Default.Schedule,
+                                imageVector = NudgyIcons.Clock,
                                 contentDescription = stringResource(R.string.calendar_pick_time_cd),
                                 tint = NudgyPrimary,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(22.dp)
                             )
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = formatTimeStr(selectedHour, selectedMinute),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = NudgyCharcoal
                             )
                         }
@@ -1488,7 +1480,7 @@ fun CalendarScreen(
                             ) {
                                 Text(
                                     text = label,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     color = if (isSelected) Color.White else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
@@ -1517,7 +1509,7 @@ fun CalendarScreen(
                                     text = pluralStringResource(R.plurals.duration_minutes, mins, mins),
                                     color = if (isSelected) Color.White else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 12.sp
+                                    fontSize = 12.5.sp
                                 )
                             }
                         }
@@ -1535,7 +1527,7 @@ fun CalendarScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.calendar_slot_summary, scheduleSummary),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = NudgyCharcoal
                             )
                         }
@@ -1565,7 +1557,7 @@ fun CalendarScreen(
                                     text = typeLabel,
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 12.sp
+                                    fontSize = 12.5.sp
                                 )
                             }
                         }
@@ -1765,7 +1757,7 @@ private fun MonthGridCard(
                 weekdayLabels.forEach { label ->
                     Text(
                         text = label,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted,
                         textAlign = TextAlign.Center,
@@ -2199,7 +2191,7 @@ private fun CalendarDayEventRow(
                     modifier = Modifier.size(32.dp)
                 ) {
                     Icon(
-                        imageVector = Icons.Default.DeleteOutline,
+                        imageVector = NudgyIcons.Trash,
                         contentDescription = stringResource(R.string.calendar_delete_event_cd),
                         tint = NudgyMuted,
                         modifier = Modifier.size(18.dp)

@@ -18,13 +18,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Schedule
-import androidx.compose.material.icons.outlined.CheckCircle
-import androidx.compose.material.icons.outlined.Notifications
-import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -82,6 +75,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.theme.NudgyError
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.TimeZone
@@ -140,7 +134,7 @@ fun EditTaskSheet(
                     }
                 ) {
                     Icon(
-                        imageVector = if (task.isCompleted) Icons.Outlined.CheckCircle else Icons.Outlined.RadioButtonUnchecked,
+                        imageVector = if (task.isCompleted) NudgyIcons.CheckCircle else NudgyIcons.Circle,
                         contentDescription = stringResource(R.string.edit_task_toggle_status_cd),
                         tint = if (task.isCompleted) NudgyPrimary else NudgyMuted,
                         modifier = Modifier.size(22.dp)
@@ -149,7 +143,6 @@ fun EditTaskSheet(
                         text = if (task.isCompleted) stringResource(R.string.edit_task_completed)
                         else stringResource(R.string.task_detail_status_in_progress),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
                             color = if (task.isCompleted) NudgyPrimary else NudgyCharcoal
                         )
                     )
@@ -158,14 +151,16 @@ fun EditTaskSheet(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     IconButton(onClick = { showDeleteConfirmDialog = true }) {
                         Icon(
-                            imageVector = Icons.Default.Delete,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Trash,
                             contentDescription = stringResource(R.string.common_delete_task),
                             tint = NudgyError
                         )
                     }
                     IconButton(onClick = onDismiss) {
                         Icon(
-                            imageVector = Icons.Default.Close,
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Close,
                             contentDescription = stringResource(R.string.common_close),
                             tint = NudgyCharcoal
                         )
@@ -221,10 +216,10 @@ fun EditTaskSheet(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        imageVector = Icons.Default.Schedule,
+                        imageVector = NudgyIcons.Clock,
                         contentDescription = stringResource(R.string.edit_task_edit_due_cd),
                         tint = NudgyPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -235,14 +230,14 @@ fun EditTaskSheet(
                         )
                         Text(
                             text = dateFormatter.format(currentDueDateMillis),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                             color = NudgyCharcoal
                         )
                     }
                 }
                 Text(
                     text = stringResource(R.string.common_change),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = NudgyAccent
                 )
             }
@@ -329,7 +324,7 @@ fun EditTaskSheet(
                     } else {
                         stringResource(R.string.edit_task_past_date)
                     },
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = NudgyPrimaryDark
                 )
             }
@@ -374,7 +369,7 @@ fun EditTaskSheet(
                             text = categoryLabel(c),
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp
+                            fontSize = 13.5.sp
                         )
                     }
                 }
@@ -405,7 +400,7 @@ fun EditTaskSheet(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Outlined.Notifications,
+                            imageVector = NudgyIcons.Bell,
                             contentDescription = null,
                             tint = if (reminderSet) NudgyPrimary else NudgyMuted,
                             modifier = Modifier.size(18.dp)
@@ -414,12 +409,12 @@ fun EditTaskSheet(
                     Column {
                         Text(
                             text = stringResource(R.string.edit_task_notification_reminder),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
                             color = NudgyCharcoal
                         )
                         Text(
                             text = if (reminderSet) stringResource(R.string.edit_task_alarm_scheduled) else stringResource(R.string.edit_task_no_reminder),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted
                         )
                     }
@@ -498,7 +493,7 @@ fun EditTaskSheet(
             ) {
                 Text(
                     text = stringResource(R.string.edit_task_save_changes),
-                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White)
                 )
             }
 

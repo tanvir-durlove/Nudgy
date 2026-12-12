@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +44,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
+import androidx.compose.foundation.layout.size
 
 /**
  * Sprint 7 — Statistics screen (spec §4, prototype scr-stats).
@@ -132,7 +132,8 @@ fun StatsScreenContent(
         ) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
@@ -298,7 +299,7 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                 )
                 Text(
                     text = review.weekLabel,
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = NudgyMuted
                 )
             }
@@ -347,7 +348,7 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                             } else {
                                 "${dayLabels[index]} · $count"
                             },
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             color = NudgyMuted
                         )
                     }

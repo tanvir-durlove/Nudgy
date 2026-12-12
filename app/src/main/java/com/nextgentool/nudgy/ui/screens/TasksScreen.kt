@@ -23,9 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -90,6 +87,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -184,7 +182,8 @@ fun TasksScreen(
         ) {
             IconButton(onClick = onBackClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                    modifier = Modifier.size(22.dp),
+                    imageVector = NudgyIcons.ChevronLeft,
                     contentDescription = stringResource(R.string.common_back),
                     tint = NudgyCharcoal
                 )
@@ -250,7 +249,8 @@ fun TasksScreen(
                     placeholder = { Text(stringResource(R.string.tasks_search_hint), color = NudgyMuted) },
                     leadingIcon = {
                         Icon(
-                            imageVector = Icons.Filled.Search,
+                            modifier = Modifier.size(18.dp),
+                            imageVector = NudgyIcons.Search,
                             contentDescription = null,
                             tint = NudgyMuted
                         )
@@ -271,7 +271,7 @@ fun TasksScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.tasks_my_filters_label),
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted,
                         modifier = Modifier.padding(end = 8.dp)
@@ -476,7 +476,7 @@ fun TasksScreen(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = stringResource(R.string.tasks_new_task_label),
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = NudgyMuted
                         )

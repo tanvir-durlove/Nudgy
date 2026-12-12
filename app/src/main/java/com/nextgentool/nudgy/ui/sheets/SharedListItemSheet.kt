@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -53,6 +50,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -124,16 +122,14 @@ fun SharedListItemSheet(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.text,
-                        style = MaterialTheme.typography.titleLarge.copy(
-                            fontWeight = FontWeight.Bold
-                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = NudgyCharcoal,
                         modifier = Modifier.testTag("shared_list_item_sheet_title")
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.shared_list_meta_format, listName, groupName),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                        style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted
                     )
                 }
@@ -144,10 +140,10 @@ fun SharedListItemSheet(
                         .testTag("shared_list_item_sheet_close")
                 ) {
                     Icon(
-                        imageVector = Icons.Default.Close,
+                        imageVector = NudgyIcons.Close,
                         contentDescription = stringResource(R.string.shared_list_close_item_cd),
                         tint = NudgyCharcoal,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }
@@ -161,7 +157,7 @@ fun SharedListItemSheet(
             ) {
                 Text(
                     text = if (item.done) stringResource(R.string.common_mark_not_done) else stringResource(R.string.task_detail_mark_done),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = Color.White
                 )
             }
@@ -188,7 +184,7 @@ fun SharedListItemSheet(
                     } else {
                         stringResource(R.string.shared_list_not_assigned)
                     },
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted,
                     modifier = Modifier.weight(1f)
                 )
@@ -216,7 +212,7 @@ fun SharedListItemSheet(
             if (comments.isEmpty()) {
                 Text(
                     text = stringResource(R.string.shared_list_no_comments),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
                 )
@@ -232,19 +228,19 @@ fun SharedListItemSheet(
                             Text(
                                 text = comment.authorName.ifBlank { stringResource(R.string.group_member_fallback) },
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                                    fontSize = 14.5.sp, fontWeight = FontWeight.Bold
                                 ),
                                 color = NudgyCharcoal
                             )
                             Text(
                                 text = comment.text,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                 color = NudgyCharcoal
                             )
                             if (comment.createdAtEpochMillis > 0L) {
                                 Text(
                                     text = dateFormatter.format(comment.createdAtEpochMillis),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                     color = NudgyMuted
                                 )
                             }
@@ -261,7 +257,7 @@ fun SharedListItemSheet(
                                     .testTag("delete_shared_list_comment_${comment.id}")
                             ) {
                                 Icon(
-                                    imageVector = Icons.Default.DeleteOutline,
+                                    imageVector = NudgyIcons.Trash,
                                     contentDescription = stringResource(R.string.shared_list_delete_comment_cd),
                                     tint = NudgyMuted,
                                     modifier = Modifier.size(18.dp)
@@ -305,7 +301,7 @@ fun SharedListItemSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.shared_list_post),
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                        style = MaterialTheme.typography.titleMedium,
                         color = Color.White
                     )
                 }
@@ -325,7 +321,7 @@ fun SharedListItemSheet(
             if (itemActivity.isEmpty()) {
                 Text(
                     text = stringResource(R.string.group_no_activity),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp)
                 )
@@ -334,14 +330,14 @@ fun SharedListItemSheet(
                     Column(modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)) {
                         Text(
                             text = activityDisplayText(entry),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                             color = NudgyCharcoal
                         )
                         if (entry.createdAtEpochMillis > 0L) {
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = dateFormatter.format(entry.createdAtEpochMillis),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                                 color = NudgyMuted
                             )
                         }
@@ -369,7 +365,7 @@ fun SharedListItemSheet(
                     Text(
                         text = item.text,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         ),
                         color = NudgyCharcoal
                     )
@@ -377,14 +373,14 @@ fun SharedListItemSheet(
                     if (members == null) {
                         Text(
                             text = stringResource(R.string.shared_list_members_loading),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                            style = MaterialTheme.typography.bodyMedium,
                             color = NudgyMuted
                         )
                     } else {
                         if (item.assigneeUid != null) {
                             Text(
                                 text = stringResource(R.string.group_nobody),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                 color = NudgyCharcoal,
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -403,7 +399,7 @@ fun SharedListItemSheet(
                                 } else {
                                     member.displayName
                                 },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
                                 color = NudgyCharcoal,
                                 modifier = Modifier
                                     .fillMaxWidth()

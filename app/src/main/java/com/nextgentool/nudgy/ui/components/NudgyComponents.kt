@@ -21,10 +21,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -194,7 +190,7 @@ fun NudgyTopBar(
         Text(
             text = "Nudgy",
             fontSize = 21.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Black,
             letterSpacing = (-0.01).em,
             color = NudgyCharcoal
         )
@@ -232,7 +228,7 @@ fun NudgyTopBar(
                         R.string.topbar_offline
                     }
                 ),
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = NudgyMuted
             )
@@ -244,7 +240,8 @@ fun NudgyTopBar(
                 .testTag("search_button")
         ) {
             Icon(
-                imageVector = Icons.Filled.Search,
+                modifier = Modifier.size(22.dp),
+                imageVector = NudgyIcons.Search,
                 contentDescription = stringResource(R.string.search_title),
                 tint = NudgyCharcoal
             )
@@ -287,10 +284,10 @@ fun NudgyCheckbox(
     ) {
         if (checked) {
             Icon(
-                imageVector = Icons.Default.Check,
+                imageVector = NudgyIcons.Check,
                 contentDescription = stringResource(R.string.nudgy_checked_cd),
                 tint = Color.White,
-                modifier = Modifier.size(17.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
     }
@@ -342,14 +339,14 @@ fun NudgyProgressRing(
             Text(
                 text = "${(animatedProgress * 100).toInt()}%",
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black
                 ),
                 color = NudgyCharcoal
             )
             Text(
                 text = stringResource(R.string.nudgy_progress_complete),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
                 color = NudgyMuted
             )
         }
@@ -435,7 +432,7 @@ fun NudgyPillTabs(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                             color = textColor
                         ),
                         textAlign = TextAlign.Center
@@ -479,10 +476,10 @@ fun NudgyInsightCard(
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
-                    imageVector = Icons.Default.AutoAwesome,
+                    imageVector = NudgyIcons.Sparkle,
                     contentDescription = null,
                     tint = NudgyButterText,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(22.dp)
                 )
             }
             Spacer(modifier = Modifier.width(14.dp))
@@ -495,7 +492,7 @@ fun NudgyInsightCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     color = NudgyCharcoal.copy(alpha = 0.75f)
                 )
             }
@@ -582,8 +579,8 @@ fun PrioritySelector(
                     Text(
                         text = priorityLabel(p),
                         color = if (isSelected) Color.White else NudgyCharcoal,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 13.sp
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        fontSize = 13.5.sp
                     )
                 }
             }
