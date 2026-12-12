@@ -178,6 +178,10 @@ class TodayScreenS7Test {
         return cal.timeInMillis
     }
 
+    // Taller viewport: Batch 2 type scale (+0.5sp lines) pushed the
+    // plan-nudge card out of the LazyColumn composition window on the
+    // default short Robolectric viewport.
+    @Config(qualifiers = "w412dp-h1600dp")
     @Test
     fun `hero matches the prototype — title, date, donut, Plan my day, quick-add card, ghost buttons`() {
         setTodayContent()
