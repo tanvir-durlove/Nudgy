@@ -1,12 +1,12 @@
 package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,7 +48,7 @@ import androidx.compose.foundation.layout.size
  * prototype-verbatim intro + the existing component full-width.
  * Design fix 8 changed the quad headers (prototype labels, no
  * caption or count) and the quadrant enum's labels — design-only;
- * the drag/move/toggle behaviour and the ViewModel are untouched.
+ * the drag/move behaviour and the ViewModel are untouched.
  *
  * Item scope — ALL tasks (TasksViewModel.uiState.items, default empty
  * filter), NOT My Day only. The My Day scope was an artifact of the
@@ -56,8 +56,10 @@ import androidx.compose.foundation.layout.size
  * the prototype's "the same tasks" is the user's task list, and the
  * Eisenhower triage — including the NEITHER quad's drop-or-delegate
  * purpose — only works over the full list. One ViewModel hosts it
- * all: items + moveTaskToQuadrant + toggleTask + selectTask (the
- * detail sheet lives on the Tasks screen, see below).
+ * all: items + moveTaskToQuadrant + selectTask (the detail sheet
+ * lives on the Tasks screen, see below). Design Batch 5b removed the
+ * card checkbox (D3), so toggleTask is no longer wired here — the
+ * ViewModel toggle stays for the other surfaces.
  *
  * Tap-to-open — the NavHost wires onTaskClick to the established
  * task deep-link (the same searchOpenTaskId pattern Search 2e and
@@ -67,10 +69,11 @@ import androidx.compose.foundation.layout.size
  * still holds, so the sheet is NOT duplicated here.
  *
  * Disclosed deviations from the prototype:
- * - The screen scrolls (Focus pattern): backbar + intro + the 560dp
- *   matrix exceed short viewports. The matrix drag is long-press
- *   based and resolves targets from localToRoot / boundsInRoot, which
- *   already carry scroll offsets — the drag math is scroll-aware.
+ * - The screen scrolls (Focus pattern): backbar + intro + the
+ *   content-height matrix can exceed short viewports when a quad is
+ *   long. The matrix drag is long-press based and resolves targets
+ *   from localToRoot / boundsInRoot, which already carry scroll
+ *   offsets — the drag math is scroll-aware.
  *
  * The wrapper owns the ViewModel; [MatrixScreenContent] is pure
  * state + callbacks so the screen test renders it without Hilt or
@@ -87,7 +90,6 @@ fun MatrixScreen(
         items = uiState.items,
         onBackClick = onBackClick,
         onMoveTask = { task, quadrant -> viewModel.moveTaskToQuadrant(task, quadrant) },
-        onToggle = { viewModel.toggleTask(it) },
         onTaskClick = onTaskClick
     )
 }
@@ -97,7 +99,6 @@ fun MatrixScreenContent(
     items: List<TaskListItem>,
     onBackClick: () -> Unit,
     onMoveTask: (TaskEntity, EisenhowerQuadrant) -> Unit,
-    onToggle: (TaskEntity) -> Unit,
     onTaskClick: (TaskEntity) -> Unit
 ) {
     val scrollState = rememberScrollState()
@@ -108,16 +109,23 @@ fun MatrixScreenContent(
             .verticalScroll(scrollState)
             .padding(NudgyTokens.screenPadding)
     ) {
-        // Backbar (prototype): the same back Row TasksScreen uses
-        // (back + titleLarge, no TopAppBar).
+        // Backbar (prototype .backbar, margin 2/0/12/-8): the -8
+        // offset puts the 40dp back button at x=10 against the 18dp
+        // screen padding — the Groups/Privacy pattern, applied
+        // locally (the shared back-bar component is Batch 8).
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
+                .offset(x = (-8).dp)
+                .padding(top = 2.dp, bottom = 12.dp)
                 .testTag("matrix_backbar")
         ) {
-            IconButton(onClick = onBackClick) {
+            IconButton(
+                onClick = onBackClick,
+                modifier = Modifier.size(40.dp)
+            ) {
                 Icon(
                     modifier = Modifier.size(22.dp),
                     imageVector = NudgyIcons.ChevronLeft,
@@ -133,17 +141,19 @@ fun MatrixScreenContent(
                 color = NudgyCharcoal
             )
         }
+        // Prototype intro (.small, margin 0/2/14): 13/19.5 sub.
         Text(
             text = stringResource(R.string.matrix_intro),
-            style = MaterialTheme.typography.bodyMedium,
+            fontSize = 13.sp,
+            lineHeight = 19.5.sp,
             color = NudgyMuted,
-            modifier = Modifier.padding(horizontal = 8.dp)
+            modifier = Modifier
+                .padding(horizontal = 2.dp)
+                .padding(bottom = 14.dp)
         )
-        Spacer(modifier = Modifier.height(16.dp))
         EisenhowerMatrix(
             items = items,
             onMoveTask = onMoveTask,
-            onToggle = onToggle,
             onTaskClick = onTaskClick,
             modifier = Modifier.fillMaxWidth()
         )

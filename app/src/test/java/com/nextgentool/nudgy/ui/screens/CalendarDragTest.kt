@@ -47,20 +47,27 @@ import java.util.Calendar
  * view: with the old 1000 dp viewport the grid top (~1050 dp after
  * fix 5) fell below the fold and boundsInRoot read zero (top 0,
  * height 0 — runs 1142–1144), which aimed the pointer above the grid
- * and nulled the slot. The 1600 dp viewport keeps the grid in view,
- * so the measurement reads true again. A live-slot loop was tried
+ * and nulled the slot. The 1600 dp viewport kept the grid in view,
+ * so the measurement read true again. A live-slot loop was tried
  * (run 1145) and cannot work here: the drag callbacks are delivered
  * only when the rule idles, so a mid-gesture read of the live slot
  * never sees the wanted value.
+ *
+ * Design Batch 5 (D4a + D5): Week mode now also renders the month
+ * grid (~350 dp) and the Schedule card always renders (~200 dp with
+ * no slot), pushing the grid top well past the old 1600 dp
+ * viewport — raised to 2400 dp (the chip-drag test's viewport).
  */
 @RunWith(RobolectricTestRunner::class)
-// The viewport is 1600 dp tall (w360dp-h1600dp) for two reasons:
-// the grid top (~1050 dp since fix 5) must be IN VIEW for boundsInRoot
-// to read true in Robolectric (below the fold it reads zero — runs
-// 1142–1144), and the 05:30 drag target must clear the auto-scroll
-// edge zone (viewport − 56 dp) so no move-scroll shifts the drop slot.
-// No scrolling happens during these drags now.
-@Config(sdk = [36], qualifiers = "w360dp-h1600dp")
+// The viewport is 2400 dp tall (w360dp-h2400dp) for two reasons:
+// the grid top must be IN VIEW for boundsInRoot to read true in
+// Robolectric (below the fold it reads zero — runs 1142–1144), and
+// the 05:30 drag target must clear the auto-scroll edge zone
+// (viewport − 56 dp) so no move-scroll shifts the drop slot.
+// Batch 5 (D4a grid-in-Week + D5 always schedule card) pushed the
+// grid top past the old 1600 dp viewport. No scrolling happens
+// during these drags now.
+@Config(sdk = [36], qualifiers = "w360dp-h2400dp")
 class CalendarDragTest {
 
     @get:Rule
@@ -136,15 +143,15 @@ class CalendarDragTest {
      * press position (the card's centre, viewport px) and the grid's
      * top (viewport px).
      *
-     * Sprint 7 — the screen defaults to Month mode, whose grid card
-     * pushes the strip and the grid ~350 dp down (the 01:30/05:30
-     * drag targets would fall past the 1000 dp viewport). The drag
-     * wiring is mode-independent (the strip + grid are the same
-     * composables in both modes), so this switches the seg to Week
-     * first, where the strip/grid sit at their proven positions.
+     * Sprint 7 — the screen defaults to Month mode; the drag wiring
+     * is mode-independent (the strip + grid are the same composables
+     * in both modes), so this switches the seg to Week first.
+     * Design Batch 5 (D4a): the month grid now renders in Week mode
+     * too, so the switch no longer buys height — the 2400 dp
+     * viewport does.
      *
      * Design fix 5 — the grid top is measured here again (single fetch,
-     * as before): with the 1600 dp viewport the grid is in view, so
+     * as before): with the tall viewport the grid is in view, so
      * boundsInRoot reads true. With the old 1000 dp viewport the grid
      * top (~1050 dp) fell below the fold and the fetch read zero (runs
      * 1142–1144) — that, not the product, broke the drops. Both the
@@ -160,7 +167,7 @@ class CalendarDragTest {
         val viewportHeight = composeRule.onRoot()
             .fetchSemanticsNode().boundsInRoot.height
         // Directional checks: the card and the grid top must be in
-        // view (the viewport is 1600 dp tall, so they should be).
+        // view (the viewport is 2400 dp tall, so they should be).
         assertTrue(
             "card centre y=${cardCenter.y} should be below the top edge",
             cardCenter.y > 0f,

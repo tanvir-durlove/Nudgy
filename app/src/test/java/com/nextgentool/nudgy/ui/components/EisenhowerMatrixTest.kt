@@ -35,9 +35,10 @@ import org.robolectric.annotation.Config
  * decision is pinned pure in EisenhowerMatrixTest (quadrantOf /
  * moveTargetFor); the ViewModel write is pinned in
  * EisenhowerMatrixViewModelTest. The drag delta is computed from the
- * measured bounds of the card and the target quadrant (the quadrants
- * are half the screen width, so there is no fixed pitch to compute
- * from — unlike the Board's 272dp columns).
+ * measured bounds of the row and the target quadrant (the quadrants
+ * are half the screen width and content-height, so there is no fixed
+ * pitch to compute from). Design Batch 5b: divider qitem rows, no
+ * checkbox — the tags and drag wiring pinned here are unchanged.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -77,7 +78,6 @@ class EisenhowerMatrixTest {
                 EisenhowerMatrix(
                     items = items,
                     onMoveTask = { task, quadrant -> moved.add(task to quadrant) },
-                    onToggle = {},
                     onTaskClick = {}
                 )
             }
@@ -134,7 +134,6 @@ class EisenhowerMatrixTest {
                 EisenhowerMatrix(
                     items = emptyList(),
                     onMoveTask = { _, _ -> },
-                    onToggle = {},
                     onTaskClick = {}
                 )
             }

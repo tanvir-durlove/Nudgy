@@ -267,6 +267,10 @@ class TasksScreenSmokeTest {
 
     @Test
     fun `List Board seg has two pills and a mode hint`() {
+        // Seeded so Board mode renders the board (with no tasks the
+        // empty state replaces it and the in-board intro never
+        // composes — Design Batch 5b pins the intro below).
+        seedTask("Board task one")
         renderTasks()
         composeRule.onNodeWithTag("view_mode_list").assertExists()
         composeRule.onNodeWithTag("view_mode_board").assertExists()
@@ -274,17 +278,27 @@ class TasksScreenSmokeTest {
             "List view — every matching task in one list."
         ).assertExists()
         // Switch to Board (the S14-proven performClick on the pill):
-        // the hint follows the mode.
+        // the hint follows the mode. Design Batch 5b (D11) exact
+        // placement: the seg hint is the short Board-view line, and
+        // the long intro sits inside the board itself.
         composeRule.onNodeWithTag("view_mode_board").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithText(
+            "Board view — the same tasks grouped by status, so you " +
+                "can see what is waiting, moving or done."
+        ).assertExists()
+        composeRule.onNodeWithText(
+            "List view — every matching task in one list."
+        ).assertDoesNotExist()
+        // The in-board intro is in the board item below the fold —
+        // scroll it into composition (index 4: search, saved views,
+        // filters, seg, board) and pin it there.
+        composeRule.onNodeWithTag("tasks_list").performScrollToIndex(4)
         composeRule.onNodeWithText(
             "The Board shows the same tasks grouped by status — To do, " +
                 "In progress, Done — so you can see at a glance what is " +
                 "waiting and what is stuck."
         ).assertExists()
-        composeRule.onNodeWithText(
-            "List view — every matching task in one list."
-        ).assertDoesNotExist()
     }
 
     @Test
