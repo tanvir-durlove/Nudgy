@@ -393,14 +393,19 @@ class CalendarScreenTest {
         // Default is Month: the grid is there, the strip is not.
         composeRule.onNodeWithTag("calendar_month_grid").assertExists()
         composeRule.onNodeWithTag("calendar_week_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("calendar_week_card").assertDoesNotExist()
         composeRule.onNodeWithTag("calendar_view_week").performClick()
         composeRule.waitForIdle()
+        // Design Batch 5 (D4a): Week ADDS the strip + week card
+        // under the month grid — the grid no longer swaps out.
         composeRule.onNodeWithTag("calendar_week_strip").assertExists()
-        composeRule.onNodeWithTag("calendar_month_grid").assertDoesNotExist()
+        composeRule.onNodeWithTag("calendar_week_card").assertExists()
+        composeRule.onNodeWithTag("calendar_month_grid").assertExists()
         composeRule.onNodeWithTag("calendar_view_month").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("calendar_month_grid").assertExists()
         composeRule.onNodeWithTag("calendar_week_strip").assertDoesNotExist()
+        composeRule.onNodeWithTag("calendar_week_card").assertDoesNotExist()
     }
 
     /**
@@ -436,20 +441,25 @@ class CalendarScreenTest {
         }
         // The Texts live inside clickable Columns, so read them from
         // the unmerged tree (the TodayScreenS7Test textColor pattern).
+        // Design Batch 5 (D4a): the month grid co-renders the same
+        // dow labels and day numbers in Week mode, so a single-node
+        // lookup is ambiguous — assert EVERY matching node is one
+        // line; the strip's nodes are among them, so a Sunday wrap
+        // still fails here.
         (dayNames + dayNumbers).forEach { text ->
-            val results = mutableListOf<TextLayoutResult>()
-            composeRule.onNodeWithText(text, useUnmergedTree = true)
-                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
+            val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true)
+            val count = nodes.fetchSemanticsNodes().size
+            assertTrue("expected '$text' to exist on the strip", count > 0)
+            for (i in 0 until count) {
+                val results = mutableListOf<TextLayoutResult>()
+                nodes[i].performSemanticsAction(SemanticsActions.GetTextLayoutResult) {
                     it(results)
                 }
-            assertTrue(
-                "expected '$text' to exist on the strip",
-                results.isNotEmpty()
-            )
-            assertTrue(
-                "expected '$text' on one line, got ${results.map { it.lineCount }}",
-                results.all { it.lineCount == 1 }
-            )
+                assertTrue(
+                    "expected '$text' on one line, got ${results.map { it.lineCount }}",
+                    results.isNotEmpty() && results.all { it.lineCount == 1 }
+                )
+            }
         }
     }
 
@@ -904,6 +914,12 @@ class CalendarScreenTest {
         }
         composeRule.onNodeWithText(dayTitleOf(System.currentTimeMillis())).assertExists()
         composeRule.onNodeWithText("No items scheduled for this day.").assertDoesNotExist()
+        // Design Batch 5 (D5): with no suggested slot the Schedule
+        // card still renders (intro + note, existing strings); the
+        // suggested-focus row alone is absent.
+        composeRule.onNodeWithText("Schedule a task").assertExists()
+        composeRule.onNodeWithText("Drag a task into a free slot — or tap a task, then tap a slot.").assertExists()
+        composeRule.onNodeWithText("SUGGESTED FOCUS TIME").assertDoesNotExist()
         // The week card only renders in Week mode — switch to it so
         // the absence is a real assertion, not a trivial one.
         composeRule.onNodeWithTag("calendar_view_week").performClick()

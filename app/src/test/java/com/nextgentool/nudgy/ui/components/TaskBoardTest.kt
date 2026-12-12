@@ -1,5 +1,7 @@
 package com.nextgentool.nudgy.ui.components
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
@@ -14,7 +16,7 @@ import org.junit.Test
  * Pure function, no Compose: the Board shows the SAME filtered items
  * as the List, grouped by the same `status` column. The drag itself
  * is a UI gesture (device test); what is pinned here is that every
- * item lands in exactly one column, and that the Done column holds
+ * item lands in exactly one section, and that the Done section holds
  * the completed tasks.
  */
 class TaskBoardTest {
@@ -109,16 +111,35 @@ class TaskBoardTest {
         assertEquals("a", resolveBoardDrop(all, "a", TaskStatus.IN_PROGRESS)?.id)
     }
 
+    // Design Batch 5b — the stacked Board's target is a Y-band over
+    // measured section bounds (boardColumnAt's X-pitch math died with
+    // the horizontal columns). Bands run section-top to next-top: the
+    // 16dp gap belongs to the section above, above the first section
+    // clamps to To do, below the last clamps to Done.
     @Test
-    fun `boardColumnAt maps content x to columns`() {
-        val pitch = 284f
-        assertEquals(TaskStatus.TODO, boardColumnAt(0f, pitch))
-        assertEquals(TaskStatus.TODO, boardColumnAt(283f, pitch))
-        assertEquals(TaskStatus.IN_PROGRESS, boardColumnAt(284f, pitch))
-        assertEquals(TaskStatus.IN_PROGRESS, boardColumnAt(567f, pitch))
-        assertEquals(TaskStatus.DONE, boardColumnAt(568f, pitch))
-        assertEquals(TaskStatus.DONE, boardColumnAt(5000f, pitch))
-        assertEquals(TaskStatus.TODO, boardColumnAt(-10f, pitch))
+    fun `boardSectionAt maps pointer y to section bands`() {
+        val bounds = mapOf(
+            TaskStatus.TODO to Rect(0f, 100f, 360f, 300f),
+            TaskStatus.IN_PROGRESS to Rect(0f, 316f, 360f, 500f),
+            TaskStatus.DONE to Rect(0f, 516f, 360f, 700f)
+        )
+        // Over the intro / above the board: clamp to To do.
+        assertEquals(TaskStatus.TODO, boardSectionAt(bounds, Offset(180f, 50f)))
+        assertEquals(TaskStatus.TODO, boardSectionAt(bounds, Offset(180f, 100f)))
+        assertEquals(TaskStatus.TODO, boardSectionAt(bounds, Offset(180f, 299f)))
+        // In the gap between sections: the section above owns it.
+        assertEquals(TaskStatus.TODO, boardSectionAt(bounds, Offset(180f, 308f)))
+        assertEquals(
+            TaskStatus.IN_PROGRESS, boardSectionAt(bounds, Offset(180f, 316f))
+        )
+        assertEquals(
+            TaskStatus.IN_PROGRESS, boardSectionAt(bounds, Offset(180f, 515f))
+        )
+        assertEquals(TaskStatus.DONE, boardSectionAt(bounds, Offset(180f, 516f)))
+        // Below the board: clamp to Done (drop appends there).
+        assertEquals(TaskStatus.DONE, boardSectionAt(bounds, Offset(180f, 5000f)))
+        // Nothing laid out yet: no target, never a guess.
+        assertNull(boardSectionAt(emptyMap(), Offset(180f, 200f)))
     }
 
     // Sprint 1-4g — Board reorder (Feature 5). The drop resolves to a

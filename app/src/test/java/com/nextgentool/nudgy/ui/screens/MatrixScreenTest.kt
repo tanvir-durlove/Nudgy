@@ -40,8 +40,8 @@ import com.nextgentool.nudgy.settings.SettingsPreferences
  * but a Column + verticalScroll composes every child (unlike Lazy
  * layouts), so assertExists works for all four quadrants. The tap
  * test uses performSemanticsAction(OnClick), NOT performClick: the
- * Q1 card sits below the fold in the test viewport (backbar + intro
- * + the 560dp matrix inside nested scrolls), so a coordinate click
+ * Q1 row can sit below the fold in the test viewport (backbar +
+ * intro + the matrix inside nested scrolls), so a coordinate click
  * lands outside the window and silently never fires (run 1017:
  * expected [a] but was []) — the semantics action is the
  * established remedy for a below-fold click.
@@ -84,7 +84,6 @@ class MatrixScreenTest {
                 items = items,
                 onBackClick = {},
                 onMoveTask = { _, _ -> },
-                onToggle = {},
                 onTaskClick = { clicked.add(it.id) }
             )
         }
@@ -122,8 +121,8 @@ class MatrixScreenTest {
 
         // Below the fold in the test viewport (see the class KDoc),
         // so a coordinate click never lands — invoke the same OnClick
-        // the clickable exposes. The tag lives ON the clickable
-        // Surface itself.
+        // the clickable exposes. The tag lives ON the clickable row
+        // itself (Design Batch 5b qitem).
         composeRule.onNodeWithTag("matrix_card_a")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(listOf("a"), clicked)
@@ -141,7 +140,6 @@ class MatrixScreenTest {
                     items = items,
                     onBackClick = {},
                     onMoveTask = { _, _ -> },
-                    onToggle = {},
                     onTaskClick = {}
                 )
             }

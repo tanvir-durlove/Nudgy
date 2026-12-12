@@ -22,7 +22,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Sprint 1-4g — Board reorder gesture tests (Feature 5).
+ * Sprint 1-4g — Board reorder gesture tests (Feature 5); Design
+ * Batch 5b — ported to the stacked sections.
  *
  * Drives the actual gesture — long-press a card, drag it, release —
  * and asserts the onMoveTask callback fires with the moved task, the
@@ -31,10 +32,11 @@ import org.robolectric.annotation.Config
  * in TaskBoardTest (resolveBoardDropPosition / boardDropIndex); this
  * pins the gesture wiring + the live insertion indicator.
  *
- * Fully-visible columns only (S1-4f's half-visible scroll is a parked
- * known issue — no off-screen / half-visible gesture tests here).
- * Distances are computed from measured card centres, never assumed
- * card heights: card heights vary, so a fixed-dp drop would be a lie.
+ * Fully-visible sections only (the tall viewport qualifier keeps the
+ * whole stacked board on-screen; below-fold drags through page
+ * auto-scroll are BoardScrollReproTest q's job). Distances are
+ * computed from measured card centres, never assumed card heights:
+ * card heights vary, so a fixed-dp drop would be a lie.
  *
  * Clock: manual (autoAdvance = false, the BoardScrollReproTest
  * pattern) so a held gesture can be observed mid-drag — the insertion
@@ -45,7 +47,7 @@ import org.robolectric.annotation.Config
  * a pointer started in the first.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w360dp-h1200dp")
 class BoardReorderTest {
 
     @get:Rule
@@ -78,7 +80,6 @@ class BoardReorderTest {
                     onMoveTask = { task, status, index, visible ->
                         moved.add(Move(task, status, index, visible.map { it.id }))
                     },
-                    onToggle = {},
                     onTaskClick = {}
                 )
             }
@@ -86,16 +87,9 @@ class BoardReorderTest {
         composeRule.runOnIdle {}
     }
 
-    /** Finger position (board-viewport px) of a card's centre, read before any gesture. */
-    private fun fingerOf(cardTag: String): Offset {
-        val board = composeRule.onNodeWithTag("task_board")
-            .fetchSemanticsNode().boundsInRoot
-        val card = composeRule.onNodeWithTag(cardTag)
-            .fetchSemanticsNode().boundsInRoot
-        return Offset(card.center.x - board.left, card.center.y - board.top)
-    }
-
-    private fun pitchPx(): Float = with(composeRule.density) { 284.dp.toPx() }
+    /** Finger position (root px) of a card's centre, read before any gesture. */
+    private fun fingerOf(cardTag: String): Offset =
+        composeRule.onNodeWithTag(cardTag).fetchSemanticsNode().boundsInRoot.center
 
     /** Long-press a card and drag it by [delta], releasing at the end. */
     private fun dragCard(tag: String, delta: Offset) {
@@ -111,7 +105,7 @@ class BoardReorderTest {
     }
 
     @Test
-    fun `same-column drag moves card 1 to position 3`() {
+    fun `same-section drag moves card 1 to position 3`() {
         val moved = mutableListOf<Move>()
         val items = listOf(
             item("a", TaskStatus.TODO),
@@ -131,7 +125,7 @@ class BoardReorderTest {
     }
 
     @Test
-    fun `cross-column drop lands at the drop index`() {
+    fun `cross-section drop lands at the drop index`() {
         val moved = mutableListOf<Move>()
         val items = listOf(
             item("a", TaskStatus.TODO),
@@ -140,10 +134,9 @@ class BoardReorderTest {
         )
         setBoard(items, moved)
         val start = fingerOf("board_card_a")
-        // One column right, between x's and y's centres → index 1.
-        val targetX = fingerOf("board_card_x").x
+        // Down into In progress, between x's and y's centres → index 1.
         val targetY = (fingerOf("board_card_x").y + fingerOf("board_card_y").y) / 2f
-        dragCard("board_card_a", Offset(targetX - start.x, targetY - start.y))
+        dragCard("board_card_a", Offset(0f, targetY - start.y))
         assertEquals(
             listOf(Move(items[0].task, TaskStatus.IN_PROGRESS, 1, listOf("x", "y"))),
             moved
@@ -151,11 +144,15 @@ class BoardReorderTest {
     }
 
     @Test
-    fun `drop into an empty column lands at index 0`() {
+    fun `drop into an empty section lands at index 0`() {
         val moved = mutableListOf<Move>()
         val items = listOf(item("a", TaskStatus.TODO))
         setBoard(items, moved)
-        dragCard("board_card_a", Offset(2 * pitchPx(), 0f))
+        // Land on the empty Done section's centre: its Y-band, index 0.
+        val start = fingerOf("board_card_a")
+        val targetY = composeRule.onNodeWithTag("board_column_DONE")
+            .fetchSemanticsNode().boundsInRoot.center.y
+        dragCard("board_card_a", Offset(0f, targetY - start.y))
         assertEquals(
             listOf(Move(items[0].task, TaskStatus.DONE, 0, emptyList())),
             moved
@@ -177,7 +174,7 @@ class BoardReorderTest {
         // Held gesture: down + move, NO release — the indicator only
         // exists while the drag is in flight. One frame lets the
         // recomposition land, then the indicator must be there exactly
-        // once (in the To do column, at index 2).
+        // once (in the To do section, at index 2).
         composeRule.onNodeWithTag("board_card_a").performTouchInput {
             down(center)
             advanceEventTime(1000)

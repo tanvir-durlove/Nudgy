@@ -451,6 +451,8 @@
     <string name="tasks_filter_status">Status: %1$s</string>
     <string name="tasks_view_hint_list">List view — every matching task in one list.</string>
     <string name="tasks_view_hint_board">The Board shows the same tasks grouped by status — To do, In progress, Done — so you can see at a glance what is waiting and what is stuck.</string>
+    <!-- Design Batch 5b (D11) — the seg hint under List/Board; tasks_view_hint_board above is the in-board intro. -->
+    <string name="tasks_board_seg_hint">Board view — the same tasks grouped by status, so you can see what is waiting, moving or done.</string>
     <string name="tasks_board_note">Tap a card to open it. In the app, drag cards between columns to change status.</string>
     <string name="tasks_new_task_label">NEW TASK</string>
     <!-- Design fix 14 (K-4) — the prototype's NEW TASK placeholder. -->

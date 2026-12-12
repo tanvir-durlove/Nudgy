@@ -439,6 +439,8 @@
     <string name="tasks_filter_status">স্ট্যাটাস: %1$s</string>
     <string name="tasks_view_hint_list">লিস্ট ভিউ — মিলে যাওয়া সব টাস্ক এক তালিকায়।</string>
     <string name="tasks_view_hint_board">বোর্ডে একই টাস্কগুলো স্ট্যাটাস অনুযায়ী সাজানো থাকে — To do, In progress, Done — যাতে এক নজরে দেখা যায় কী বাকি আর কী আটকে আছে।</string>
+    <!-- Design Batch 5b (D11) — the seg hint under List/Board; tasks_view_hint_board above is the in-board intro. -->
+    <string name="tasks_board_seg_hint">বোর্ড ভিউ — একই টাস্কগুলো স্ট্যাটাস অনুযায়ী সাজানো, যাতে দেখা যায় কী বাকি, কী চলছে আর কী শেষ।</string>
     <string name="tasks_board_note">কার্ডে ট্যাপ করলে খুলবে। অ্যাপে কার্ড টেনে এক কলাম থেকে অন্য কলামে নিলে স্ট্যাটাস বদলায়।</string>
     <string name="tasks_new_task_label">নতুন টাস্ক</string>
     <!-- Design fix 14 (K-4) — the prototype's NEW TASK placeholder. -->

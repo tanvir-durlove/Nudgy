@@ -54,13 +54,12 @@ import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
-import com.nextgentool.nudgy.ui.theme.NudgyLavender
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
-import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyDashedBorder
 import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
 
 import java.text.DateFormatSymbols
 import java.util.Locale
@@ -227,15 +226,19 @@ private fun StripTaskCard(
                 )
             }
             .testTag("strip_card_${task.id}"),
-        shape = MaterialTheme.shapes.large,
+        // Design Batch 5 (C16) — bcard spec: radius 16, flat
+        // border (TH-4), padding 12/14, title 14.5/500.
+        shape = NudgyTokens.boardRadius,
         color = NudgyCard,
-        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
-        shadowElevation = 1.dp
+        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
     ) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleSmall,
                 color = NudgyCharcoal,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis
@@ -327,13 +330,29 @@ fun CalendarHourGrid(
                         .fillMaxWidth()
                         .offset(y = topDp.dp)
                         .height(heightDp.dp)
+                        // Design Batch 5 (C17) — meeting blocks
+                        // get the prototype's dashed #C9D4D0
+                        // border (.tl-block.evt); focus blocks
+                        // keep the solid done-chip border below.
+                        .then(
+                            if (isMeeting) {
+                                Modifier.dashedRoundedBorder(
+                                    color = NudgyDashedBorder,
+                                    cornerRadius = 14.dp,
+                                    strokeWidth = 1.dp
+                                )
+                            } else {
+                                Modifier
+                            }
+                        )
                         .testTag("grid_event_${event.id}"),
-                    shape = MaterialTheme.shapes.small,
+                    shape = NudgyTokens.smallRadius,
                     color = if (isMeeting) Color.White else NudgyTealSoft,
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (isMeeting) NudgyDashedBorder else NudgyDoneChipBorder
-                    )
+                    border = if (isMeeting) {
+                        null
+                    } else {
+                        androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
+                    }
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                         Text(
@@ -367,7 +386,7 @@ fun CalendarHourGrid(
                         .offset(y = topDp.dp)
                         .height(heightDp.dp)
                         .testTag("grid_task_${task.id}"),
-                    shape = MaterialTheme.shapes.small,
+                    shape = NudgyTokens.smallRadius,
                     color = NudgyTealSoft,
                     border = androidx.compose.foundation.BorderStroke(1.dp, NudgyPrimary)
                 ) {
@@ -402,8 +421,8 @@ fun CalendarHourGrid(
                         .fillMaxWidth()
                         .offset(y = topDp.dp)
                         .height(heightDp.dp)
-                        .border(2.dp, NudgyPrimary, MaterialTheme.shapes.small)
-                        .background(NudgyTealSoft, MaterialTheme.shapes.small)
+                        .border(2.dp, NudgyPrimary, NudgyTokens.smallRadius)
+                        .background(NudgyTealSoft, NudgyTokens.smallRadius)
                         .testTag("grid_slot_highlight")
                 ) {
                     Text(

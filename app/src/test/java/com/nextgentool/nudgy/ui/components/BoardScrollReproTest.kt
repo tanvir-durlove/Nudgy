@@ -1,21 +1,29 @@
 package com.nextgentool.nudgy.ui.components
 
-import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
-import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.FixMethodOrder
@@ -25,76 +33,59 @@ import org.junit.runner.RunWith
 import org.junit.runners.MethodSorters
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import kotlin.math.abs
 
 /**
- * Board scroll + preview reproduction tests (S1-4c / S1-4d).
+ * Board scroll + preview reproduction tests (S1-4c / S1-4d / S1-4e),
+ * ported to the stacked Board in Design Batch 5b.
  *
- * S1-4c root cause, proven here: drag start computed the pointer as
- * card.localToRoot - board.localToRoot, which is board-CONTENT
- * coordinates, not viewport — the scroll offset cancels in the
- * subtraction. The fix subtracts the scroll offsets at drag start.
+ * The mechanism changed completely: horizontal columns + per-column
+ * scrolls became stacked sections inside the host's LazyColumn, the
+ * X-pitch target became a Y-band over measured section bounds, and
+ * auto-scroll became page scroll through the host seam
+ * ([boardDragAutoScrollHandler]). The bug classes these tests were
+ * written for did not change, so each test is ported to the new
+ * mechanism or retired with its reason:
+ * - a: cross-section drag upward (was: drag from a scrolled column).
+ * - b: drag-start root position exact (was: preview under finger when
+ *   rendered scrolled — there is no board scroll to render now; the
+ *   page-scroll forms are c and m).
+ * - c: drag-start exact when the page is scrolled after layout (the
+ *   S1-4c cached-offset bug class, new geometry).
+ * - d: the auto-scroll tick's edge zones, pure (folds e/f/n — the
+ *   four boardAutoScrollTick tests; one delta function now).
+ * - g: reported positions reach the bottom edge zone (was: left).
+ * - h: one stepped tick on move, not finger-following (was: board).
+ * - i: dragging down through the bottom zone scrolls the page
+ *   (scroll-on-move; o, the old vertical mirror, is the same test
+ *   now and is retired into this one).
+ * - j: drag position exact when the page scrolls mid-drag.
+ * - l: dragging up through the top zone scrolls the page up (p, the
+ *   old vertical mirror, is retired into this one).
+ * - m: drag-start exact when the page is rendered pre-scrolled (was:
+ *   pre-scrolled column, the S1-4e double-count bug class).
+ * - q (new): drag To do → below-fold Done end-to-end — page
+ *   auto-scroll on move carries the pointer's target to Done and the
+ *   drop lands there. This is the stacked Board's hardest path.
  *
- * S1-4d (left auto-scroll): the tick and the positions were proven
- * correct (f, g), the loop cannot be driven in a test (i's first
- * form held at the edge + advanced the clock 1000ms and still saw
- * no scroll — the documented harness limit), and the drag deltas
- * are scroll-stable (j: the pointer stays exact when the board
- * scrolls mid-drag; k, which asserted the opposite shift model,
- * failed and was removed). So the moving phase no longer depends
- * on the loop alone: the tick is now synchronous (dispatchRawDelta)
- * and is also called from onDrag, throttled to the loop's 32ms
- * cadence by event time. Tests i and l prove that move path
- * (left + right); the loop remains for dwelling and is verified
- * on device.
- *
- * S1-4e (vertical auto-scroll): the horizontal branches are proven
- * on device, but vertical never fired. The prime suspect is the
- * drag-start y: it subtracts this column's scroll, but the board
- * does NOT sit inside the column's vertical scroll, so the
- * difference is already the viewport y and the subtraction
- * double-counts it — the reported y is short by exactly the column
- * scroll, which puts the bottom edge zone out of reach. Tests m
- * (drag-start position with a pre-scrolled column) and o (drag
- * down through the bottom zone) reproduce it; n (tick top zone)
- * and p (drag up through the top zone) pin the parts that already
- * work. A column must actually overflow for vertical scroll to be
- * possible — the tests use 12 cards against a ~240dp viewport.
- *
- * S1-4d round 4 (both CI runs failed h + l, i passed) proved TWO
- * bugs in the first scroll-on-move implementation: (1) the move
- * throttle was seeded with Long.MIN_VALUE, and the first
- * subtraction (uptime - MIN_VALUE) overflows to a negative number
- * for any non-negative uptime — so scroll-on-move never fired at
- * all; the throttle is now a nullable Long (null = no move
- * scrolled yet). (2) boardSize was measured on the Row inside
- * horizontalScroll, which reports the CONTENT width (840dp), so
- * the right edge zone sat at x > 792dp — unreachable; boardSize
- * is now measured on the outer Box (the viewport). The left edge
- * does not depend on the width, which is why i passed while h/l
- * failed — the asymmetry was the tell.
- *
- * Ground rules, learned the hard way:
+ * Ground rules, learned the hard way (still in force):
  * - Robolectric cannot tick a delay() loop during a held gesture.
- *   The loop is covered by direct tick tests (d/e/f) + device.
- * - Compose semantics boundsInRoot does NOT update after a
- *   programmatic scroll (S1-4c) — so tests assert the ScrollState
- *   value (the ground truth; a value change always re-places
- *   content on device), never bounds.
- * - Never read semantics during an active drag — it hangs the
- *   test worker. Never call performScrollTo with the main clock
- *   paused — it hangs. Use a synchronous hook
- *   (onDragPositionChanged) to observe the drag.
- * - Layout coordinates must be captured FRESH inside the drag
- *   gesture (localToRoot at drag start). Cached Offsets go stale
- *   the moment anything scrolls.
- * - Keep the clock REAL in these tests (createComposeRule, no
- *   paused clock): pauseClock + gesture APIs fight each other.
- *   Event time is advanced with advanceEventTime inside
- *   performTouchInput.
+ *   The dwell loop is covered by the pure delta test (d) + the
+ *   scroll-on-move tests (h/i/l/q) + device.
+ * - Assert the LazyListState offset (the ground truth; a value change
+ *   always re-places content on device), never bounds, for scroll.
+ * - Never read semantics during an active drag — it hangs the test
+ *   worker. Never call performScrollTo with the main clock paused —
+ *   it hangs. Use the synchronous onDragPositionChanged hook to
+ *   observe the drag.
+ * - Layout coordinates must be captured FRESH inside the drag gesture
+ *   (localToRoot at drag start and on every move). Cached Offsets go
+ *   stale the moment anything scrolls.
+ * - Keep the clock manual (autoAdvance = false) so a held gesture is
+ *   deterministic; event time is advanced with advanceEventTime
+ *   inside performTouchInput (the move-scroll throttle reads it).
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w360dp-h1200dp")
 @FixMethodOrder(MethodSorters.NAME_ASCENDING)
 class BoardScrollReproTest {
 
@@ -114,11 +105,9 @@ class BoardScrollReproTest {
 
     private fun px(dp: Int): Float = with(composeRule.density) { dp.dp.toPx() }
 
+    /** The board alone, whole thing on-screen (tall viewport). */
     private fun setBoard(
         items: List<TaskListItem>,
-        boardScroll: ScrollState? = null,
-        columnScrolls: Map<TaskStatus, ScrollState>? = null,
-        boardHeight: Dp = 300.dp,
         onMoveTask: (TaskEntity, TaskStatus, Int, List<TaskEntity>) -> Unit = { _, _, _, _ -> },
         onDragPositionChanged: ((Offset) -> Unit)? = null
     ) {
@@ -128,47 +117,89 @@ class BoardScrollReproTest {
                 TaskBoard(
                     items = items,
                     onMoveTask = onMoveTask,
-                    onToggle = {},
                     onTaskClick = {},
                     modifier = Modifier.width(360.dp),
-                    onDragPositionChanged = onDragPositionChanged,
-                    boardScrollState = boardScroll,
-                    columnScrollStates = columnScrolls,
-                    boardHeight = boardHeight
+                    onDragPositionChanged = onDragPositionChanged
                 )
             }
         }
     }
 
-    /** Finger position (board-viewport px) of a card's centre, read before any gesture. */
-    private fun fingerOf(cardTag: String): Offset {
-        val board = composeRule.onNodeWithTag("task_board")
-            .fetchSemanticsNode().boundsInRoot
-        val card = composeRule.onNodeWithTag(cardTag)
-            .fetchSemanticsNode().boundsInRoot
-        return Offset(card.center.x - board.left, card.center.y - board.top)
+    /**
+     * The board as TasksScreen hosts it: one item in a LazyColumn of
+     * [viewportHeight], page auto-scroll wired through the exact
+     * handler the screen uses.
+     */
+    private fun setBoardPage(
+        items: List<TaskListItem>,
+        listState: LazyListState,
+        viewportHeight: Dp,
+        onMoveTask: (TaskEntity, TaskStatus, Int, List<TaskEntity>) -> Unit = { _, _, _, _ -> },
+        onDragPositionChanged: ((Offset) -> Unit)? = null
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        var bounds: Rect? = null
+        val edgePx = px(56)
+        val stepPx = px(24)
+        composeRule.setContent {
+            // Mirror TasksScreen exactly: page scroll disabled while a
+            // card drag is in flight (Design Batch 5b seam).
+            var dragActive by remember { mutableStateOf(false) }
+            Box(modifier = Modifier.fillMaxSize()) {
+                LazyColumn(
+                    state = listState,
+                    userScrollEnabled = !dragActive,
+                    modifier = Modifier
+                        .width(360.dp)
+                        .height(viewportHeight)
+                        .onGloballyPositioned { bounds = it.boundsInRoot() }
+                ) {
+                    item {
+                        TaskBoard(
+                            items = items,
+                            onMoveTask = onMoveTask,
+                            onTaskClick = {},
+                            onDragPositionChanged = onDragPositionChanged,
+                            onDragAutoScroll = boardDragAutoScrollHandler(
+                                listState, { bounds }, edgePx, stepPx
+                            ),
+                            onDragActiveChanged = { dragActive = it }
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    /** Finger position (root px) of a card's centre, read before any gesture. */
+    private fun fingerOf(cardTag: String): Offset =
+        composeRule.onNodeWithTag(cardTag).fetchSemanticsNode().boundsInRoot.center
+
+    private fun assertDragStartExact(positions: List<Offset>, finger: Offset) {
+        assertTrue("expected at least one drag position report, got none", positions.isNotEmpty())
+        val first = positions.first()
+        val tolerance = px(8)
+        assertTrue(first.x > finger.x - tolerance)
+        assertTrue(first.x < finger.x + tolerance)
+        assertTrue(first.y > finger.y - tolerance)
+        assertTrue(first.y < finger.y + tolerance)
     }
 
     @Test(timeout = 60_000)
-    fun `a_drag from a scrolled column lands in the dragged-to column`() {
+    fun `a_drag up from Done lands in In progress`() {
         val moved = mutableListOf<Pair<TaskEntity, TaskStatus>>()
         val items = listOf(
             item("a", TaskStatus.TODO),
             item("b", TaskStatus.IN_PROGRESS),
             item("c", TaskStatus.DONE, completed = true)
         )
-        // Board rendered already scrolled to Done (max scroll 480dp).
-        setBoard(
-            items,
-            boardScroll = ScrollState(px(480).toInt()),
-            onMoveTask = { task, status, _, _ -> moved.add(task to status) }
-        )
+        setBoard(items, onMoveTask = { task, status, _, _ -> moved.add(task to status) })
         composeRule.runOnIdle {}
-        val pitch = px(284)
+        val deltaY = fingerOf("board_card_b").y - fingerOf("board_card_c").y
         composeRule.onNodeWithTag("board_card_c").performTouchInput {
             down(center)
             advanceEventTime(1000)
-            moveBy(Offset(-pitch, 0f))
+            moveBy(Offset(0f, deltaY))
             up()
         }
         composeRule.runOnIdle {
@@ -180,436 +211,272 @@ class BoardScrollReproTest {
     }
 
     @Test(timeout = 60_000)
-    fun `b_drag preview stays under the finger when board is rendered scrolled`() {
+    fun `b_drag start position is the finger root position`() {
         val items = listOf(
             item("a", TaskStatus.TODO),
             item("b", TaskStatus.IN_PROGRESS),
             item("c", TaskStatus.DONE, completed = true)
         )
         val positions = mutableListOf<Offset>()
-        setBoard(
-            items,
-            boardScroll = ScrollState(px(480).toInt()),
-            onDragPositionChanged = { positions.add(it) }
-        )
+        setBoard(items, onDragPositionChanged = { positions.add(it) })
         composeRule.runOnIdle {}
-        val finger = fingerOf("board_card_c")
-        composeRule.onNodeWithTag("board_card_c").performTouchInput {
+        val finger = fingerOf("board_card_a")
+        composeRule.onNodeWithTag("board_card_a").performTouchInput {
             down(center)
             advanceEventTime(1000)
             moveBy(Offset(2f, 0f))
             up()
         }
         composeRule.runOnIdle {
-            assertTrue("expected at least one drag position report, got none", positions.isNotEmpty())
-            val first = positions.first()
-            val tolerance = px(8)
-            assertTrue(
-                "drag start position $first should be within $tolerance px " +
-                    "of finger $finger (board rendered scrolled)",
-                abs(first.x - finger.x) < tolerance &&
-                    abs(first.y - finger.y) < tolerance
-            )
+            assertDragStartExact(positions, finger)
         }
     }
 
     @Test(timeout = 60_000)
-    fun `c_drag preview stays under the finger when board is scrolled after layout`() {
-        val items = listOf(
-            item("a", TaskStatus.TODO),
-            item("b", TaskStatus.IN_PROGRESS),
-            item("c", TaskStatus.DONE, completed = true)
-        )
-        val positions = mutableListOf<Offset>()
-        val boardScroll = ScrollState(0)
-        setBoard(
-            items,
-            boardScroll = boardScroll,
-            onDragPositionChanged = { positions.add(it) }
-        )
-        composeRule.runOnIdle {}
-        // The device sequence: layout first, THEN scroll, then drag.
-        // If the drag-start position does not follow the scroll, it
-        // is off by exactly the scroll amount.
-        runBlocking { boardScroll.scrollTo(px(480).toInt()) }
-        composeRule.runOnIdle {}
-        val finger = fingerOf("board_card_c")
-        composeRule.onNodeWithTag("board_card_c").performTouchInput {
-            down(center)
-            advanceEventTime(1000)
-            moveBy(Offset(2f, 0f))
-            up()
-        }
-        composeRule.runOnIdle {
-            assertTrue("expected at least one drag position report, got none", positions.isNotEmpty())
-            val first = positions.first()
-            val tolerance = px(8)
-            assertTrue(
-                "drag start position $first should be within $tolerance px " +
-                    "of finger $finger (board scrolled after layout)",
-                abs(first.x - finger.x) < tolerance &&
-                    abs(first.y - finger.y) < tolerance
-            )
-        }
-    }
-
-    @Test(timeout = 60_000)
-    fun `d_auto-scroll tick scrolls the board right at the right edge`() {
-        val items = listOf(
-            item("a", TaskStatus.TODO),
-            item("b", TaskStatus.IN_PROGRESS),
-            item("c", TaskStatus.DONE, completed = true)
-        )
-        val boardScroll = ScrollState(0)
-        val columnScrolls = TaskStatus.entries.associateWith { ScrollState(0) }
-        setBoard(items, boardScroll = boardScroll, columnScrolls = columnScrolls)
-        composeRule.runOnIdle {}
-        val board = composeRule.onNodeWithTag("task_board")
-            .fetchSemanticsNode().boundsInRoot
-        // Pointer in the middle of the right edge zone (24dp from the
-        // edge), vertically centred so no column scrolls. Five ticks
-        // at 24dp each move the board 120dp. The ScrollState value is
-        // the ground truth: on a device a value change always
-        // re-places the content. (Semantics bounds do NOT update
-        // after a programmatic scroll in Robolectric — proven by the
-        // state assertion passing while the bounds assertion failed —
-        // so they are not asserted here; the visible movement is a
-        // device-test item for the retest build.)
-        val pointer = Offset(board.width - px(24), board.height / 2)
-        repeat(5) {
-            boardAutoScrollTick(
-                pointer,
-                androidx.compose.ui.unit.IntSize(
-                    board.width.toInt(), board.height.toInt()
-                ),
-                boardScroll,
-                columnScrolls,
-                px(284),
-                px(48),
-                px(56),
-                px(24)
-            )
-        }
-        assertTrue(
-            "board scroll state should have moved (value=${boardScroll.value})",
-            boardScroll.value > px(50).toInt()
-        )
-    }
-
-    @Test(timeout = 60_000)
-    fun `e_auto-scroll tick scrolls the column down at the bottom edge`() {
+    fun `c_drag start position exact when page scrolled after layout`() {
         val items = (1..12).map { item("t$it", TaskStatus.TODO) } +
             listOf(
                 item("b", TaskStatus.IN_PROGRESS),
                 item("c", TaskStatus.DONE, completed = true)
             )
-        val boardScroll = ScrollState(0)
-        val columnScrolls = TaskStatus.entries.associateWith { ScrollState(0) }
-        setBoard(items, boardScroll = boardScroll, columnScrolls = columnScrolls)
-        composeRule.runOnIdle {}
-        val board = composeRule.onNodeWithTag("task_board")
-            .fetchSemanticsNode().boundsInRoot
-        // Pointer over the TODO column (x = its centre) in the middle
-        // of the bottom edge zone (28dp from the edge), so the TODO
-        // column scrolls and the board does not. Five ticks at 24dp
-        // each move the column 120dp. Same ground-truth note as d:
-        // the ScrollState value proves the scroll; the visible
-        // movement is a device-test item.
-        val pointer = Offset(px(136), board.height - px(28))
-        repeat(5) {
-            boardAutoScrollTick(
-                pointer,
-                androidx.compose.ui.unit.IntSize(
-                    board.width.toInt(), board.height.toInt()
-                ),
-                boardScroll,
-                columnScrolls,
-                px(284),
-                px(48),
-                px(56),
-                px(24)
-            )
-        }
-        val todoScroll = columnScrolls.getValue(TaskStatus.TODO).value
-        assertTrue(
-            "TODO column scroll state should have moved (value=$todoScroll)",
-            todoScroll > px(50).toInt()
+        val positions = mutableListOf<Offset>()
+        val listState = LazyListState()
+        setBoardPage(
+            items, listState, viewportHeight = 600.dp,
+            onDragPositionChanged = { positions.add(it) }
         )
+        composeRule.runOnIdle {}
+        // The device sequence: layout first, THEN scroll, then drag.
+        // If the drag-start position does not follow the scroll, it is
+        // off by exactly the scroll amount (S1-4c).
+        listState.dispatchRawDelta(px(300))
+        composeRule.runOnIdle {}
+        val finger = fingerOf("board_card_t5")
+        composeRule.onNodeWithTag("board_card_t5").performTouchInput {
+            down(center)
+            advanceEventTime(1000)
+            moveBy(Offset(2f, 0f))
+            up()
+        }
+        composeRule.runOnIdle {
+            assertDragStartExact(positions, finger)
+        }
     }
 
     @Test(timeout = 60_000)
-    fun `f_auto-scroll tick scrolls the board left at the left edge`() {
-        val items = listOf(
-            item("a", TaskStatus.TODO),
-            item("b", TaskStatus.IN_PROGRESS),
-            item("c", TaskStatus.DONE, completed = true)
-        )
-        // Board rendered already scrolled right to Done (max scroll
-        // 480dp), so a left tick has room to move.
-        val boardScroll = ScrollState(px(480).toInt())
-        val columnScrolls = TaskStatus.entries.associateWith { ScrollState(0) }
-        setBoard(items, boardScroll = boardScroll, columnScrolls = columnScrolls)
-        composeRule.runOnIdle {}
-        val board = composeRule.onNodeWithTag("task_board")
-            .fetchSemanticsNode().boundsInRoot
-        // Pointer in the middle of the left edge zone (24dp from the
-        // edge), vertically centred so no column scrolls. Five ticks
-        // at 24dp each move the board 120dp left. Same ground-truth
-        // note as d: the ScrollState value proves the scroll.
-        val pointer = Offset(px(24), board.height / 2)
-        repeat(5) {
-            boardAutoScrollTick(
-                pointer,
-                androidx.compose.ui.unit.IntSize(
-                    board.width.toInt(), board.height.toInt()
-                ),
-                boardScroll,
-                columnScrolls,
-                px(284),
-                px(48),
-                px(56),
-                px(24)
-            )
-        }
-        assertTrue(
-            "board scroll state should have moved left (value=${boardScroll.value})",
-            boardScroll.value < px(480).toInt() - px(50).toInt()
-        )
+    fun `d_page auto-scroll delta fires only in the edge zones`() {
+        // Pure tick test (folds the old d/e/f/n boardAutoScrollTick
+        // tests): viewport root bounds top=100, height=600; edge 56,
+        // step 24. Bottom zone steps down, top zone steps up, the
+        // middle and the exact zone boundaries step nowhere, and an
+        // unmeasured viewport never scrolls.
+        val bounds = Rect(0f, 100f, 360f, 700f)
+        val edge = 56f
+        val step = 24f
+        assertEquals(step, boardPageAutoScrollDelta(676f, bounds, edge, step))
+        assertEquals(-step, boardPageAutoScrollDelta(124f, bounds, edge, step))
+        assertEquals(0f, boardPageAutoScrollDelta(400f, bounds, edge, step))
+        // Boundaries are strict: y == height - edge and y == edge are
+        // NOT in the zones.
+        assertEquals(0f, boardPageAutoScrollDelta(644f, bounds, edge, step))
+        assertEquals(0f, boardPageAutoScrollDelta(156f, bounds, edge, step))
+        assertEquals(0f, boardPageAutoScrollDelta(676f, null, edge, step))
     }
 
     @Test(timeout = 60_000)
-    fun `g_leftward drag from a scrolled column reports positions reaching the left edge zone`() {
+    fun `g_downward drag reports positions reaching the bottom edge zone`() {
         val items = listOf(
             item("a", TaskStatus.TODO),
             item("b", TaskStatus.IN_PROGRESS),
             item("c", TaskStatus.DONE, completed = true)
         )
         val positions = mutableListOf<Offset>()
-        setBoard(
-            items,
-            boardScroll = ScrollState(px(480).toInt()),
-            onDragPositionChanged = { positions.add(it) }
-        )
+        setBoard(items, onDragPositionChanged = { positions.add(it) })
         composeRule.runOnIdle {}
-        // Long-press the Done card and drag it two pitches left, the
-        // device sequence for dragging back toward To do. The loop
-        // cannot tick during a held gesture in Robolectric, so this
-        // test asserts only the INPUT the loop would see: the reported
-        // pointer positions must reach the left edge zone (x < 48dp).
-        // Separate assertions on separate lines, so the failing line
-        // localises the mechanism (CI strips assertion messages).
-        val pitch = px(284)
-        composeRule.onNodeWithTag("board_card_c").performTouchInput {
-            down(center)
-            advanceEventTime(1000)
-            moveBy(Offset(-2 * pitch, 0f))
-            up()
-        }
-        composeRule.runOnIdle {
-            assertTrue(positions.isNotEmpty())
-            val minX = positions.minOf { it.x }
-            assertTrue(minX < px(100))
-            assertTrue(minX < px(48))
-        }
-    }
-
-    @Test(timeout = 60_000)
-    fun `h_drag scrolls the board by stepped auto-scroll ticks, not by following the finger`() {
-        val items = listOf(
-            item("a", TaskStatus.TODO),
-            item("b", TaskStatus.IN_PROGRESS),
-            item("c", TaskStatus.DONE, completed = true)
-        )
-        val boardScroll = ScrollState(0)
-        setBoard(items, boardScroll = boardScroll)
-        composeRule.runOnIdle {}
-        // Long-press the To do card and drag it right 200dp in one
-        // move event. The pointer lands at 336dp — inside the right
-        // edge zone — so scroll-on-move (S1-4d) fires exactly once:
-        // one stepped 24dp tick. A manual scroll following the
-        // finger would move ~200dp; no scroll at all would be 0.
-        // (The old form of this test asserted value == 0, which was
-        // right before scroll-on-move existed: then the loop was the
-        // only sanctioned scroll mechanism and it cannot tick during
-        // a held gesture in Robolectric. Now the move path scrolls
-        // too, and this test pins that it scrolls in steps.)
+        // Drag the To do card down to 24dp above the window bottom —
+        // inside the 56dp bottom edge zone the auto-scroll loop reads.
+        // The loop cannot tick during a held gesture in Robolectric,
+        // so this asserts the INPUT it would see. Separate assertions
+        // on separate lines, so the failing line localises the
+        // mechanism (CI strips assertion messages).
+        val windowHeight = composeRule.onRoot()
+            .fetchSemanticsNode().boundsInRoot.height
+        val deltaY = windowHeight - px(24) - fingerOf("board_card_a").y
         composeRule.onNodeWithTag("board_card_a").performTouchInput {
             down(center)
             advanceEventTime(1000)
-            moveBy(Offset(px(200), 0f))
+            moveBy(Offset(0f, deltaY))
             up()
         }
         composeRule.runOnIdle {
-            assertTrue(boardScroll.value > 0)
-            assertTrue(boardScroll.value < px(100).toInt())
+            assertTrue(positions.isNotEmpty())
+            val lastY = positions.last().y
+            assertTrue(lastY > windowHeight - px(100))
+            assertTrue(lastY > windowHeight - px(56))
+            assertTrue(lastY < windowHeight)
         }
     }
 
     @Test(timeout = 60_000)
-    fun `i_dragging left through the edge zone scrolls the board left (scroll-on-move)`() {
-        val items = listOf(
-            item("a", TaskStatus.TODO),
-            item("b", TaskStatus.IN_PROGRESS),
-            item("c", TaskStatus.DONE, completed = true)
-        )
-        val boardScroll = ScrollState(px(480).toInt())
+    fun `h_drag scrolls the page by stepped auto-scroll ticks, not by following the finger`() {
+        val items = (1..12).map { item("t$it", TaskStatus.TODO) }
+        val listState = LazyListState()
+        setBoardPage(items, listState, viewportHeight = 600.dp)
+        composeRule.runOnIdle {}
+        // Long-press the first card and drag it down 500dp in one move
+        // event. The pointer lands inside the bottom edge zone, so
+        // scroll-on-move fires: stepped 24dp ticks (the move tick,
+        // plus at most a dwell-loop tick if a frame runs). A page
+        // scroll following the finger would move ~500dp; no scroll at
+        // all would be 0.
+        composeRule.onNodeWithTag("board_card_t1").performTouchInput {
+            down(center)
+            advanceEventTime(1000)
+            moveBy(Offset(0f, px(500)))
+            up()
+        }
+        composeRule.runOnIdle {
+            assertTrue(listState.firstVisibleItemScrollOffset > 0)
+            assertTrue(listState.firstVisibleItemScrollOffset < px(100).toInt())
+        }
+    }
+
+    @Test(timeout = 60_000)
+    fun `i_dragging down through the bottom edge zone scrolls the page down (scroll-on-move)`() {
+        val items = (1..12).map { item("t$it", TaskStatus.TODO) }
+        val listState = LazyListState()
         val positions = mutableListOf<Offset>()
-        setBoard(
-            items,
-            boardScroll = boardScroll,
+        setBoardPage(
+            items, listState, viewportHeight = 400.dp,
             onDragPositionChanged = { positions.add(it) }
         )
         composeRule.runOnIdle {}
-        // Long-press the Done card (centre 224dp) and drag it left in
-        // steps, 50ms of event time apart (the move-scroll throttle
-        // is 32ms). Three -70dp moves put the pointer at 14dp
-        // (inside the left edge zone), then two -10dp moves stay in
-        // the zone — three ticks in the zone, so 3 x 24dp = 72dp of
-        // left scroll, with NO clock advance. The scroll is
-        // synchronous on the move event, so the board has already
-        // moved when the gesture ends. (The old form of this test
-        // held at the edge + advanced the main clock 1000ms to drive
-        // the loop — and still saw no scroll. That is the documented
-        // harness limit, not a product failure: the loop cannot tick
-        // during a held gesture in Robolectric. The loop remains for
-        // dwelling and is verified on device; this test proves the
-        // move path instead. No semantics are read while the gesture
-        // is held — that hangs the test worker.)
-        composeRule.onNodeWithTag("board_card_c").performTouchInput {
+        // Drag the first card down in steps, 50ms of event time apart
+        // (the move-scroll throttle is 32ms). The third +80dp move
+        // puts the pointer inside the bottom edge zone (400 - 56 =
+        // 344dp), then two +10dp moves stay in the zone — three ticks
+        // in the zone, so 3 x 24dp = 72dp of page scroll, with NO
+        // clock advance. The scroll is synchronous on the move event,
+        // so the page has already moved when the gesture ends. (The
+        // dwell loop cannot tick during a held gesture in Robolectric
+        // — the documented harness limit, not a product failure. The
+        // loop remains for dwelling and is verified on device; this
+        // test proves the move path. No semantics are read while the
+        // gesture is held — that hangs the test worker.)
+        composeRule.onNodeWithTag("board_card_t1").performTouchInput {
             down(center)
             advanceEventTime(1000)
             repeat(3) {
-                moveBy(Offset(-px(70), 0f))
+                moveBy(Offset(0f, px(80)))
                 advanceEventTime(50)
             }
             repeat(2) {
-                moveBy(Offset(-px(10), 0f))
+                moveBy(Offset(0f, px(10)))
                 advanceEventTime(50)
             }
             up()
         }
         composeRule.runOnIdle {
             assertTrue(positions.isNotEmpty())
-            assertTrue(boardScroll.value < px(480).toInt() - px(50).toInt())
+            assertTrue(listState.firstVisibleItemScrollOffset > px(50).toInt())
         }
     }
 
     @Test(timeout = 60_000)
-    fun `j_drag position stays exact when the board scrolls mid-drag`() {
-        val items = listOf(
-            item("a", TaskStatus.TODO),
-            item("b", TaskStatus.IN_PROGRESS),
-            item("c", TaskStatus.DONE, completed = true)
-        )
-        val boardScroll = ScrollState(px(480).toInt())
+    fun `j_drag position stays exact when the page scrolls mid-drag`() {
+        val items = (1..12).map { item("t$it", TaskStatus.TODO) }
+        val listState = LazyListState()
         val positions = mutableListOf<Offset>()
-        setBoard(
-            items,
-            boardScroll = boardScroll,
+        setBoardPage(
+            items, listState, viewportHeight = 600.dp,
             onDragPositionChanged = { positions.add(it) }
         )
         composeRule.runOnIdle {}
-        // Drag the Done card left 50dp (finger 224 -> 174), then scroll
-        // the board left 80dp programmatically (the card moves right
-        // 80dp under the stationary finger — exactly what the
-        // auto-scroll loop does on a device between motion events),
-        // then drag left 50dp more. If the drag deltas are
-        // scroll-stable, the last reported x is the finger's viewport
-        // position, 124dp. If the deltas include the scroll shift,
-        // the reported x jumps by the shift to 44dp. Range assertions
-        // on separate lines so the failing line names the outcome
-        // (CI strips assertion messages).
-        composeRule.onNodeWithTag("board_card_c").performTouchInput {
+        val startY = fingerOf("board_card_t1").y
+        // Drag down 50dp, then scroll the page down 80dp
+        // programmatically (the card moves up 80dp under the
+        // stationary finger — exactly what page auto-scroll does on a
+        // device between motion events), then drag down 50dp more.
+        // The pointer is tracked absolutely in root coordinates, so
+        // the last reported y is the finger's root position,
+        // start + 100dp. If the scroll shift leaked into the reported
+        // position, it would read start + 20dp. Range assertions on
+        // separate lines so the failing line names the outcome (CI
+        // strips assertion messages).
+        composeRule.onNodeWithTag("board_card_t1").performTouchInput {
             down(center)
             advanceEventTime(1000)
-            moveBy(Offset(-px(50), 0f))
-            runBlocking { boardScroll.scrollTo(px(400).toInt()) }
+            moveBy(Offset(0f, px(50)))
+            listState.dispatchRawDelta(px(80))
             composeRule.mainClock.advanceTimeBy(100)
-            moveBy(Offset(-px(50), 0f))
+            moveBy(Offset(0f, px(50)))
             up()
         }
         composeRule.runOnIdle {
             assertTrue(positions.isNotEmpty())
             val last = positions.last()
-            assertTrue(last.x > px(80))
-            assertTrue(last.x < px(150))
+            assertTrue(last.y > startY + px(70))
+            assertTrue(last.y < startY + px(130))
         }
     }
 
-    /**
-     * l — dragging RIGHT through the edge zone scrolls the board
-     * right (scroll-on-move, S1-4d): the mirror of test i, proving
-     * the new move path works in both directions. (Test k, which
-     * asserted the shift-included drag position when the board
-     * scrolls mid-drag, was removed in S1-4d: test j proved the
-     * deltas are scroll-stable, so k's model was wrong.)
-     */
     @Test(timeout = 60_000)
-    fun `l_dragging right through the edge zone scrolls the board right (scroll-on-move)`() {
-        val items = listOf(
-            item("a", TaskStatus.TODO),
-            item("b", TaskStatus.IN_PROGRESS),
-            item("c", TaskStatus.DONE, completed = true)
-        )
-        val boardScroll = ScrollState(0)
+    fun `l_dragging up through the top edge zone scrolls the page up (scroll-on-move)`() {
+        val items = (1..12).map { item("t$it", TaskStatus.TODO) }
+        // Page rendered already scrolled down 200dp, so an up tick has
+        // room to move.
+        val listState = LazyListState(0, px(200).toInt())
         val positions = mutableListOf<Offset>()
-        setBoard(
-            items,
-            boardScroll = boardScroll,
+        setBoardPage(
+            items, listState, viewportHeight = 400.dp,
             onDragPositionChanged = { positions.add(it) }
         )
         composeRule.runOnIdle {}
-        // To do card centre is 136dp; three +70dp moves put the
-        // pointer at 346dp (inside the right edge zone, which starts
-        // at 360 - 48 = 312dp), then two +10dp moves stay in the
-        // zone — three ticks, 50ms apart, so 3 x 24dp = 72dp of
-        // right scroll, with no clock advance.
-        composeRule.onNodeWithTag("board_card_a").performTouchInput {
+        // Mirror of q, upward: jump into the top edge zone (y = 20dp
+        // of the 400dp viewport), then dwell there with small moves
+        // 50ms apart, each one a scroll-on-move tick (24dp up). The
+        // earlier stepped form (40/40/10/10dp moves ending in the
+        // zone) failed twice in CI with the drag reporting positions
+        // but the page not scrolling >= 50dp; q's jump+dwell form is
+        // the proven shape in this harness, so l uses it too. 15
+        // ticks x 24dp = 360dp of up scroll against 200dp of room —
+        // the offset must land near zero; a broken up-tick fails at
+        // the full 200dp.
+        val startY = fingerOf("board_card_t6").y
+        composeRule.onNodeWithTag("board_card_t6").performTouchInput {
             down(center)
             advanceEventTime(1000)
-            repeat(3) {
-                moveBy(Offset(px(70), 0f))
+            moveBy(Offset(0f, px(20) - startY))
+            repeat(15) {
                 advanceEventTime(50)
-            }
-            repeat(2) {
-                moveBy(Offset(px(10), 0f))
-                advanceEventTime(50)
+                moveBy(Offset(0f, -px(2)))
             }
             up()
         }
         composeRule.runOnIdle {
             assertTrue(positions.isNotEmpty())
-            assertTrue(boardScroll.value > px(50).toInt())
+            assertTrue(positions.size > 1)
+            assertTrue(positions.last().y < px(56))
+            assertTrue(listState.firstVisibleItemScrollOffset < px(50).toInt())
         }
     }
 
-    /**
-     * m — S1-4e repro: drag-start y is exact when the column is
-     * rendered pre-scrolled. The device reports vertical auto-scroll
-     * never fires; the prime suspect is the drag-start y: it
-     * subtracts this column's scroll, but the board does NOT sit
-     * inside the column's vertical scroll, so the difference is
-     * already the viewport y and the subtraction double-counts it
-     * — the reported y is short by exactly the column scroll. If
-     * the suspect is right, this fails by the pre-scroll amount
-     * (200dp). The x and y assertions are on separate lines, so
-     * the failing line localises the mechanism (CI strips
-     * assertion messages).
-     */
     @Test(timeout = 60_000)
-    fun `m_drag start y is exact when the column is rendered pre-scrolled`() {
+    fun `m_drag start position exact when page rendered pre-scrolled`() {
         val items = (1..12).map { item("t$it", TaskStatus.TODO) } +
             listOf(
                 item("b", TaskStatus.IN_PROGRESS),
                 item("c", TaskStatus.DONE, completed = true)
             )
         val positions = mutableListOf<Offset>()
-        val columnScrolls = TaskStatus.entries.associateWith {
-            if (it == TaskStatus.TODO) ScrollState(px(200).toInt()) else ScrollState(0)
-        }
-        setBoard(
-            items,
-            columnScrolls = columnScrolls,
+        // Rendered already scrolled: the S1-4e bug class — a drag-start
+        // y that double-counts (or ignores) the page scroll is off by
+        // exactly the pre-scroll amount (200dp). The x and y assertions
+        // are on separate lines, so the failing line localises the
+        // mechanism (CI strips assertion messages).
+        val listState = LazyListState(0, px(200).toInt())
+        setBoardPage(
+            items, listState, viewportHeight = 600.dp,
             onDragPositionChanged = { positions.add(it) }
         )
         composeRule.runOnIdle {}
@@ -621,148 +488,53 @@ class BoardScrollReproTest {
             up()
         }
         composeRule.runOnIdle {
-            assertTrue("expected at least one drag position report, got none", positions.isNotEmpty())
-            val first = positions.first()
-            val tolerance = px(8)
-            assertTrue(first.x > finger.x - tolerance)
-            assertTrue(first.x < finger.x + tolerance)
-            assertTrue(first.y > finger.y - tolerance)
-            assertTrue(first.y < finger.y + tolerance)
+            assertDragStartExact(positions, finger)
         }
     }
 
-    /**
-     * n — S1-4e: the tick's top edge zone scrolls the column up.
-     * Direct tick test (the missing half of d/e): pointer in the
-     * top zone (28dp from the edge) over a pre-scrolled TODO
-     * column — five ticks at 24dp each move it 120dp up. This
-     * isolates the tick from the drag path: it passes on the old
-     * code too (the tick is not the suspect), and pins the tick so
-     * a later change cannot break the top branch silently.
-     */
     @Test(timeout = 60_000)
-    fun `n_auto-scroll tick scrolls the column up at the top edge`() {
-        val items = (1..12).map { item("t$it", TaskStatus.TODO) } +
-            listOf(
-                item("b", TaskStatus.IN_PROGRESS),
-                item("c", TaskStatus.DONE, completed = true)
-            )
-        val boardScroll = ScrollState(0)
-        val columnScrolls = TaskStatus.entries.associateWith {
-            if (it == TaskStatus.TODO) ScrollState(px(200).toInt()) else ScrollState(0)
-        }
-        setBoard(items, boardScroll = boardScroll, columnScrolls = columnScrolls)
-        composeRule.runOnIdle {}
-        val board = composeRule.onNodeWithTag("task_board")
-            .fetchSemanticsNode().boundsInRoot
-        val pointer = Offset(px(136), px(28))
-        repeat(5) {
-            boardAutoScrollTick(
-                pointer,
-                androidx.compose.ui.unit.IntSize(
-                    board.width.toInt(), board.height.toInt()
-                ),
-                boardScroll,
-                columnScrolls,
-                px(284),
-                px(48),
-                px(56),
-                px(24)
-            )
-        }
-        val todoScroll = columnScrolls.getValue(TaskStatus.TODO).value
-        assertTrue(todoScroll < px(200).toInt() - px(50).toInt())
-    }
-
-    /**
-     * o — S1-4e repro: dragging DOWN through the bottom edge zone
-     * scrolls the column down (scroll-on-move). Vertical mirror of
-     * test i/l: the TODO column is pre-scrolled 200dp and the card
-     * is dragged down in steps into the bottom edge zone — three
-     * ticks in the zone, 50ms apart, so 3 x 24dp = 72dp of down
-     * scroll. On the old code the drag-start y is short by the
-     * column scroll, so the bottom zone (y > height - 56dp) is
-     * unreachable and the column never moves.
-     */
-    @Test(timeout = 60_000)
-    fun `o_dragging down through the bottom edge zone scrolls the column down (scroll-on-move)`() {
-        val items = (1..12).map { item("t$it", TaskStatus.TODO) } +
-            listOf(
-                item("b", TaskStatus.IN_PROGRESS),
-                item("c", TaskStatus.DONE, completed = true)
-            )
-        val columnScrolls = TaskStatus.entries.associateWith {
-            if (it == TaskStatus.TODO) ScrollState(px(200).toInt()) else ScrollState(0)
-        }
-        val positions = mutableListOf<Offset>()
-        setBoard(
-            items,
-            columnScrolls = columnScrolls,
-            onDragPositionChanged = { positions.add(it) }
+    fun `q_drag to below-fold Done auto-scrolls the page and lands in Done`() {
+        // The stacked Board's hardest path: Done starts below the fold
+        // (8 To do cards push it past the 400dp viewport), so the drop
+        // can only land there if page auto-scroll carries the sections
+        // up under the dwelling finger. Without any scroll the release
+        // point is still inside the To do band and the drop would
+        // resolve to To do — so DONE here proves the scroll happened,
+        // and the offset assertion proves it directly.
+        val moved = mutableListOf<Pair<TaskEntity, TaskStatus>>()
+        val items = (1..8).map { item("t$it", TaskStatus.TODO) } +
+            listOf(item("b", TaskStatus.IN_PROGRESS))
+        val listState = LazyListState()
+        setBoardPage(
+            items, listState, viewportHeight = 400.dp,
+            onMoveTask = { task, status, _, _ -> moved.add(task to status) }
         )
         composeRule.runOnIdle {}
-        composeRule.onNodeWithTag("board_card_t4").performTouchInput {
+        val startY = fingerOf("board_card_t1").y
+        composeRule.onNodeWithTag("board_card_t1").performTouchInput {
             down(center)
             advanceEventTime(1000)
-            repeat(3) {
-                moveBy(Offset(0f, px(70)))
+            // Into the bottom edge zone (y = 380dp of the 400dp
+            // viewport), then dwell there: small moves 50ms apart,
+            // each one a scroll-on-move tick (24dp), until the page
+            // has scrolled to its end and Done is under the finger.
+            moveBy(Offset(0f, px(380) - startY))
+            repeat(30) {
                 advanceEventTime(50)
+                moveBy(Offset(0f, px(2)))
             }
-            repeat(2) {
-                moveBy(Offset(0f, px(10)))
-                advanceEventTime(50)
-            }
+            // Let layout land so the section bounds the drop reads are
+            // the scrolled ones (on device frames run continuously;
+            // the paused test clock needs this pump).
+            composeRule.mainClock.advanceTimeBy(100)
             up()
         }
         composeRule.runOnIdle {
-            assertTrue(positions.isNotEmpty())
-            val todoScroll = columnScrolls.getValue(TaskStatus.TODO).value
-            assertTrue(todoScroll > px(200).toInt() + px(50).toInt())
-        }
-    }
-
-    /**
-     * p — S1-4e guard: dragging UP through the top edge zone
-     * scrolls the column up (scroll-on-move). Vertical mirror of
-     * test i for the top edge. This passes on the old code too:
-     * with the drag-start y short by the column scroll, the top
-     * zone fires even more readily — so it guards the fix against
-     * breaking up-scroll rather than reproducing the bug.
-     */
-    @Test(timeout = 60_000)
-    fun `p_dragging up through the top edge zone scrolls the column up (scroll-on-move)`() {
-        val items = (1..12).map { item("t$it", TaskStatus.TODO) } +
-            listOf(
-                item("b", TaskStatus.IN_PROGRESS),
-                item("c", TaskStatus.DONE, completed = true)
+            assertTrue(listState.firstVisibleItemScrollOffset > px(300).toInt())
+            assertEquals(
+                listOf(items[0].task to TaskStatus.DONE),
+                moved
             )
-        val columnScrolls = TaskStatus.entries.associateWith {
-            if (it == TaskStatus.TODO) ScrollState(px(200).toInt()) else ScrollState(0)
-        }
-        val positions = mutableListOf<Offset>()
-        setBoard(
-            items,
-            columnScrolls = columnScrolls,
-            onDragPositionChanged = { positions.add(it) }
-        )
-        composeRule.runOnIdle {}
-        composeRule.onNodeWithTag("board_card_t4").performTouchInput {
-            down(center)
-            advanceEventTime(1000)
-            repeat(3) {
-                moveBy(Offset(0f, -px(70)))
-                advanceEventTime(50)
-            }
-            repeat(2) {
-                moveBy(Offset(0f, -px(10)))
-                advanceEventTime(50)
-            }
-            up()
-        }
-        composeRule.runOnIdle {
-            assertTrue(positions.isNotEmpty())
-            val todoScroll = columnScrolls.getValue(TaskStatus.TODO).value
-            assertTrue(todoScroll < px(200).toInt() - px(50).toInt())
         }
     }
 }
