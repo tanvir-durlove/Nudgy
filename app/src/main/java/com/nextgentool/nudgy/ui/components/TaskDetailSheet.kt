@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -511,12 +512,20 @@ fun TaskDetailSheet(
                                         .fillMaxWidth()
                                         .padding(vertical = 9.dp)
                                 ) {
+                                    // Batch 7: 34dp hit box offset -6
+                                    // so the visual box keeps its
+                                    // position; reported height stays
+                                    // 22, so the row does not grow.
+                                    // The old 10dp gap is absorbed by
+                                    // the wider footprint (title x
+                                    // moves 32 -> 34).
                                     NudgyCheckbox(
                                         checked = subtask.isCompleted,
                                         onCheckedChange = { onToggleSubtask(subtask) },
-                                        enabled = !isGroup
+                                        enabled = !isGroup,
+                                        contentDescription = subtask.title,
+                                        modifier = Modifier.offset(x = (-6).dp)
                                     )
-                                    Spacer(modifier = Modifier.width(10.dp))
                                     Text(
                                         text = subtask.title,
                                         fontSize = 14.5.sp,
@@ -1348,11 +1357,16 @@ fun LabelSelectorDialog(
                                 .clickable { onToggle(label.id) }
                                 .padding(vertical = 4.dp)
                         ) {
+                            // Batch 7: same compensation as the
+                            // subtask row — offset -6, gap absorbed
+                            // by the 34dp footprint, height stays
+                            // 22 reported (row min-height 40).
                             NudgyCheckbox(
                                 checked = label.id in selectedIds,
-                                onCheckedChange = { onToggle(label.id) }
+                                onCheckedChange = { onToggle(label.id) },
+                                contentDescription = label.name,
+                                modifier = Modifier.offset(x = (-6).dp)
                             )
-                            Spacer(modifier = Modifier.width(10.dp))
                             Box(
                                 modifier = Modifier
                                     .size(12.dp)

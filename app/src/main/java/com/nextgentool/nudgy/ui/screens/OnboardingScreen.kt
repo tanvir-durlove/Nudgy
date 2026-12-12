@@ -20,8 +20,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -49,6 +47,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
+import com.nextgentool.nudgy.ui.components.NudgyCheckbox
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
@@ -446,13 +445,13 @@ private fun OnboardingSlideThree(
                 .fillMaxWidth()
                 .testTag("onboarding_sample_offer")
         ) {
-            Checkbox(
+            // Batch 7 (D3): shared checkbox system; the
+            // onboarding_sample_checkbox tag is preserved.
+            NudgyCheckbox(
                 checked = includeSamples,
                 onCheckedChange = onIncludeSamplesChange,
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colorResource(R.color.nudgy_teal)
-                ),
-                modifier = Modifier.testTag("onboarding_sample_checkbox")
+                testTag = "onboarding_sample_checkbox",
+                contentDescription = stringResource(R.string.onboarding_sample_title)
             )
             Column(modifier = Modifier.weight(1f)) {
                 Text(

@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
@@ -52,6 +53,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
@@ -253,24 +255,56 @@ fun NudgyTopBar(
 }
 
 /**
- * Custom Checkbox matching Figma rounded square checkboxes.
- * Design Batch 3 (D4): 26dp -> 22dp, the prototype .ckbox size.
- * The only live caller is GroupsScreen (group-task + shared-item
- * rows); HomeScreen is dead code, and Today/Tasks use the raw M3
- * Checkbox, which stays Batch 7.
+ * The one checkbox system (Design Batch 7, D2/D3): prototype
+ * `.ckbox` — a 22dp visual box (radius 7, 1.5dp border
+ * [NudgySwitchOff] -> teal, white 14dp check) centred in a 34dp
+ * hit box (prototype padding 6 / margin -6). Every live checkbox
+ * in the app renders through here: Today/Tasks task rows, Groups
+ * task + shared-item rows, subtask rows, the label selector,
+ * habit check-in, the Plan pick row and the onboarding sample
+ * offer. (HomeScreen is dead code.)
+ *
+ * Semantics are the M3 Checkbox contract: [toggleable] with
+ * [Role.Checkbox], so TalkBack announces the checked state, and
+ * `enabled = false` announces disabled instead of silently
+ * swallowing the tap. [contentDescription] is caller-supplied
+ * (prototype `aria-label="Mark <title> done"` — callers pass the
+ * row title); when null it defaults to the existing
+ * `common_mark_as_done` / `common_mark_not_done` action labels.
+ *
+ * Layout footprint is 34dp wide x 22dp high: the hit box extends
+ * 6dp above and below the reported height (prototype margin -6),
+ * so centre-aligned callers (shared item, subtask, label
+ * selector) never grow, and in top-aligned task rows the visual
+ * box top aligns with the title top. Task rows put a 6dp gap
+ * after it (34 + 6 = prototype footprint 28 + gap 12, title x
+ * unchanged). Centre-aligned callers offset it -6dp
+ * horizontally and drop the following gap so the visual box and
+ * body keep their positions.
  */
 @Composable
 fun NudgyCheckbox(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    // Optional test tag (null = none) — the shared-list item rows
-    // tag their checkbox so the toggle is tappable in tests.
+    // Optional test tag (null = none) — the shared-list item,
+    // habit check-in and onboarding rows tag their checkbox so
+    // the toggle is tappable in tests.
     testTag: String? = null,
     // Batch 4: read-only rows (group subtasks) announce disabled
     // instead of silently swallowing the tap.
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    // Caller-supplied label (row title); null = the generic
+    // mark-as-done / mark-not-done action label for the state.
+    contentDescription: String? = null
 ) {
+    val description = contentDescription ?: stringResource(
+        if (checked) {
+            R.string.common_mark_not_done
+        } else {
+            R.string.common_mark_as_done
+        }
+    )
     val bgColor by animateColorAsState(
         targetValue = if (checked) NudgyPrimary else Color.Transparent,
         animationSpec = tween(200),
@@ -282,23 +316,56 @@ fun NudgyCheckbox(
         label = "checkboxBorder"
     )
 
+    // 34dp hit box; the 22dp visual box is centred inside it.
+    // The outer layout reports 34x22 and places the hit box 6dp
+    // above the reported top, so the visual box sits exactly on
+    // the reported bounds and no caller row grows vertically.
+    // toggleable (not clickable) so the checked state is in the
+    // semantics tree, and the nested toggle wins the tap over a
+    // clickable parent row.
     Box(
-        modifier = modifier
-            .size(22.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .background(bgColor)
-            .border(1.5.dp, borderColor, RoundedCornerShape(7.dp))
-            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
-            .clickable(enabled = enabled, role = Role.Checkbox) { onCheckedChange(!checked) },
-        contentAlignment = Alignment.Center
-    ) {
-        if (checked) {
-            Icon(
-                imageVector = NudgyIcons.Check,
-                contentDescription = stringResource(R.string.nudgy_checked_cd),
-                tint = Color.White,
-                modifier = Modifier.size(14.dp)
+        modifier = modifier.layout { measurable, _ ->
+            val hitPx = 34.dp.roundToPx()
+            val placeable = measurable.measure(
+                Constraints.fixed(hitPx, hitPx)
             )
+            layout(hitPx, 22.dp.roundToPx()) {
+                placeable.placeRelative(0, (-6).dp.roundToPx())
+            }
+        }
+    ) {
+        Box(
+            modifier = Modifier
+                .size(34.dp)
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+                .semantics { contentDescription = description }
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox
+                ) { onCheckedChange(it) },
+            contentAlignment = Alignment.Center
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(bgColor)
+                    .border(1.5.dp, borderColor, RoundedCornerShape(7.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                if (checked) {
+                    Icon(
+                        imageVector = NudgyIcons.Check,
+                        // State is announced by toggleable + the
+                        // content description above; the glyph
+                        // itself is decorative.
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
         }
     }
 }

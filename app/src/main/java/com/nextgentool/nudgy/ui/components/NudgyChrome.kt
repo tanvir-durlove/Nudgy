@@ -413,6 +413,11 @@ fun NudgyDialog(
  * Role.Button clickable semantics instead of selectable, and a
  * disabled alpha of 0.45 while a reply is pending. Selectable
  * rendering is unchanged (chipSpecimen golden must not diff).
+ *
+ * Design Fix Batch 7 extension (D6): optional [leadingDotColor]
+ * renders an 8dp dot before the label (project/tag filter chips
+ * keep their user colours). Null (the default) renders exactly
+ * as before — chipSpecimen golden must not diff.
  */
 @Composable
 fun NudgyChip(
@@ -423,7 +428,8 @@ fun NudgyChip(
     enabled: Boolean = true,
     role: Role = Role.RadioButton,
     testTag: String? = null,
-    action: Boolean = false
+    action: Boolean = false,
+    leadingDotColor: Color? = null
 ) {
     Box(
         modifier = modifier
@@ -450,11 +456,24 @@ fun NudgyChip(
             .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-            color = if (selected) Color.White else NudgyCharcoal,
-            textAlign = TextAlign.Center
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (leadingDotColor != null) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(leadingDotColor)
+                )
+            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                color = if (selected) Color.White else NudgyCharcoal,
+                textAlign = TextAlign.Center
+            )
+        }
     }
 }

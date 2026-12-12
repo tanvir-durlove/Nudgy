@@ -1478,8 +1478,14 @@ fun GroupsScreen(
                         Row(
                             // Batch 3 (D17): prototype .task is
                             // flex-start; the pdot carries margin-top 6.
+                            // Batch 7 (D3): order flips to the shared
+                            // row language — pdot -> checkbox -> body.
+                            // Gaps: 12 after the dot, 6 after the
+                            // checkbox's 34dp hit box (its visual
+                            // box aligns with the title top; title
+                            // x = 75dp, same as Today/Tasks), 12
+                            // before the done chip / assign button.
                             verticalAlignment = Alignment.Top,
-                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
@@ -1487,10 +1493,6 @@ fun GroupsScreen(
                                 }
                                 .padding(14.dp)
                         ) {
-                            NudgyCheckbox(
-                                checked = task.isCompleted,
-                                onCheckedChange = { onToggleTask(task) }
-                            )
                             Box(
                                 modifier = Modifier
                                     .padding(top = 6.dp)
@@ -1498,6 +1500,13 @@ fun GroupsScreen(
                                     .clip(CircleShape)
                                     .background(priorityDotColor(task.priority))
                             )
+                            Spacer(modifier = Modifier.width(12.dp))
+                            NudgyCheckbox(
+                                checked = task.isCompleted,
+                                onCheckedChange = { onToggleTask(task) },
+                                contentDescription = task.title
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = task.title,
@@ -1544,6 +1553,7 @@ fun GroupsScreen(
                             // (no denominator yet).
                             val memberList = members
                             if (memberList != null && memberList.isNotEmpty()) {
+                                Spacer(modifier = Modifier.width(12.dp))
                                 val completion = effectiveCompletion(
                                     completions[task.id] ?: GroupCompletion(),
                                     memberList.map { it.uid }.toSet()
@@ -1587,6 +1597,7 @@ fun GroupsScreen(
                                 // is creator-only (Q3=(b)) — the
                                 // button opens the assign sheet.
                                 if (groupAssignEnabled) {
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     IconButton(
                                         onClick = { assignTask = task },
                                         modifier = Modifier.size(40.dp)
@@ -2277,12 +2288,18 @@ fun GroupsScreen(
                                 }
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable { sheetSharedListItem = item }
                                         .padding(vertical = 11.dp)
                                 ) {
+                                    // Batch 7: 34dp hit box offset -6
+                                    // so the visual box keeps its
+                                    // position; the 34 layout width
+                                    // absorbs the old 22 + 12 gap, so
+                                    // the body x and row height are
+                                    // unchanged. Gaps after the body
+                                    // stay 12 via explicit spacers.
                                     NudgyCheckbox(
                                         checked = item.done,
                                         onCheckedChange = {
@@ -2290,7 +2307,9 @@ fun GroupsScreen(
                                                 group.groupId, sharedList.id, item
                                             )
                                         },
-                                        testTag = "shared_list_item_checkbox_${item.id}"
+                                        testTag = "shared_list_item_checkbox_${item.id}",
+                                        contentDescription = item.text,
+                                        modifier = Modifier.offset(x = (-6).dp)
                                     )
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
@@ -2333,6 +2352,7 @@ fun GroupsScreen(
                                     // 5x10, gap5, 12/600. Tapping it
                                     // opens the item sheet (the row
                                     // tap does the same).
+                                    Spacer(modifier = Modifier.width(12.dp))
                                     val commentCount = sharedListCommentCounts[item.id] ?: 0
                                     val commentsCd = stringResource(
                                         R.string.shared_list_comments_cd, item.text
@@ -2380,6 +2400,7 @@ fun GroupsScreen(
                                     // (the repo enforces it too); anyone
                                     // else never sees the icon.
                                     if (item.addedByUid == user.uid || group.creatorUid == user.uid) {
+                                        Spacer(modifier = Modifier.width(12.dp))
                                         IconButton(
                                             onClick = { sharedListItemPendingDelete = item },
                                             modifier = Modifier

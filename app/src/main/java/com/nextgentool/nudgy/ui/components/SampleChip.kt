@@ -1,24 +1,28 @@
 package com.nextgentool.nudgy.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
-import androidx.compose.foundation.layout.size
+import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyMuted
 
 /**
  * Sprint 6-3 (feature 40, Q3=(a)) — the onboarding sample marker.
@@ -30,20 +34,27 @@ import androidx.compose.foundation.layout.size
  * its marker and a real task can never match it by accident.
  * The chip text is a string resource (the S6-2 language setting
  * renders it in বাংলা when "bn" is chosen).
+ *
+ * Design Batch 7 (D8): the chip takes the prototype `.tagchip`
+ * values — canvas background, 1px line border, 11.5sp/500 sub
+ * text, padding 2x8 — the same spec as the task row's project/tag
+ * chips, instead of the old teal tint.
  */
 @Composable
 fun SampleChip(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .clip(CircleShape)
-            .background(colorResource(R.color.nudgy_teal).copy(alpha = 0.12f))
+            .background(NudgyCanvas)
+            .border(1.dp, NudgyCardBorder, CircleShape)
             .padding(horizontal = 8.dp, vertical = 2.dp)
             .testTag("sample_chip")
     ) {
         Text(
             text = stringResource(R.string.sample_chip),
-            style = MaterialTheme.typography.bodySmall,
-            color = NudgyAccent
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            color = NudgyMuted
         )
     }
 }
@@ -55,6 +66,9 @@ fun SampleChip(modifier: Modifier = Modifier) {
  * row (the delete path is the same TaskRepository.deleteTask the
  * Tasks list uses); once deleted it never comes back, because the
  * seed runs once, gated by has_seen_onboarding.
+ *
+ * Design Batch 7 (D8): explicit 40dp target; callers keep it
+ * outside the row's clickable so the tap never opens the row.
  */
 @Composable
 fun SampleDeleteButton(
@@ -64,7 +78,9 @@ fun SampleDeleteButton(
 ) {
     IconButton(
         onClick = onDeleteSample,
-        modifier = modifier.testTag("sample_delete_${task.id}")
+        modifier = modifier
+            .size(40.dp)
+            .testTag("sample_delete_${task.id}")
     ) {
         Icon(
             modifier = Modifier.size(18.dp),

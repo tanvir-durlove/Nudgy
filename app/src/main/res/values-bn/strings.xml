@@ -141,6 +141,7 @@
     <string name="task_detail_no_tags">কোনো ট্যাগ নেই</string>
     <string name="task_detail_edit_tags">ট্যাগ বদলাও</string>
     <string name="task_detail_subtasks">সাবটাস্ক</string>
+    <string name="task_row_subtasks">সাবটাস্ক %1$d/%2$d</string>
     <string name="task_detail_break_down">ছোট ভাগে ভাগ করো</string>
     <string name="task_detail_delete_subtask_cd">সাবটাস্ক মোছো</string>
     <string name="task_detail_add_subtask">সাবটাস্ক যোগ করো</string>

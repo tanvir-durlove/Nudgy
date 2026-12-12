@@ -27,8 +27,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -63,7 +61,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -74,10 +71,10 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.timeLabel
+import com.nextgentool.nudgy.ui.components.NudgyTaskRow
 import com.nextgentool.nudgy.ui.components.QuickAddTask
-import com.nextgentool.nudgy.ui.components.priorityDotColor
-import com.nextgentool.nudgy.ui.components.SampleChip
-import com.nextgentool.nudgy.ui.components.SampleDeleteButton
+import com.nextgentool.nudgy.ui.components.TaskRowContainer
+import com.nextgentool.nudgy.ui.components.TaskRowMetaMode
 import com.nextgentool.nudgy.ui.components.streakDaysLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -559,7 +556,9 @@ fun TodayScreen(
                                 timeLabel = myDayTimeLabel(item, stringResource(R.string.today_time_label)),
                                 onToggle = { todayViewModel.toggleTask(item.task) },
                                 onDeleteSample = { tasksViewModel.deleteTask(it) },
-                                flat = true
+                                flat = true,
+                                isFirst = index == 0,
+                                isLast = index == uiState.myDayItems.lastIndex
                             )
                         }
                     }
@@ -713,7 +712,9 @@ fun TodayScreen(
                                     timeLabel = stringResource(R.string.today_time_label),
                                     onToggle = { todayViewModel.toggleTask(item.task) },
                                     onDeleteSample = { tasksViewModel.deleteTask(it) },
-                                    flat = true
+                                    flat = true,
+                                    isFirst = index == 0,
+                                    isLast = index == uiState.untimedTodayItems.lastIndex
                                 )
                             }
                         }
@@ -1266,15 +1267,18 @@ private fun TimelineTaskBlock(
             shape = RoundedCornerShape(14.dp),
             color = softBackground
         ) {
-            TaskRowMain(
+            // Batch 7 part 1: shared row with Simple meta, so
+            // the timeline gains no D7 chips/bar. Part 2 owns
+            // the D1 title+meta tap-toggle form.
+            NudgyTaskRow(
                 item = item,
-                timeLabel = metaLabel,
+                metaLabel = metaLabel,
                 onToggle = onToggle,
                 onDeleteSample = onDeleteSample,
-                titleFontSize = 14.5.sp,
-                titleWeight = FontWeight.Medium,
-                metaFontSize = 12.5.sp,
+                container = TaskRowContainer.Bare,
+                metaMode = TaskRowMetaMode.Simple,
                 showDot = false,
+                titleFontSize = 14.5.sp,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
             )
         }
@@ -1290,15 +1294,15 @@ private fun TimelineTaskPoint(
     onDeleteSample: ((TaskEntity) -> Unit)?
 ) {
     TimelineRow(whenLabel = timeLabel(startMillis), point = true) {
-        TaskRowMain(
+        NudgyTaskRow(
             item = item,
-            timeLabel = stringResource(R.string.today_timeline_no_estimate),
+            metaLabel = stringResource(R.string.today_timeline_no_estimate),
             onToggle = onToggle,
             onDeleteSample = onDeleteSample,
-            titleFontSize = 14.5.sp,
-            titleWeight = FontWeight.Medium,
-            metaFontSize = 12.5.sp,
-            showDot = false
+            container = TaskRowContainer.Bare,
+            metaMode = TaskRowMetaMode.Simple,
+            showDot = false,
+            titleFontSize = 14.5.sp
         )
     }
 }
@@ -1613,15 +1617,14 @@ private fun TodayTabButton(
 }
 
 /**
- * One row in My Day / Timeline / Upcoming: checkbox + priority dot +
- * title + time label + Group badge + subtask progress. Same visual
- * language as the Tasks list's TaskRow, without the detail sheet
- * (S1-2 owns task details on Today — the sheet lands with S1-4).
- *
- * Sprint 7-2a — `flat` renders the row without its card (My Day /
- * Anytime inside a seccard: dividers separate the rows instead).
- * The timeline blocks / points share the row content through
- * [TaskRowMain] with the prototype's 14.5sp title.
+ * One row in My Day / Anytime / Upcoming — the shared
+ * [NudgyTaskRow] (Design Batch 7): dot -> checkbox -> body, D7
+ * rich meta (estimate + subtask bar + inline group chip;
+ * project/tag chips wait on the Today VM populating that data —
+ * named D7 follow-up). Flat rows (My Day / Anytime inside a
+ * section card) take the prototype in-list padding: 12 vertical,
+ * 2 horizontal, first/last 2. Card rows (Upcoming / No-date)
+ * are radius 18, padding 14.
  */
 @Composable
 private fun TodayTaskRow(
@@ -1631,156 +1634,20 @@ private fun TodayTaskRow(
     // Sprint 6-3 — the sample row's one-tap delete (spec §6): null
     // in older call sites (no delete button renders).
     onDeleteSample: ((TaskEntity) -> Unit)? = null,
-    flat: Boolean = false
+    flat: Boolean = false,
+    isFirst: Boolean = false,
+    isLast: Boolean = false
 ) {
-    if (flat) {
-        TaskRowMain(
-            item = item,
-            timeLabel = timeLabel,
-            onToggle = onToggle,
-            onDeleteSample = onDeleteSample,
-            titleFontSize = 15.5.sp,
-            titleWeight = FontWeight.Medium,
-            metaFontSize = 12.5.sp,
-            showDot = true,
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp)
-        )
-    } else {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = NudgyTokens.cardRadius,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation,
-            border = BorderStroke(1.dp, NudgyCardBorder)
-        ) {
-            TaskRowMain(
-                item = item,
-                timeLabel = timeLabel,
-                onToggle = onToggle,
-                onDeleteSample = onDeleteSample,
-                titleFontSize = 15.5.sp,
-                titleWeight = FontWeight.Medium,
-                metaFontSize = 12.5.sp,
-                showDot = true,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-/**
- * The row content shared by the card row, the flat row and the
- * timeline block / point: checkbox + optional priority dot + title
- * + time label + Group badge + subtask progress + sample chip /
- * delete. Only the type sizes and the container change.
- */
-@Composable
-private fun TaskRowMain(
-    item: TaskListItem,
-    timeLabel: String,
-    onToggle: () -> Unit,
-    onDeleteSample: ((TaskEntity) -> Unit)?,
-    titleFontSize: TextUnit,
-    titleWeight: FontWeight,
-    metaFontSize: TextUnit,
-    showDot: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val task = item.task
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Checkbox(
-            checked = task.isCompleted,
-            onCheckedChange = { onToggle() },
-            colors = CheckboxDefaults.colors(
-                checkedColor = colorResource(R.color.nudgy_teal)
-            )
-        )
-        if (showDot) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(priorityDotColor(task.priority))
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = task.title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = titleFontSize,
-                    fontWeight = titleWeight,
-                    textDecoration = if (task.isCompleted) {
-                        TextDecoration.LineThrough
-                    } else {
-                        TextDecoration.None
-                    }
-                ),
-                color = if (task.isCompleted) {
-                    NudgyMuted
-                } else {
-                    NudgyCharcoal
-                }
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = timeLabel,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = metaFontSize
-                    ),
-                    color = NudgyMuted
-                )
-                if (item.subtaskTotal > 0) {
-                    Text(
-                        text = "· ${item.subtaskDone}/${item.subtaskTotal}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = metaFontSize
-                        ),
-                        color = NudgyMuted
-                    )
-                }
-            }
-            if (task.groupId != null) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            NudgyTealSoft
-                        )
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.group_name_fallback),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyAccent
-                    )
-                }
-                // Sprint 5-5 (feature 36): the assignee's name,
-                // denormalized on the row — blank reads "Member".
-                if (task.assigneeUid != null) {
-                    Text(
-                        text = "· ${task.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) } ?: stringResource(R.string.group_member_fallback)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyMuted
-                    )
-                }
-            }
-            // Sprint 6-3 — the sample chip (a group row can never
-            // be a sample: samples are local-only personal tasks).
-            if (task.isSample) {
-                Spacer(modifier = Modifier.height(6.dp))
-                SampleChip()
-            }
-        }
-        // Sprint 6-3 — the sample row's one-tap delete.
-        if (task.isSample && onDeleteSample != null) {
-            SampleDeleteButton(task = task, onDeleteSample = { onDeleteSample(task) })
-        }
-    }
+    NudgyTaskRow(
+        item = item,
+        metaLabel = timeLabel,
+        onToggle = onToggle,
+        onDeleteSample = onDeleteSample,
+        container = if (flat) TaskRowContainer.Flat else TaskRowContainer.Card,
+        metaMode = TaskRowMetaMode.Rich,
+        isFirst = isFirst,
+        isLast = isLast
+    )
 }
 
 /** A calendar event on the timeline: read-only, no checkbox. */

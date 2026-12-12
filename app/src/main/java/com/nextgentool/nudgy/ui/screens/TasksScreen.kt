@@ -26,8 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -58,7 +56,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -74,10 +71,10 @@ import com.nextgentool.nudgy.domain.model.SavedViewFilter
 import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
+import com.nextgentool.nudgy.ui.components.NudgyTaskRow
 import com.nextgentool.nudgy.ui.components.QuickAddTask
-import com.nextgentool.nudgy.ui.components.priorityDotColor
-import com.nextgentool.nudgy.ui.components.SampleChip
-import com.nextgentool.nudgy.ui.components.SampleDeleteButton
+import com.nextgentool.nudgy.ui.components.TaskRowContainer
+import com.nextgentool.nudgy.ui.components.TaskRowMetaMode
 import com.nextgentool.nudgy.ui.components.BOARD_PAGE_SCROLL_EDGE
 import com.nextgentool.nudgy.ui.components.BOARD_PAGE_SCROLL_STEP
 import com.nextgentool.nudgy.ui.components.TaskBoard
@@ -93,8 +90,6 @@ import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
-import com.nextgentool.nudgy.ui.theme.NudgyBackground
-import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.components.NudgyIcons
@@ -847,6 +842,14 @@ private fun filterChipColors() = FilterChipDefaults.filterChipColors(
 )
 
 
+/**
+ * Design Batch 7 — the Tasks list row is the shared
+ * [NudgyTaskRow] card (dot -> checkbox -> body, radius 18,
+ * padding 14, D7 rich meta with project/tag chips — Tasks
+ * populates that data). Row tap opens the detail sheet; the
+ * checkbox toggle and the sample delete stay outside/above that
+ * clickable exactly as before.
+ */
 @Composable
 private fun TaskRow(
     item: TaskListItem,
@@ -856,156 +859,15 @@ private fun TaskRow(
     // in older call sites (no delete button renders).
     onDeleteSample: ((TaskEntity) -> Unit)? = null
 ) {
-    val task = item.task
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = NudgyTokens.cardRadius,
-        color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation,
-        border = BorderStroke(1.dp, NudgyCardBorder)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            // Sprint 6-3 (round 2) — the row's tap area is this inner
-            // Row, NOT the card: Modifier.clickable merges
-            // descendants, so a chip/delete inside the card is
-            // invisible in the merged semantics tree (the chip wait
-            // timed out in CI runs 867/868/870/872) and TalkBack
-            // announces the card as one button. The clickable sits
-            // BEFORE the padding in the chain, so the 16 dp padding
-            // stays inside the tap area — non-sample rows keep
-            // exactly the tap area they had.
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .clickable { onClick() }
-                    .padding(16.dp)
-            ) {
-                Checkbox(
-                    checked = task.isCompleted,
-                    onCheckedChange = { onToggle() },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colorResource(R.color.nudgy_teal)
-                    )
-                )
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(CircleShape)
-                        .background(priorityDotColor(task.priority))
-                )
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = task.title,
-                        style = MaterialTheme.typography.titleMedium.copy(
-                            textDecoration = if (task.isCompleted) {
-                                TextDecoration.LineThrough
-                            } else {
-                                TextDecoration.None
-                            }
-                        ),
-                        color = if (task.isCompleted) {
-                            NudgyMuted
-                        } else {
-                            NudgyCharcoal
-                        }
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = formatDueLabel(task.dueDateEpochMillis, task.isCompleted),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = NudgyMuted
-                        )
-                        if (item.project != null) {
-                            Text(
-                                text = "· ${item.project.name}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NudgyMuted
-                            )
-                        }
-                        if (item.subtaskTotal > 0) {
-                            Text(
-                                text = "· ${item.subtaskDone}/${item.subtaskTotal}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NudgyMuted
-                            )
-                        }
-                    }
-                    if (item.tags.isNotEmpty() || task.groupId != null) {
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            item.tags.forEach { tag ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(NudgyBackground)
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = tag.name,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = NudgyCharcoal
-                                    )
-                                }
-                            }
-                            if (task.groupId != null) {
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(
-                                            NudgyTealSoft
-                                        )
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.tasks_filter_group),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = NudgyAccent
-                                    )
-                                }
-                                // Sprint 5-5 (feature 36): the assignee's
-                                // name, denormalized on the row — blank
-                                // reads "Member".
-                                if (task.assigneeUid != null) {
-                                    Text(
-                                        text = "· " + (task.assigneeName?.ifBlank {
-                                        stringResource(R.string.group_member_fallback)
-                                    } ?: stringResource(R.string.group_member_fallback)),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = NudgyMuted
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            // Sprint 6-3 (round 2) — the sample marker + one-tap
-            // delete live OUTSIDE the clickable (see above): their
-            // testTags are findable in the merged tree and TalkBack
-            // sees the delete as its own element. Only sample rows
-            // gain this edge zone.
-            if (task.isSample && onDeleteSample != null) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                    modifier = Modifier.padding(end = 16.dp)
-                ) {
-                    SampleChip()
-                    SampleDeleteButton(task = task, onDeleteSample = { onDeleteSample(task) })
-                }
-            }
-        }
-    }
+    NudgyTaskRow(
+        item = item,
+        metaLabel = formatDueLabel(item.task.dueDateEpochMillis, item.task.isCompleted),
+        onToggle = onToggle,
+        onClick = onClick,
+        onDeleteSample = onDeleteSample,
+        container = TaskRowContainer.Card,
+        metaMode = TaskRowMetaMode.Rich
+    )
 }
 
 @Composable
