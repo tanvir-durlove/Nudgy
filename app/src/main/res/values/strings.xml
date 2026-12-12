@@ -394,7 +394,7 @@
     <string name="today_timeline_title">Timeline</string>
     <string name="today_timeline_meta">Tasks + calendar, read-only events</string>
     <string name="today_timeline_done_format">%1$s · Done</string>
-    <string name="today_timeline_event_meta">Event · %1$s – %2$s</string>
+    <string name="today_timeline_event_meta">%1$s · Event, read-only</string>
     <string name="today_now_line">NOW · %1$s</string>
     <string name="today_done_this_week">Done this week</string>
     <string name="today_missed">Missed</string>

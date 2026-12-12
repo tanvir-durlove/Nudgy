@@ -382,7 +382,7 @@
     <string name="today_timeline_title">টাইমলাইন</string>
     <string name="today_timeline_meta">টাস্ক আর ক্যালেন্ডার — ইভেন্ট শুধু দেখা যায়</string>
     <string name="today_timeline_done_format">%1$s · সম্পন্ন</string>
-    <string name="today_timeline_event_meta">ইভেন্ট · %1$s – %2$s</string>
+    <string name="today_timeline_event_meta">%1$s · ইভেন্ট, শুধু দেখার জন্য</string>
     <string name="today_now_line">এখন · %1$s</string>
     <string name="today_done_this_week">এই সপ্তাহে সম্পন্ন</string>
     <string name="today_missed">মিস হয়েছে</string>
