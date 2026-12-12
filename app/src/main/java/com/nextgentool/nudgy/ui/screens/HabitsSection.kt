@@ -20,8 +20,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -57,6 +55,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.HabitUiState
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
+import com.nextgentool.nudgy.ui.components.NudgyCheckbox
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
@@ -308,13 +307,13 @@ private fun HabitRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Checkbox(
+                // Batch 7 (D3): shared checkbox system; the
+                // habit_checkin_<id> tag is preserved.
+                NudgyCheckbox(
                     checked = habit.checkedInToday,
                     onCheckedChange = { onToggleCheckIn() },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = colorResource(R.color.nudgy_teal)
-                    ),
-                    modifier = Modifier.testTag("habit_checkin_$id")
+                    testTag = "habit_checkin_$id",
+                    contentDescription = habit.habit.title
                 )
                 if (isEditing) {
                     OutlinedTextField(

@@ -17,18 +17,18 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -36,6 +36,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,11 +60,13 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -72,16 +75,19 @@ import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.domain.formatMinutes
+import com.nextgentool.nudgy.domain.formatTimeRange
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.timeLabel
+import com.nextgentool.nudgy.ui.components.NudgyTaskRow
 import com.nextgentool.nudgy.ui.components.QuickAddTask
-import com.nextgentool.nudgy.ui.components.priorityDotColor
-import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
+import com.nextgentool.nudgy.ui.components.TaskRowContainer
+import com.nextgentool.nudgy.ui.components.TaskRowMetaMode
 import com.nextgentool.nudgy.ui.components.streakDaysLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
 import com.nextgentool.nudgy.ui.theme.NudgyIsDarkTheme
@@ -89,6 +95,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyDashedBorder
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
@@ -107,7 +114,8 @@ import kotlinx.coroutines.launch
  * Sprint 1-2 — Today + Upcoming (Features 4, 15, 16).
  *
  * Layout (Sprint 7-2a, prototype scr-today): hero card (title + date
- * + 104px donut + Plan / Focus / search) → quick-add card → All
+ * + Plan / Focus stacked in the left column + 104px donut) →
+ * quick-add card → All
  * tasks / Templates ghost buttons → carry-over banner → Today |
  * Upcoming segmented control → Today pane (My Day seccard, plan
  * nudge banner, Timeline seccard with the now-line rail, This week
@@ -199,6 +207,13 @@ fun TodayScreen(
     val scope = rememberCoroutineScope()
     var habitsCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
     var columnCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    // Design Batch 7 (D5): an empty quick-add Save tap swaps the
+    // hint line to the type-first copy (existing string, reused);
+    // a successful create restores the standing hint.
+    var quickAddEmptyHint by remember { mutableStateOf(false) }
+    LaunchedEffect(tasksUiState.lastCreatedTaskId) {
+        if (tasksUiState.lastCreatedTaskId != null) quickAddEmptyHint = false
+    }
     val percent = if (uiState.todayTotal == 0) 0
     else uiState.doneCount * 100 / uiState.todayTotal
     // Sprint 7-2a — the prototype's soft teal: light uses the brand
@@ -228,87 +243,25 @@ fun TodayScreen(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(scrollState)
-            .padding(NudgyTokens.screenPadding)
+            // Design Batch 7 (D10): prototype screen padding is
+            // 6/18/110; the 110 compensates the prototype's overlay
+            // nav, which the app does not have (Scaffold chrome), so
+            // top 6, sides 18, bottom 18 + the trailing Spacer 24.
+            .padding(
+                start = NudgyTokens.screenPadding,
+                end = NudgyTokens.screenPadding,
+                top = 6.dp,
+                bottom = NudgyTokens.screenPadding
+            )
             .onGloballyPositioned { columnCoords = it }
     ) {
-        // Hero card (prototype scr-today): title + date on the left,
-        // the 104px donut on the right, the action row below. The
-        // Plan button sits in the action row with Focus + search —
-        // the prototype's left column cannot fit all three on a
-        // 360dp screen (the donut alone takes 104dp).
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = NudgyTokens.cardRadius,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        ) {
-            Column(modifier = Modifier.padding(18.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = stringResource(R.string.today_hero_title),
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.Black,
-                            color = NudgyCharcoal
-                        )
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = heroDateLine,
-                            fontSize = 13.5.sp,
-                            color = NudgyMuted
-                        )
-                    }
-                    // Design fix 2 — the progress ring opens the
-                    // Statistics screen (prototype JS index.html:1729).
-                    DonutRing(percent = percent, onClick = onStatisticsClick)
-                }
-                Spacer(modifier = Modifier.height(14.dp))
-                // Sprint 4-1 — Focus timer entry (Q10=(a)): next to the
-                // Plan button. Phase 3 (issue 3) — the Focus pill is
-                // outline-only (white bg, 1px teal border, ink text),
-                // NOT the Plan button's teal fill: the two pills must
-                // read as primary vs secondary at a glance. Same
-                // plain-Button defaults as Plan, so the pair stays the
-                // same height; CircleShape is the prototype ghost's
-                // full pill (radius 999). Sprint 6-4 — the magnifier
-                // opens the search screen (Q5); the testTag lives ON
-                // the IconButton itself — a testTag inside a clickable
-                // is invisible in the merged tree.
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = onPlanClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colorResource(R.color.nudgy_teal),
-                            contentColor = Color.White
-                        )
-                    ) {
-                        Icon(
-                            imageVector = NudgyIcons.Calendar,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(text = stringResource(R.string.today_plan_my_day), color = Color.White)
-                    }
-                    Button(
-                        onClick = onFocusClick,
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                            contentColor = NudgyCharcoal
-                        ),
-                        border = BorderStroke(
-                            1.dp,
-                            colorResource(R.color.nudgy_teal)
-                        ),
-                        shape = CircleShape,
-                        modifier = Modifier.testTag("focus_button")
-                    ) {
-                        Text(text = stringResource(R.string.focus_title), color = NudgyCharcoal)
-                    }
-                }
-            }
-        }
+        TodayHeroCard(
+            dateLine = heroDateLine,
+            percent = percent,
+            onPlanClick = onPlanClick,
+            onFocusClick = onFocusClick,
+            onStatisticsClick = onStatisticsClick
+        )
         // Plan nudge (Q7) — Sprint 7-2a: it lives inside the Today
         // tab, after My Day (prototype order), not above the
         // quick-add. See the Today pane below.
@@ -347,11 +300,20 @@ fun TodayScreen(
                     showSaveButton = true,
                     // Design fix 12 (T-1) — the prototype's placeholder,
                     // Today only (the Tasks screen keeps "Add task").
-                    placeholder = stringResource(R.string.today_quick_add_placeholder)
+                    placeholder = stringResource(R.string.today_quick_add_placeholder),
+                    // D5: empty Save swaps the hint below (the
+                    // field refocuses inside QuickAddTask).
+                    onEmptySubmit = { quickAddEmptyHint = true }
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = stringResource(R.string.today_quick_add_hint),
+                    text = stringResource(
+                        if (quickAddEmptyHint) {
+                            R.string.group_quickadd_type_first
+                        } else {
+                            R.string.today_quick_add_hint
+                        }
+                    ),
                     fontSize = 12.5.sp,
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp)
@@ -427,6 +389,8 @@ fun TodayScreen(
                         Text(
                             text = stringResource(R.string.today_carry_over_hint),
                             fontSize = 13.5.sp,
+                            // Prototype .small line-height 1.5.
+                            lineHeight = 20.25.sp,
                             color = NudgyMuted,
                             modifier = Modifier.padding(top = 2.dp)
                         )
@@ -440,8 +404,9 @@ fun TodayScreen(
                                 onClick = { todayViewModel.moveCarryOverAll() },
                                 colors = ButtonDefaults.buttonColors(
                                     containerColor = colorResource(R.color.nudgy_teal),
-                                    contentColor = Color.White
+                                    contentColor = NudgyCard
                                 ),
+                                shape = CircleShape,
                                 contentPadding = PaddingValues(
                                     horizontal = 14.dp,
                                     vertical = 7.dp
@@ -450,7 +415,12 @@ fun TodayScreen(
                                     .defaultMinSize(minHeight = 38.dp)
                                     .testTag("carry_over_move_all")
                             ) {
-                                Text(text = stringResource(R.string.today_carry_over_move_all), fontSize = 14.5.sp, color = Color.White)
+                                Text(
+                                    text = stringResource(R.string.today_carry_over_move_all),
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = NudgyCard
+                                )
                             }
                             GhostSmallButton(
                                 text = stringResource(R.string.today_carry_over_choose_in_plan),
@@ -539,11 +509,13 @@ fun TodayScreen(
                     // Real loading only: one skeleton until the first emission.
                     NudgySkeletonRow()
                 } else if (uiState.myDayItems.isEmpty()) {
+                    // Prototype My Day empty: .small, margin 0 —
+                    // no extra vertical padding inside the seccard.
                     Text(
                         text = stringResource(R.string.today_nothing_planned),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = NudgyMuted,
-                        modifier = Modifier.padding(vertical = 8.dp)
+                        fontSize = 13.5.sp,
+                        lineHeight = 20.25.sp,
+                        color = NudgyMuted
                     )
                 } else {
                     Column {
@@ -559,7 +531,9 @@ fun TodayScreen(
                                 timeLabel = myDayTimeLabel(item, stringResource(R.string.today_time_label)),
                                 onToggle = { todayViewModel.toggleTask(item.task) },
                                 onDeleteSample = { tasksViewModel.deleteTask(it) },
-                                flat = true
+                                flat = true,
+                                isFirst = index == 0,
+                                isLast = index == uiState.myDayItems.lastIndex
                             )
                         }
                     }
@@ -609,6 +583,7 @@ fun TodayScreen(
                             Text(
                                 text = stringResource(R.string.plan_nudge_body),
                                 fontSize = 13.5.sp,
+                                lineHeight = 20.25.sp,
                                 color = NudgyMuted,
                                 modifier = Modifier.padding(top = 2.dp)
                             )
@@ -646,19 +621,26 @@ fun TodayScreen(
                                 val x = 67.dp.toPx()
                                 drawLine(
                                     color = railLineColor,
-                                    start = Offset(x, 12.dp.toPx()),
-                                    end = Offset(x, size.height - 12.dp.toPx()),
+                                    start = Offset(x, 6.dp.toPx()),
+                                    end = Offset(x, size.height - 6.dp.toPx()),
                                     strokeWidth = 2.dp.toPx()
                                 )
                             }
                         ) {
-                            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                            // Prototype rhythm is per-row, not
+                            // uniform: .tl-row padding-bottom 14,
+                            // .tl-now margin 2/0/14.
+                            Column {
                                 uiState.timelineEntries.forEach { entry ->
                                     when (entry) {
                                         is TodayTimelineEntry.TaskBlock -> {
-                                            val baseMeta = "${timeLabel(entry.startMillis)} – " +
-                                                "${timeLabel(entry.startMillis + entry.durationMinutes * 60 * 1000L)}" +
-                                                " · ${formatMinutes(entry.durationMinutes)}"
+                                            // D11: single-meridiem
+                                            // range ("7:00 – 7:30 AM").
+                                            val baseMeta = formatTimeRange(
+                                                entry.startMillis,
+                                                entry.startMillis +
+                                                    entry.durationMinutes * 60 * 1000L
+                                            ) + " · ${formatMinutes(entry.durationMinutes)}"
                                             TimelineTaskBlock(
                                                 item = entry.item,
                                                 startMillis = entry.startMillis,
@@ -681,18 +663,33 @@ fun TodayScreen(
                                             onToggle = { todayViewModel.toggleTask(entry.item.task) },
                                             onDeleteSample = { tasksViewModel.deleteTask(it) }
                                         )
-                                        is TodayTimelineEntry.EventBlock -> TimelineEventRow(entry.event)
-                                        is TodayTimelineEntry.NowLine -> NowLineRow(entry.atMillis)
+                                        is TodayTimelineEntry.EventBlock ->
+                                            TimelineEventRow(entry.event)
+                                        is TodayTimelineEntry.NowLine ->
+                                            NowLineRow(entry.atMillis)
                                     }
                                 }
                             }
                         }
                     }
                     if (uiState.untimedTodayItems.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(14.dp))
+                        // Anytime subgroup (D8 keep-and-restyle):
+                        // divider + small-caps-style label, the
+                        // quick-add label spec. Timed rows already
+                        // carry their 14dp bottom padding, so no
+                        // extra spacer above the divider then.
+                        if (uiState.timelineEntries.isNotEmpty()) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline,
+                                thickness = 1.dp
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                        }
                         Text(
                             text = stringResource(R.string.today_anytime),
-                            style = MaterialTheme.typography.titleSmall,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.65.sp,
                             color = NudgyMuted
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -713,7 +710,9 @@ fun TodayScreen(
                                     timeLabel = stringResource(R.string.today_time_label),
                                     onToggle = { todayViewModel.toggleTask(item.task) },
                                     onDeleteSample = { tasksViewModel.deleteTask(it) },
-                                    flat = true
+                                    flat = true,
+                                    isFirst = index == 0,
+                                    isLast = index == uiState.untimedTodayItems.lastIndex
                                 )
                             }
                         }
@@ -790,8 +789,9 @@ fun TodayScreen(
                     color = NudgyCharcoal
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Prototype .statgrid gap 12.
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         MoreTile(
                             icon = NudgyIcons.Clock,
                             title = stringResource(R.string.today_more_focus_timer),
@@ -825,7 +825,7 @@ fun TodayScreen(
                             modifier = Modifier.weight(1f)
                         )
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         MoreTile(
                             icon = NudgyIcons.Grid,
                             title = stringResource(R.string.matrix_title),
@@ -847,68 +847,97 @@ fun TodayScreen(
             if (uiState.isLoading) {
                 NudgySkeletonRow()
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                    uiState.upcomingDays.forEach { day ->
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = day.label,
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NudgyCharcoal
-                            )
-                            if (day.items.isEmpty()) {
-                                // Empty day (offsets 1..6 only — the
-                                // "Today" group renders only when it
-                                // has items): the prototype's Thursday
-                                // card + "Plan ahead" (opens Plan).
-                                Surface(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("upcoming_empty_day"),
-                                    shape = NudgyTokens.cardRadius,
-                                    color = MaterialTheme.colorScheme.surface,
-                                    shadowElevation = NudgyTokens.cardElevation,
-                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                                ) {
-                                    Column(modifier = Modifier.padding(14.dp)) {
-                                        Text(
-                                            text = stringResource(R.string.upcoming_empty_day),
-                                            fontSize = 13.5.sp,
-                                            color = NudgyMuted
-                                        )
-                                        Spacer(modifier = Modifier.height(10.dp))
-                                        SoftButton(
-                                            text = stringResource(R.string.upcoming_plan_ahead),
-                                            onClick = onPlanClick
-                                        )
-                                    }
+                // Design Batch 7: prototype Upcoming rhythm —
+                // .sec-title 17/700 margin 22/2/10 (the first
+                // title's top margin is the Spacer 22 after the
+                // seg), task cards margin-bottom 10, empty-day
+                // .card padding 18 with .small text and the
+                // soft-sm button margin-top 10.
+                Column {
+                    uiState.upcomingDays.forEachIndexed { dayIndex, day ->
+                        UpcomingDayTitle(
+                            text = day.label,
+                            first = dayIndex == 0
+                        )
+                        if (day.items.isEmpty()) {
+                            // Empty day (offsets 1..6 only — the
+                            // "Today" group renders only when it
+                            // has items): the prototype's Thursday
+                            // card + "Plan ahead" (opens Plan).
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("upcoming_empty_day"),
+                                shape = NudgyTokens.cardRadius,
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = NudgyTokens.cardElevation,
+                                border = BorderStroke(
+                                    1.dp,
+                                    MaterialTheme.colorScheme.outlineVariant
+                                )
+                            ) {
+                                Column(modifier = Modifier.padding(18.dp)) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.upcoming_empty_day
+                                        ),
+                                        fontSize = 13.5.sp,
+                                        lineHeight = 20.25.sp,
+                                        color = NudgyMuted
+                                    )
+                                    Spacer(modifier = Modifier.height(10.dp))
+                                    SoftButton(
+                                        text = stringResource(
+                                            R.string.upcoming_plan_ahead
+                                        ),
+                                        onClick = onPlanClick
+                                    )
                                 }
-                            } else {
+                            }
+                        } else {
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(10.dp)
+                            ) {
                                 day.items.forEach { item ->
                                     TodayTaskRow(
                                         item = item,
-                                        timeLabel = upcomingTimeLabel(item, stringResource(R.string.today_anytime)),
-                                        onToggle = { todayViewModel.toggleTask(item.task) },
-                                        onDeleteSample = { tasksViewModel.deleteTask(it) }
+                                        timeLabel = upcomingTimeLabel(
+                                            item,
+                                            stringResource(R.string.today_anytime)
+                                        ),
+                                        onToggle = {
+                                            todayViewModel.toggleTask(item.task)
+                                        },
+                                        onDeleteSample = {
+                                            tasksViewModel.deleteTask(it)
+                                        }
                                     )
                                 }
                             }
                         }
                     }
                     if (uiState.noDateItems.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                            Text(
-                                text = stringResource(R.string.today_no_date),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = NudgyCharcoal
-                            )
+                        UpcomingDayTitle(
+                            text = stringResource(R.string.today_no_date),
+                            first = false
+                        )
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
                             uiState.noDateItems.forEach { item ->
                                 TodayTaskRow(
                                     item = item,
                                     // "No due date", not "No date": the
                                     // section header already says No date.
-                                    timeLabel = stringResource(R.string.today_no_due_date),
-                                    onToggle = { todayViewModel.toggleTask(item.task) },
-                                    onDeleteSample = { tasksViewModel.deleteTask(it) }
+                                    timeLabel = stringResource(
+                                        R.string.today_no_due_date
+                                    ),
+                                    onToggle = {
+                                        todayViewModel.toggleTask(item.task)
+                                    },
+                                    onDeleteSample = {
+                                        tasksViewModel.deleteTask(it)
+                                    }
                                 )
                             }
                         }
@@ -917,10 +946,13 @@ fun TodayScreen(
             }
         }
         // Sprint 4-2 — Habits (spec §5, Q10=(a)): a section inside
-        // Today, below the tab content, on either tab. Sprint 7-2b —
-        // the Box hands its LayoutCoordinates to the Habits tile
-        // (evaluated fresh at tap time — see the state above).
-        habitViewModel?.let { habitVm ->
+        // Today, below the tab content. Design Batch 7 (D8): the
+        // Today tab only — the Upcoming pane ends at No-date like
+        // the prototype. Sprint 7-2b — the Box hands its
+        // LayoutCoordinates to the Habits tile (evaluated fresh at
+        // tap time — see the state above; the tile lives in the
+        // Today pane, so the target is always composed then).
+        if (uiState.tab == TodayTab.TODAY) habitViewModel?.let { habitVm ->
             Spacer(modifier = Modifier.height(24.dp))
             Box(
                 modifier = Modifier.onGloballyPositioned { habitsCoords = it }
@@ -929,6 +961,123 @@ fun TodayScreen(
             }
         }
         Spacer(modifier = Modifier.height(24.dp))
+    }
+}
+
+/**
+ * Design Batch 7 part 3 — the hero card extracted verbatim from
+ * [TodayScreen] as a declared specimen seam (brief §9: the
+ * stateful screen is not statically renderable; the specimen
+ * seeds a fixed percent/date line). Rendering and callbacks are
+ * unchanged; [dateLine] is the caller's formatted
+ * "Monday, Nov 16 · 2 of 5 done" line.
+ */
+@Composable
+internal fun TodayHeroCard(
+    dateLine: String,
+    percent: Int,
+    onPlanClick: () -> Unit,
+    onFocusClick: () -> Unit,
+    onStatisticsClick: () -> Unit
+) {
+    // Hero card (prototype scr-today): title + date + Plan in
+    // the left column, the 104px donut on the right, flex gap
+    // 16. Design Batch 7 (D4): Focus (approved T-8, no
+    // prototype slot) stacks under Plan in the same column —
+    // the old action row below the hero is gone. Both buttons
+    // take the prototype .btn spec (min-height 44, padding
+    // 10x20, 15/500, pill, icon 18 + gap 8); Focus is the
+    // .btn-ghost (white, 1px line border, ink), not teal-edged.
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = NudgyTokens.cardRadius,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.padding(18.dp)
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.today_hero_title),
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.Black,
+                    color = NudgyCharcoal
+                )
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = dateLine,
+                    fontSize = 13.5.sp,
+                    // Prototype .small line-height 1.5.
+                    lineHeight = 20.25.sp,
+                    color = NudgyMuted
+                )
+                Spacer(modifier = Modifier.height(14.dp))
+                Button(
+                    onClick = onPlanClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = colorResource(R.color.nudgy_teal),
+                        contentColor = NudgyCard
+                    ),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(
+                        horizontal = 20.dp,
+                        vertical = 10.dp
+                    ),
+                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                ) {
+                    Icon(
+                        imageVector = NudgyIcons.Calendar,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.today_plan_my_day),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NudgyCard
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                // Sprint 4-1 — Focus timer entry (Q10=(a)).
+                // The testTag lives ON the Button itself — a
+                // testTag inside a clickable is invisible in
+                // the merged tree.
+                Button(
+                    onClick = onFocusClick,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = NudgyCharcoal
+                    ),
+                    border = BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant
+                    ),
+                    shape = CircleShape,
+                    contentPadding = PaddingValues(
+                        horizontal = 20.dp,
+                        vertical = 10.dp
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 44.dp)
+                        .testTag("focus_button")
+                ) {
+                    Text(
+                        text = stringResource(R.string.focus_title),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NudgyCharcoal
+                    )
+                }
+            }
+            // Design fix 2 — the progress ring opens the
+            // Statistics screen (prototype JS index.html:1729).
+            DonutRing(percent = percent, onClick = onStatisticsClick)
+        }
     }
 }
 
@@ -1062,10 +1211,11 @@ private fun StatBox(
 
 /**
  * Sprint 7-2b — one prototype .statbox tile in the "More in Nudgy"
- * card: teal icon + bold title + muted subtitle, same Surface shape
- * as StatBox (22dp radius, 1px line border, 13dp padding). The
- * testTag lives ON the clickable Surface — a tag inside a clickable
- * is invisible in the merged semantics tree.
+ * card: teal icon + title + muted subtitle. Design Batch 7:
+ * prototype tile spec — padding 16, border 0 (inline override of
+ * the seccard statbox border), title 17/900 with margin-top 6.
+ * The testTag lives ON the clickable Surface — a tag inside a
+ * clickable is invisible in the merged semantics tree.
  */
 @Composable
 private fun MoreTile(
@@ -1081,10 +1231,9 @@ private fun MoreTile(
             .clickable { onClick() }
             .testTag(testTag),
         shape = NudgyTokens.cardRadius,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        color = MaterialTheme.colorScheme.surface
     ) {
-        Column(modifier = Modifier.padding(13.dp)) {
+        Column(modifier = Modifier.padding(16.dp)) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -1095,7 +1244,7 @@ private fun MoreTile(
             Text(
                 text = title,
                 fontSize = 17.sp,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.Black,
                 color = NudgyCharcoal
             )
             Text(
@@ -1214,7 +1363,12 @@ private fun TimelineRow(
     point: Boolean,
     content: @Composable () -> Unit
 ) {
-    Row(verticalAlignment = Alignment.Top) {
+    // Prototype .tl-row padding 0/0/14/34 (the 34 is the
+    // when+pip columns below).
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier.padding(bottom = 14.dp)
+    ) {
         Text(
             text = whenLabel,
             fontSize = 12.5.sp,
@@ -1234,11 +1388,13 @@ private fun TimelineRow(
                 modifier = Modifier
                     .size(if (point) 10.dp else 14.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(NudgyCard)
                     .border(
                         BorderStroke(
                             3.dp,
-                            if (point) NudgyMuted else colorResource(R.color.nudgy_teal)
+                            // Prototype point pip border --muted
+                            // #94A3B8 (NudgyDim), not sub #475569.
+                            if (point) NudgyDim else colorResource(R.color.nudgy_teal)
                         ),
                         CircleShape
                     )
@@ -1247,6 +1403,71 @@ private fun TimelineRow(
         Spacer(modifier = Modifier.width(11.dp))
         Box(modifier = Modifier.weight(1f)) {
             content()
+        }
+    }
+}
+
+/**
+ * Design Batch 7 (D1) — timeline task content is prototype-exact:
+ * title + meta only, no checkbox/dot/chips. The whole block (or
+ * point row) is the toggle: tapping it routes through the same
+ * onToggle -> ToggleTaskCompletionUseCase path the checkbox used,
+ * so completion/ads counting is preserved; done shows strike +
+ * muted title (plus the "· Done" meta on blocks). Semantics match
+ * the checkbox system: toggleable Role.Checkbox with the shared
+ * mark-done/not-done description. The one addition is the sample
+ * delete (established one-tap function, guardrail-kept), rendered
+ * at the end for sample tasks only; its own clickable wins the tap.
+ */
+@Composable
+internal fun TimelineTaskContent(
+    item: TaskListItem,
+    metaLabel: String,
+    onToggle: () -> Unit,
+    onDeleteSample: ((TaskEntity) -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val task = item.task
+    val toggleDescription = stringResource(
+        if (task.isCompleted) {
+            R.string.common_mark_not_done
+        } else {
+            R.string.common_mark_as_done
+        }
+    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = toggleDescription }
+            .toggleable(
+                value = task.isCompleted,
+                role = Role.Checkbox
+            ) { onToggle() }
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = task.title,
+                fontSize = 14.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = if (task.isCompleted) NudgyMuted else NudgyCharcoal,
+                textDecoration = if (task.isCompleted) {
+                    TextDecoration.LineThrough
+                } else {
+                    TextDecoration.None
+                }
+            )
+            Text(
+                text = metaLabel,
+                fontSize = 12.5.sp,
+                color = NudgyMuted
+            )
+        }
+        if (task.isSample && onDeleteSample != null) {
+            SampleDeleteButton(
+                task = task,
+                onDeleteSample = { onDeleteSample(task) }
+            )
         }
     }
 }
@@ -1266,15 +1487,11 @@ private fun TimelineTaskBlock(
             shape = RoundedCornerShape(14.dp),
             color = softBackground
         ) {
-            TaskRowMain(
+            TimelineTaskContent(
                 item = item,
-                timeLabel = metaLabel,
+                metaLabel = metaLabel,
                 onToggle = onToggle,
                 onDeleteSample = onDeleteSample,
-                titleFontSize = 14.5.sp,
-                titleWeight = FontWeight.Medium,
-                metaFontSize = 12.5.sp,
-                showDot = false,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
             )
         }
@@ -1290,15 +1507,11 @@ private fun TimelineTaskPoint(
     onDeleteSample: ((TaskEntity) -> Unit)?
 ) {
     TimelineRow(whenLabel = timeLabel(startMillis), point = true) {
-        TaskRowMain(
+        TimelineTaskContent(
             item = item,
-            timeLabel = stringResource(R.string.today_timeline_no_estimate),
+            metaLabel = stringResource(R.string.today_timeline_no_estimate),
             onToggle = onToggle,
-            onDeleteSample = onDeleteSample,
-            titleFontSize = 14.5.sp,
-            titleWeight = FontWeight.Medium,
-            metaFontSize = 12.5.sp,
-            showDot = false
+            onDeleteSample = onDeleteSample
         )
     }
 }
@@ -1316,7 +1529,9 @@ private fun Modifier.dashedBorder(color: Color, cornerRadius: Dp, strokeWidth: D
             cornerRadius = radius,
             style = Stroke(
                 width = stroke,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f), 0f)
+                pathEffect = PathEffect.dashPathEffect(
+                    floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f
+                )
             )
         )
     }
@@ -1588,15 +1803,21 @@ private fun TodayTabButton(
         color = if (selected) {
             MaterialTheme.colorScheme.surface
         } else {
-            Color.Transparent
+            // Token-derived transparent: the track shows through.
+            MaterialTheme.colorScheme.surface.copy(alpha = 0f)
         },
-        shadowElevation = if (selected) NudgyTokens.cardElevation else 0.dp
+        // Prototype .seg button.on shadow 0 1px 4px
+        // rgba(17,24,39,.12) — the 1dp elevation precedent
+        // (Calendar/Groups/Templates segs). Was cardElevation 0.
+        shadowElevation = if (selected) 1.dp else 0.dp
     ) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 10.dp)
+                // Prototype .seg button min-height 38.
+                .heightIn(min = 38.dp)
+                .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             Text(
                 text = label,
@@ -1613,15 +1834,35 @@ private fun TodayTabButton(
 }
 
 /**
- * One row in My Day / Timeline / Upcoming: checkbox + priority dot +
- * title + time label + Group badge + subtask progress. Same visual
- * language as the Tasks list's TaskRow, without the detail sheet
- * (S1-2 owns task details on Today — the sheet lands with S1-4).
- *
- * Sprint 7-2a — `flat` renders the row without its card (My Day /
- * Anytime inside a seccard: dividers separate the rows instead).
- * The timeline blocks / points share the row content through
- * [TaskRowMain] with the prototype's 14.5sp title.
+ * Prototype .sec-title (Upcoming day headings): 17/700, margin
+ * 22/2/10. The first heading's top margin is supplied by the
+ * Spacer after the segmented control, so it takes none itself.
+ */
+@Composable
+private fun UpcomingDayTitle(text: String, first: Boolean) {
+    Text(
+        text = text,
+        fontSize = 17.sp,
+        fontWeight = FontWeight.Bold,
+        color = NudgyCharcoal,
+        modifier = Modifier.padding(
+            start = 2.dp,
+            end = 2.dp,
+            top = if (first) 0.dp else 22.dp,
+            bottom = 10.dp
+        )
+    )
+}
+
+/**
+ * One row in My Day / Anytime / Upcoming — the shared
+ * [NudgyTaskRow] (Design Batch 7): dot -> checkbox -> body, D7
+ * rich meta (estimate + subtask bar + inline group chip;
+ * project/tag chips wait on the Today VM populating that data —
+ * named D7 follow-up). Flat rows (My Day / Anytime inside a
+ * section card) take the prototype in-list padding: 12 vertical,
+ * 2 horizontal, first/last 2. Card rows (Upcoming / No-date)
+ * are radius 18, padding 14.
  */
 @Composable
 private fun TodayTaskRow(
@@ -1631,156 +1872,20 @@ private fun TodayTaskRow(
     // Sprint 6-3 — the sample row's one-tap delete (spec §6): null
     // in older call sites (no delete button renders).
     onDeleteSample: ((TaskEntity) -> Unit)? = null,
-    flat: Boolean = false
+    flat: Boolean = false,
+    isFirst: Boolean = false,
+    isLast: Boolean = false
 ) {
-    if (flat) {
-        TaskRowMain(
-            item = item,
-            timeLabel = timeLabel,
-            onToggle = onToggle,
-            onDeleteSample = onDeleteSample,
-            titleFontSize = 15.5.sp,
-            titleWeight = FontWeight.Medium,
-            metaFontSize = 12.5.sp,
-            showDot = true,
-            modifier = Modifier.padding(vertical = 12.dp, horizontal = 2.dp)
-        )
-    } else {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = NudgyTokens.cardRadius,
-            color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation,
-            border = BorderStroke(1.dp, NudgyCardBorder)
-        ) {
-            TaskRowMain(
-                item = item,
-                timeLabel = timeLabel,
-                onToggle = onToggle,
-                onDeleteSample = onDeleteSample,
-                titleFontSize = 15.5.sp,
-                titleWeight = FontWeight.Medium,
-                metaFontSize = 12.5.sp,
-                showDot = true,
-                modifier = Modifier.padding(16.dp)
-            )
-        }
-    }
-}
-
-/**
- * The row content shared by the card row, the flat row and the
- * timeline block / point: checkbox + optional priority dot + title
- * + time label + Group badge + subtask progress + sample chip /
- * delete. Only the type sizes and the container change.
- */
-@Composable
-private fun TaskRowMain(
-    item: TaskListItem,
-    timeLabel: String,
-    onToggle: () -> Unit,
-    onDeleteSample: ((TaskEntity) -> Unit)?,
-    titleFontSize: TextUnit,
-    titleWeight: FontWeight,
-    metaFontSize: TextUnit,
-    showDot: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val task = item.task
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Checkbox(
-            checked = task.isCompleted,
-            onCheckedChange = { onToggle() },
-            colors = CheckboxDefaults.colors(
-                checkedColor = colorResource(R.color.nudgy_teal)
-            )
-        )
-        if (showDot) {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .clip(CircleShape)
-                    .background(priorityDotColor(task.priority))
-            )
-        }
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = task.title,
-                style = MaterialTheme.typography.titleMedium.copy(
-                    fontSize = titleFontSize,
-                    fontWeight = titleWeight,
-                    textDecoration = if (task.isCompleted) {
-                        TextDecoration.LineThrough
-                    } else {
-                        TextDecoration.None
-                    }
-                ),
-                color = if (task.isCompleted) {
-                    NudgyMuted
-                } else {
-                    NudgyCharcoal
-                }
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = timeLabel,
-                    style = MaterialTheme.typography.bodySmall.copy(
-                        fontSize = metaFontSize
-                    ),
-                    color = NudgyMuted
-                )
-                if (item.subtaskTotal > 0) {
-                    Text(
-                        text = "· ${item.subtaskDone}/${item.subtaskTotal}",
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontSize = metaFontSize
-                        ),
-                        color = NudgyMuted
-                    )
-                }
-            }
-            if (task.groupId != null) {
-                Spacer(modifier = Modifier.height(6.dp))
-                Box(
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(
-                            NudgyTealSoft
-                        )
-                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.group_name_fallback),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyAccent
-                    )
-                }
-                // Sprint 5-5 (feature 36): the assignee's name,
-                // denormalized on the row — blank reads "Member".
-                if (task.assigneeUid != null) {
-                    Text(
-                        text = "· ${task.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) } ?: stringResource(R.string.group_member_fallback)}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyMuted
-                    )
-                }
-            }
-            // Sprint 6-3 — the sample chip (a group row can never
-            // be a sample: samples are local-only personal tasks).
-            if (task.isSample) {
-                Spacer(modifier = Modifier.height(6.dp))
-                SampleChip()
-            }
-        }
-        // Sprint 6-3 — the sample row's one-tap delete.
-        if (task.isSample && onDeleteSample != null) {
-            SampleDeleteButton(task = task, onDeleteSample = { onDeleteSample(task) })
-        }
-    }
+    NudgyTaskRow(
+        item = item,
+        metaLabel = timeLabel,
+        onToggle = onToggle,
+        onDeleteSample = onDeleteSample,
+        container = if (flat) TaskRowContainer.Flat else TaskRowContainer.Card,
+        metaMode = TaskRowMetaMode.Rich,
+        isFirst = isFirst,
+        isLast = isLast
+    )
 }
 
 /** A calendar event on the timeline: read-only, no checkbox. */
@@ -1790,7 +1895,7 @@ private fun TimelineEventRow(event: CalendarEventEntity) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color.White, RoundedCornerShape(14.dp))
+                .background(NudgyCard, RoundedCornerShape(14.dp))
                 .dashedBorder(
                     color = NudgyDashedBorder,
                     cornerRadius = 14.dp
@@ -1801,23 +1906,24 @@ private fun TimelineEventRow(event: CalendarEventEntity) {
                 text = event.title,
                 fontSize = 14.5.sp,
                 fontWeight = FontWeight.Medium,
-                color = colorResource(R.color.nudgy_ink)
+                color = NudgyCharcoal
             )
-            Spacer(modifier = Modifier.height(4.dp))
+            // Prototype event meta order: "9:00 – 9:30 AM · Event,
+            // read-only" (#27), single-meridiem range (D11); the
+            // location line stays under it.
             Text(
                 text = stringResource(
                     R.string.today_timeline_event_meta,
-                    timeLabel(event.startEpochMillis),
-                    timeLabel(event.endEpochMillis)
+                    formatTimeRange(event.startEpochMillis, event.endEpochMillis)
                 ),
                 fontSize = 12.5.sp,
-                color = colorResource(R.color.nudgy_muted)
+                color = NudgyMuted
             )
             if (!event.locationOrLink.isNullOrBlank()) {
                 Text(
                     text = event.locationOrLink,
                     fontSize = 12.5.sp,
-                    color = colorResource(R.color.nudgy_muted)
+                    color = NudgyMuted
                 )
             }
         }
@@ -1829,7 +1935,10 @@ private fun TimelineEventRow(event: CalendarEventEntity) {
 private fun NowLineRow(atMillis: Long) {
     Box(
         contentAlignment = Alignment.CenterStart,
-        modifier = Modifier.fillMaxWidth()
+        // Prototype .tl-now margin 2/0/14.
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 2.dp, bottom = 14.dp)
     ) {
         // The teal line starts at the rail's left edge (prototype
         // .tl-now::before, left -37px from the row) and runs to the
@@ -1854,7 +1963,7 @@ private fun NowLineRow(atMillis: Long) {
                     text = stringResource(R.string.today_now_line, timeLabel(atMillis)),
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color.White,
+                    color = NudgyCard,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                 )
             }

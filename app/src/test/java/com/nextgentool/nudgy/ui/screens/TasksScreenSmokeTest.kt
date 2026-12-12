@@ -310,8 +310,11 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithText("NEW TASK").assertIsDisplayed()
         composeRule.onNodeWithTag("quick_add_field").assertIsDisplayed()
         composeRule.onNodeWithTag("quick_add_save_button").assertIsDisplayed()
+        // Design Batch 7 (D9): the note now tells the no-date
+        // truth (Tasks create is NO_DUE_DATE; the old copy claimed
+        // today's date).
         composeRule.onNodeWithText(
-            "Saved tasks get today’s date — change it any time in the " +
+            "Saved tasks start with no date — add one any time in the " +
                 "task details."
         ).assertExists()
     }

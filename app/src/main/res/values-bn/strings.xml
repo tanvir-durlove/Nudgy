@@ -141,6 +141,7 @@
     <string name="task_detail_no_tags">কোনো ট্যাগ নেই</string>
     <string name="task_detail_edit_tags">ট্যাগ বদলাও</string>
     <string name="task_detail_subtasks">সাবটাস্ক</string>
+    <string name="task_row_subtasks">সাবটাস্ক %1$d/%2$d</string>
     <string name="task_detail_break_down">ছোট ভাগে ভাগ করো</string>
     <string name="task_detail_delete_subtask_cd">সাবটাস্ক মোছো</string>
     <string name="task_detail_add_subtask">সাবটাস্ক যোগ করো</string>
@@ -381,7 +382,7 @@
     <string name="today_timeline_title">টাইমলাইন</string>
     <string name="today_timeline_meta">টাস্ক আর ক্যালেন্ডার — ইভেন্ট শুধু দেখা যায়</string>
     <string name="today_timeline_done_format">%1$s · সম্পন্ন</string>
-    <string name="today_timeline_event_meta">ইভেন্ট · %1$s – %2$s</string>
+    <string name="today_timeline_event_meta">%1$s · ইভেন্ট, শুধু দেখার জন্য</string>
     <string name="today_now_line">এখন · %1$s</string>
     <string name="today_done_this_week">এই সপ্তাহে সম্পন্ন</string>
     <string name="today_missed">মিস হয়েছে</string>
@@ -445,7 +446,7 @@
     <string name="tasks_new_task_label">নতুন টাস্ক</string>
     <!-- Design fix 14 (K-4) — the prototype's NEW TASK placeholder. -->
     <string name="tasks_new_task_placeholder">টাস্কের শিরোনাম…</string>
-    <string name="tasks_new_task_note">সেভ করা টাস্কে আজকের তারিখ বসে — টাস্কের ডিটেইলস থেকে যেকোনো সময় বদলাতে পারবে।</string>
+    <string name="tasks_new_task_note">সেভ করা টাস্কে কোনো তারিখ থাকে না — টাস্কের ডিটেইলস থেকে যেকোনো সময় তারিখ বসাতে পারবে।</string>
     <string name="tasks_empty_filtered_title">এই ভিউতে কোনো টাস্ক মিলছে না।</string>
     <string name="tasks_empty_filtered_sub">অন্য ফিল্টার চেষ্টা করো, বা সার্চ সাফ করো।</string>
     <string name="tasks_empty_first_sub">নিচে তোমার প্রথম টাস্ক যোগ করো।</string>

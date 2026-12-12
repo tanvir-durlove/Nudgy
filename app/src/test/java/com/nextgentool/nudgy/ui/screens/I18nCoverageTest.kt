@@ -435,6 +435,8 @@ class I18nCoverageTest {
         R.string.common_category_label,
         R.string.common_delete_task,
         R.string.common_mark_as_done,
+        // Design Batch 7 (D7) — task-row subtask meta label
+        R.string.task_row_subtasks,
         R.string.common_assigned_to_name,
         R.string.common_past_time_roll_tomorrow,
         R.string.task_category_work,

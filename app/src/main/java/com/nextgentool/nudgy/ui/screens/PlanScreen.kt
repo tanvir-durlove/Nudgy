@@ -23,8 +23,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -69,6 +67,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.PlanRow
 import com.nextgentool.nudgy.ui.viewmodel.PlanViewModel
 import com.nextgentool.nudgy.ui.viewmodel.startOfTodayMillis
+import com.nextgentool.nudgy.ui.components.NudgyCheckbox
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
@@ -488,12 +487,15 @@ private fun PlanUnpickedRow(
                 .fillMaxWidth()
                 .padding(12.dp)
         ) {
-            Checkbox(
+            // Batch 7 (D3): shared checkbox system. Always
+            // unchecked — this is a pick affordance, not a done
+            // state; tapping it (or the row) picks the task.
+            // Semantics announce an unchecked checkbox named by
+            // the task title.
+            NudgyCheckbox(
                 checked = false,
                 onCheckedChange = { onPick() },
-                colors = CheckboxDefaults.colors(
-                    checkedColor = colorResource(R.color.nudgy_teal)
-                )
+                contentDescription = task.title
             )
             // Design fix 13 (P-1) — the prototype's priority dot,
             // right before the title like TodayScreen's task rows.

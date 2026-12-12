@@ -1,7 +1,9 @@
 package com.nextgentool.nudgy.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -17,6 +20,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,17 +34,22 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.ui.theme.NudgyCard
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -54,9 +63,12 @@ import java.util.Locale
  * A big "Add task" field: title + Enter/✓ creates AND SAVES the task
  * immediately — the confirmation card says "Saved:" and has a Done
  * button, so it never looks like an unsaved draft. An empty title
- * never saves — the button is disabled, and the UseCase rejects blanks
- * as a backstop. While a create is in flight the button stays disabled
- * (double-tap guard).
+ * never saves (the UseCase rejects blanks as a backstop), but Save
+ * is never greyed out (Design Batch 7, D5 — prototype .btn-teal is
+ * always teal): tapping it empty fires [onEmptySubmit] so the caller
+ * can swap its hint line, and refocuses the field. While a create
+ * is in flight a tap no-ops (double-tap guard) — the button stays
+ * visually teal either way.
  *
  * The due date is the caller's decision: the Tasks screen passes no due
  * date (→ "No date", lands in the list's No-date group, never in
@@ -93,6 +105,10 @@ fun QuickAddTask(
     onAutofocusConsumed: () -> Unit = {},
     showSaveButton: Boolean = false,
     placeholder: String? = null,
+    // Design Batch 7 (D5) — empty-Save tap: the caller swaps its
+    // hint/note line to the type-first copy. Null callers still get
+    // the refocus; only the hint swap is theirs to wire.
+    onEmptySubmit: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     // i18n PR-4 — the default placeholder is a resource, resolved
@@ -118,7 +134,15 @@ fun QuickAddTask(
     }
 
     fun submit() {
-        if (!canCreate) return
+        // Double-tap guard first: while creating, a tap no-ops even
+        // though Save stays teal (D5).
+        if (isCreating) return
+        if (text.isBlank()) {
+            onEmptySubmit?.invoke()
+            focusRequester.requestFocus()
+            keyboardController?.show()
+            return
+        }
         onCreate(text)
         text = ""
     }
@@ -134,7 +158,23 @@ fun QuickAddTask(
             OutlinedTextField(
                 value = text,
                 onValueChange = { text = it },
-                placeholder = { Text(placeholderText, color = NudgyDim) },
+                // Design Batch 7 (D5): prototype .field text 15.5,
+                // placeholder --muted, 1.5px line border -> teal on
+                // focus (M3 owns the 1/2dp border widths; the colours
+                // are the spec). Field height stays M3 56dp (D5).
+                textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+                placeholder = {
+                    Text(placeholderText, fontSize = 15.5.sp, color = NudgyDim)
+                },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = colorResource(R.color.nudgy_teal),
+                    unfocusedBorderColor = NudgyCardBorder,
+                    focusedContainerColor = NudgyCard,
+                    unfocusedContainerColor = NudgyCard,
+                    focusedTextColor = NudgyCharcoal,
+                    unfocusedTextColor = NudgyCharcoal,
+                    cursorColor = colorResource(R.color.nudgy_teal)
+                ),
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                 keyboardActions = KeyboardActions(onDone = { submit() }),
@@ -168,22 +208,32 @@ fun QuickAddTask(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 field(Modifier.weight(1f))
+                // Design Batch 7 (D5): prototype .btn-teal — always
+                // teal, min-height 44, padding 10x20, 15/500, pill.
+                // Never disabled-grey; submit() owns the empty hint
+                // and the isCreating no-op. Centred against the 56dp
+                // field by the Row's CenterVertically.
                 Button(
                     onClick = { submit() },
-                    enabled = canCreate,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = colorResource(R.color.nudgy_teal),
-                        contentColor = Color.White
+                        contentColor = NudgyCard
                     ),
+                    shape = CircleShape,
                     contentPadding = PaddingValues(
                         horizontal = 20.dp,
                         vertical = 10.dp
                     ),
                     modifier = Modifier
-                        .height(56.dp)
+                        .defaultMinSize(minHeight = 44.dp)
                         .testTag("quick_add_save_button")
                 ) {
-                    Text(stringResource(R.string.common_save), color = Color.White)
+                    Text(
+                        stringResource(R.string.common_save),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = NudgyCard
+                    )
                 }
             }
         } else {
@@ -192,10 +242,14 @@ fun QuickAddTask(
 
         if (lastCreatedTask != null) {
             Spacer(modifier = Modifier.height(8.dp))
+            // Design Batch 7 (D8): kept-and-restyled — white card,
+            // 1px line border, row radius 18 (was cream, radius 22).
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = NudgyTokens.cardRadius,
-                color = colorResource(R.color.nudgy_cream)
+                shape = NudgyTokens.rowRadius,
+                color = NudgyCard,
+                shadowElevation = NudgyTokens.cardElevation,
+                border = BorderStroke(1.dp, NudgyCardBorder)
             ) {
                 Column(modifier = Modifier.padding(12.dp)) {
                     Row(

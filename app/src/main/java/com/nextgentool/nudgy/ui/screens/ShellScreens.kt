@@ -112,7 +112,9 @@ fun NudgySkeletonRow() {
             .alpha(alpha)
             .background(
                 color = NudgyTrack,
-                shape = NudgyTokens.cardRadius
+                // Design Batch 7 (D8): skeleton radius follows the
+                // task-row spec (18), not the card radius (22).
+                shape = NudgyTokens.rowRadius
             )
     )
 }
