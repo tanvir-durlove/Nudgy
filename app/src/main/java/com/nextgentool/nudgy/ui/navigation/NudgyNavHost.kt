@@ -319,10 +319,13 @@ fun NudgyApp(
                 // re-view (no sample offer, no re-seed).
                 onShowOnboardingClick = { showOnboarding = true }
                 )
+                // Batch 8a (D7): 21dp above the custom nav puts the
+                // toast ~104dp from the screen bottom (proto P:231;
+                // 83 bar + 21). Duration/wrap keep (partial).
                 NudgyToastHost(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
-                        .padding(bottom = 16.dp)
+                        .padding(bottom = 21.dp)
                 )
             }
         }

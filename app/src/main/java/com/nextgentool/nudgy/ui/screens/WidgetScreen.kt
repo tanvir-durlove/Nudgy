@@ -19,12 +19,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +40,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
@@ -49,7 +49,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.NudgyLogoMark
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCard
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -155,13 +160,14 @@ fun WidgetScreenContent(
             onBack = onBackClick,
             testTag = "widget_backbar"
         )
+        // Batch 8a WG2: intro small 13, margin 0/2/14.
         Text(
             text = stringResource(R.string.widget_screen_intro),
-            style = MaterialTheme.typography.bodySmall,
+            fontSize = 13.sp,
+            lineHeight = 19.5.sp,
             color = NudgyMuted,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+            modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 14.dp)
         )
-        Spacer(modifier = Modifier.height(8.dp))
         // Preview mock — the Glance widget as it looks on the home
         // screen: logo + date header + done count, the agenda rows
         // (max 3, pdot + "10:30 AM · Buy groceries"), quick-add.
@@ -174,13 +180,15 @@ fun WidgetScreenContent(
             shadowElevation = NudgyTokens.cardElevation,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            // Batch 8a WG1: mock pad 18 (gradient/shadow stay
+            // partial-approved — flat-card family).
+            Column(modifier = Modifier.padding(18.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    NudgyLogoMark(width = 26.dp, height = 12.dp)
+                    NudgyLogoMark(width = 18.dp, height = 8.dp)
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = headerTitle,
-                        fontSize = 15.5.sp,
+                        fontSize = 15.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyCharcoal,
                         modifier = Modifier.weight(1f)
@@ -191,7 +199,7 @@ fun WidgetScreenContent(
                             doneCount,
                             totalCount
                         ),
-                        fontSize = 12.5.sp,
+                        fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted
                     )
@@ -202,7 +210,7 @@ fun WidgetScreenContent(
                     // demo row (the brief's rule).
                     Text(
                         text = stringResource(R.string.widget_today_empty),
-                        style = MaterialTheme.typography.bodyMedium,
+                        fontSize = 14.sp,
                         color = NudgyMuted,
                         modifier = Modifier.testTag("widget_preview_empty")
                     )
@@ -217,7 +225,7 @@ fun WidgetScreenContent(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
+                                        .size(9.dp)
                                         .background(
                                             widgetPriorityDotColor(item.priority),
                                             CircleShape
@@ -226,7 +234,7 @@ fun WidgetScreenContent(
                                 Spacer(modifier = Modifier.width(9.dp))
                                 Text(
                                     text = widgetAgendaRowLine(item),
-                                    fontSize = 14.5.sp,
+                                    fontSize = 14.sp,
                                     color = NudgyCharcoal,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -239,33 +247,45 @@ fun WidgetScreenContent(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    // Batch 8a WG4 (G6/D11): field colours/text per
+                    // the TasksSearchField spec (15.5, dim
+                    // placeholder, line -> teal border, white
+                    // container); M3 height stays (residual).
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
+                        textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
                         placeholder = {
-                            Text(stringResource(R.string.widget_today_quick_add_hint))
+                            Text(
+                                stringResource(R.string.widget_today_quick_add_hint),
+                                fontSize = 15.5.sp,
+                                color = NudgyDim
+                            )
                         },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                         keyboardActions = KeyboardActions(onDone = { submit() }),
                         shape = RoundedCornerShape(999.dp),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = colorResource(R.color.nudgy_teal),
+                            unfocusedBorderColor = NudgyCardBorder,
+                            focusedContainerColor = NudgyCard,
+                            unfocusedContainerColor = NudgyCard,
+                            focusedTextColor = NudgyCharcoal,
+                            unfocusedTextColor = NudgyCharcoal,
+                            cursorColor = colorResource(R.color.nudgy_teal)
+                        ),
                         modifier = Modifier
                             .weight(1f)
                             .focusRequester(focusRequester)
                             .testTag("widget_quick_add_field")
                     )
-                    Button(
+                    NudgyPillButton(
+                        text = stringResource(R.string.widget_add),
                         onClick = { submit() },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = colorResource(R.color.nudgy_teal)
-                        ),
-                        modifier = Modifier.testTag("widget_quick_add_button")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.widget_add),
-                            color = Color.White
-                        )
-                    }
+                        variant = NudgyPillButtonVariant.Teal,
+                        testTag = "widget_quick_add_button"
+                    )
                 }
             }
         }
@@ -281,10 +301,11 @@ fun WidgetScreenContent(
             shadowElevation = NudgyTokens.cardElevation,
             border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
+            // Batch 8a WG5: card pad 18, kv rows 9/0 + dividers.
+            Column(modifier = Modifier.padding(18.dp)) {
                 Text(
                     text = stringResource(R.string.widget_sizes_title),
-                    fontSize = 15.5.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCharcoal
                 )
@@ -294,10 +315,22 @@ fun WidgetScreenContent(
                     value = stringResource(R.string.widget_size_medium_desc),
                     testTag = "widget_size_medium"
                 )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(NudgyCardBorder)
+                )
                 WidgetSizeRow(
                     label = stringResource(R.string.widget_size_small),
                     value = stringResource(R.string.widget_size_small_desc),
                     testTag = "widget_size_small"
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(1.dp)
+                        .background(NudgyCardBorder)
                 )
                 WidgetSizeRow(
                     label = stringResource(R.string.widget_tap_behaviour),
@@ -317,7 +350,7 @@ private fun WidgetSizeRow(label: String, value: String, testTag: String) {
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 3.dp)
+            .padding(vertical = 9.dp)
             .testTag(testTag)
     ) {
         Text(
