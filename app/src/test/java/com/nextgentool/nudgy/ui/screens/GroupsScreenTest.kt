@@ -1498,7 +1498,12 @@ class GroupsScreenTest {
             initialSheetSharedListItem = item
         )
 
-        composeRule.onNodeWithText("Assigned to Ayesha").assertExists()
+        // Batch 3 S4: the assignee meta line on the shared row plus
+        // the sheet's own line — the text now exists twice.
+        assertEquals(
+            2,
+            composeRule.onAllNodesWithText("Assigned to Ayesha").fetchSemanticsNodes().size
+        )
         composeRule.onNodeWithTag("assign_shared_list_item_chip_nobody")
             .performScrollTo().performClick()
         composeRule.waitForIdle()
