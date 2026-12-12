@@ -7,10 +7,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -30,10 +32,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Snackbar
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -43,7 +42,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -69,20 +68,21 @@ import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.components.NudgySheetHeader
+import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.formatMinutesCompactLocalized
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
-import com.nextgentool.nudgy.ui.theme.NudgyInk
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
 import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
-import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -105,7 +105,8 @@ import java.time.ZoneId
  * same editor form, validation and ViewModel call as the dialog did;
  * the dialog stays for EDITING only. Design-only: the ViewModel, the
  * 3 built-ins, create/update/delete, the due-date flow and the
- * snackbar messages are untouched.
+ * messages are untouched (Batch 8b T8 routes them through
+ * the ink NudgyToast instead of the white Snackbar).
  *
  * Design fix 15 (M-1…M-4) — the card is prototype-exact (19sp Bold
  * name + English sub + "Total X" chip, priority dots, subtask lines,
@@ -127,8 +128,6 @@ fun TemplatesScreen(
     viewModel: TemplatesViewModel = hiltViewModel()
 ) {
     val templates by viewModel.templates.collectAsState()
-    val snackbarHostState = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
     var pendingTemplate by remember { mutableStateOf<TaskTemplate?>(null) }
     var editorTemplate by remember { mutableStateOf<TaskTemplate?>(null) }
     var showEditor by remember { mutableStateOf(false) }
@@ -138,156 +137,172 @@ fun TemplatesScreen(
     var showCreateCard by remember { mutableStateOf(false) }
     var createState by remember { mutableStateOf(TemplateEditorState(null)) }
 
-    // The Scaffold stays for the SnackbarHost only (no topBar, no FAB).
-    // Phase 3 (issue 3) — the snackbar is white bg + black text,
-    // like every toast in the app (the M3 default is a dark
-    // inverseSurface bar with white text).
-    Scaffold(
-        modifier = Modifier.testTag("templates_screen"),
-        snackbarHost = {
-            SnackbarHost(snackbarHostState) { data ->
-                Snackbar(
-                    snackbarData = data,
-                    containerColor = Color.White,
-                    contentColor = NudgyInk
-                )
-            }
-        }
-    ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(NudgyCanvas)
-                .padding(padding)
-                .padding(vertical = 12.dp)
-        ) {
-            // Sprint 7 — backbar (prototype). Batch 8a: shared
-            // NudgyBackBar in wrapper form (this host pads only
-            // vertically, so the wrapper supplies the 18dp inset);
-            // tag/callback unchanged. Screen geometry is 8b.
-            Box(modifier = Modifier.padding(horizontal = 18.dp)) {
-                NudgyBackBar(
-                    title = stringResource(R.string.templates_title),
-                    onBack = onBack,
-                    testTag = "templates_backbar"
-                )
-            }
-            Text(
-                text = stringResource(R.string.templates_intro),
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyMuted,
-                modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 12.dp)
+    // Batch 8b (T8/D13): the white Snackbar + Scaffold are gone;
+    // "added" messages route through the app-level ink
+    // NudgyToast (same message semantics). Insets: the host
+    // Scaffold in NavHost owns them; verify on device.
+    // Batch 8b (T1/G2): sides 18, top 6 (was 16h/12v).
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(NudgyCanvas)
+            .padding(top = 6.dp)
+            .testTag("templates_screen")
+    ) {
+        // Sprint 7 — backbar (prototype). Batch 8a: shared
+        // NudgyBackBar in wrapper form (this host pads only
+        // vertically, so the wrapper supplies the 18dp inset);
+        // tag/callback unchanged. Screen geometry is 8b.
+        Box(modifier = Modifier.padding(horizontal = 18.dp)) {
+            NudgyBackBar(
+                title = stringResource(R.string.templates_title),
+                onBack = onBack,
+                testTag = "templates_backbar"
             )
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier
-                    .weight(1f)
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .testTag("templates_list")
-            ) {
-                // Design fix 15 (M-4) — no empty-state line: the
-                // prototype has none, and the list is never empty in
-                // practice (the built-ins seed eagerly in init and
-                // cannot be deleted). While the seed is still loading
-                // the list is simply empty for a frame.
-                items(templates, key = { it.id }) { template ->
-                    TemplateCard(
-                        template = template,
-                        onUse = { pendingTemplate = template },
-                        onEdit = {
-                            editorTemplate = template
-                            showEditor = true
-                        },
-                        onDelete = { viewModel.deleteTemplate(template) }
+        }
+        // Batch 8b (T1): intro margin 0 2px 4px inside the 18
+        // inset; list sides 18, card margin-bottom 14.
+        Text(
+            text = stringResource(R.string.templates_intro),
+            style = MaterialTheme.typography.bodyMedium,
+            color = NudgyMuted,
+            modifier = Modifier.padding(start = 20.dp, end = 20.dp, bottom = 4.dp)
+        )
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxWidth()
+                .padding(horizontal = 18.dp)
+                .testTag("templates_list")
+        ) {
+            // Design fix 15 (M-4) — no empty-state line: the
+            // prototype has none, and the list is never empty in
+            // practice (the built-ins seed eagerly in init and
+            // cannot be deleted). While the seed is still loading
+            // the list is simply empty for a frame.
+            items(templates, key = { it.id }) { template ->
+                TemplateCard(
+                    template = template,
+                    onUse = { pendingTemplate = template },
+                    onEdit = {
+                        editorTemplate = template
+                        showEditor = true
+                    },
+                    onDelete = { viewModel.deleteTemplate(template) }
+                )
+            }
+            // Sprint 7 — the ghost "Create custom template"
+            // button replaces the FAB (prototype .btn-ghost,
+            // block). It toggles the inline card below; hiding
+            // the card discards what was typed.
+            item(key = "create_button") {
+                // Batch 8b (T6/T1): prototype .btn-ghost — white
+                // bg, 1px line border, icon 18, min-height 44,
+                // 15/500. Its margin-top 4 collapses into the
+                // last card's margin-bottom 14 (= list gap 14).
+                OutlinedButton(
+                    onClick = {
+                        if (showCreateCard) {
+                            createState = TemplateEditorState(null)
+                        }
+                        showCreateCard = !showCreateCard
+                    },
+                    shape = RoundedCornerShape(999.dp),
+                    border = BorderStroke(1.dp, NudgyCardBorder),
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = NudgyCharcoal
+                    ),
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 44.dp)
+                        .testTag("new_template_button")
+                ) {
+                    Icon(
+                        modifier = Modifier.size(18.dp),
+                        imageVector = NudgyIcons.Add,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = stringResource(R.string.templates_create_button),
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Medium
                     )
                 }
-                // Sprint 7 — the ghost "Create custom template"
-                // button replaces the FAB (prototype .btn-ghost,
-                // block). It toggles the inline card below; hiding
-                // the card discards what was typed.
-                item(key = "create_button") {
-                    OutlinedButton(
-                        onClick = {
-                            if (showCreateCard) {
-                                createState = TemplateEditorState(null)
-                            }
-                            showCreateCard = !showCreateCard
-                        },
+            }
+            // Sprint 7 — the inline create card (prototype): the
+            // dialog's CREATE-mode content, in the list flow —
+            // name field + task rows + teal Save. Same validation
+            // and the same ViewModel call as the dialog had.
+            if (showCreateCard) {
+                item(key = "create_card") {
+                    Surface(
+                        shape = NudgyTokens.cardRadius,
+                        color = MaterialTheme.colorScheme.surface,
+                        shadowElevation = NudgyTokens.cardElevation,
+                        border = BorderStroke(
+                            1.dp,
+                            MaterialTheme.colorScheme.outlineVariant
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .testTag("new_template_button")
+                            .testTag("create_template_card")
                     ) {
-                        Icon(
-                            modifier = Modifier.size(22.dp),
-                            imageVector = NudgyIcons.Add,
-                            contentDescription = null
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.templates_create_button))
-                    }
-                }
-                // Sprint 7 — the inline create card (prototype): the
-                // dialog's CREATE-mode content, in the list flow —
-                // name field + task rows + teal Save. Same validation
-                // and the same ViewModel call as the dialog had.
-                if (showCreateCard) {
-                    item(key = "create_card") {
-                        Surface(
-                            shape = NudgyTokens.cardRadius,
-                            color = MaterialTheme.colorScheme.surface,
-                            shadowElevation = NudgyTokens.cardElevation,
-                            border = BorderStroke(
-                                1.dp,
-                                MaterialTheme.colorScheme.outlineVariant
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("create_template_card")
-                        ) {
-                            Column(modifier = Modifier.padding(14.dp)) {
-                                Text(
-                                    text = stringResource(R.string.templates_create_title),
-                                    fontSize = 15.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    color = NudgyCharcoal
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                TemplateEditorForm(
-                                    state = createState,
-                                    usePlaceholders = true,
-                                    tagPrefix = "create"
-                                )
-                                Spacer(modifier = Modifier.height(12.dp))
-                                Button(
-                                    enabled = createState.isValid,
-                                    onClick = {
-                                        viewModel.createTemplate(
-                                            createState.name.trim(),
-                                            createState.toDrafts()
-                                        )
-                                        createState = TemplateEditorState(null)
-                                        showCreateCard = false
-                                    },
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = colorResource(R.color.nudgy_teal),
-                                        contentColor = Color.White
-                                    ),
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("create_template_save")
-                                ) {
-                                    Text(
-                                        stringResource(R.string.templates_create_save),
-                                        color = Color.White
+                        // Batch 8b (T5): prototype .card pad 18.
+                        Column(modifier = Modifier.padding(18.dp)) {
+                            Text(
+                                text = stringResource(R.string.templates_create_title),
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = NudgyCharcoal
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            TemplateEditorForm(
+                                state = createState,
+                                usePlaceholders = true,
+                                tagPrefix = "create"
+                            )
+                            Spacer(modifier = Modifier.height(12.dp))
+                            Button(
+                                enabled = createState.isValid,
+                                onClick = {
+                                    viewModel.createTemplate(
+                                        createState.name.trim(),
+                                        createState.toDrafts()
                                     )
-                                }
-                                // Design fix 15 (M-2) — no Cancel: the
-                                // ghost button above toggles this card
-                                // closed and discards what was typed,
-                                // so the prototype's dismiss-less card
-                                // loses no behaviour.
+                                    createState = TemplateEditorState(null)
+                                    showCreateCard = false
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = colorResource(R.color.nudgy_teal),
+                                    contentColor = Color.White,
+                                    disabledContainerColor = NudgyTrack,
+                                    disabledContentColor = NudgyDim
+                                ),
+                                shape = RoundedCornerShape(999.dp),
+                                contentPadding = PaddingValues(
+                                    horizontal = 20.dp, vertical = 10.dp
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 44.dp)
+                                    .testTag("create_template_save")
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.templates_create_save),
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    color = Color.White
+                                )
                             }
+                            // Design fix 15 (M-2) — no Cancel: the
+                            // ghost button above toggles this card
+                            // closed and discards what was typed,
+                            // so the prototype's dismiss-less card
+                            // loses no behaviour.
                         }
                     }
                 }
@@ -297,9 +312,9 @@ fun TemplatesScreen(
 
     // Design fix 15 (M-3) — "Use template" opens the prototype's
     // bottom sheet (sheet-template), not a dialog. The sheet owns
-    // the day choice; creating + the snackbar still happen here.
+    // the day choice; creating + the toast still happen here.
     pendingTemplate?.let { template ->
-        // i18n PR-1 — read the snackbar messages here (composable
+        // i18n PR-1 — read the toast messages here (composable
         // scope); the launch below cannot call stringResource.
         val addedTodayMessage =
             stringResource(R.string.templates_added_today, template.drafts.size)
@@ -315,15 +330,14 @@ fun TemplatesScreen(
                     viewModel.dueEpochMillisFor(date)
                 )
                 pendingTemplate = null
-                scope.launch {
-                    val today = LocalDate.now()
-                    val message = when (date) {
-                        today -> addedTodayMessage
-                        today.plusDays(1) -> addedTomorrowMessage
-                        else -> addedMessage
-                    }
-                    snackbarHostState.showSnackbar(message)
+                // Batch 8b (T8/D13): same message, ink toast.
+                val today = LocalDate.now()
+                val message = when (date) {
+                    today -> addedTodayMessage
+                    today.plusDays(1) -> addedTomorrowMessage
+                    else -> addedMessage
                 }
+                NudgyToast.show(message)
             }
         )
     }
@@ -375,27 +389,13 @@ private fun TemplateUseSheet(
         modifier = Modifier.testTag("template_use_sheet")
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = stringResource(R.string.templates_use_title, displayName),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                    ),
-                    color = NudgyCharcoal,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.Close,
-                        contentDescription = stringResource(R.string.common_close),
-                        tint = NudgyCharcoal
-                    )
-                }
-            }
+            // Batch 8b (T7): shared sheet header (chrome closed
+            // B4); close CD unchanged.
+            NudgySheetHeader(
+                title = stringResource(R.string.templates_use_title, displayName),
+                onClose = onDismiss,
+                closeContentDescription = stringResource(R.string.common_close)
+            )
             Text(
                 text = stringResource(
                     R.string.templates_use_sub,
@@ -405,7 +405,8 @@ private fun TemplateUseSheet(
                 style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
-            Spacer(modifier = Modifier.height(16.dp))
+            // Batch 8b (T7): sub margin-bottom 12.
+            Spacer(modifier = Modifier.height(12.dp))
             // Prototype .seg: pill container, selected = white + ink
             // + shadow, unselected = transparent + muted.
             Row(
@@ -453,7 +454,9 @@ private fun TemplateUseSheet(
                                     UseDay.PICK -> R.string.templates_use_pick_date
                                 }
                             ),
-                            style = MaterialTheme.typography.bodyMedium,
+                            // Batch 8b (T7): prototype .seg 14/500.
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
                             color = if (selected) NudgyCharcoal else NudgyMuted
                         )
                     }
@@ -475,6 +478,7 @@ private fun TemplateUseSheet(
                 )
             }
             Spacer(modifier = Modifier.height(16.dp))
+            // Batch 8b (T7/G5): explicit pill geometry.
             Button(
                 onClick = {
                     val date = when (selectedDay) {
@@ -484,10 +488,24 @@ private fun TemplateUseSheet(
                     }
                     onAdd(date)
                 },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorResource(R.color.nudgy_teal),
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 44.dp)
                     .testTag("template_use_add")
-            ) { Text(stringResource(R.string.templates_use_add)) }
+            ) {
+                Text(
+                    text = stringResource(R.string.templates_use_add),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
+                )
+            }
         }
     }
 
@@ -547,35 +565,39 @@ private fun TemplateCard(
             .fillMaxWidth()
             .testTag("template_card_${template.id}")
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
+        // Batch 8b (T2): prototype .card padding 18.
+        Column(modifier = Modifier.padding(18.dp)) {
             // Design fix 15 (M-1) — prototype header: 19sp Bold name
             // + built-in name sub + "Total X" chip. The "N tasks ·" meta is
             // gone (the prototype has no count — the rows show it).
             // Edit/Delete + "Built-in" stay after the chip (established
             // Sprint 1-4 behaviour), so the chip is not last — disclosed.
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = template.name,
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = NudgyCharcoal
-                    )
-                    // The sub is the name in the other language: in
-                    // the EN locale the title is the seeded Bengali
-                    // name and the sub is its English name. In the
-                    // bn locale both are the same string, so the sub
-                    // would duplicate the title — hide it then.
-                    builtInDisplayName(template)?.let { builtinName ->
-                        if (builtinName != template.name) {
-                            Text(
-                                text = builtinName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = NudgyMuted
-                            )
-                        }
+            // Batch 8b (T2): prototype header — baseline row,
+            // name + English inline, gap 10.
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text(
+                    text = template.name,
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NudgyCharcoal,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                // The sub is the name in the other language: in
+                // the EN locale the title is the seeded Bengali
+                // name and the sub is its English name. In the
+                // bn locale both are the same string, so the sub
+                // would duplicate the title — hide it then.
+                builtInDisplayName(template)?.let { builtinName ->
+                    if (builtinName != template.name) {
+                        Spacer(modifier = Modifier.width(10.dp))
+                        Text(
+                            text = builtinName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = NudgyMuted
+                        )
                     }
                 }
+                Spacer(modifier = Modifier.weight(1f))
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(999.dp))
@@ -596,16 +618,19 @@ private fun TemplateCard(
                 }
                 if (template.isBuiltIn) {
                     Spacer(modifier = Modifier.width(8.dp))
+                    // Batch 8b (T2): Built-in = tiny muted (was
+                    // teal accent).
                     Text(
                         text = stringResource(R.string.templates_builtin),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = NudgyAccent
+                        fontSize = 12.sp,
+                        color = NudgyMuted
                     )
                 } else {
-                    IconButton(onClick = onEdit) {
+                    // Batch 8b (T2): 40dp icon targets.
+                    IconButton(onClick = onEdit, modifier = Modifier.size(40.dp)) {
                         Icon(NudgyIcons.Pencil, contentDescription = stringResource(R.string.templates_edit), modifier = Modifier.size(22.dp))
                     }
-                    IconButton(onClick = onDelete) {
+                    IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
                         Icon(NudgyIcons.Trash, contentDescription = stringResource(R.string.templates_delete), modifier = Modifier.size(22.dp))
                     }
                 }
@@ -637,11 +662,12 @@ private fun TemplateCard(
                             .background(priorityDotColor(draft.priority))
                             .testTag("template_priority_dot")
                     )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    // Batch 8b (T3): subtaskrow gap 10.
+                    Spacer(modifier = Modifier.width(10.dp))
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = draft.title,
-                            style = MaterialTheme.typography.bodyMedium,
+                            fontSize = 14.5.sp,
                             color = NudgyCharcoal
                         )
                         if (draft.subtaskTitles.isNotEmpty()) {
@@ -658,20 +684,35 @@ private fun TemplateCard(
                     Text(
                         text = draft.estimatedMinutes?.let { formatMinutesCompactLocalized(it) }
                             ?: stringResource(R.string.templates_no_estimate),
-                        style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = FontWeight.Medium
-                        ),
+                        // Batch 8b (T3): prototype tiny + 600.
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
                         color = NudgyMuted
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(12.dp))
+            // Batch 8b (T4): margin-top 14, explicit pill.
+            Spacer(modifier = Modifier.height(14.dp))
             Button(
                 onClick = onUse,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorResource(R.color.nudgy_teal),
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .defaultMinSize(minHeight = 44.dp)
                     .testTag("use_template_${template.id}")
-            ) { Text(stringResource(R.string.templates_use)) }
+            ) {
+                Text(
+                    text = stringResource(R.string.templates_use),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
+                )
+            }
         }
     }
 }
@@ -735,6 +776,18 @@ private fun rememberTemplateEditorState(template: TaskTemplate?) =
  * ("create" / "edit") so the two forms never collide when both are
  * composed at once (the dialog can open over an open create card).
  */
+/** Batch 8b (T9/G6): B7 TasksSearchField colours, shared by the editor fields. */
+@Composable
+private fun templateFieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = colorResource(R.color.nudgy_teal),
+    unfocusedBorderColor = NudgyCardBorder,
+    focusedContainerColor = MaterialTheme.colorScheme.surface,
+    unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+    focusedTextColor = NudgyCharcoal,
+    unfocusedTextColor = NudgyCharcoal,
+    cursorColor = colorResource(R.color.nudgy_teal)
+)
+
 @Composable
 private fun TemplateEditorForm(
     state: TemplateEditorState,
@@ -742,8 +795,12 @@ private fun TemplateEditorForm(
     tagPrefix: String
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Batch 8b (T9/G6/D11): field colours/text copy the B7
+        // TasksSearchField spec; M3 height residual stays.
         OutlinedTextField(
             shape = NudgyTokens.fieldRadius,
+            textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+            colors = templateFieldColors(),
             value = state.name,
             onValueChange = { state.name = it },
             label = if (!usePlaceholders) {
@@ -752,7 +809,13 @@ private fun TemplateEditorForm(
                 null
             },
             placeholder = if (usePlaceholders) {
-                { Text(stringResource(R.string.templates_create_name_hint)) }
+                {
+                    Text(
+                        stringResource(R.string.templates_create_name_hint),
+                        fontSize = 15.5.sp,
+                        color = NudgyDim
+                    )
+                }
             } else {
                 null
             },
@@ -765,6 +828,8 @@ private fun TemplateEditorForm(
             Column {
                 OutlinedTextField(
                     shape = NudgyTokens.fieldRadius,
+                    textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+                    colors = templateFieldColors(),
                     value = row.title,
                     onValueChange = { row.title = it },
                     label = if (!usePlaceholders) {
@@ -775,11 +840,13 @@ private fun TemplateEditorForm(
                     placeholder = if (usePlaceholders) {
                         {
                             Text(
-                                if (index == 0) {
+                                text = if (index == 0) {
                                     stringResource(R.string.templates_create_task_hint)
                                 } else {
                                     stringResource(R.string.templates_task_number, index + 1)
-                                }
+                                },
+                                fontSize = 15.5.sp,
+                                color = NudgyDim
                             )
                         }
                     } else {
@@ -796,6 +863,8 @@ private fun TemplateEditorForm(
                 ) {
                     OutlinedTextField(
                         shape = NudgyTokens.fieldRadius,
+                        textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+                        colors = templateFieldColors(),
                         value = row.estimate,
                         onValueChange = { row.estimate = it.filter { c -> c.isDigit() } },
                         label = { Text(stringResource(R.string.templates_minutes)) },
