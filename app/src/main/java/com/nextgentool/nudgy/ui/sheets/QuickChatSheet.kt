@@ -1,37 +1,40 @@
 package com.nextgentool.nudgy.ui.sheets
 
-import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
-
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.CornerSize
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.components.ChatInputBar
-import com.nextgentool.nudgy.ui.components.NudgySheet
-import com.nextgentool.nudgy.ui.screens.ChatMessage
-import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 import com.nextgentool.nudgy.ui.components.NudgyIcons
-import androidx.compose.foundation.layout.size
+import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonSize
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
+import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.screens.ChatBubble
+import com.nextgentool.nudgy.ui.screens.ChatMessage
+import com.nextgentool.nudgy.ui.theme.NudgyInk
+import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 
 /**
  * Sprint 3-1 — Quick Chat sheet (spec Q8(a)): the centre + button
@@ -64,16 +67,16 @@ fun QuickChatSheet(
     onToggleVoiceLanguage: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
-    // Design Fix Batch 4 (D6): shared sheet chrome only — handle,
-    // scrim, top-28 shape, 88% cap. Partial-expand behaviour is
-    // kept exactly (skipPartiallyExpanded = false, as the old
-    // default state), and the content keeps its own insets
-    // (applyContentPadding = false); content geometry is Batch 6.
+    // Design Fix Batch 4 (D6): shared sheet chrome — handle, scrim,
+    // top-28 shape, 88% cap. Partial-expand behaviour is kept
+    // exactly (skipPartiallyExpanded = false). Design Fix Batch 6:
+    // content adopts the chrome padding (20 horizontal, 22 + nav
+    // bottom) and the prototype content geometry inside it.
     NudgySheet(
         onDismissRequest = onDismiss,
         modifier = modifier,
         skipPartiallyExpanded = false,
-        applyContentPadding = false
+        applyContentPadding = true
     ) {
         QuickChatSheetContent(
             messages = messages,
@@ -81,6 +84,7 @@ fun QuickChatSheet(
             isListening = isListening,
             onSendMessage = onSendMessage,
             onExpandToFullChat = onExpandToFullChat,
+            onDismiss = onDismiss,
             onStartVoice = onStartVoice,
             onStopVoice = onStopVoice,
             voiceLanguage = voiceLanguage,
@@ -100,106 +104,133 @@ internal fun QuickChatSheetContent(
     isListening: Boolean,
     onSendMessage: (String) -> Unit,
     onExpandToFullChat: () -> Unit,
+    onDismiss: () -> Unit,
     onStartVoice: () -> Unit,
     onStopVoice: () -> Unit,
     voiceLanguage: ChatVoiceLanguage = ChatVoiceLanguage.ENGLISH,
     onToggleVoiceLanguage: () -> Unit = {}
 ) {
-    val teal = colorResource(R.color.nudgy_teal)
-    val ink = colorResource(R.color.nudgy_ink)
-    val muted = colorResource(R.color.nudgy_muted)
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+    // Batch 6 I2: explicit rhythm — header → 4 → subtitle → 12 →
+    // thread → 16 → input bar (prototype h3 margin-b 4 + subtitle
+    // margin-b 12 + chatbar margin-top 6, I12 gap closes at 16).
+    // imePadding stays on the inner column; the ime+nav interaction
+    // in the sheet dialog window is a device check (keyboard-gap
+    // banked item, not reworked here).
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .imePadding()
+    ) {
+        // Batch 6 I3/I4/I5: title 19/700 (headlineMedium is exact
+        // sheet-h3), labelled soft expand pill, 40dp close. The
+        // title ellipsises so the pill never wraps at 360dp / bn.
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Text(
+                text = stringResource(R.string.quick_chat_title),
+                style = MaterialTheme.typography.headlineMedium,
+                color = NudgyInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .weight(1f)
+                    .semantics { heading() }
+            )
+            NudgyPillButton(
+                text = stringResource(R.string.quick_chat_expand),
+                onClick = onExpandToFullChat,
+                variant = NudgyPillButtonVariant.Soft,
+                size = NudgyPillButtonSize.Small
+            )
+            IconButton(
+                onClick = onDismiss,
+                modifier = Modifier.size(40.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.quick_chat_title),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                    color = ink
+                Icon(
+                    imageVector = NudgyIcons.Close,
+                    contentDescription = stringResource(R.string.common_close),
+                    tint = NudgyInk,
+                    modifier = Modifier.size(22.dp)
                 )
-                Spacer(modifier = Modifier.weight(1f))
-                IconButton(onClick = onExpandToFullChat) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.Expand,
-                        contentDescription = stringResource(R.string.quick_chat_open_full_cd),
-                        tint = teal
-                    )
-                }
             }
+        }
+        Spacer(modifier = Modifier.height(4.dp))
+        // Batch 6 I6: subtitle .tiny 12sp lh16 muted.
+        Text(
+            text = stringResource(R.string.quick_chat_subtitle),
+            style = MaterialTheme.typography.bodySmall.copy(
+                fontSize = 12.sp, lineHeight = 16.sp
+            ),
+            color = NudgyMuted
+        )
+        Spacer(modifier = Modifier.height(12.dp))
 
-            // The last few messages only — a compact glance, not the
-            // full history. Plain text bubbles; the newest message is
-            // at the bottom, directly above the input bar.
+        // The last few messages only — a compact glance, not the
+        // full history. Plain text bubbles; the newest message is
+        // at the bottom, directly above the input bar. Batch 6
+        // I7/I8: greeting and recent bubbles share the full-Chat
+        // bubble spec — max-width 82% of the content column, who
+        // label, tail 6, body 14.5/lh21, spacing 10.
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val maxBubbleWidth = maxWidth * 0.82f
             val recent = messages.takeLast(RECENT_MESSAGE_COUNT)
             if (recent.isEmpty()) {
-                Text(
-                    text = stringResource(R.string.quick_chat_greeting),
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = muted
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.Start
+                ) {
+                    ChatBubble(
+                        senderIsUser = false,
+                        whoLabel = "NUDGY",
+                        text = stringResource(R.string.quick_chat_greeting),
+                        maxBubbleWidth = maxBubbleWidth
+                    )
+                }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     recent.forEach { message ->
-                        if (message.senderIsUser) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.End
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp).copy(bottomEnd = CornerSize(4.dp)),
-                                    color = teal
-                                ) {
-                                    Text(
-                                        text = message.text,
-                                        style = MaterialTheme.typography.bodyMedium.copy(color = Color.White),
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                    )
-                                }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = if (message.senderIsUser) {
+                                Arrangement.End
+                            } else {
+                                Arrangement.Start
                             }
-                        } else {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.Start
-                            ) {
-                                Surface(
-                                    shape = RoundedCornerShape(18.dp).copy(bottomStart = CornerSize(4.dp)),
-                                    color = Color.White,
-                                    border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
-                                ) {
-                                    Text(
-                                        text = message.text,
-                                        style = MaterialTheme.typography.bodyMedium.copy(color = ink),
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
-                                    )
-                                }
-                            }
+                        ) {
+                            ChatBubble(
+                                senderIsUser = message.senderIsUser,
+                                whoLabel = if (message.senderIsUser) {
+                                    stringResource(R.string.chat_sender_you)
+                                } else {
+                                    "NUDGY"
+                                },
+                                text = message.text,
+                                maxBubbleWidth = maxBubbleWidth
+                            )
                         }
                     }
                 }
             }
-
-            ChatInputBar(
-                isThinking = isThinking,
-                isListening = isListening,
-                onSendMessage = { text ->
-                    onSendMessage(text)
-                    onExpandToFullChat()
-                },
-                onStartVoice = onStartVoice,
-                onStopVoice = onStopVoice,
-                voiceLanguage = voiceLanguage,
-                onToggleVoiceLanguage = onToggleVoiceLanguage
-            )
         }
+        Spacer(modifier = Modifier.height(16.dp))
+
+        ChatInputBar(
+            isThinking = isThinking,
+            isListening = isListening,
+            onSendMessage = { text ->
+                onSendMessage(text)
+                onExpandToFullChat()
+            },
+            onStartVoice = onStartVoice,
+            onStopVoice = onStopVoice,
+            voiceLanguage = voiceLanguage,
+            onToggleVoiceLanguage = onToggleVoiceLanguage,
+            placeholderRes = R.string.quick_chat_input_hint
+        )
+    }
 }
 
 /** How many of the newest messages the compact sheet shows. */

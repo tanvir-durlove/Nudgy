@@ -1008,6 +1008,9 @@
     <string name="group_task_reminder_set">রিমাইন্ডার সেট করা আছে</string>
     <string name="quick_chat_open_full_cd">পুরো চ্যাট খোলো</string>
     <string name="quick_chat_greeting">কী করতে সাহায্য করব?</string>
+    <string name="quick_chat_expand">পুরো চ্যাট খোলো</string>
+    <string name="quick_chat_subtitle">লোকাল-ফার্স্ট আর অফলাইন। তোমার নিশ্চিতকরণ ছাড়া কখনো সংরক্ষণ করি না।</string>
+    <string name="quick_chat_input_hint">যেমন: কাল সকাল ৭টায় জিম</string>
     <string name="notifications_active_nudges">সক্রিয় রিমাইন্ডার</string>
     <string name="notifications_reminders_today">আজকের জন্য %1$dটি রিমাইন্ডার</string>
     <string name="notifications_all_caught_up">সব শেষ!</string>
