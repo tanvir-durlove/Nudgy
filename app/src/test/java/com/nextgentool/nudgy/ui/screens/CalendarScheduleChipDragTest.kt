@@ -28,12 +28,14 @@ import java.util.Calendar
  * (CalendarDragTest proves the strip side; this pins the chip side).
  *
  * The viewport is 2400 dp tall (w360dp-h2400dp) so the Schedule card
- * (~700 dp in Week mode) and the grid top (~1210 dp) plus the 01:30
- * target are in view from the first layout — no scrolling is needed
- * to press the chip, and no scroll mechanism in Robolectric reliably
- * brings it into a pressable state (the CalendarDragTest rounds 9–15
- * lesson). Week mode, like the strip test: the month grid would push
- * everything ~350 dp down.
+ * and the grid top plus the 01:30 target are in view from the first
+ * layout — no scrolling is needed to press the chip, and no scroll
+ * mechanism in Robolectric reliably brings it into a pressable state
+ * (the CalendarDragTest rounds 9–15 lesson). Week mode, like the
+ * strip test. Design Batch 5 (D4a): the month grid co-renders in
+ * Week mode now (~350 dp more above the grid) — the 2400 dp
+ * viewport still holds the grid top + target clear of the
+ * auto-scroll edge zone.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h2400dp")

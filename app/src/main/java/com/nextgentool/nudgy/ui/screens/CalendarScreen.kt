@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -52,8 +51,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
@@ -69,11 +73,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ui.components.NudgyChip
 import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
@@ -105,6 +111,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
+import com.nextgentool.nudgy.ui.theme.NudgyDashedBorder
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
@@ -141,6 +148,34 @@ internal data class MonthGridCell(
     val dayOfMonth: Int,
     val isInMonth: Boolean
 )
+
+/**
+ * Design Batch 5 (C14/C17) — a dashed rounded border (prototype
+ * .slot / .tl-block.evt): Compose BorderStroke has no dash, so the
+ * border is drawn behind the content. Dash/gap are dp converted
+ * through the draw scope's density (the TodayScreen precedent drew
+ * raw px). Internal: CalendarDrag's meeting blocks share it.
+ */
+internal fun Modifier.dashedRoundedBorder(
+    color: Color,
+    cornerRadius: Dp,
+    strokeWidth: Dp
+): Modifier = drawBehind {
+    val stroke = strokeWidth.toPx()
+    val inset = stroke / 2f
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(inset, inset),
+        size = Size(size.width - stroke, size.height - stroke),
+        cornerRadius = CornerRadius(cornerRadius.toPx()),
+        style = Stroke(
+            width = stroke,
+            pathEffect = PathEffect.dashPathEffect(
+                floatArrayOf(6.dp.toPx(), 4.dp.toPx()), 0f
+            )
+        )
+    )
+}
 
 /**
  * Sprint 7 — the month grid's cells for the selected day's month.
@@ -530,8 +565,9 @@ fun CalendarScreen(
     // Sprint 2-1: the suggested slot arrives from the ViewModel, which
     // uses the repository rule (35-min minimum gap). The screen's old
     // inline calculation (30-min gap) disagreed with it and is deleted.
-    // A null slot means the selected day has no free slot — the card
-    // below is hidden then.
+    // A null slot means the selected day has no free slot — the
+    // Schedule card still renders (Batch 5 D5), without the
+    // suggested-focus row.
     val suggestedStart = suggestedSlot?.startEpochMillis ?: 0L
     val suggestedEnd = suggestedSlot?.endEpochMillis ?: 0L
     val suggestedDuration = suggestedSlot?.durationMinutes ?: 0
@@ -636,8 +672,16 @@ fun CalendarScreen(
         modifier = Modifier
             .fillMaxSize()
             .verticalScroll(screenScroll)
-            .padding(horizontal = NudgyTokens.screenPadding, vertical = 8.dp),
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            // Design Batch 5 (G2/C3) — prototype .screen padding
+            // 6/18 (bottom stays the Scaffold inset's job) and
+            // per-section prototype margins (seg/card 14, sec-title
+            // 22/10) as explicit spacers, not a uniform spacedBy.
+            .padding(
+                start = NudgyTokens.screenPadding,
+                end = NudgyTokens.screenPadding,
+                top = 6.dp,
+                bottom = 8.dp
+            )
     ) {
         // Sprint 2-1: sync / edit failures are shown, not swallowed.
         if (errorMessage != null) {
@@ -663,6 +707,7 @@ fun CalendarScreen(
                     }
                 }
             }
+            Spacer(modifier = Modifier.height(14.dp))
         }
 
         // Sprint 7 — header (prototype scr-calendar): the month title
@@ -686,11 +731,14 @@ fun CalendarScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                // Design Batch 5 (C1, D7) — the "+" entry kept at
+                // its established geometry: 48dp teal box, radius
+                // 14, line Add 22 white.
                 Box(
                     modifier = Modifier
                         .size(48.dp)
-                        .clip(MaterialTheme.shapes.medium)
-                        .background(MaterialTheme.colorScheme.primary)
+                        .clip(NudgyTokens.smallRadius)
+                        .background(NudgyPrimary)
                         .clickable { showAddEventDialog = true }
                         .testTag("calendar_add_event_button"),
                     contentAlignment = Alignment.Center
@@ -698,7 +746,7 @@ fun CalendarScreen(
                     Icon(
                         imageVector = NudgyIcons.Add,
                         contentDescription = stringResource(R.string.calendar_add_event),
-                        tint = MaterialTheme.colorScheme.onPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -710,13 +758,11 @@ fun CalendarScreen(
             Row(
                 modifier = Modifier
                     .clip(CircleShape)
-                    .background(
-                        color = if (isCalendarConnected) {
-                            colorResource(R.color.nudgy_teal_soft)
-                        } else {
-                            colorResource(R.color.nudgy_track)
-                        }
-                    )
+                    // Design Batch 5 (C2) — prototype .syncpill:
+                    // white bg + 1px line border in both states
+                    // (the dot carries connected/offline).
+                    .background(NudgyCard)
+                    .border(1.dp, NudgyCardBorder, CircleShape)
                     // Design fix 16 (C9-1) — the sync card is gone, so the
                     // pill is the only sync entry point; it keeps the
                     // card button's !isSyncing guard (syncNow() itself
@@ -726,7 +772,8 @@ fun CalendarScreen(
                             if (!isSyncing) onSyncNow()
                         } else onConnectGoogleCalendar()
                     }
-                    .padding(horizontal = 10.dp, vertical = 6.dp)
+                    .heightIn(min = 28.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
                     .testTag("calendar_sync_pill"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -753,12 +800,14 @@ fun CalendarScreen(
                             R.string.calendar_sync_not_connected
                         }
                     ),
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Medium,
                     color = NudgyMuted
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         // Sprint 7 — Month/Week seg (prototype scr-calendar): the
         // Tasks two-pill shape (PR #132). Local state only.
@@ -767,22 +816,25 @@ fun CalendarScreen(
             onModeChange = { viewMode = it }
         )
 
-        // Sprint 7 — month grid card (prototype scr-calendar, Month
-        // mode): Mon–Sun, dots for days with tasks or events, the
-        // selected day teal. Tapping a day reuses jumpToDay — the day
-        // events and the hour grid follow exactly as from the strip.
-        if (viewMode == CalendarViewMode.MONTH) {
-            MonthGridCard(
-                selectedDayMillis = dayStartMillis,
-                daysWithItems = daysWithItems,
-                onDayClick = { dayStart -> jumpToDay(dayStart, null) }
-            )
-        }
+        Spacer(modifier = Modifier.height(14.dp))
 
-        // Horizontal Weekly Date Selector (with prev/next week controls).
-        // Week mode only (Sprint 7): Month mode shows the month grid
-        // card instead; the strip returns with the Week pill.
+        // Sprint 7 — month grid card (prototype scr-calendar):
+        // Mon–Sun, dots for days with tasks or events. Tapping a
+        // day reuses jumpToDay — the day events and the hour grid
+        // follow exactly as from the strip. Design Batch 5 (D4a):
+        // the grid stays visible in Week mode too (the prototype
+        // keeps it and adds the week card below); the strip is
+        // kept as the week navigation under it.
+        MonthGridCard(
+            selectedDayMillis = dayStartMillis,
+            daysWithItems = daysWithItems,
+            onDayClick = { dayStart -> jumpToDay(dayStart, null) }
+        )
+
+        // Horizontal Weekly Date Selector (with prev/next week
+        // controls). Week mode only, below the month grid (D4a).
         if (viewMode == CalendarViewMode.WEEK) {
+            Spacer(modifier = Modifier.height(14.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -811,11 +863,29 @@ fun CalendarScreen(
                     daysList.forEachIndexed { index, day ->
                         val isSelected = index == selectedDayIndex
 
+                        // Design Batch 5 (C4/C6) — radius 12 to
+                        // match the month cells; today = teal fill,
+                        // selected = 2dp inset outline (border
+                        // inside the cell, no layout shift). The
+                        // PR #222 geometry is untouched: weight(1f)
+                        // columns, 4dp h-padding, 48dp chevrons,
+                        // 11.5/18 single-line texts.
                         Column(
                             modifier = Modifier
                                 .weight(1f)
-                                .clip(MaterialTheme.shapes.large)
-                                .background(if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent)
+                                .clip(NudgyTokens.calendarDayRadius)
+                                .background(if (day.isToday) NudgyPrimary else Color.Transparent)
+                                .then(
+                                    if (isSelected) {
+                                        Modifier.border(
+                                            width = 2.dp,
+                                            color = NudgyPrimary,
+                                            shape = NudgyTokens.calendarDayRadius
+                                        )
+                                    } else {
+                                        Modifier
+                                    }
+                                )
                                 .clickable {
                                     selectedDayIndex = index
                                     // Sprint 2-4 — a manual day move drops
@@ -833,7 +903,7 @@ fun CalendarScreen(
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium.copy(
                                     fontSize = 11.5.sp,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyMuted
+                                    color = if (day.isToday) Color.White else NudgyMuted
                                 )
                             )
                             Spacer(modifier = Modifier.height(6.dp))
@@ -842,7 +912,10 @@ fun CalendarScreen(
                                 maxLines = 1,
                                 softWrap = false,
                                 style = MaterialTheme.typography.titleLarge.copy(
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal
+                                    // C6: today 700, selected normal
+                                    // weight unless today.
+                                    fontWeight = if (day.isToday) FontWeight.Bold else FontWeight.Normal,
+                                    color = if (day.isToday) Color.White else NudgyCharcoal
                                 )
                             )
                         }
@@ -881,7 +954,8 @@ fun CalendarScreen(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCharcoal,
-                    modifier = Modifier.padding(bottom = 10.dp)
+                    // Prototype .sec-title margin: 22 top, 2 sides, 10 bottom.
+                    modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 22.dp, bottom = 10.dp)
                 )
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
@@ -898,27 +972,41 @@ fun CalendarScreen(
                         // shows no line at all (same rule as the day).
                         if (weekItems.isNotEmpty()) {
                             weekItems.forEachIndexed { index, item ->
+                                // Design Batch 5 (C8) — prototype
+                                // .kv: padding 9/0, 1px line
+                                // divider-top except the first row,
+                                // 14px, span sub left, value 500
+                                // right-aligned, gap 12.
+                                if (index > 0) {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(1.dp)
+                                            .background(NudgyCardBorder)
+                                    )
+                                }
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(vertical = 8.dp)
+                                        .padding(vertical = 9.dp)
                                         .testTag("calendar_week_row_$index"),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Text(
                                         text = weekRowTime(item.startEpochMillis),
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = NudgyMuted,
-                                        modifier = Modifier.weight(1f)
+                                        fontSize = 14.sp,
+                                        color = NudgyMuted
                                     )
                                     Text(
                                         // i18n follow-up PR-3 — the " (event)"
                                         // suffix is a format key, never a
                                         // quoted leading-space string.
                                         text = if (item.isEvent) stringResource(R.string.calendar_event_suffix, item.title) else item.title,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Medium,
                                         color = NudgyCharcoal,
+                                        textAlign = TextAlign.End,
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
@@ -935,6 +1023,7 @@ fun CalendarScreen(
         // when the day has all-day events; tapping a chip does nothing
         // in v1 (the label is information, not a schedule item).
         if (allDayEvents.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(14.dp))
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -979,6 +1068,7 @@ fun CalendarScreen(
         // order, directly on the canvas (the prototype has no card
         // around #dayEvents). The old "UP NEXT" + "Schedule · N
         // items" header is gone: it is not in the prototype.
+        Spacer(modifier = Modifier.height(22.dp))
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -988,7 +1078,9 @@ fun CalendarScreen(
                     fontSize = 17.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCharcoal,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp)
                 )
 
                 // Design fix 16 (C8) — the prototype defines no
@@ -1016,19 +1108,16 @@ fun CalendarScreen(
             }
 
         // Design fix 5 — "Schedule a task" (prototype scr-calendar):
-        // the card now holds the prototype's content — the drag intro,
-        // the dragchips (the S2-2 strip's tasks), the free-slot
-        // buttons (the first is the suggested slot) and the note —
-        // above the established suggested-focus row + Block time
-        // button, which stay exactly as they were. The slot border is
-        // a solid line here: the prototype's dashed border has no
-        // BorderStroke equivalent in Compose.
-        if (suggestedSlot != null) {
-        // Design fix 16 (C7) — one shared range format: meridiem once,
-        // on the end ("2:00 – 2:45 PM"); the two strings are no longer
-        // built separately.
-        val suggestedRange = formatTimeRange(suggestedStart, suggestedEnd)
-
+        // the drag intro, the dragchips (the S2-2 strip's tasks),
+        // the free slots (the first is the suggested slot) and the
+        // note, above the established suggested-focus row + Block
+        // time button. Design Batch 5 (C12, D5): the card ALWAYS
+        // renders — a full day no longer makes the section vanish.
+        // The empty state reuses the existing intro + note strings
+        // (no new copy); chips still show when tasks are plannable
+        // (drag-to-grid keeps working), slots and the suggested
+        // row only when a slot exists.
+        Spacer(modifier = Modifier.height(22.dp))
         Text(
             text = stringResource(R.string.calendar_schedule_task),
             fontSize = 17.sp,
@@ -1036,7 +1125,7 @@ fun CalendarScreen(
             color = NudgyCharcoal,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(bottom = 10.dp)
+                .padding(start = 2.dp, end = 2.dp, bottom = 10.dp)
         )
         Surface(
             modifier = Modifier.fillMaxWidth(),
@@ -1044,15 +1133,16 @@ fun CalendarScreen(
             color = NudgyCard,
             border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
         ) {
-            Column(
-                modifier = Modifier.padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                // The prototype's intro, verbatim: tap a task, then
-                // tap a slot — or drag the chip into the grid below.
+            Column(modifier = Modifier.padding(18.dp)) {
+                // The prototype's intro (.small 13/1.5 sub), verbatim:
+                // tap a task, then tap a slot — or drag the chip
+                // into the grid below.
                 Text(
                     text = stringResource(R.string.calendar_schedule_hint),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 13.sp,
+                        lineHeight = 19.5.sp
+                    ),
                     color = NudgyMuted
                 )
                 // The dragchips: the S2-2 strip's tasks (due today
@@ -1060,10 +1150,14 @@ fun CalendarScreen(
                 // chip for tap-tap scheduling; a long-press drags it
                 // into the grid through the shared drag callbacks.
                 if (stripTasks.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(10.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .horizontalScroll(rememberScrollState())
+                            // C13: prototype .chiprow padding 3/2,
+                            // inside the scroll content.
+                            .padding(horizontal = 2.dp, vertical = 3.dp)
                             .testTag("schedule_chips"),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -1084,114 +1178,149 @@ fun CalendarScreen(
                         }
                     }
                 }
-                // The free-slot buttons: the first is the suggested
-                // slot. A tap with a chip selected schedules that
-                // task there through the drop path (the ViewModel
-                // owns the busy-slot warn); with no chip selected
-                // the tap does nothing — the intro says how it works.
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.testTag("schedule_slots")
-                ) {
-                    freeSlotStarts.forEachIndexed { index, slotStart ->
-                        Button(
-                            onClick = {
-                                val selected = selectedScheduleTask
-                                if (selected != null) {
-                                    selectedScheduleTask = null
-                                    onDropTask(selected, slotStart)
-                                }
-                            },
-                            shape = RoundedCornerShape(14.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.5.dp, NudgyCardBorder),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = NudgySlotBackground,
-                                contentColor = NudgyMuted
-                            ),
-                            contentPadding = PaddingValues(12.dp),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("schedule_slot_$index")
-                        ) {
-                            Row(modifier = Modifier.fillMaxWidth()) {
+                // The free slots: the first is the suggested slot.
+                // A tap with a chip selected schedules that task
+                // there through the drop path (the ViewModel owns
+                // the busy-slot warn); with no chip selected the
+                // tap does nothing — the intro says how it works.
+                if (freeSlotStarts.isNotEmpty()) {
+                    Spacer(modifier = Modifier.height(if (stripTasks.isNotEmpty()) 12.dp else 10.dp))
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.testTag("schedule_slots")
+                    ) {
+                        // C14: a picked chip arms every slot
+                        // (prototype .slot.filled).
+                        val slotsArmed = selectedScheduleTask != null
+                        freeSlotStarts.forEachIndexed { index, slotStart ->
+                            Surface(
+                                onClick = {
+                                    val selected = selectedScheduleTask
+                                    if (selected != null) {
+                                        selectedScheduleTask = null
+                                        onDropTask(selected, slotStart)
+                                    }
+                                },
+                                shape = NudgyTokens.smallRadius,
+                                color = if (slotsArmed) NudgyTealSoft else NudgySlotBackground,
+                                border = if (slotsArmed) {
+                                    androidx.compose.foundation.BorderStroke(1.5.dp, NudgyPrimary)
+                                } else {
+                                    null
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .then(
+                                        if (slotsArmed) {
+                                            Modifier
+                                        } else {
+                                            Modifier.dashedRoundedBorder(
+                                                color = NudgyDashedBorder,
+                                                cornerRadius = 14.dp,
+                                                strokeWidth = 1.5.dp
+                                            )
+                                        }
+                                    )
+                                    .testTag("schedule_slot_$index")
+                            ) {
                                 Text(
                                     text = stringResource(R.string.calendar_free_slot, timeFormatter.format(slotStart)),
-                                    fontSize = 13.5.sp
+                                    fontSize = 13.5.sp,
+                                    fontWeight = if (slotsArmed) FontWeight.Medium else FontWeight.Normal,
+                                    color = if (slotsArmed) NudgyCharcoal else NudgyMuted,
+                                    modifier = Modifier.padding(12.dp)
                                 )
                             }
                         }
                     }
                 }
+                Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.calendar_free_slots_note),
-                    style = MaterialTheme.typography.bodySmall,
+                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                     color = NudgyMuted
                 )
                 // The established suggested-focus row + Block time
-                // button, unchanged (the suggested slot is the first
-                // free slot above).
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.calendar_suggested_focus),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = NudgyPrimary
+                // button (C15, kept restyled: a divider sets the
+                // extra row into the card rhythm; the suggested
+                // slot is the first free slot above).
+                if (suggestedSlot != null) {
+                    // Design fix 16 (C7) — one shared range format:
+                    // meridiem once, on the end ("2:00 – 2:45 PM").
+                    val suggestedRange = formatTimeRange(suggestedStart, suggestedEnd)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(NudgyCardBorder)
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_blocked_range, suggestedRange) else suggestedRange,
-                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                        color = NudgyCharcoal
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_focus_added) else pluralStringResource(R.plurals.calendar_minutes_free, suggestedDuration, suggestedDuration),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                        color = NudgyMuted
-                    )
-                }
-
-                Spacer(modifier = Modifier.width(12.dp))
-
-                // i18n follow-up PR-3 (D-10) — the created event's
-                // title is a resource, not a literal: stringResource
-                // cannot run inside onClick, so it is hoisted here.
-                val deepFocusSessionTitle = stringResource(R.string.calendar_deep_focus_session)
-                Button(
-                    onClick = {
-                        if (!isBlockingTime && !hasBlockedSuggestedTime) {
-                            isBlockingTime = true
-                            onBlockFocusTime(suggestedStart, suggestedEnd, deepFocusSessionTitle)
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = stringResource(R.string.calendar_suggested_focus),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = NudgyPrimary
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_blocked_range, suggestedRange) else suggestedRange,
+                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                color = NudgyCharcoal
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_focus_added) else pluralStringResource(R.plurals.calendar_minutes_free, suggestedDuration, suggestedDuration),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                color = NudgyMuted
+                            )
                         }
-                    },
-                    enabled = !hasBlockedSuggestedTime && !isBlockingTime,
-                    shape = CircleShape,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = NudgyPrimary,
-                        disabledContainerColor = NudgyTealSoft,
-                        disabledContentColor = NudgyTealDark
-                    ),
-                    modifier = Modifier.height(48.dp)
-                ) {
-                    Text(
-                        text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_blocked) else stringResource(R.string.calendar_block_time),
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            color = if (hasBlockedSuggestedTime) NudgyTealDark else Color.White
-                        )
-                    )
-                }
+
+                        Spacer(modifier = Modifier.width(12.dp))
+
+                        // i18n follow-up PR-3 (D-10) — the created
+                        // event's title is a resource, not a literal:
+                        // stringResource cannot run inside onClick,
+                        // so it is hoisted here.
+                        val deepFocusSessionTitle = stringResource(R.string.calendar_deep_focus_session)
+                        Button(
+                            onClick = {
+                                if (!isBlockingTime && !hasBlockedSuggestedTime) {
+                                    isBlockingTime = true
+                                    onBlockFocusTime(suggestedStart, suggestedEnd, deepFocusSessionTitle)
+                                }
+                            },
+                            enabled = !hasBlockedSuggestedTime && !isBlockingTime,
+                            shape = CircleShape,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = NudgyPrimary,
+                                disabledContainerColor = NudgyTealSoft,
+                                disabledContentColor = NudgyTealDark
+                            ),
+                            modifier = Modifier.height(48.dp)
+                        ) {
+                            Text(
+                                text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_blocked) else stringResource(R.string.calendar_block_time),
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (hasBlockedSuggestedTime) NudgyTealDark else Color.White
+                                )
+                            )
+                        }
+                    }
                 }
             }
-        }
         }
 
         // (No bottom clearance spacer: the floating mascot button is gone;
         // Scaffold innerPadding + navigationBarsPadding handle the nav bar.)
+
+        Spacer(modifier = Modifier.height(22.dp))
 
         // Sprint 2-2 — drag-to-slot: the strip above the day grid.
         // The drag callbacks are the shared hoisted ones (design
@@ -1204,6 +1333,8 @@ fun CalendarScreen(
             onDragEnd = onCalendarDragEnd,
             onDragCancel = onCalendarDragCancel
         )
+
+        Spacer(modifier = Modifier.height(14.dp))
 
         // Sprint 2-2 — the day time-grid.
         Surface(
@@ -1249,7 +1380,8 @@ fun CalendarScreen(
                 }
                 .width(200.dp)
                 .testTag("calendar_drag_preview"),
-            shape = MaterialTheme.shapes.large,
+            // Design Batch 5 (C21) — bcard radius 16.
+            shape = NudgyTokens.boardRadius,
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 6.dp,
             border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
@@ -1259,7 +1391,7 @@ fun CalendarScreen(
                 style = MaterialTheme.typography.titleMedium,
                 color = NudgyCharcoal,
                 maxLines = 2,
-                modifier = Modifier.padding(12.dp)
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp)
             )
         }
     }
@@ -1453,11 +1585,14 @@ fun CalendarScreen(
                         .imePadding(),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Design Batch 5 (C19, D9a) — placeholder-only
+                    // fields (B4 D5): no floating label; the hint
+                    // is the field's visible name until filled.
                     OutlinedTextField(
                         value = eventTitle,
                         onValueChange = { eventTitle = it },
-                        label = { Text(stringResource(R.string.calendar_event_name)) },
-                        placeholder = { Text(stringResource(R.string.calendar_event_name_hint)) },
+                        placeholder = { Text(stringResource(R.string.calendar_event_name_hint), color = NudgyDim) },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
                         // Sprint 6-4 (step 2f) — test seam: the deep-link
                         // test asserts the dialog opened for THIS event
                         // by reading the prefilled title field (the
@@ -1475,8 +1610,8 @@ fun CalendarScreen(
                     OutlinedTextField(
                         value = eventLocation,
                         onValueChange = { eventLocation = it },
-                        label = { Text(stringResource(R.string.calendar_location_link)) },
-                        placeholder = { Text(stringResource(R.string.calendar_location_hint)) },
+                        placeholder = { Text(stringResource(R.string.calendar_location_hint), color = NudgyDim) },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 15.5.sp),
                         modifier = Modifier.fillMaxWidth(),
                         shape = NudgyTokens.fieldRadius,
                         colors = OutlinedTextFieldDefaults.colors(
@@ -1522,60 +1657,44 @@ fun CalendarScreen(
 
                     // Quick Time Preset Chips — labels come from
                     // formatTimeStr (§2.6.5), never hardcoded "9:00 AM".
+                    // Design Batch 5 (C19): shared NudgyChip 36dp
+                    // in a prototype .chiprow (intrinsic width,
+                    // horizontal scroll) — equal-weight quarters
+                    // cannot fit the chip padding + a time label
+                    // inside the dialog at 360dp.
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 2.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(9 to 0, 11 to 0, 14 to 0, 16 to 0).forEach { pair ->
-                            val label = formatTimeStr(pair.first, pair.second)
-                            val isSelected = selectedHour == pair.first && selectedMinute == pair.second
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) NudgyPrimary else NudgyChipBackground)
-                                    .clickable {
-                                        selectedHour = pair.first
-                                        selectedMinute = pair.second
-                                    }
-                                    .height(48.dp)
-                                    .padding(vertical = 6.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = label,
-                                    fontSize = 12.5.sp,
-                                    color = if (isSelected) Color.White else NudgyCharcoal,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                                )
-                            }
+                            NudgyChip(
+                                label = formatTimeStr(pair.first, pair.second),
+                                selected = selectedHour == pair.first && selectedMinute == pair.second,
+                                onClick = {
+                                    selectedHour = pair.first
+                                    selectedMinute = pair.second
+                                }
+                            )
                         }
                     }
 
                     Text(stringResource(R.string.calendar_duration), style = MaterialTheme.typography.labelSmall, color = NudgyMuted)
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                            .padding(horizontal = 2.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         listOf(15, 30, 45, 60).forEach { mins ->
-                            val isSelected = selectedDurationMinutes == mins
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) NudgyPrimary else NudgyChipBackground)
-                                    .clickable { selectedDurationMinutes = mins }
-                                    .height(48.dp)
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = pluralStringResource(R.plurals.duration_minutes, mins, mins),
-                                    color = if (isSelected) Color.White else NudgyCharcoal,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 12.5.sp
-                                )
-                            }
+                            NudgyChip(
+                                label = pluralStringResource(R.plurals.duration_minutes, mins, mins),
+                                selected = selectedDurationMinutes == mins,
+                                onClick = { selectedDurationMinutes = mins }
+                            )
                         }
                     }
 
@@ -1606,24 +1725,12 @@ fun CalendarScreen(
                             "MEETING" to stringResource(R.string.calendar_type_meeting),
                             "FOCUS_TIME" to stringResource(R.string.calendar_type_focus_time)
                         ).forEach { (typeKey, typeLabel) ->
-                            val isSelected = eventType == typeKey
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(CircleShape)
-                                    .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
-                                    .clickable { eventType = typeKey }
-                                    .height(48.dp)
-                                    .padding(vertical = 8.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = typeLabel,
-                                    color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
-                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 12.5.sp
-                                )
-                            }
+                            NudgyChip(
+                                label = typeLabel,
+                                selected = eventType == typeKey,
+                                onClick = { eventType = typeKey },
+                                modifier = Modifier.weight(1f)
+                            )
                         }
                     }
                 }
@@ -1678,7 +1785,8 @@ private fun CalendarViewModeSeg(
                     .heightIn(min = 38.dp)
                     .then(
                         if (viewMode == mode) {
-                            Modifier.shadow(4.dp, CircleShape)
+                            // G10: prototype 0 1px 4px soft shadow ≈ 1dp.
+                            Modifier.shadow(1.dp, CircleShape)
                         } else {
                             Modifier
                         }
@@ -1713,20 +1821,25 @@ private fun CalendarViewModeSeg(
  * Sprint 7 — month grid card (prototype scr-calendar): a white card
  * with the Mon–Sun header, a 7-column grid of the selected day's
  * month (Monday-start, from monthGridCells), a dot under days that
- * have tasks or events, the selected day teal, today outlined when
- * it is not selected, and the prototype's note under the grid.
+ * have tasks or events, and the prototype's note under the grid.
  * Dim days (the next/previous month's) stay tappable: tapping any
  * day reuses jumpToDay, so the grid's month follows the selection.
+ *
+ * Design Batch 5 (C6): today = teal fill / white / 700, selected =
+ * 2dp inset outline at normal weight (both when today is selected).
+ * Internal + [todayMillis] seam so the Batch 5 Paparazzi specimen
+ * can render a fixed day deterministically; null in production.
  */
 @Composable
-private fun MonthGridCard(
+internal fun MonthGridCard(
     selectedDayMillis: Long,
     daysWithItems: Set<Long>,
-    onDayClick: (Long) -> Unit
+    onDayClick: (Long) -> Unit,
+    todayMillis: Long? = null
 ) {
     val cells = remember(selectedDayMillis) { monthGridCells(selectedDayMillis) }
     val selectedStart = startOfDayMillis(selectedDayMillis)
-    val todayStart = startOfDayMillis(System.currentTimeMillis())
+    val todayStart = startOfDayMillis(todayMillis ?: System.currentTimeMillis())
     // Weekday labels, Monday first, in the device locale.
     val weekdayLabels = remember {
         val monday = Calendar.getInstance().apply {
@@ -1752,7 +1865,12 @@ private fun MonthGridCard(
         border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Column(modifier = Modifier.padding(14.dp)) {
-            Row(modifier = Modifier.fillMaxWidth()) {
+            // C7: prototype .calgrid gap 4 (rows + columns) and
+            // .dow padding 6/0.
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
                 weekdayLabels.forEach { label ->
                     Text(
                         text = label,
@@ -1760,13 +1878,21 @@ private fun MonthGridCard(
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted,
                         textAlign = TextAlign.Center,
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(vertical = 6.dp)
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            cells.chunked(7).forEach { week ->
-                Row(modifier = Modifier.fillMaxWidth()) {
+            Spacer(modifier = Modifier.height(4.dp))
+            cells.chunked(7).forEachIndexed { weekIndex, week ->
+                if (weekIndex > 0) {
+                    Spacer(modifier = Modifier.height(4.dp))
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
                     week.forEach { cell ->
                         val isSelected = cell.dayStartMillis == selectedStart
                         val isToday = cell.dayStartMillis == todayStart
@@ -1776,20 +1902,23 @@ private fun MonthGridCard(
                             modifier = Modifier
                                 .weight(1f)
                                 .height(44.dp)
-                                .clip(RoundedCornerShape(12.dp))
+                                .clip(NudgyTokens.calendarDayRadius)
                                 .background(
-                                    color = if (isSelected) {
-                                        colorResource(R.color.nudgy_teal)
+                                    color = if (isToday) {
+                                        NudgyPrimary
                                     } else {
                                         Color.Transparent
                                     }
                                 )
                                 .then(
-                                    if (isToday && !isSelected) {
+                                    // Selected: 2dp outline drawn
+                                    // inside the cell (no layout
+                                    // shift), also over today's fill.
+                                    if (isSelected) {
                                         Modifier.border(
                                             width = 2.dp,
-                                            color = colorResource(R.color.nudgy_teal),
-                                            shape = RoundedCornerShape(12.dp)
+                                            color = NudgyPrimary,
+                                            shape = NudgyTokens.calendarDayRadius
                                         )
                                     } else {
                                         Modifier
@@ -1805,13 +1934,13 @@ private fun MonthGridCard(
                                 Text(
                                     text = "${cell.dayOfMonth}",
                                     fontSize = 14.sp,
-                                    fontWeight = if (isSelected || isToday) {
+                                    fontWeight = if (isToday) {
                                         FontWeight.Bold
                                     } else {
                                         FontWeight.Normal
                                     },
                                     color = when {
-                                        isSelected -> Color.White
+                                        isToday -> Color.White
                                         !cell.isInMonth -> NudgyDim
                                         else -> NudgyCharcoal
                                     }
@@ -1825,10 +1954,17 @@ private fun MonthGridCard(
                                             .size(6.dp)
                                             .clip(CircleShape)
                                             .background(
-                                                color = if (isSelected) {
+                                                // D8 partial: daysWithItems
+                                                // merges events + tasks in
+                                                // the ViewModel, so the
+                                                // cell cannot tell an
+                                                // event-only day — the dot
+                                                // stays teal (white on
+                                                // today's fill).
+                                                color = if (isToday) {
                                                     Color.White
                                                 } else {
-                                                    colorResource(R.color.nudgy_teal)
+                                                    NudgyPrimary
                                                 }
                                             )
                                             .testTag("calendar_month_dot_$dayTag")
@@ -1844,8 +1980,9 @@ private fun MonthGridCard(
             Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = stringResource(R.string.calendar_grid_note),
-                style = MaterialTheme.typography.bodySmall,
-                color = NudgyMuted
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = NudgyMuted,
+                modifier = Modifier.padding(horizontal = 2.dp)
             )
         }
     }
@@ -1886,18 +2023,23 @@ private fun CalendarDayTaskRow(
         modifier = modifier
             .fillMaxWidth()
             .testTag("calendar_task_row_${task.id}"),
-        shape = MaterialTheme.shapes.medium,
+        // Design Batch 5 (C10) — prototype .task: radius 18,
+        // padding 14, gap 12, flex-start, pdot mt 6, title wraps,
+        // meta mt 5 gap 6/10. The 1dp border stays (TH-4 flat
+        // substitute for the prototype shadow).
+        shape = NudgyTokens.rowRadius,
         color = NudgyCard,
         border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(14.dp),
+            verticalAlignment = Alignment.Top,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // pdot: priority color (TasksScreen's established mapping).
             Box(
                 modifier = Modifier
+                    .padding(top = 6.dp)
                     .size(9.dp)
                     .clip(CircleShape)
                     .background(priorityDotColor(task.priority))
@@ -1909,14 +2051,12 @@ private fun CalendarDayTaskRow(
                         fontSize = 15.5.sp,
                         fontWeight = FontWeight.Medium
                     ),
-                    color = NudgyCharcoal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    color = NudgyCharcoal
                 )
-                Spacer(modifier = Modifier.height(4.dp))
                 FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    modifier = Modifier.padding(top = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = if (endMillis != null) {
@@ -2004,15 +2144,22 @@ private fun ScheduleDragChip(
             if (isSelected) colorResource(R.color.nudgy_teal) else NudgyCardBorder
         )
     ) {
-        Text(
-            text = task.title,
-            fontSize = 13.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = NudgyCharcoal,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 13.dp, vertical = 8.dp)
-        )
+        // C13: prototype .dragchip min-height 38, padding 8/13.
+        Box(
+            modifier = Modifier
+                .heightIn(min = 38.dp)
+                .padding(horizontal = 13.dp, vertical = 8.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = task.title,
+                fontSize = 13.5.sp,
+                fontWeight = FontWeight.Medium,
+                color = NudgyCharcoal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -2155,7 +2302,7 @@ private fun CalendarDayEventRow(
                 FlowRow(
                     modifier = Modifier.padding(top = 5.dp),
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
                         text = formatTimeRange(event.startEpochMillis, event.endEpochMillis),
