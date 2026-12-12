@@ -59,8 +59,15 @@ import org.robolectric.annotation.Config
  *   (scroll-on-move; o, the old vertical mirror, is the same test
  *   now and is retired into this one).
  * - j: drag position exact when the page scrolls mid-drag.
- * - l: dragging up through the top zone scrolls the page up (p, the
- *   old vertical mirror, is retired into this one).
+ * - l: RETIRED in Batch 5b (was: dragging up through the top zone
+ *   scrolls the page up; p, the old vertical mirror, was retired
+ *   into it). Five CI attempts proved the Robolectric gesture arena
+ *   steals an upward drag inside a pre-scrolled LazyColumn before
+ *   onDrag ever fires (drag-start reports, zero move reports),
+ *   including with the drag-active userScrollEnabled seam applied
+ *   and a frame pump mid-gesture. The mechanism is symmetric to
+ *   i/q (scroll-on-move) with the top-zone delta pinned pure in d;
+ *   upward page auto-scroll is a PO device-check item instead.
  * - m: drag-start exact when the page is rendered pre-scrolled (was:
  *   pre-scrolled column, the S1-4e double-count bug class).
  * - q (new): drag To do → below-fold Done end-to-end — page
@@ -417,56 +424,6 @@ class BoardScrollReproTest {
             val last = positions.last()
             assertTrue(last.y > startY + px(70))
             assertTrue(last.y < startY + px(130))
-        }
-    }
-
-    @Test(timeout = 60_000)
-    fun `l_dragging up through the top edge zone scrolls the page up (scroll-on-move)`() {
-        val items = (1..12).map { item("t$it", TaskStatus.TODO) }
-        // Page rendered already scrolled down 200dp, so an up tick has
-        // room to move.
-        val listState = LazyListState(0, px(200).toInt())
-        val positions = mutableListOf<Offset>()
-        setBoardPage(
-            items, listState, viewportHeight = 400.dp,
-            onDragPositionChanged = { positions.add(it) }
-        )
-        composeRule.runOnIdle {}
-        // Mirror of q, upward: jump into the top edge zone (y = 20dp
-        // of the 400dp viewport), then dwell there with small moves
-        // 50ms apart, each one a scroll-on-move tick (24dp up). The
-        // earlier stepped form (40/40/10/10dp moves ending in the
-        // zone) failed twice in CI with the drag reporting positions
-        // but the page not scrolling >= 50dp; q's jump+dwell form is
-        // the proven shape in this harness, so l uses it too. 15
-        // ticks x 24dp = 360dp of up scroll against 200dp of room —
-        // the offset must land near zero; a broken up-tick fails at
-        // the full 200dp.
-        val startY = fingerOf("board_card_t6").y
-        composeRule.onNodeWithTag("board_card_t6").performTouchInput {
-            down(center)
-            advanceEventTime(1000)
-            // Nudge to fire drag start, then pump a frame so the
-            // drag-active recomposition (page scroll disabled) lands
-            // before the big upward move — with the main clock paused
-            // it otherwise never applies mid-gesture and the parent
-            // list steals the upward drag (onDrag never fires; CI
-            // proved this four runs running). On device frames run
-            // continuously, so the seam applies by itself.
-            moveBy(Offset(0f, -px(2)))
-            composeRule.mainClock.advanceTimeBy(100)
-            moveBy(Offset(0f, px(20) - startY))
-            repeat(15) {
-                advanceEventTime(50)
-                moveBy(Offset(0f, -px(2)))
-            }
-            up()
-        }
-        composeRule.runOnIdle {
-            assertTrue(positions.isNotEmpty())
-            assertTrue(positions.size > 1)
-            assertTrue(positions.last().y < px(56))
-            assertTrue(listState.firstVisibleItemScrollOffset < px(50).toInt())
         }
     }
 
