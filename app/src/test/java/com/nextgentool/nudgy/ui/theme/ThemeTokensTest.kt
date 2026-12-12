@@ -3,7 +3,12 @@ package com.nextgentool.nudgy.ui.theme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.nextgentool.nudgy.data.model.Priority
+import com.nextgentool.nudgy.ui.components.TagColorPalette
+import com.nextgentool.nudgy.ui.components.colorFromHex
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Test
 
 /**
@@ -73,5 +78,80 @@ class ThemeTokensTest {
         assertEquals(0.dp, NudgyTokens.cardElevation)
         assertEquals(RoundedCornerShape(22.dp), NudgyTokens.cardRadius)
         assertEquals(RoundedCornerShape(16.dp), NudgyTokens.fieldRadius)
+    }
+
+    @Test
+    fun `light scheme slots are prototype palette with no coral`() {
+        val scheme = nudgyColorScheme(darkTheme = false)
+        assertEquals(Color(0xFF0F766E), scheme.primary)
+        assertEquals(Color.White, scheme.onPrimary)
+        assertEquals(Color(0xFFE6F4F1), scheme.primaryContainer)
+        assertEquals(Color(0xFF0B5E57), scheme.onPrimaryContainer)
+        assertEquals(Color(0xFF5EEAD4), scheme.inversePrimary)
+        assertEquals(Color(0xFF475569), scheme.secondary)
+        assertEquals(Color(0xFFFFF1E8), scheme.tertiary)
+        assertEquals(Color(0xFFF4F6F5), scheme.background)
+        assertEquals(Color(0xFF111827), scheme.onBackground)
+        assertEquals(Color.White, scheme.surface)
+        assertEquals(Color.White, scheme.surfaceTint)
+        assertEquals(Color(0xFF111827), scheme.inverseSurface)
+        assertEquals(Color.White, scheme.inverseOnSurface)
+        assertEquals(Color(0xFFB3261E), scheme.error)
+        assertEquals(Color(0xFFFDECEA), scheme.errorContainer)
+        assertEquals(Color(0xFFE5EAE8), scheme.outline)
+        assertEquals(Color(0xFF111827), scheme.scrim)
+        // Dialog/picker/sheet containers are white, never M3 lavender-grey.
+        assertEquals(Color.White, scheme.surfaceContainerLow)
+        assertEquals(Color.White, scheme.surfaceContainer)
+        assertEquals(Color.White, scheme.surfaceContainerHigh)
+        assertEquals(Color(0xFFE7ECEA), scheme.surfaceContainerHighest)
+        assertEquals(Color(0xFFE7ECEA), scheme.surfaceDim)
+        val slots = listOf(
+            scheme.primary, scheme.primaryContainer, scheme.secondary,
+            scheme.secondaryContainer, scheme.tertiary, scheme.tertiaryContainer,
+            scheme.background, scheme.surface, scheme.surfaceVariant,
+            scheme.inverseSurface, scheme.error, scheme.errorContainer,
+            scheme.surfaceContainerLow, scheme.surfaceContainerHigh
+        )
+        assertFalse(slots.contains(Color(0xFFF97360)))
+    }
+
+    @Test
+    fun `shape slots are prototype radii`() {
+        assertEquals(RoundedCornerShape(16.dp), NudgyShapes.extraSmall)
+        assertEquals(RoundedCornerShape(14.dp), NudgyShapes.small)
+        assertEquals(RoundedCornerShape(14.dp), NudgyShapes.medium)
+        assertEquals(RoundedCornerShape(22.dp), NudgyShapes.large)
+        assertEquals(RoundedCornerShape(28.dp), NudgyShapes.extraLarge)
+        assertEquals(RoundedCornerShape(18.dp), NudgyTokens.rowRadius)
+        assertEquals(RoundedCornerShape(24.dp), NudgyTokens.modalRadius)
+    }
+
+    @Test
+    fun `field border and chip background are prototype greys`() {
+        assertEquals(Color(0xFFC9D4D0), NudgyFieldBorder)
+        assertEquals(Color(0xFFE7ECEA), nudgyPaletteFor(false).chipBackground)
+        assertEquals(Color(0xFF0F766E), nudgyPaletteFor(false).green)
+    }
+
+    @Test
+    fun `priority dot colours are coral teal dim`() {
+        assertEquals(Color(0xFFF97360), priorityDotColor(Priority.HIGH))
+        assertEquals(Color(0xFF0F766E), priorityDotColor(Priority.MEDIUM))
+        assertEquals(Color(0xFF94A3B8), priorityDotColor(Priority.LOW))
+    }
+
+    @Test
+    fun `tag palette restricted and legacy hex renders teal`() {
+        assertEquals(
+            listOf("#0F766E", "#0B5E57", "#475569", "#94A3B8"),
+            TagColorPalette
+        )
+        assertEquals(Color(0xFF0B5E57), colorFromHex("#0B5E57"))
+        // Legacy rainbow/coral stored values are not rewritten in data,
+        // but render as teal.
+        assertEquals(Color(0xFF0F766E), colorFromHex("#F97360"))
+        assertEquals(Color(0xFF0F766E), colorFromHex("#7C3AED"))
+        assertEquals(Color(0xFF0F766E), colorFromHex("not-a-colour"))
     }
 }

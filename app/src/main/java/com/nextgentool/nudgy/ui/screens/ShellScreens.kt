@@ -60,6 +60,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTrack
+import com.nextgentool.nudgy.ui.theme.NudgyError
 
 /**
  * Sprint 0 — shell screens for the scratch rebuild (v2).
@@ -117,7 +119,7 @@ fun NudgySkeletonRow() {
             .height(72.dp)
             .alpha(alpha)
             .background(
-                color = colorResource(R.color.nudgy_cream),
+                color = NudgyTrack,
                 shape = NudgyTokens.cardRadius
             )
     )
@@ -141,7 +143,7 @@ fun NudgyStaticPlaceholderRow() {
             .testTag("settings_placeholder_row")
             .alpha(0.6f)
             .background(
-                color = colorResource(R.color.nudgy_cream),
+                color = NudgyTrack,
                 shape = NudgyTokens.cardRadius
             )
     )
@@ -230,7 +232,8 @@ private fun SettingsStubRow(section: SettingsSection) {
             .testTag("settings_row_${section.slug}"),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -488,7 +491,7 @@ fun SettingsShell(
                     slug = "delete_account",
                     title = stringResource(R.string.settings_section_delete_account),
                     subtitle = stringResource(R.string.settings_section_delete_account_sub),
-                    titleColor = Color(0xFFD32F2F),
+                    titleColor = NudgyError,
                     onClick = { showDeleteDialog = true }
                 )
                 else -> SettingsStubRow(section = section)
@@ -526,7 +529,8 @@ fun SettingsShell(
                 .testTag("settings_weekly_review"),
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
-            shadowElevation = NudgyTokens.cardElevation
+            shadowElevation = NudgyTokens.cardElevation,
+            border = BorderStroke(1.dp, NudgyCardBorder)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,

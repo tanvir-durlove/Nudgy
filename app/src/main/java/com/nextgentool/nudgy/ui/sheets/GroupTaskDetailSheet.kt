@@ -39,6 +39,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -62,6 +63,7 @@ fun GroupTaskDetailSheet(
     }
 
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = NudgyCard,
@@ -76,7 +78,7 @@ fun GroupTaskDetailSheet(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(100.dp))
-                    .background(NudgyPrimary.copy(alpha = 0.12f))
+                    .background(NudgyTealSoft)
                     .padding(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(

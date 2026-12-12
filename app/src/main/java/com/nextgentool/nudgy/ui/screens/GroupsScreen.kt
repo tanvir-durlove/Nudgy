@@ -1,8 +1,6 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Intent
-import android.graphics.drawable.AnimatedVectorDrawable
-import android.widget.ImageView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,7 +79,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
@@ -104,12 +101,14 @@ import com.nextgentool.nudgy.data.repository.effectiveCompletion
 import com.nextgentool.nudgy.data.repository.formatCompletionCount
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.sheets.EditTaskSheet
 import com.nextgentool.nudgy.ui.sheets.GroupScheduleSheet
 import com.nextgentool.nudgy.ui.sheets.GroupTaskDetailSheet
 import com.nextgentool.nudgy.ui.sheets.SharedListItemSheet
 import com.nextgentool.nudgy.ui.theme.NudgyAvatarPalettes
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -122,6 +121,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
+import com.nextgentool.nudgy.ui.theme.NudgyError
 import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlinx.coroutines.flow.Flow
@@ -552,6 +553,7 @@ fun GroupsScreen(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = NudgyCard,
+                border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
@@ -560,18 +562,6 @@ fun GroupsScreen(
                         .padding(20.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // Animated placeholder: three people bobbing in turn
-                    // (AnimatedVectorDrawable — Compose has no raw SVG).
-                    AndroidView(
-                        factory = { ctx ->
-                            ImageView(ctx).apply {
-                                setImageResource(R.drawable.avd_groups_placeholder)
-                                (drawable as? AnimatedVectorDrawable)?.start()
-                            }
-                        },
-                        modifier = Modifier.size(120.dp)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         stringResource(R.string.group_sign_in_to_use),
                         style = MaterialTheme.typography.titleMedium.copy(
@@ -645,7 +635,8 @@ fun GroupsScreen(
                 Surface(
                     shape = RoundedCornerShape(18.dp),
                     color = NudgyCard,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     onClick = { selectedGroup = item },
                     modifier = Modifier
                         .fillMaxWidth()
@@ -772,6 +763,7 @@ fun GroupsScreen(
                 shape = NudgyTokens.cardRadius,
                 color = NudgyCard,
                 shadowElevation = NudgyTokens.cardElevation,
+                border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -842,7 +834,7 @@ fun GroupsScreen(
                         Text(
                             text = stringResource(groupErrorStringRes(error)),
                             style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                            color = Color(0xFFB3261E)
+                            color = NudgyError
                         )
                     }
                     Spacer(modifier = Modifier.height(8.dp))
@@ -884,6 +876,7 @@ fun GroupsScreen(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
                     shadowElevation = NudgyTokens.cardElevation,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -912,7 +905,7 @@ fun GroupsScreen(
                             Text(
                                 text = stringResource(groupErrorStringRes(error)),
                                 style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                color = Color(0xFFB3261E)
+                                color = NudgyError
                             )
                         }
                         Spacer(modifier = Modifier.height(12.dp))
@@ -1013,7 +1006,8 @@ fun GroupsScreen(
             Surface(
                 shape = NudgyTokens.cardRadius,
                 color = NudgyCard,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("notices_card")
@@ -1138,7 +1132,8 @@ fun GroupsScreen(
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -1242,7 +1237,8 @@ fun GroupsScreen(
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -1377,7 +1373,8 @@ fun GroupsScreen(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = NudgyCard,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
+                        border = BorderStroke(1.dp, NudgyCardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
@@ -1400,7 +1397,7 @@ fun GroupsScreen(
                                 modifier = Modifier
                                     .size(10.dp)
                                     .clip(CircleShape)
-                                    .background(groupPriorityDotColor(task.priority))
+                                    .background(priorityDotColor(task.priority))
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -1454,7 +1451,7 @@ fun GroupsScreen(
                                         .clip(RoundedCornerShape(100.dp))
                                         .background(tealSoft)
                                         .border(
-                                            BorderStroke(1.dp, teal.copy(alpha = 0.35f)),
+                                            BorderStroke(1.dp, NudgyDoneChipBorder),
                                             RoundedCornerShape(100.dp)
                                         )
                                         .clickable { whoCompletedTask = task }
@@ -1523,7 +1520,8 @@ fun GroupsScreen(
             Surface(
                 shape = RoundedCornerShape(20.dp),
                 color = NudgyCard,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("group_work_placeholder")
@@ -1578,7 +1576,8 @@ fun GroupsScreen(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = NudgyCard,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
+                        border = BorderStroke(1.dp, NudgyCardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
@@ -1639,7 +1638,8 @@ fun GroupsScreen(
             Surface(
                 shape = NudgyTokens.cardRadius,
                 color = NudgyCard,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("group_members")
@@ -1712,7 +1712,8 @@ fun GroupsScreen(
                     Surface(
                         shape = RoundedCornerShape(18.dp),
                         color = NudgyCard,
-                        shadowElevation = 2.dp,
+                        shadowElevation = 0.dp,
+                        border = BorderStroke(1.dp, NudgyCardBorder),
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 10.dp)
@@ -1797,6 +1798,7 @@ fun GroupsScreen(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
                     shadowElevation = NudgyTokens.cardElevation,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
@@ -1859,6 +1861,7 @@ fun GroupsScreen(
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = cream,
+                border = BorderStroke(1.dp, creamDark),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
@@ -1949,7 +1952,8 @@ fun GroupsScreen(
             Surface(
                 shape = NudgyTokens.cardRadius,
                 color = NudgyCard,
-                shadowElevation = 2.dp,
+                shadowElevation = 0.dp,
+                border = BorderStroke(1.dp, NudgyCardBorder),
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("activity_card")
@@ -2005,7 +2009,7 @@ fun GroupsScreen(
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold, fontSize = 14.sp
                         ),
-                        color = Color(0xFFB3261E)
+                        color = NudgyError
                     )
                 }
             } else {
@@ -2019,7 +2023,7 @@ fun GroupsScreen(
                         style = MaterialTheme.typography.titleMedium.copy(
                             fontWeight = FontWeight.Bold, fontSize = 14.sp
                         ),
-                        color = Color(0xFFB3261E)
+                        color = NudgyError
                     )
                 }
             }
@@ -2122,7 +2126,8 @@ fun GroupsScreen(
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("shared_list_items_card")
@@ -2203,7 +2208,8 @@ fun GroupsScreen(
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(14.dp)) {
@@ -2272,7 +2278,8 @@ fun GroupsScreen(
                 Surface(
                     shape = NudgyTokens.cardRadius,
                     color = NudgyCard,
-                    shadowElevation = 2.dp,
+                    shadowElevation = 0.dp,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("shared_list_activity_card")
@@ -2422,6 +2429,7 @@ fun GroupsScreen(
             memberDisplayName(memberList?.firstOrNull { it.uid == uid }?.displayName)
         }
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { whoCompletedTask = null },
             title = { Text(stringResource(R.string.group_who_completed)) },
             text = {
@@ -2469,6 +2477,7 @@ fun GroupsScreen(
         val memberList = members
         if (groupId != null) {
             AlertDialog(
+                tonalElevation = 0.dp,
                 onDismissRequest = { assignTask = null },
                 title = { Text(stringResource(R.string.group_assign_task)) },
                 text = {
@@ -2529,6 +2538,7 @@ fun GroupsScreen(
     taskPendingDelete?.let { task ->
         val groupId = task.groupId
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { taskPendingDelete = null },
             title = { Text(stringResource(R.string.group_delete_task_title)) },
             text = {
@@ -2543,7 +2553,7 @@ fun GroupsScreen(
                     }
                     taskPendingDelete = null
                 }) {
-                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = NudgyError)
                 }
             },
             dismissButton = {
@@ -2558,6 +2568,7 @@ fun GroupsScreen(
     // needs no selected state.
     sharedListItemPendingDelete?.let { item ->
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { sharedListItemPendingDelete = null },
             title = { Text(stringResource(R.string.group_delete_item_title)) },
             text = {
@@ -2570,7 +2581,7 @@ fun GroupsScreen(
                     onDeleteSharedListItem(item.groupId, item.listId, item.id)
                     sharedListItemPendingDelete = null
                 }) {
-                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = NudgyError)
                 }
             },
             dismissButton = {
@@ -2585,6 +2596,7 @@ fun GroupsScreen(
     // (the list is gone), like the group delete dialog.
     sharedListPendingDelete?.let { list ->
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { sharedListPendingDelete = null },
             title = { Text(stringResource(R.string.group_delete_list_title)) },
             text = {
@@ -2598,7 +2610,7 @@ fun GroupsScreen(
                     sharedListPendingDelete = null
                     selectedSharedList = null
                 }) {
-                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = NudgyError)
                 }
             },
             dismissButton = {
@@ -2611,6 +2623,7 @@ fun GroupsScreen(
     schedulePendingDelete?.let { event ->
         val groupId = event.groupId
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { schedulePendingDelete = null },
             title = { Text(stringResource(R.string.group_delete_schedule_title)) },
             text = {
@@ -2625,7 +2638,7 @@ fun GroupsScreen(
                     }
                     schedulePendingDelete = null
                 }) {
-                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = NudgyError)
                 }
             },
             dismissButton = {
@@ -2644,6 +2657,7 @@ fun GroupsScreen(
     if (groupWorkEnabled) {
     deleteGroupTarget?.let { target ->
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { deleteGroupTarget = null },
             title = { Text(stringResource(R.string.group_delete_group_title)) },
             text = {
@@ -2657,7 +2671,7 @@ fun GroupsScreen(
                     deleteGroupTarget = null
                     selectedGroup = null
                 }) {
-                    Text(stringResource(R.string.common_delete), color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.common_delete), color = NudgyError)
                 }
             },
             dismissButton = {
@@ -2669,6 +2683,7 @@ fun GroupsScreen(
     }
     leaveGroupTarget?.let { target ->
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { leaveGroupTarget = null },
             title = { Text(stringResource(R.string.group_leave_title)) },
             text = {
@@ -2682,7 +2697,7 @@ fun GroupsScreen(
                     leaveGroupTarget = null
                     selectedGroup = null
                 }) {
-                    Text(stringResource(R.string.group_leave), color = Color(0xFFB3261E))
+                    Text(stringResource(R.string.group_leave), color = NudgyError)
                 }
             },
             dismissButton = {
@@ -2819,13 +2834,6 @@ private fun DetailTagChip(text: String) {
     }
 }
 
-/** Priority marker: a dot only — coral for High, teal for Medium, muted for Low. Never text. */
-@Composable
-private fun groupPriorityDotColor(priority: Priority) = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
-}
 
 /**
  * i18n PR-1 (§4.3) — the display name the UI shows for a member.

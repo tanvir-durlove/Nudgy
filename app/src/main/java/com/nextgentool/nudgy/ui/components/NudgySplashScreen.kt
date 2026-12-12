@@ -1,5 +1,7 @@
 package com.nextgentool.nudgy.ui.components
 
+import com.nextgentool.nudgy.ui.theme.NudgyCream
+
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -58,7 +60,7 @@ fun NudgySplashScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFF4EFE4))
+            .background(NudgyCream)
             .testTag("splash_screen"),
         contentAlignment = Alignment.Center
     ) {

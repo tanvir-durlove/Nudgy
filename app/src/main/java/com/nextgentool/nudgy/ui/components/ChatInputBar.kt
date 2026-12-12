@@ -46,6 +46,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgyTrack
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 
 /**
@@ -144,7 +147,7 @@ fun ChatInputBar(
             modifier = Modifier.weight(1f),
             shape = RoundedCornerShape(100.dp),
             color = Color.White,
-            border = BorderStroke(1.dp, muted.copy(alpha = 0.35f)),
+            border = BorderStroke(1.dp, NudgyCardBorder),
             shadowElevation = NudgyTokens.cardElevation
         ) {
             Row(
@@ -190,9 +193,9 @@ fun ChatInputBar(
                         .clip(RoundedCornerShape(100.dp))
                         .background(
                             if (voiceLanguage == ChatVoiceLanguage.BENGALI) {
-                                teal.copy(alpha = 0.12f)
+                                NudgyTealSoft
                             } else {
-                                muted.copy(alpha = 0.10f)
+                                NudgyTrack
                             }
                         )
                         .clickable { onToggleVoiceLanguage() }

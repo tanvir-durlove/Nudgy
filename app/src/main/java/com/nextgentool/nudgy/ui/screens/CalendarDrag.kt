@@ -26,6 +26,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
@@ -56,6 +57,9 @@ import com.nextgentool.nudgy.ui.theme.NudgyLavender
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgyDashedBorder
+import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
 
 import java.text.DateFormatSymbols
 import java.util.Locale
@@ -324,7 +328,11 @@ fun CalendarHourGrid(
                         .height(heightDp.dp)
                         .testTag("grid_event_${event.id}"),
                     shape = MaterialTheme.shapes.small,
-                    color = if (isMeeting) NudgyPeach else NudgyLavender
+                    color = if (isMeeting) Color.White else NudgyTealSoft,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (isMeeting) NudgyDashedBorder else NudgyDoneChipBorder
+                    )
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
                         Text(
@@ -359,7 +367,7 @@ fun CalendarHourGrid(
                         .height(heightDp.dp)
                         .testTag("grid_task_${task.id}"),
                     shape = MaterialTheme.shapes.small,
-                    color = NudgyPrimary.copy(alpha = 0.12f),
+                    color = NudgyTealSoft,
                     border = androidx.compose.foundation.BorderStroke(1.dp, NudgyPrimary)
                 ) {
                     Column(modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
@@ -394,7 +402,7 @@ fun CalendarHourGrid(
                         .offset(y = topDp.dp)
                         .height(heightDp.dp)
                         .border(2.dp, NudgyPrimary, MaterialTheme.shapes.small)
-                        .background(NudgyPrimary.copy(alpha = 0.10f), MaterialTheme.shapes.small)
+                        .background(NudgyTealSoft, MaterialTheme.shapes.small)
                         .testTag("grid_slot_highlight")
                 ) {
                     Text(
@@ -428,6 +436,7 @@ fun CalendarBusySlotDialog(
         formatTimeRange(it, it + slotBlockMinutes(pending.task) * 60_000L)
     }
     AlertDialog(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         title = {
             Text(

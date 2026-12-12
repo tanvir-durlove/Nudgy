@@ -59,6 +59,7 @@ fun NudgyTimePickerDialog(
 ) {
     val state = rememberTimePickerState(initialHour = initialHour, initialMinute = initialMinute)
     AlertDialog(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         confirmButton = {
             TextButton(onClick = { onTimeSelected(state.hour, state.minute) }) { Text(stringResource(R.string.common_ok)) }

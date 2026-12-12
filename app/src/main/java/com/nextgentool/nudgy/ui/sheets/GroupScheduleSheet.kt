@@ -64,6 +64,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPeach
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -161,6 +162,7 @@ fun GroupScheduleSheet(
     )
 
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = NudgyCard,
@@ -178,7 +180,7 @@ fun GroupScheduleSheet(
                 modifier = Modifier
                     .size(48.dp)
                     .clip(MaterialTheme.shapes.medium)
-                    .background(NudgyPeach)
+                    .background(NudgyTealSoft)
             ) {
                 Icon(
                     imageVector = Icons.Default.Schedule,
@@ -450,6 +452,7 @@ fun GroupScheduleSheet(
                     is24Hour = false
                 )
                 AlertDialog(
+                    tonalElevation = 0.dp,
                     onDismissRequest = { showM3TimePicker = false },
                     title = { Text(stringResource(R.string.common_pick_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                     text = { TimePicker(state = timePickerState) },

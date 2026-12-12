@@ -64,6 +64,7 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.ui.components.formatMinutesLocalized
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
@@ -371,7 +372,8 @@ private fun PlanPickedRow(
             .testTag("plan_row_" + task.title),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -383,7 +385,7 @@ private fun PlanPickedRow(
                 modifier = Modifier
                     .size(9.dp)
                     .clip(CircleShape)
-                    .background(planPriorityDotColor(task.priority))
+                    .background(priorityDotColor(task.priority))
                     .testTag("plan_priority_dot")
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -478,7 +480,8 @@ private fun PlanUnpickedRow(
             .testTag("plan_row_" + task.title),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -499,7 +502,7 @@ private fun PlanUnpickedRow(
                 modifier = Modifier
                     .size(9.dp)
                     .clip(CircleShape)
-                    .background(planPriorityDotColor(task.priority))
+                    .background(priorityDotColor(task.priority))
                     .testTag("plan_priority_dot")
             )
             Spacer(modifier = Modifier.width(8.dp))
@@ -587,9 +590,3 @@ private fun PlanCarriedOverChip(modifier: Modifier = Modifier) {
  * teal, low muted — the same mapping as TodayScreen's task rows
  * (high coral is allowed by the design law: priority dots only).
  */
-@Composable
-private fun planPriorityDotColor(priority: Priority) = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
-}

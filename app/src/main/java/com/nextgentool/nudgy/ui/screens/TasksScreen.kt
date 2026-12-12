@@ -71,6 +71,7 @@ import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.model.SavedViewFilter
 import com.nextgentool.nudgy.ui.components.QuickAddTask
+import com.nextgentool.nudgy.ui.components.priorityDotColor
 import com.nextgentool.nudgy.ui.components.SampleChip
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
 import com.nextgentool.nudgy.ui.components.TaskBoard
@@ -79,11 +80,14 @@ import com.nextgentool.nudgy.ui.components.TaskViewMode
 import com.nextgentool.nudgy.ui.components.colorFromHex
 import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyBackground
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import java.io.File
@@ -285,7 +289,7 @@ fun TasksScreen(
                                 label = { Text(view.name) },
                                 colors = FilterChipDefaults.filterChipColors(
                                     selectedContainerColor = colorResource(R.color.nudgy_teal),
-                                    selectedLabelColor = colorResource(R.color.nudgy_cream),
+                                    selectedLabelColor = Color.White,
                                     // Unselected: explicit theme-aware
                                     // colors — the M3 defaults put a light
                                     // onSurface label on a transparent
@@ -369,7 +373,8 @@ fun TasksScreen(
                         modifier = Modifier.fillMaxWidth(),
                         shape = NudgyTokens.cardRadius,
                         color = MaterialTheme.colorScheme.surface,
-                        shadowElevation = NudgyTokens.cardElevation
+                        shadowElevation = NudgyTokens.cardElevation,
+                        border = BorderStroke(1.dp, NudgyCardBorder)
                     ) {
                         Column(
                             modifier = Modifier.padding(24.dp),
@@ -566,6 +571,7 @@ fun TasksScreen(
     // Save-view dialog.
     if (showSaveViewDialog) {
         AlertDialog(
+            tonalElevation = 0.dp,
             onDismissRequest = { showSaveViewDialog = false },
             title = { Text(stringResource(R.string.tasks_save_this_view)) },
             text = {
@@ -789,7 +795,7 @@ private fun FilterChipRow(
 @Composable
 private fun filterChipColors() = FilterChipDefaults.filterChipColors(
     selectedContainerColor = colorResource(R.color.nudgy_teal),
-    selectedLabelColor = colorResource(R.color.nudgy_cream),
+    selectedLabelColor = Color.White,
     // Unselected: explicit theme-aware colors — the M3 defaults put a
     // light onSurface label on a transparent container, which reads as
     // washed-out / invisible over a light background in dark mode
@@ -798,13 +804,6 @@ private fun filterChipColors() = FilterChipDefaults.filterChipColors(
     labelColor = NudgyCharcoal
 )
 
-/** Priority marker: a dot only — coral for High, teal for Medium, muted for Low. Never text. */
-@Composable
-private fun priorityDotColor(priority: Priority) = when (priority) {
-    Priority.HIGH -> colorResource(R.color.nudgy_coral)
-    Priority.MEDIUM -> colorResource(R.color.nudgy_teal)
-    Priority.LOW -> colorResource(R.color.nudgy_muted)
-}
 
 @Composable
 private fun TaskRow(
@@ -820,7 +819,8 @@ private fun TaskRow(
         modifier = Modifier.fillMaxWidth(),
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -905,7 +905,7 @@ private fun TaskRow(
                                 Box(
                                     modifier = Modifier
                                         .clip(CircleShape)
-                                        .background(colorFromHex(tag.color).copy(alpha = 0.14f))
+                                        .background(NudgyBackground)
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
@@ -920,7 +920,7 @@ private fun TaskRow(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(
-                                            colorResource(R.color.nudgy_teal).copy(alpha = 0.12f)
+                                            NudgyTealSoft
                                         )
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {

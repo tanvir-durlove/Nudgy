@@ -109,10 +109,11 @@ private val WidgetTeal = Color(0xFF0F766E)
 private val WidgetCoral = Color(0xFFF97360)
 
 // Near-black for task titles.
-private val WidgetInk = Color(0xFF1F1F1F)
+private val WidgetInk = Color(0xFF111827)
 
 // Muted grey for secondary text + completed tasks.
-private val WidgetMuted = Color(0xFF757575)
+private val WidgetMuted = Color(0xFF475569)
+private val WidgetDim = Color(0xFF94A3B8)
 
 // Very light grey (canvas #F4F6F5) — the quick-add pill's fill.
 private val WidgetCanvas = Color(0xFFF4F6F5)
@@ -125,7 +126,7 @@ private val WidgetCanvas = Color(0xFFF4F6F5)
 fun widgetPriorityDotColor(priority: Priority): Color = when (priority) {
     Priority.HIGH -> WidgetCoral
     Priority.MEDIUM -> WidgetTeal
-    Priority.LOW -> WidgetMuted
+    Priority.LOW -> WidgetDim
 }
 
 /**

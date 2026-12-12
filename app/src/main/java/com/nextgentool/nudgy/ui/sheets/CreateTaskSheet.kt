@@ -72,6 +72,7 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.components.categoryLabel
+import com.nextgentool.nudgy.ui.components.PrioritySelector
 import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCard
@@ -81,7 +82,12 @@ import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
-import com.nextgentool.nudgy.ui.theme.NudgyPrimaryDark
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTokensDark
+import com.nextgentool.nudgy.ui.theme.NudgyBackground
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import java.text.DateFormatSymbols
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -183,6 +189,7 @@ fun CreateTaskSheet(
     }
 
     ModalBottomSheet(
+        tonalElevation = 0.dp,
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = NudgyCard,
@@ -231,7 +238,7 @@ fun CreateTaskSheet(
                 onValueChange = { title = it },
                 placeholder = { Text(stringResource(R.string.create_task_title_hint), color = NudgyMuted) },
                 modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
+                shape = NudgyTokens.fieldRadius,
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = NudgyPrimary,
                     unfocusedBorderColor = NudgyFieldBorder
@@ -313,7 +320,7 @@ fun CreateTaskSheet(
                         modifier = Modifier
                             .weight(1f)
                             .clip(CircleShape)
-                            .background(if (isSelected) MaterialTheme.colorScheme.inverseSurface else NudgyChipBackground)
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
                             .clickable {
                                 hasNoDueDate = false
                                 hasCustomDate = false
@@ -325,7 +332,7 @@ fun CreateTaskSheet(
                     ) {
                         Text(
                             text = label,
-                            color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
                         )
@@ -337,7 +344,7 @@ fun CreateTaskSheet(
                     modifier = Modifier
                         .weight(1f)
                         .clip(CircleShape)
-                        .background(if (hasNoDueDate) MaterialTheme.colorScheme.inverseSurface else NudgyChipBackground)
+                        .background(if (hasNoDueDate) MaterialTheme.colorScheme.primary else NudgyChipBackground)
                         .clickable {
                             hasNoDueDate = true
                             hasCustomDate = false
@@ -348,7 +355,7 @@ fun CreateTaskSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.today_no_date),
-                        color = if (hasNoDueDate) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
+                        color = if (hasNoDueDate) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                         fontWeight = if (hasNoDueDate) FontWeight.Bold else FontWeight.Normal,
                         fontSize = 13.sp
                     )
@@ -382,7 +389,7 @@ fun CreateTaskSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
-                    .background(NudgyPrimary.copy(alpha = 0.12f))
+                    .background(NudgyTealSoft)
                     .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showDatePicker() }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -432,6 +439,7 @@ fun CreateTaskSheet(
                     is24Hour = false
                 )
                 AlertDialog(
+                    tonalElevation = 0.dp,
                     onDismissRequest = { showM3TimePicker = false },
                     title = { Text(stringResource(R.string.common_pick_time), fontWeight = FontWeight.Bold, color = NudgyCharcoal) },
                     text = { TimePicker(state = timePickerState) },
@@ -515,7 +523,7 @@ fun CreateTaskSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
-                    .background(NudgyPrimary.copy(alpha = 0.12f))
+                    .background(NudgyTealSoft)
                     .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showTimePicker() }
                     .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -610,7 +618,7 @@ fun CreateTaskSheet(
                     onValueChange = { description = it },
                     placeholder = { Text(stringResource(R.string.create_task_notes_hint), color = NudgyMuted) },
                     modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
+                    shape = NudgyTokens.fieldRadius,
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = NudgyPrimary,
                         unfocusedBorderColor = NudgyFieldBorder
@@ -627,38 +635,7 @@ fun CreateTaskSheet(
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Priority.values().forEach { p ->
-                    val isSelected = p == priority
-                    val pColor = when (p) {
-                        // Prototype .pdot: HIGH is coral #F97360 (the
-                        // old #CC3F27 was the darkened theme coral).
-                        Priority.HIGH -> Color(0xFFF97360)
-                        Priority.MEDIUM -> Color(0xFFB45309)
-                        Priority.LOW -> Color(0xFF2E7D32)
-                    }
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .clip(CircleShape)
-                            .background(if (isSelected) pColor else NudgyChipBackground)
-                            .clickable { priority = p }
-                            .height(48.dp)
-                            .padding(vertical = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = priorityLabel(p),
-                            color = if (isSelected) Color.White else NudgyCharcoal,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
+            PrioritySelector(selected = priority, onSelect = { priority = it })
 
             Spacer(modifier = Modifier.height(18.dp))
 
@@ -679,7 +656,7 @@ fun CreateTaskSheet(
                         modifier = Modifier
                             .weight(1f)
                             .clip(CircleShape)
-                            .background(if (isSelected) MaterialTheme.colorScheme.inverseSurface else NudgyChipBackground)
+                            .background(if (isSelected) MaterialTheme.colorScheme.primary else NudgyChipBackground)
                             .clickable { category = c }
                             .height(48.dp)
                             .padding(vertical = 10.dp),
@@ -687,7 +664,7 @@ fun CreateTaskSheet(
                     ) {
                         Text(
                             text = categoryLabel(c),
-                            color = if (isSelected) MaterialTheme.colorScheme.inverseOnSurface else NudgyCharcoal,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
                             fontSize = 13.sp
                         )
@@ -716,7 +693,7 @@ fun CreateTaskSheet(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(CircleShape)
-                            .background(if (reminderSet) Color(0xFFFFECE8) else Color(0xFFF0EFEA)),
+                            .background(if (reminderSet) NudgyTealSoft else NudgyBackground),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
@@ -752,7 +729,10 @@ fun CreateTaskSheet(
                     onCheckedChange = { reminderSet = it },
                     colors = SwitchDefaults.colors(
                         checkedThumbColor = Color.White,
-                        checkedTrackColor = NudgyPrimary
+                        checkedTrackColor = NudgyPrimary,
+                        uncheckedThumbColor = Color.White,
+                        uncheckedTrackColor = NudgySwitchOff,
+                        uncheckedBorderColor = NudgySwitchOff
                     )
                 )
             }

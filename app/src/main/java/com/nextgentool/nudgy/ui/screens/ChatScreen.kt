@@ -97,6 +97,10 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
+import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyWhoOnTeal
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -409,7 +413,7 @@ fun ChatScreen(
                             Surface(
                                 shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
                                 color = Color.White,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f)),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
                                 modifier = Modifier
                                     .widthIn(max = maxBubbleWidth)
                                     .testTag("chat_tip_bubble")
@@ -436,7 +440,7 @@ fun ChatScreen(
                             Surface(
                                 shape = RoundedCornerShape(18.dp),
                                 color = Color.White,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f))
+                                border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
                             ) {
                                 Row(
                                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
@@ -499,7 +503,7 @@ fun ChatScreen(
                                     Text(
                                         text = if (message.isVoice) stringResource(R.string.chat_sender_you_voice) else stringResource(R.string.chat_sender_you),
                                         style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color(0xFFBFE8E1)
+                                        color = NudgyWhoOnTeal
                                     )
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(
@@ -523,7 +527,7 @@ fun ChatScreen(
                                     Surface(
                                         shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
                                         color = Color.White,
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f)),
+                                        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
                                         modifier = Modifier.widthIn(max = maxBubbleWidth)
                                     ) {
                                         Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
@@ -552,8 +556,8 @@ fun ChatScreen(
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(16.dp),
-                                            color = cream,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, teal.copy(alpha = 0.3f))
+                                            color = Color.White,
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(14.dp),
@@ -609,8 +613,8 @@ fun ChatScreen(
                                         Surface(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(16.dp),
-                                            color = cream,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, teal.copy(alpha = 0.3f))
+                                            color = Color.White,
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(14.dp),
@@ -844,7 +848,7 @@ fun ChatScreen(
                                                             draft.conflictingTitle ?: ""
                                                         ),
                                                         style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                                                        color = Color(0xFFB45309)
+                                                        color = NudgyTealDark
                                                     )
                                                 }
                                                 Spacer(modifier = Modifier.height(10.dp))
@@ -1154,7 +1158,7 @@ fun ChatScreen(
                                             modifier = Modifier.fillMaxWidth(),
                                             shape = RoundedCornerShape(16.dp),
                                             color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, teal.copy(alpha = 0.3f))
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(14.dp),
@@ -1197,7 +1201,7 @@ fun ChatScreen(
                                                 if (focusScheduled) {
                                                     Surface(
                                                         shape = RoundedCornerShape(100.dp),
-                                                        color = cream
+                                                        color = Color.White
                                                     ) {
                                                         Row(
                                                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -1255,7 +1259,7 @@ fun ChatScreen(
                                             modifier = Modifier.fillMaxWidth().testTag("priority_apply_card"),
                                             shape = RoundedCornerShape(16.dp),
                                             color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, teal.copy(alpha = 0.3f))
+                                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
                                         ) {
                                             Row(
                                                 modifier = Modifier.padding(14.dp),
@@ -1300,7 +1304,7 @@ fun ChatScreen(
                                                 Surface(
                                                     shape = RoundedCornerShape(100.dp),
                                                     color = Color.White,
-                                                    border = androidx.compose.foundation.BorderStroke(1.dp, muted.copy(alpha = 0.25f)),
+                                                    border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
                                                     // C1: disabled while thinking (see
                                                     // quick-prompt pills above).
                                                     modifier = Modifier.clickable(enabled = !isThinking) { onSendMessage(suggestion) }
@@ -1334,7 +1338,7 @@ fun ChatScreen(
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(16.dp),
-                            color = cream
+                            color = Color.White
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
@@ -1388,7 +1392,7 @@ fun ChatScreen(
                                 Surface(
                                     shape = RoundedCornerShape(100.dp),
                                     color = Color.Transparent,
-                                    border = androidx.compose.foundation.BorderStroke(1.2.dp, muted.copy(alpha = 0.35f)),
+                                    border = androidx.compose.foundation.BorderStroke(1.2.dp, NudgyCardBorder),
                                     // C1: disabled while a reply is pending —
                                     // a second prompt must not start a second
                                     // send run (duplicate tasks / double-spent
@@ -1427,7 +1431,7 @@ fun ChatScreen(
                         .padding(bottom = 12.dp),
                     shape = RoundedCornerShape(16.dp),
                     color = Color.White,
-                    border = androidx.compose.foundation.BorderStroke(1.2.dp, muted.copy(alpha = 0.25f)),
+                    border = androidx.compose.foundation.BorderStroke(1.2.dp, NudgyCardBorder),
                     shadowElevation = 2.dp
                 ) {
                     Column(
@@ -1528,6 +1532,7 @@ fun ChatScreen(
         if (editingDraft != null) {
             val base = editingDraft!!
             AlertDialog(
+                tonalElevation = 0.dp,
                 onDismissRequest = { editingDraft = null; editingBrainDumpIndex = null },
                 title = { Text(stringResource(R.string.chat_edit_draft)) },
                 text = {

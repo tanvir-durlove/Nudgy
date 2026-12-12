@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.ui.components
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -57,6 +58,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.ui.theme.NudgyButter
 import com.nextgentool.nudgy.ui.theme.NudgyButterBorder
 import com.nextgentool.nudgy.ui.theme.NudgyButterText
@@ -67,6 +69,11 @@ import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
 import com.nextgentool.nudgy.ui.theme.NudgyGreen
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyCoral
+import com.nextgentool.nudgy.ui.theme.NudgyDim
+import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
+import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 
 /**
@@ -119,7 +126,7 @@ fun NudgyLogoMark(
         // Coral bar, tilted 56° about its bottom pivot.
         rotate(degrees = 56f, pivot = Offset(px(-220.13f), py(216f))) {
             drawRoundRect(
-                color = Color(0xFFF97360),
+                color = NudgyCoral,
                 topLeft = Offset(px(-272.13f), py(120f)),
                 size = Size(52f * s, 96f * s),
                 cornerRadius = CornerRadius(14f * s, 14f * s)
@@ -128,7 +135,7 @@ fun NudgyLogoMark(
         // First teal bar, tilted 26° about its bottom pivot.
         rotate(degrees = 26f, pivot = Offset(px(-101.08f), py(216f))) {
             drawRoundRect(
-                color = Color(0xFF0F766E),
+                color = NudgyPrimary,
                 topLeft = Offset(px(-153.08f), py(120f)),
                 size = Size(52f * s, 96f * s),
                 cornerRadius = CornerRadius(14f * s, 14f * s)
@@ -136,7 +143,7 @@ fun NudgyLogoMark(
         }
         // Second teal bar, upright.
         drawRoundRect(
-            color = Color(0xFF0F766E),
+            color = NudgyPrimary,
             topLeft = Offset(px(-52f), py(120f)),
             size = Size(52f * s, 96f * s),
             cornerRadius = CornerRadius(14f * s, 14f * s)
@@ -258,12 +265,12 @@ fun NudgyCheckbox(
     testTag: String? = null
 ) {
     val bgColor by animateColorAsState(
-        targetValue = if (checked) Color(0xFF2E7D32) else Color.Transparent,
+        targetValue = if (checked) NudgyPrimary else Color.Transparent,
         animationSpec = tween(200),
         label = "checkboxBg"
     )
     val borderColor by animateColorAsState(
-        targetValue = if (checked) Color(0xFF2E7D32) else Color(0xFFCCC7BC),
+        targetValue = if (checked) NudgyPrimary else NudgySwitchOff,
         animationSpec = tween(200),
         label = "checkboxBorder"
     )
@@ -299,7 +306,7 @@ fun NudgyProgressRing(
     size: Dp = 100.dp,
     strokeWidth: Dp = 10.dp,
     ringColor: Color = NudgyGreen,
-    trackColor: Color = Color(0xFFD6EDE0)
+    trackColor: Color = NudgyTealSoft
 ) {
     val animatedProgress by animateFloatAsState(
         targetValue = percentage.coerceIn(0f, 1f),
@@ -493,6 +500,93 @@ fun NudgyInsightCard(
                 )
             }
             trailingContent?.invoke()
+        }
+    }
+}
+
+/**
+ * Shared flat card surface: white, 0dp elevation, 1dp prototype line
+ * border. The approved flat system has no shadow to separate white
+ * cards from the near-white canvas, so the border does that work
+ * everywhere (Batch 1 border migration).
+ */
+@Composable
+fun NudgyCardSurface(
+    modifier: Modifier = Modifier,
+    shape: RoundedCornerShape = NudgyTokens.cardRadius,
+    color: Color = NudgyCard,
+    content: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = color,
+        shadowElevation = 0.dp,
+        tonalElevation = 0.dp,
+        border = BorderStroke(1.dp, NudgyCardBorder),
+        content = content
+    )
+}
+
+/** Priority dot colour — coral is lawful only as this dot (high). */
+fun priorityDotColor(priority: Priority): Color = when (priority) {
+    Priority.HIGH -> NudgyCoral
+    Priority.MEDIUM -> NudgyPrimary
+    Priority.LOW -> NudgyDim
+}
+
+/**
+ * Shared priority selector (Create/Edit sheets): selected is teal for
+ * every priority — coral/amber/green full-fills were a coral-law
+ * violation. The priority dot inside keeps the lawful dot colours.
+ * Geometry (48dp) is unchanged here; chip geometry lands in the
+ * sheets batch.
+ */
+@Composable
+fun PrioritySelector(
+    selected: Priority,
+    onSelect: (Priority) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Priority.values().forEach { p ->
+            val isSelected = p == selected
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(CircleShape)
+                    .background(if (isSelected) NudgyPrimary else Color.White)
+                    .border(
+                        1.dp,
+                        if (isSelected) NudgyPrimary else NudgyCardBorder,
+                        CircleShape
+                    )
+                    .clickable { onSelect(p) }
+                    .height(48.dp)
+                    .padding(vertical = 10.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(priorityDotColor(p))
+                    )
+                    Text(
+                        text = priorityLabel(p),
+                        color = if (isSelected) Color.White else NudgyCharcoal,
+                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                        fontSize = 13.sp
+                    )
+                }
+            }
         }
     }
 }

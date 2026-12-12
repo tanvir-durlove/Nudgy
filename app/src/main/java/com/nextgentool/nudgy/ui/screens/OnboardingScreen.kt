@@ -37,6 +37,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -50,6 +51,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 
 /**
  * Sprint 7 — the first-run tutorial rebuilt to the prototype
@@ -197,7 +199,7 @@ fun OnboardingScreen(
                             color = if (index == page) {
                                 colorResource(R.color.nudgy_teal)
                             } else {
-                                NudgyMuted.copy(alpha = 0.4f)
+                                NudgySwitchOff
                             },
                             shape = CircleShape
                         )
@@ -228,7 +230,7 @@ fun OnboardingScreen(
                         else -> R.string.onboarding_finish
                     }
                 ),
-                color = colorResource(R.color.nudgy_cream)
+                color = Color.White
             )
         }
         // "Skip the tour" ghost (prototype .btn-ghost) — this replaces
@@ -316,7 +318,7 @@ private fun OnboardingTaskRow(checked: Boolean, titleRes: Int, metaRes: Int) {
                     Icon(
                         imageVector = Icons.Filled.Check,
                         contentDescription = null,
-                        tint = colorResource(R.color.nudgy_cream),
+                        tint = Color.White,
                         modifier = Modifier.size(16.dp)
                     )
                 }
@@ -348,7 +350,7 @@ private fun OnboardingSlideTwo() {
         modifier = Modifier
             .fillMaxWidth()
             .background(
-                color = colorResource(R.color.nudgy_cream),
+                color = Color.White,
                 shape = NudgyTokens.cardRadius
             )
             .padding(horizontal = 18.dp, vertical = 16.dp),
@@ -406,7 +408,7 @@ private fun OnboardingSlideThree(
                 text = stringResource(R.string.onboarding_slide3_user_bubble),
                 fontSize = 14.sp,
                 lineHeight = 20.sp,
-                color = colorResource(R.color.nudgy_cream),
+                color = Color.White,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
             )
         }
