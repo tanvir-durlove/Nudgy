@@ -195,7 +195,7 @@ fun SettingsProfileRow(
             ) {
                 Text(
                     text = stringResource(R.string.settings_profile_edit),
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     fontWeight = FontWeight.Medium
                 )
             }
@@ -280,7 +280,7 @@ fun SettingsCalendarRow(
                 stringResource(R.string.settings_calendar_connect_value)
             },
             fontSize = 13.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = FontWeight.Medium,
             color = colorResource(R.color.nudgy_teal_dark)
         )
     }

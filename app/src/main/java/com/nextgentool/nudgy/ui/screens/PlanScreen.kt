@@ -456,7 +456,7 @@ private fun PlanPickedRow(
                 ) {
                     Text(
                         text = stringResource(R.string.plan_remove),
-                        fontSize = 13.sp,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }

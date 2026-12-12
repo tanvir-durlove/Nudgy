@@ -335,7 +335,7 @@ private fun MatrixQuadrant(
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = stringResource(R.string.matrix_neither_note),
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = NudgyMuted,
                     modifier = Modifier.testTag("matrix_neither_note")
                 )

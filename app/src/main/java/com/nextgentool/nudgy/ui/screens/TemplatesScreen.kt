@@ -673,7 +673,7 @@ private fun TemplateCard(
                         text = draft.estimatedMinutes?.let { formatMinutesCompactLocalized(it) }
                             ?: stringResource(R.string.templates_no_estimate),
                         style = MaterialTheme.typography.bodySmall.copy(
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium
                         ),
                         color = NudgyMuted
                     )

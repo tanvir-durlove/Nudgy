@@ -299,7 +299,7 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                 )
                 Text(
                     text = review.weekLabel,
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = NudgyMuted
                 )
             }
@@ -348,7 +348,7 @@ private fun CompletedPerDayCard(review: WeeklyReview) {
                             } else {
                                 "${dayLabels[index]} · $count"
                             },
-                            fontSize = 11.sp,
+                            fontSize = 11.5.sp,
                             color = NudgyMuted
                         )
                     }

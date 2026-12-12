@@ -190,7 +190,7 @@ fun NudgyTopBar(
         Text(
             text = "Nudgy",
             fontSize = 21.sp,
-            fontWeight = FontWeight.ExtraBold,
+            fontWeight = FontWeight.Black,
             letterSpacing = (-0.01).em,
             color = NudgyCharcoal
         )
@@ -228,7 +228,7 @@ fun NudgyTopBar(
                         R.string.topbar_offline
                     }
                 ),
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 fontWeight = FontWeight.Medium,
                 color = NudgyMuted
             )
@@ -339,14 +339,14 @@ fun NudgyProgressRing(
             Text(
                 text = "${(animatedProgress * 100).toInt()}%",
                 style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Black
                 ),
                 color = NudgyCharcoal
             )
             Text(
                 text = stringResource(R.string.nudgy_progress_complete),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
                 color = NudgyMuted
             )
         }
@@ -432,7 +432,7 @@ fun NudgyPillTabs(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
                             color = textColor
                         ),
                         textAlign = TextAlign.Center
@@ -492,7 +492,7 @@ fun NudgyInsightCard(
                 Spacer(modifier = Modifier.height(2.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     color = NudgyCharcoal.copy(alpha = 0.75f)
                 )
             }
@@ -579,8 +579,8 @@ fun PrioritySelector(
                     Text(
                         text = priorityLabel(p),
                         color = if (isSelected) Color.White else NudgyCharcoal,
-                        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 13.sp
+                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        fontSize = 13.5.sp
                     )
                 }
             }

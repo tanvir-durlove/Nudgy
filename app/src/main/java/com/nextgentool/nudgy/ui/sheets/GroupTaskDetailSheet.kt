@@ -84,7 +84,7 @@ fun GroupTaskDetailSheet(
                 Text(
                     text = groupName,
                     style = MaterialTheme.typography.bodyMedium.copy(
-                        fontSize = 11.sp, fontWeight = FontWeight.SemiBold
+                        fontSize = 11.5.sp, fontWeight = FontWeight.Medium
                     ),
                     color = NudgyAccent
                 )
@@ -92,13 +92,13 @@ fun GroupTaskDetailSheet(
             Spacer(modifier = Modifier.height(12.dp))
             Text(
                 text = task.title,
-                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleLarge,
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = dateFormatter.format(task.dueDateEpochMillis),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                style = MaterialTheme.typography.bodyMedium,
                 color = NudgyMuted
             )
             // Sprint 5-5 (feature 36): the assignee's name — blank
@@ -111,7 +111,7 @@ fun GroupTaskDetailSheet(
                         task.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) }
                             ?: stringResource(R.string.group_member_fallback)
                     ),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
             }
@@ -127,20 +127,20 @@ fun GroupTaskDetailSheet(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = stringResource(R.string.task_detail_priority_meta, priorityLabel(task.priority)),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     color = NudgyMuted
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = categoryLabel(task.category),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                     color = NudgyMuted
                 )
                 if (task.reminderSet) {
                     Spacer(modifier = Modifier.width(12.dp))
                     Text(
                         text = stringResource(R.string.group_task_reminder_set),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                         color = NudgyMuted
                     )
                 }
@@ -153,7 +153,7 @@ fun GroupTaskDetailSheet(
             ) {
                 Text(
                     text = if (task.isCompleted) stringResource(R.string.common_mark_not_done) else stringResource(R.string.common_mark_as_done),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = Color.White
                 )
             }

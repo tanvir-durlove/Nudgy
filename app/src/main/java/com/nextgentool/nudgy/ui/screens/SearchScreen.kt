@@ -288,7 +288,7 @@ private fun SearchSectionHeader(text: String) {
         text = text.uppercase(),
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp,
+        letterSpacing = 0.65.sp,
         color = NudgyMuted,
         modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
     )

@@ -107,7 +107,7 @@ fun MemoriesDialog(
                         shape = NudgyTokens.fieldRadius,
                         value = newMemoryInput,
                         onValueChange = { newMemoryInput = it },
-                        placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.sp) },
+                        placeholder = { Text(stringResource(R.string.settings_memories_hint), fontSize = 12.5.sp) },
                         modifier = Modifier
                             .weight(1f)
                             .testTag("settings_memory_input"),

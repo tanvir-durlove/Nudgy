@@ -233,7 +233,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                 ),
                 style = TextStyle(
                     color = ColorProvider(WidgetInk),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
@@ -257,7 +257,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                 modifier = GlanceModifier.padding(top = 12.dp),
                 style = TextStyle(
                     color = ColorProvider(WidgetMuted),
-                    fontSize = 14.sp
+                    fontSize = 14.5.sp
                 )
             )
         } else {
@@ -307,7 +307,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                                 color = ColorProvider(
                                     if (item.isCompleted) WidgetMuted else WidgetInk
                                 ),
-                                fontSize = 14.sp,
+                                fontSize = 14.5.sp,
                                 textDecoration = if (item.isCompleted) {
                                     TextDecoration.LineThrough
                                 } else {
@@ -327,7 +327,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                     modifier = GlanceModifier.padding(top = 8.dp),
                     style = TextStyle(
                         color = ColorProvider(WidgetMuted),
-                        fontSize = 12.sp
+                        fontSize = 12.5.sp
                     )
                 )
             }
@@ -368,7 +368,7 @@ private fun TodayWidgetContent(items: List<TodayWidgetItem>) {
                 text = context.getString(R.string.widget_today_quick_add_hint),
                 style = TextStyle(
                     color = ColorProvider(WidgetMuted),
-                    fontSize = 14.sp
+                    fontSize = 14.5.sp
                 )
             )
         }

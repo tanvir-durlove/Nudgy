@@ -243,7 +243,7 @@ fun TaskDetailSheet(
                         }
                         Text(
                             text = metaText,
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             color = NudgyMuted
                         )
                     }
@@ -301,7 +301,7 @@ fun TaskDetailSheet(
                                 Text(
                                     text = stringResource(R.string.task_detail_change_time),
                                     color = NudgyAccent,
-                                    fontSize = 13.sp
+                                    fontSize = 13.5.sp
                                 )
                             }
                             TextButton(
@@ -315,7 +315,7 @@ fun TaskDetailSheet(
                                 Text(
                                     text = stringResource(R.string.common_clear),
                                     color = NudgyMuted,
-                                    fontSize = 13.sp
+                                    fontSize = 13.5.sp
                                 )
                             }
                         }
@@ -458,7 +458,7 @@ selectedLabelColor = Color.White,
                                     detail.subtasks.count { it.isCompleted },
                                     detail.subtasks.size
                                 ),
-                                fontSize = 12.sp,
+                                fontSize = 12.5.sp,
                                 color = NudgyMuted,
                                 modifier = Modifier.testTag("subtask_progress_count")
                             )
@@ -535,13 +535,13 @@ selectedLabelColor = Color.White,
                         if (detail.subtasks.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.task_detail_no_subtasks),
-                                fontSize = 12.sp,
+                                fontSize = 12.5.sp,
                                 color = NudgyMuted
                             )
                         }
                         Text(
                             text = stringResource(R.string.task_detail_subtask_note),
-                            fontSize = 12.sp,
+                            fontSize = 12.5.sp,
                             color = NudgyMuted
                         )
                         if (!isGroup) {
@@ -656,7 +656,7 @@ selectedLabelColor = Color.White,
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = reminderSummaryLabel(task),
-                                    fontSize = 15.sp,
+                                    fontSize = 15.5.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = NudgyCharcoal
                                 )
@@ -666,7 +666,7 @@ selectedLabelColor = Color.White,
                                     } else {
                                         stringResource(R.string.task_detail_reminder_tap_to_change)
                                     },
-                                    fontSize = 13.sp,
+                                    fontSize = 13.5.sp,
                                     color = NudgyMuted
                                 )
                             }
@@ -716,7 +716,7 @@ selectedLabelColor = Color.White,
                                         R.string.task_detail_mark_done
                                     }
                                 ),
-                                fontSize = 15.sp,
+                                fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Medium,
                                 color = Color.White
                             )
@@ -751,7 +751,7 @@ selectedLabelColor = Color.White,
                             } else {
                                 stringResource(R.string.task_detail_save_changes)
                             },
-                            fontSize = 15.sp,
+                            fontSize = 15.5.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
@@ -1163,7 +1163,7 @@ private fun AttachmentSection(
             // Phase 3 (issue 2, TD-17) — the limits, prototype copy.
             Text(
                 text = stringResource(R.string.task_detail_attachment_limits),
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 color = NudgyMuted
             )
         }
@@ -1252,7 +1252,7 @@ private fun AttachmentSection(
             Spacer(modifier = Modifier.width(6.dp))
             Text(
                 text = stringResource(R.string.task_detail_attach_file),
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 fontWeight = FontWeight.Medium
             )
         }

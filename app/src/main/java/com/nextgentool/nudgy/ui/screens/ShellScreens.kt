@@ -208,7 +208,7 @@ private fun SettingsSectionHeader(title: String, slug: String) {
         text = title.uppercase(),
         fontSize = 13.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = 0.5.sp,
+        letterSpacing = 0.65.sp,
         color = NudgyMuted,
         modifier = Modifier
             .fillMaxWidth()
@@ -558,7 +558,7 @@ fun SettingsShell(
         // closed test, so that phrase would be a lie).
         Text(
             text = stringResource(R.string.settings_footer),
-            fontSize = 12.sp,
+            fontSize = 12.5.sp,
             color = NudgyMuted,
             textAlign = TextAlign.Center,
             modifier = Modifier

@@ -271,7 +271,7 @@ fun TasksScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.tasks_my_filters_label),
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted,
                         modifier = Modifier.padding(end = 8.dp)
@@ -476,7 +476,7 @@ fun TasksScreen(
                     Column(modifier = Modifier.padding(14.dp)) {
                         Text(
                             text = stringResource(R.string.tasks_new_task_label),
-                            fontSize = 13.sp,
+                            fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold,
                             color = NudgyMuted
                         )

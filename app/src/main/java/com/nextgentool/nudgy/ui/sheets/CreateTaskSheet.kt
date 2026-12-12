@@ -203,7 +203,7 @@ fun CreateTaskSheet(
             ) {
                 Text(
                     text = headerTitle ?: stringResource(R.string.sheet_new_task),
-                    style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleLarge,
                     color = NudgyCharcoal
                 )
                 IconButton(onClick = onDismiss) {
@@ -220,7 +220,7 @@ fun CreateTaskSheet(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
             }
@@ -328,7 +328,7 @@ fun CreateTaskSheet(
                             text = label,
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp
+                            fontSize = 13.5.sp
                         )
                     }
                 }
@@ -351,7 +351,7 @@ fun CreateTaskSheet(
                         text = stringResource(R.string.today_no_date),
                         color = if (hasNoDueDate) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                         fontWeight = if (hasNoDueDate) FontWeight.Bold else FontWeight.Normal,
-                        fontSize = 13.sp
+                        fontSize = 13.5.sp
                     )
                 }
                 // Custom-date picker entry (shown only when no custom date is picked;
@@ -408,14 +408,14 @@ fun CreateTaskSheet(
                             stringResource(R.string.common_pick_a_specific_date)
                         },
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = NudgyAccent
                         )
                     )
                 }
                 Text(
                     text = stringResource(R.string.common_change),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = NudgyAccent
                 )
             }
@@ -486,7 +486,7 @@ fun CreateTaskSheet(
                             text = label,
                             color = if (isSelected) Color.White else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 12.sp
+                            fontSize = 12.5.sp
                         )
                     }
                 }
@@ -538,14 +538,14 @@ fun CreateTaskSheet(
                         formatCustomTime(customHour, customMinute)
                     ),
                         style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             color = NudgyAccent
                         )
                     )
                 }
                 Text(
                     text = stringResource(R.string.common_change),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = NudgyAccent
                 )
             }
@@ -574,7 +574,7 @@ fun CreateTaskSheet(
                 Spacer(modifier = Modifier.height(10.dp))
                 Text(
                     text = stringResource(R.string.common_past_time_roll_tomorrow),
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = NudgyPrimaryDark
                 )
             }
@@ -593,7 +593,7 @@ fun CreateTaskSheet(
             ) {
                 Text(
                     text = stringResource(R.string.common_more_options),
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.titleMedium,
                     color = NudgyCharcoal
                 )
                 Icon(
@@ -661,7 +661,7 @@ fun CreateTaskSheet(
                             text = categoryLabel(c),
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp
+                            fontSize = 13.5.sp
                         )
                     }
                 }
@@ -701,7 +701,7 @@ fun CreateTaskSheet(
                     Column {
                         Text(
                             text = stringResource(R.string.create_task_notification_nudge),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
                             color = NudgyCharcoal
                         )
                         Text(
@@ -713,7 +713,7 @@ fun CreateTaskSheet(
                                     R.string.create_task_alert_before_due,
                                     pluralStringResource(R.plurals.duration_hours_words, 2, 2)
                                 ),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted
                         )
                     }
@@ -745,14 +745,14 @@ fun CreateTaskSheet(
                 ) {
                     Text(
                         text = stringResource(R.string.create_task_reminders_wont_appear),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                         color = NudgyPrimary,
                         modifier = Modifier.weight(1f)
                     )
                     TextButton(onClick = { openNotificationSettings() }) {
                         Text(
                             text = stringResource(R.string.create_task_open_settings),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyPrimary
                         )
                     }
@@ -820,7 +820,7 @@ fun CreateTaskSheet(
             ) {
                 Text(
                     text = saveButtonText ?: stringResource(R.string.sheet_add_task),
-                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White)
                 )
             }
 

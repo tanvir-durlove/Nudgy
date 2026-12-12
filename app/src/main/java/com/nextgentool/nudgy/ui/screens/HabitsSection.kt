@@ -361,7 +361,7 @@ private fun HabitRow(
                         Text(
                             text = streakChipLabel(habit),
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             color = NudgyCharcoal
                         )
                     }
@@ -531,7 +531,7 @@ private fun HabitWeekRow(
     ) {
         Text(
             text = habit.habit.title,
-            fontSize = 14.sp,
+            fontSize = 14.5.sp,
             color = NudgyMuted,
             modifier = Modifier
                 .weight(1f)

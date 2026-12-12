@@ -159,7 +159,7 @@ fun ChatInputBar(
                         Text(
                             text = if (isListening) stringResource(R.string.chat_listening_voice) else stringResource(R.string.chat_input_hint),
                             color = muted,
-                            fontSize = 14.sp
+                            fontSize = 14.5.sp
                         )
                     },
                     colors = TextFieldDefaults.colors(

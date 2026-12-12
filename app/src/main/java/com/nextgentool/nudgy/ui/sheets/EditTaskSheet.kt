@@ -143,7 +143,6 @@ fun EditTaskSheet(
                         text = if (task.isCompleted) stringResource(R.string.edit_task_completed)
                         else stringResource(R.string.task_detail_status_in_progress),
                         style = MaterialTheme.typography.labelMedium.copy(
-                            fontWeight = FontWeight.Bold,
                             color = if (task.isCompleted) NudgyPrimary else NudgyCharcoal
                         )
                     )
@@ -231,14 +230,14 @@ fun EditTaskSheet(
                         )
                         Text(
                             text = dateFormatter.format(currentDueDateMillis),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                             color = NudgyCharcoal
                         )
                     }
                 }
                 Text(
                     text = stringResource(R.string.common_change),
-                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = NudgyAccent
                 )
             }
@@ -325,7 +324,7 @@ fun EditTaskSheet(
                     } else {
                         stringResource(R.string.edit_task_past_date)
                     },
-                    style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                    style = MaterialTheme.typography.bodySmall,
                     color = NudgyPrimaryDark
                 )
             }
@@ -370,7 +369,7 @@ fun EditTaskSheet(
                             text = categoryLabel(c),
                             color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                            fontSize = 13.sp
+                            fontSize = 13.5.sp
                         )
                     }
                 }
@@ -410,12 +409,12 @@ fun EditTaskSheet(
                     Column {
                         Text(
                             text = stringResource(R.string.edit_task_notification_reminder),
-                            style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold, fontSize = 14.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
                             color = NudgyCharcoal
                         )
                         Text(
                             text = if (reminderSet) stringResource(R.string.edit_task_alarm_scheduled) else stringResource(R.string.edit_task_no_reminder),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                             color = NudgyMuted
                         )
                     }
@@ -494,7 +493,7 @@ fun EditTaskSheet(
             ) {
                 Text(
                     text = stringResource(R.string.edit_task_save_changes),
-                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White, fontWeight = FontWeight.Bold)
+                    style = MaterialTheme.typography.titleMedium.copy(color = Color.White)
                 )
             }
 

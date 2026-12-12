@@ -117,7 +117,7 @@ fun OnboardingScreen(
             Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = stringResource(R.string.onboarding_tagline),
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 color = NudgyMuted
             )
         }
@@ -162,7 +162,7 @@ fun OnboardingScreen(
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(slide.bodyRes),
-                    fontSize = 13.sp,
+                    fontSize = 13.5.sp,
                     lineHeight = 20.sp,
                     color = NudgyMuted
                 )
@@ -269,7 +269,7 @@ private fun OnboardingSlideOne() {
     Spacer(modifier = Modifier.height(6.dp))
     Text(
         text = stringResource(R.string.onboarding_slide1_note),
-        fontSize = 12.sp,
+        fontSize = 12.5.sp,
         color = NudgyMuted
     )
 }
@@ -325,14 +325,14 @@ private fun OnboardingTaskRow(checked: Boolean, titleRes: Int, metaRes: Int) {
             Column {
                 Text(
                     text = stringResource(titleRes),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = NudgyCharcoal
                 )
                 Spacer(modifier = Modifier.height(5.dp))
                 Text(
                     text = stringResource(metaRes),
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     color = NudgyMuted
                 )
             }
@@ -364,14 +364,14 @@ private fun OnboardingSlideTwo() {
         Column {
             Text(
                 text = stringResource(R.string.onboarding_slide2_banner_title),
-                fontSize = 15.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
             Spacer(modifier = Modifier.height(2.dp))
             Text(
                 text = stringResource(R.string.onboarding_slide2_banner_sub),
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 color = NudgyMuted
             )
         }
@@ -404,7 +404,7 @@ private fun OnboardingSlideThree(
         ) {
             Text(
                 text = stringResource(R.string.onboarding_slide3_user_bubble),
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 lineHeight = 20.sp,
                 color = Color.White,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
@@ -430,7 +430,7 @@ private fun OnboardingSlideThree(
             Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.onboarding_slide3_ai_bubble),
-                fontSize = 14.sp,
+                fontSize = 14.5.sp,
                 lineHeight = 20.sp,
                 color = NudgyCharcoal
             )

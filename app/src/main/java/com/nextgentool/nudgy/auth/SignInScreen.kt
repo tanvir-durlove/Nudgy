@@ -132,8 +132,7 @@ fun SignInScreen(
                 Text(
                     text = stringResource(R.string.signin_title),
                     style = MaterialTheme.typography.displayMedium.copy(
-                        fontSize = 26.sp,
-                        fontWeight = FontWeight.Black
+                        fontSize = 26.sp
                     ),
                     color = NudgyCharcoal,
                     textAlign = TextAlign.Center
@@ -141,7 +140,7 @@ fun SignInScreen(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = stringResource(R.string.signin_subtitle),
-                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 13.5.sp),
                     color = NudgyMuted,
                     textAlign = TextAlign.Center
                 )
@@ -171,7 +170,7 @@ fun SignInScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = errorMessage,
-                                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                                style = MaterialTheme.typography.bodySmall,
                                 color = NudgyError,
                                 modifier = Modifier.weight(1f)
                             )
@@ -230,7 +229,6 @@ fun SignInScreen(
                             Text(
                                 text = stringResource(R.string.signin_continue_google),
                                 style = MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Medium,
                                     fontSize = 15.sp
                                 ),
                                 color = NudgyCharcoal
@@ -269,7 +267,6 @@ fun SignInScreen(
                     Text(
                         text = stringResource(R.string.signin_continue_guest),
                         style = MaterialTheme.typography.titleMedium.copy(
-                            fontWeight = FontWeight.SemiBold,
                             fontSize = 15.sp
                         )
                     )

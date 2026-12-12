@@ -753,7 +753,7 @@ fun CalendarScreen(
                             R.string.calendar_sync_not_connected
                         }
                     ),
-                    fontSize = 12.sp,
+                    fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
                     color = NudgyMuted
                 )
@@ -832,7 +832,7 @@ fun CalendarScreen(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyMuted
                                 )
                             )
@@ -842,7 +842,6 @@ fun CalendarScreen(
                                 maxLines = 1,
                                 softWrap = false,
                                 style = MaterialTheme.typography.titleLarge.copy(
-                                    fontWeight = FontWeight.Bold,
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal
                                 )
                             )
@@ -918,7 +917,7 @@ fun CalendarScreen(
                                         // suffix is a format key, never a
                                         // quoted leading-space string.
                                         text = if (item.isEvent) stringResource(R.string.calendar_event_suffix, item.title) else item.title,
-                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                         color = NudgyCharcoal,
                                         modifier = Modifier.weight(1f)
                                     )
@@ -964,7 +963,7 @@ fun CalendarScreen(
                             )
                             Text(
                                 text = event.title,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
                                 color = NudgyCharcoal
                             )
                         }
@@ -1053,7 +1052,7 @@ fun CalendarScreen(
                 // tap a slot — or drag the chip into the grid below.
                 Text(
                     text = stringResource(R.string.calendar_schedule_hint),
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                    style = MaterialTheme.typography.bodyMedium,
                     color = NudgyMuted
                 )
                 // The dragchips: the S2-2 strip's tasks (due today
@@ -1151,7 +1150,7 @@ fun CalendarScreen(
                     Spacer(modifier = Modifier.height(2.dp))
                     Text(
                         text = if (hasBlockedSuggestedTime) stringResource(R.string.calendar_focus_added) else pluralStringResource(R.plurals.calendar_minutes_free, suggestedDuration, suggestedDuration),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
                         color = NudgyMuted
                     )
                 }
@@ -1446,7 +1445,7 @@ fun CalendarScreen(
                             Spacer(modifier = Modifier.width(10.dp))
                             Text(
                                 text = formatTimeStr(selectedHour, selectedMinute),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                                style = MaterialTheme.typography.titleMedium,
                                 color = NudgyCharcoal
                             )
                         }
@@ -1481,7 +1480,7 @@ fun CalendarScreen(
                             ) {
                                 Text(
                                     text = label,
-                                    fontSize = 12.sp,
+                                    fontSize = 12.5.sp,
                                     color = if (isSelected) Color.White else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
                                 )
@@ -1510,7 +1509,7 @@ fun CalendarScreen(
                                     text = pluralStringResource(R.plurals.duration_minutes, mins, mins),
                                     color = if (isSelected) Color.White else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 12.sp
+                                    fontSize = 12.5.sp
                                 )
                             }
                         }
@@ -1528,7 +1527,7 @@ fun CalendarScreen(
                         ) {
                             Text(
                                 text = stringResource(R.string.calendar_slot_summary, scheduleSummary),
-                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                                style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                                 color = NudgyCharcoal
                             )
                         }
@@ -1558,7 +1557,7 @@ fun CalendarScreen(
                                     text = typeLabel,
                                     color = if (isSelected) MaterialTheme.colorScheme.onPrimary else NudgyCharcoal,
                                     fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                    fontSize = 12.sp
+                                    fontSize = 12.5.sp
                                 )
                             }
                         }
@@ -1758,7 +1757,7 @@ private fun MonthGridCard(
                 weekdayLabels.forEach { label ->
                     Text(
                         text = label,
-                        fontSize = 11.sp,
+                        fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted,
                         textAlign = TextAlign.Center,

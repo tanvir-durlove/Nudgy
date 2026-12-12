@@ -192,7 +192,6 @@ fun FocusScreenContent(
                     text = PomodoroCycle.formatRemaining(state.remainingMillis),
                     style = MaterialTheme.typography.displayLarge.copy(
                         fontSize = 64.sp,
-                        fontWeight = FontWeight.Black,
                         fontFeatureSettings = "tnum"
                     ),
                     color = NudgyCharcoal,
@@ -392,7 +391,7 @@ fun FocusScreenContent(
                         ) {
                             Text(
                                 text = "${session.dayLabel} · ${session.title ?: stringResource(R.string.focus_standalone)}",
-                                fontSize = 14.sp,
+                                fontSize = 14.5.sp,
                                 color = NudgyMuted,
                                 modifier = Modifier
                                     .weight(1f)
@@ -401,8 +400,8 @@ fun FocusScreenContent(
                             Text(
                                 text = formatMinutesLocalized(session.durationMinutes) + " · " +
                                     if (session.completed) stringResource(R.string.focus_session_done) else stringResource(R.string.focus_session_stopped),
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Medium,
                                 color = NudgyCharcoal
                             )
                         }
@@ -472,7 +471,7 @@ private fun FocusStatBox(
             )
             Text(
                 text = label,
-                fontSize = 13.sp,
+                fontSize = 13.5.sp,
                 color = NudgyMuted
             )
         }

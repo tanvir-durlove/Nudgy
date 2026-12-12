@@ -197,7 +197,7 @@ fun WidgetScreenContent(
                     Spacer(modifier = Modifier.width(8.dp))
                     Text(
                         text = headerTitle,
-                        fontSize = 15.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyCharcoal,
                         modifier = Modifier.weight(1f)
@@ -208,7 +208,7 @@ fun WidgetScreenContent(
                             doneCount,
                             totalCount
                         ),
-                        fontSize = 12.sp,
+                        fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         color = NudgyMuted
                     )
@@ -243,7 +243,7 @@ fun WidgetScreenContent(
                                 Spacer(modifier = Modifier.width(9.dp))
                                 Text(
                                     text = widgetAgendaRowLine(item),
-                                    fontSize = 14.sp,
+                                    fontSize = 14.5.sp,
                                     color = NudgyCharcoal,
                                     modifier = Modifier.weight(1f)
                                 )
@@ -346,7 +346,7 @@ private fun WidgetSizeRow(label: String, value: String, testTag: String) {
         Text(
             text = value,
             fontSize = 14.sp,
-            fontWeight = FontWeight.Bold,
+            fontWeight = FontWeight.Medium,
             color = NudgyCharcoal
         )
     }
