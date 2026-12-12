@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.unit.dp
 
 /**
@@ -32,14 +33,14 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(4.0f, 11.0f)
-                arcTo(7.0f, 7.0f, 0.0f, true, true, 18.0f, 11.0f)
-                arcTo(7.0f, 7.0f, 0.0f, true, true, 4.0f, 11.0f)
-                close()
-                moveTo(20.0f, 20.0f)
-                lineTo(16.2f, 16.2f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(4.0f, 11.0f),
+                PathNode.ArcTo(7.0f, 7.0f, 0.0f, true, true, 18.0f, 11.0f),
+                PathNode.ArcTo(7.0f, 7.0f, 0.0f, true, true, 4.0f, 11.0f),
+                PathNode.Close,
+                PathNode.MoveTo(20.0f, 20.0f),
+                PathNode.LineTo(16.2f, 16.2f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -57,24 +58,24 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(6.0f, 5.0f)
-                lineTo(18.0f, 5.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 21.0f, 8.0f)
-                lineTo(21.0f, 18.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 18.0f, 21.0f)
-                lineTo(6.0f, 21.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 3.0f, 18.0f)
-                lineTo(3.0f, 8.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 6.0f, 5.0f)
-                close()
-                moveTo(3.0f, 10.0f)
-                lineTo(21.0f, 10.0f)
-                moveTo(8.0f, 3.0f)
-                lineTo(8.0f, 7.0f)
-                moveTo(16.0f, 3.0f)
-                lineTo(16.0f, 7.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(6.0f, 5.0f),
+                PathNode.LineTo(18.0f, 5.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 21.0f, 8.0f),
+                PathNode.LineTo(21.0f, 18.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 18.0f, 21.0f),
+                PathNode.LineTo(6.0f, 21.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 3.0f, 18.0f),
+                PathNode.LineTo(3.0f, 8.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 6.0f, 5.0f),
+                PathNode.Close,
+                PathNode.MoveTo(3.0f, 10.0f),
+                PathNode.LineTo(21.0f, 10.0f),
+                PathNode.MoveTo(8.0f, 3.0f),
+                PathNode.LineTo(8.0f, 7.0f),
+                PathNode.MoveTo(16.0f, 3.0f),
+                PathNode.LineTo(16.0f, 7.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -92,15 +93,15 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(8.0f, 8.0f)
-                arcTo(4.0f, 4.0f, 0.0f, true, true, 16.0f, 8.0f)
-                arcTo(4.0f, 4.0f, 0.0f, true, true, 8.0f, 8.0f)
-                close()
-                moveTo(4.0f, 21.0f)
-                curveTo(5.5f, 17.4f, 8.5f, 15.6f, 12.0f, 15.6f)
-                curveTo(15.5f, 15.6f, 18.5f, 17.4f, 20.0f, 21.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(8.0f, 8.0f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, true, true, 16.0f, 8.0f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, true, true, 8.0f, 8.0f),
+                PathNode.Close,
+                PathNode.MoveTo(4.0f, 21.0f),
+                PathNode.CurveTo(5.5f, 17.4f, 8.5f, 15.6f, 12.0f, 15.6f),
+                PathNode.CurveTo(15.5f, 15.6f, 18.5f, 17.4f, 20.0f, 21.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -118,20 +119,20 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f, autoMirror = true
         ).addPath(
-            pathData = {
-                moveTo(8.0f, 6.0f)
-                lineTo(21.0f, 6.0f)
-                moveTo(8.0f, 12.0f)
-                lineTo(21.0f, 12.0f)
-                moveTo(8.0f, 18.0f)
-                lineTo(21.0f, 18.0f)
-                moveTo(3.5f, 6.0f)
-                lineTo(3.51f, 6.0f)
-                moveTo(3.5f, 12.0f)
-                lineTo(3.51f, 12.0f)
-                moveTo(3.5f, 18.0f)
-                lineTo(3.51f, 18.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(8.0f, 6.0f),
+                PathNode.LineTo(21.0f, 6.0f),
+                PathNode.MoveTo(8.0f, 12.0f),
+                PathNode.LineTo(21.0f, 12.0f),
+                PathNode.MoveTo(8.0f, 18.0f),
+                PathNode.LineTo(21.0f, 18.0f),
+                PathNode.MoveTo(3.5f, 6.0f),
+                PathNode.LineTo(3.51f, 6.0f),
+                PathNode.MoveTo(3.5f, 12.0f),
+                PathNode.LineTo(3.51f, 12.0f),
+                PathNode.MoveTo(3.5f, 18.0f),
+                PathNode.LineTo(3.51f, 18.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -149,48 +150,48 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(5.0f, 3.0f)
-                lineTo(9.0f, 3.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 11.0f, 5.0f)
-                lineTo(11.0f, 9.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 9.0f, 11.0f)
-                lineTo(5.0f, 11.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 3.0f, 9.0f)
-                lineTo(3.0f, 5.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 5.0f, 3.0f)
-                close()
-                moveTo(15.0f, 3.0f)
-                lineTo(19.0f, 3.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 21.0f, 5.0f)
-                lineTo(21.0f, 9.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 19.0f, 11.0f)
-                lineTo(15.0f, 11.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 13.0f, 9.0f)
-                lineTo(13.0f, 5.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 15.0f, 3.0f)
-                close()
-                moveTo(5.0f, 13.0f)
-                lineTo(9.0f, 13.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 11.0f, 15.0f)
-                lineTo(11.0f, 19.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 9.0f, 21.0f)
-                lineTo(5.0f, 21.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 3.0f, 19.0f)
-                lineTo(3.0f, 15.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 5.0f, 13.0f)
-                close()
-                moveTo(15.0f, 13.0f)
-                lineTo(19.0f, 13.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 21.0f, 15.0f)
-                lineTo(21.0f, 19.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 19.0f, 21.0f)
-                lineTo(15.0f, 21.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 13.0f, 19.0f)
-                lineTo(13.0f, 15.0f)
-                arcTo(2.0f, 2.0f, 0.0f, false, true, 15.0f, 13.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(5.0f, 3.0f),
+                PathNode.LineTo(9.0f, 3.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 11.0f, 5.0f),
+                PathNode.LineTo(11.0f, 9.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 9.0f, 11.0f),
+                PathNode.LineTo(5.0f, 11.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 3.0f, 9.0f),
+                PathNode.LineTo(3.0f, 5.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 5.0f, 3.0f),
+                PathNode.Close,
+                PathNode.MoveTo(15.0f, 3.0f),
+                PathNode.LineTo(19.0f, 3.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 21.0f, 5.0f),
+                PathNode.LineTo(21.0f, 9.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 19.0f, 11.0f),
+                PathNode.LineTo(15.0f, 11.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 13.0f, 9.0f),
+                PathNode.LineTo(13.0f, 5.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 15.0f, 3.0f),
+                PathNode.Close,
+                PathNode.MoveTo(5.0f, 13.0f),
+                PathNode.LineTo(9.0f, 13.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 11.0f, 15.0f),
+                PathNode.LineTo(11.0f, 19.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 9.0f, 21.0f),
+                PathNode.LineTo(5.0f, 21.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 3.0f, 19.0f),
+                PathNode.LineTo(3.0f, 15.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 5.0f, 13.0f),
+                PathNode.Close,
+                PathNode.MoveTo(15.0f, 13.0f),
+                PathNode.LineTo(19.0f, 13.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 21.0f, 15.0f),
+                PathNode.LineTo(21.0f, 19.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 19.0f, 21.0f),
+                PathNode.LineTo(15.0f, 21.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 13.0f, 19.0f),
+                PathNode.LineTo(13.0f, 15.0f),
+                PathNode.ArcTo(2.0f, 2.0f, 0.0f, false, true, 15.0f, 13.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -208,13 +209,13 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, false, 6.0f, 5.3f)
-                moveTo(3.0f, 4.0f)
-                lineTo(3.0f, 9.0f)
-                lineTo(8.0f, 9.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, false, 6.0f, 5.3f),
+                PathNode.MoveTo(3.0f, 4.0f),
+                PathNode.LineTo(3.0f, 9.0f),
+                PathNode.LineTo(8.0f, 9.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -232,21 +233,21 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(9.5f, 18.5f)
-                lineTo(3.0f, 21.0f)
-                lineTo(5.5f, 14.5f)
-                moveTo(14.0f, 4.5f)
-                curveTo(17.0f, 5.3f, 19.5f, 7.8f, 20.3f, 10.8f)
-                lineTo(14.0f, 17.0f)
-                lineTo(10.5f, 13.5f)
-                lineTo(14.0f, 4.5f)
-                close()
-                moveTo(11.4f, 10.0f)
-                arcTo(1.6f, 1.6f, 0.0f, true, true, 14.6f, 10.0f)
-                arcTo(1.6f, 1.6f, 0.0f, true, true, 11.4f, 10.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(9.5f, 18.5f),
+                PathNode.LineTo(3.0f, 21.0f),
+                PathNode.LineTo(5.5f, 14.5f),
+                PathNode.MoveTo(14.0f, 4.5f),
+                PathNode.CurveTo(17.0f, 5.3f, 19.5f, 7.8f, 20.3f, 10.8f),
+                PathNode.LineTo(14.0f, 17.0f),
+                PathNode.LineTo(10.5f, 13.5f),
+                PathNode.LineTo(14.0f, 4.5f),
+                PathNode.Close,
+                PathNode.MoveTo(11.4f, 10.0f),
+                PathNode.ArcTo(1.6f, 1.6f, 0.0f, true, true, 14.6f, 10.0f),
+                PathNode.ArcTo(1.6f, 1.6f, 0.0f, true, true, 11.4f, 10.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -264,17 +265,17 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 3.0f)
-                curveTo(13.0f, 6.0f, 10.0f, 7.5f, 10.0f, 10.0f)
-                arcTo(4.5f, 4.5f, 0.0f, false, false, 19.0f, 10.0f)
-                curveTo(19.0f, 8.5f, 18.5f, 7.5f, 17.8f, 6.2f)
-                curveTo(16.8f, 8.0f, 16.0f, 9.4f, 15.4f, 10.0f)
-                curveTo(15.5f, 7.4f, 14.2f, 4.9f, 12.0f, 3.0f)
-                close()
-                moveTo(9.0f, 21.0f)
-                lineTo(18.0f, 21.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 3.0f),
+                PathNode.CurveTo(13.0f, 6.0f, 10.0f, 7.5f, 10.0f, 10.0f),
+                PathNode.ArcTo(4.5f, 4.5f, 0.0f, false, false, 19.0f, 10.0f),
+                PathNode.CurveTo(19.0f, 8.5f, 18.5f, 7.5f, 17.8f, 6.2f),
+                PathNode.CurveTo(16.8f, 8.0f, 16.0f, 9.4f, 15.4f, 10.0f),
+                PathNode.CurveTo(15.5f, 7.4f, 14.2f, 4.9f, 12.0f, 3.0f),
+                PathNode.Close,
+                PathNode.MoveTo(9.0f, 21.0f),
+                PathNode.LineTo(18.0f, 21.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -292,20 +293,20 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(7.0f, 4.0f)
-                lineTo(17.0f, 4.0f)
-                arcTo(4.0f, 4.0f, 0.0f, false, true, 21.0f, 8.0f)
-                lineTo(21.0f, 16.0f)
-                arcTo(4.0f, 4.0f, 0.0f, false, true, 17.0f, 20.0f)
-                lineTo(7.0f, 20.0f)
-                arcTo(4.0f, 4.0f, 0.0f, false, true, 3.0f, 16.0f)
-                lineTo(3.0f, 8.0f)
-                arcTo(4.0f, 4.0f, 0.0f, false, true, 7.0f, 4.0f)
-                close()
-                moveTo(3.0f, 9.0f)
-                lineTo(21.0f, 9.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(7.0f, 4.0f),
+                PathNode.LineTo(17.0f, 4.0f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, false, true, 21.0f, 8.0f),
+                PathNode.LineTo(21.0f, 16.0f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, false, true, 17.0f, 20.0f),
+                PathNode.LineTo(7.0f, 20.0f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, false, true, 3.0f, 16.0f),
+                PathNode.LineTo(3.0f, 8.0f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, false, true, 7.0f, 4.0f),
+                PathNode.Close,
+                PathNode.MoveTo(3.0f, 9.0f),
+                PathNode.LineTo(21.0f, 9.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -323,11 +324,11 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f, autoMirror = true
         ).addPath(
-            pathData = {
-                moveTo(14.5f, 5.5f)
-                lineTo(8.5f, 12.0f)
-                lineTo(14.5f, 18.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(14.5f, 5.5f),
+                PathNode.LineTo(8.5f, 12.0f),
+                PathNode.LineTo(14.5f, 18.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -345,13 +346,13 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(6.0f, 4.5f)
-                lineTo(6.0f, 19.5f)
-                lineTo(19.0f, 12.0f)
-                lineTo(6.0f, 4.5f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(6.0f, 4.5f),
+                PathNode.LineTo(6.0f, 19.5f),
+                PathNode.LineTo(19.0f, 12.0f),
+                PathNode.LineTo(6.0f, 4.5f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -369,12 +370,12 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 5.0f)
-                lineTo(12.0f, 19.0f)
-                moveTo(5.0f, 12.0f)
-                lineTo(19.0f, 12.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 5.0f),
+                PathNode.LineTo(12.0f, 19.0f),
+                PathNode.MoveTo(5.0f, 12.0f),
+                PathNode.LineTo(19.0f, 12.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -392,22 +393,22 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 3.0f)
-                lineTo(12.0f, 3.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 15.0f, 6.0f)
-                lineTo(15.0f, 11.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 12.0f, 14.0f)
-                lineTo(12.0f, 14.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 9.0f, 11.0f)
-                lineTo(9.0f, 6.0f)
-                arcTo(3.0f, 3.0f, 0.0f, false, true, 12.0f, 3.0f)
-                close()
-                moveTo(5.5f, 11.0f)
-                arcTo(6.5f, 6.5f, 0.0f, false, false, 18.5f, 11.0f)
-                moveTo(12.0f, 17.5f)
-                lineTo(12.0f, 21.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 3.0f),
+                PathNode.LineTo(12.0f, 3.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 15.0f, 6.0f),
+                PathNode.LineTo(15.0f, 11.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 12.0f, 14.0f),
+                PathNode.LineTo(12.0f, 14.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 9.0f, 11.0f),
+                PathNode.LineTo(9.0f, 6.0f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, false, true, 12.0f, 3.0f),
+                PathNode.Close,
+                PathNode.MoveTo(5.5f, 11.0f),
+                PathNode.ArcTo(6.5f, 6.5f, 0.0f, false, false, 18.5f, 11.0f),
+                PathNode.MoveTo(12.0f, 17.5f),
+                PathNode.LineTo(12.0f, 21.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -425,13 +426,13 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 19.0f)
-                lineTo(12.0f, 5.0f)
-                moveTo(6.0f, 11.0f)
-                lineTo(12.0f, 5.0f)
-                lineTo(18.0f, 11.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 19.0f),
+                PathNode.LineTo(12.0f, 5.0f),
+                PathNode.MoveTo(6.0f, 11.0f),
+                PathNode.LineTo(12.0f, 5.0f),
+                PathNode.LineTo(18.0f, 11.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -449,11 +450,11 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f, autoMirror = true
         ).addPath(
-            pathData = {
-                moveTo(9.5f, 5.5f)
-                lineTo(15.5f, 12.0f)
-                lineTo(9.5f, 18.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(9.5f, 5.5f),
+                PathNode.LineTo(15.5f, 12.0f),
+                PathNode.LineTo(9.5f, 18.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -471,16 +472,16 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 11.0f)
-                lineTo(21.0f, 6.0f)
-                lineTo(21.0f, 18.0f)
-                lineTo(3.0f, 14.0f)
-                lineTo(3.0f, 11.0f)
-                close()
-                moveTo(11.6f, 16.8f)
-                arcTo(3.0f, 3.0f, 0.0f, true, true, 5.8f, 15.2f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 11.0f),
+                PathNode.LineTo(21.0f, 6.0f),
+                PathNode.LineTo(21.0f, 18.0f),
+                PathNode.LineTo(3.0f, 14.0f),
+                PathNode.LineTo(3.0f, 11.0f),
+                PathNode.Close,
+                PathNode.MoveTo(11.6f, 16.8f),
+                PathNode.ArcTo(3.0f, 3.0f, 0.0f, true, true, 5.8f, 15.2f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -498,11 +499,11 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(4.5f, 12.5f)
-                lineTo(9.5f, 17.5f)
-                lineTo(19.5f, 6.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(4.5f, 12.5f),
+                PathNode.LineTo(9.5f, 17.5f),
+                PathNode.LineTo(19.5f, 6.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -520,16 +521,16 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 20.0f)
-                lineTo(3.0f, 10.0f)
-                moveTo(9.0f, 20.0f)
-                lineTo(9.0f, 4.0f)
-                moveTo(15.0f, 20.0f)
-                lineTo(15.0f, 12.0f)
-                moveTo(21.0f, 20.0f)
-                lineTo(1.0f, 20.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 20.0f),
+                PathNode.LineTo(3.0f, 10.0f),
+                PathNode.MoveTo(9.0f, 20.0f),
+                PathNode.LineTo(9.0f, 4.0f),
+                PathNode.MoveTo(15.0f, 20.0f),
+                PathNode.LineTo(15.0f, 12.0f),
+                PathNode.MoveTo(21.0f, 20.0f),
+                PathNode.LineTo(1.0f, 20.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -547,14 +548,14 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 21.0f)
-                curveTo(7.0f, 17.4f, 3.0f, 14.0f, 3.0f, 9.6f)
-                arcTo(4.6f, 4.6f, 0.0f, false, true, 12.0f, 7.0f)
-                arcTo(4.6f, 4.6f, 0.0f, false, true, 21.0f, 9.6f)
-                curveTo(21.0f, 14.0f, 17.0f, 17.4f, 12.0f, 21.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 21.0f),
+                PathNode.CurveTo(7.0f, 17.4f, 3.0f, 14.0f, 3.0f, 9.6f),
+                PathNode.ArcTo(4.6f, 4.6f, 0.0f, false, true, 12.0f, 7.0f),
+                PathNode.ArcTo(4.6f, 4.6f, 0.0f, false, true, 21.0f, 9.6f),
+                PathNode.CurveTo(21.0f, 14.0f, 17.0f, 17.4f, 12.0f, 21.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -572,16 +573,16 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(6.0f, 9.0f)
-                arcTo(6.0f, 6.0f, 0.0f, false, true, 18.0f, 9.0f)
-                curveTo(18.0f, 14.0f, 20.0f, 15.5f, 20.0f, 15.5f)
-                lineTo(4.0f, 15.5f)
-                curveTo(4.0f, 15.5f, 6.0f, 14.0f, 6.0f, 9.0f)
-                close()
-                moveTo(10.0f, 20.0f)
-                arcTo(2.2f, 2.2f, 0.0f, false, false, 14.0f, 20.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(6.0f, 9.0f),
+                PathNode.ArcTo(6.0f, 6.0f, 0.0f, false, true, 18.0f, 9.0f),
+                PathNode.CurveTo(18.0f, 14.0f, 20.0f, 15.5f, 20.0f, 15.5f),
+                PathNode.LineTo(4.0f, 15.5f),
+                PathNode.CurveTo(4.0f, 15.5f, 6.0f, 14.0f, 6.0f, 9.0f),
+                PathNode.Close,
+                PathNode.MoveTo(10.0f, 20.0f),
+                PathNode.ArcTo(2.2f, 2.2f, 0.0f, false, false, 14.0f, 20.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -599,15 +600,15 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.5f, 12.0f)
-                arcTo(8.5f, 8.5f, 0.0f, true, true, 20.5f, 12.0f)
-                arcTo(8.5f, 8.5f, 0.0f, true, true, 3.5f, 12.0f)
-                close()
-                moveTo(12.0f, 7.5f)
-                lineTo(12.0f, 12.0f)
-                lineTo(15.0f, 14.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.5f, 12.0f),
+                PathNode.ArcTo(8.5f, 8.5f, 0.0f, true, true, 20.5f, 12.0f),
+                PathNode.ArcTo(8.5f, 8.5f, 0.0f, true, true, 3.5f, 12.0f),
+                PathNode.Close,
+                PathNode.MoveTo(12.0f, 7.5f),
+                PathNode.LineTo(12.0f, 12.0f),
+                PathNode.LineTo(15.0f, 14.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -625,22 +626,22 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 3.0f)
-                lineTo(12.0f, 6.0f)
-                moveTo(18.4f, 5.6f)
-                lineTo(16.3f, 7.7f)
-                moveTo(21.0f, 12.0f)
-                lineTo(18.0f, 12.0f)
-                moveTo(5.6f, 5.6f)
-                lineTo(7.7f, 7.7f)
-                moveTo(3.0f, 12.0f)
-                lineTo(6.0f, 12.0f)
-                moveTo(7.5f, 14.0f)
-                arcTo(4.5f, 4.5f, 0.0f, true, true, 16.5f, 14.0f)
-                arcTo(4.5f, 4.5f, 0.0f, true, true, 7.5f, 14.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 3.0f),
+                PathNode.LineTo(12.0f, 6.0f),
+                PathNode.MoveTo(18.4f, 5.6f),
+                PathNode.LineTo(16.3f, 7.7f),
+                PathNode.MoveTo(21.0f, 12.0f),
+                PathNode.LineTo(18.0f, 12.0f),
+                PathNode.MoveTo(5.6f, 5.6f),
+                PathNode.LineTo(7.7f, 7.7f),
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.LineTo(6.0f, 12.0f),
+                PathNode.MoveTo(7.5f, 14.0f),
+                PathNode.ArcTo(4.5f, 4.5f, 0.0f, true, true, 16.5f, 14.0f),
+                PathNode.ArcTo(4.5f, 4.5f, 0.0f, true, true, 7.5f, 14.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -658,20 +659,20 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f)
-                close()
-                moveTo(3.0f, 12.0f)
-                lineTo(21.0f, 12.0f)
-                moveTo(12.0f, 3.0f)
-                curveTo(14.7f, 5.6f, 16.0f, 8.7f, 16.0f, 12.0f)
-                curveTo(16.0f, 15.3f, 14.7f, 18.4f, 12.0f, 21.0f)
-                curveTo(9.3f, 18.4f, 8.0f, 15.3f, 8.0f, 12.0f)
-                curveTo(8.0f, 8.7f, 9.3f, 5.6f, 12.0f, 3.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f),
+                PathNode.Close,
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.LineTo(21.0f, 12.0f),
+                PathNode.MoveTo(12.0f, 3.0f),
+                PathNode.CurveTo(14.7f, 5.6f, 16.0f, 8.7f, 16.0f, 12.0f),
+                PathNode.CurveTo(16.0f, 15.3f, 14.7f, 18.4f, 12.0f, 21.0f),
+                PathNode.CurveTo(9.3f, 18.4f, 8.0f, 15.3f, 8.0f, 12.0f),
+                PathNode.CurveTo(8.0f, 8.7f, 9.3f, 5.6f, 12.0f, 3.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -689,22 +690,22 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(7.5f, 11.0f)
-                lineTo(16.5f, 11.0f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 19.0f, 13.5f)
-                lineTo(19.0f, 17.5f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 16.5f, 20.0f)
-                lineTo(7.5f, 20.0f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 5.0f, 17.5f)
-                lineTo(5.0f, 13.5f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 7.5f, 11.0f)
-                close()
-                moveTo(8.0f, 11.0f)
-                lineTo(8.0f, 8.0f)
-                arcTo(4.0f, 4.0f, 0.0f, false, true, 16.0f, 8.0f)
-                lineTo(16.0f, 11.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(7.5f, 11.0f),
+                PathNode.LineTo(16.5f, 11.0f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 19.0f, 13.5f),
+                PathNode.LineTo(19.0f, 17.5f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 16.5f, 20.0f),
+                PathNode.LineTo(7.5f, 20.0f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 5.0f, 17.5f),
+                PathNode.LineTo(5.0f, 13.5f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 7.5f, 11.0f),
+                PathNode.Close,
+                PathNode.MoveTo(8.0f, 11.0f),
+                PathNode.LineTo(8.0f, 8.0f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, false, true, 16.0f, 8.0f),
+                PathNode.LineTo(16.0f, 11.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -722,19 +723,19 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 3.0f)
-                lineTo(12.0f, 14.0f)
-                moveTo(7.5f, 9.5f)
-                lineTo(12.0f, 14.0f)
-                lineTo(16.5f, 9.5f)
-                moveTo(4.0f, 17.0f)
-                lineTo(4.0f, 19.5f)
-                arcTo(1.5f, 1.5f, 0.0f, false, false, 5.5f, 21.0f)
-                lineTo(18.5f, 21.0f)
-                arcTo(1.5f, 1.5f, 0.0f, false, false, 20.0f, 19.5f)
-                lineTo(20.0f, 17.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 3.0f),
+                PathNode.LineTo(12.0f, 14.0f),
+                PathNode.MoveTo(7.5f, 9.5f),
+                PathNode.LineTo(12.0f, 14.0f),
+                PathNode.LineTo(16.5f, 9.5f),
+                PathNode.MoveTo(4.0f, 17.0f),
+                PathNode.LineTo(4.0f, 19.5f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, false, 5.5f, 21.0f),
+                PathNode.LineTo(18.5f, 21.0f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, false, 20.0f, 19.5f),
+                PathNode.LineTo(20.0f, 17.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -752,19 +753,19 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(12.0f, 3.0f)
-                lineTo(5.0f, 5.8f)
-                lineTo(5.0f, 11.2f)
-                curveTo(5.0f, 15.8f, 8.0f, 18.9f, 12.0f, 20.5f)
-                curveTo(16.0f, 18.9f, 19.0f, 15.8f, 19.0f, 11.2f)
-                lineTo(19.0f, 5.8f)
-                lineTo(12.0f, 3.0f)
-                close()
-                moveTo(9.3f, 11.8f)
-                lineTo(11.3f, 13.8f)
-                lineTo(14.9f, 10.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(12.0f, 3.0f),
+                PathNode.LineTo(5.0f, 5.8f),
+                PathNode.LineTo(5.0f, 11.2f),
+                PathNode.CurveTo(5.0f, 15.8f, 8.0f, 18.9f, 12.0f, 20.5f),
+                PathNode.CurveTo(16.0f, 18.9f, 19.0f, 15.8f, 19.0f, 11.2f),
+                PathNode.LineTo(19.0f, 5.8f),
+                PathNode.LineTo(12.0f, 3.0f),
+                PathNode.Close,
+                PathNode.MoveTo(9.3f, 11.8f),
+                PathNode.LineTo(11.3f, 13.8f),
+                PathNode.LineTo(14.9f, 10.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -782,18 +783,18 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f)
-                close()
-                moveTo(9.5f, 9.3f)
-                arcTo(2.6f, 2.6f, 0.0f, false, true, 12.0f, 7.8f)
-                curveTo(13.4f, 7.8f, 14.5f, 8.8f, 14.5f, 10.0f)
-                curveTo(14.5f, 11.7f, 12.1f, 12.0f, 12.1f, 13.5f)
-                moveTo(12.0f, 17.0f)
-                lineTo(12.01f, 17.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f),
+                PathNode.Close,
+                PathNode.MoveTo(9.5f, 9.3f),
+                PathNode.ArcTo(2.6f, 2.6f, 0.0f, false, true, 12.0f, 7.8f),
+                PathNode.CurveTo(13.4f, 7.8f, 14.5f, 8.8f, 14.5f, 10.0f),
+                PathNode.CurveTo(14.5f, 11.7f, 12.1f, 12.0f, 12.1f, 13.5f),
+                PathNode.MoveTo(12.0f, 17.0f),
+                PathNode.LineTo(12.01f, 17.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -811,24 +812,24 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(4.0f, 5.5f)
-                arcTo(1.5f, 1.5f, 0.0f, false, true, 5.5f, 4.0f)
-                lineTo(11.0f, 4.0f)
-                lineTo(11.0f, 20.0f)
-                lineTo(5.5f, 20.0f)
-                arcTo(1.5f, 1.5f, 0.0f, false, true, 4.0f, 18.5f)
-                lineTo(4.0f, 5.5f)
-                close()
-                moveTo(20.0f, 5.5f)
-                arcTo(1.5f, 1.5f, 0.0f, false, false, 18.5f, 4.0f)
-                lineTo(13.0f, 4.0f)
-                lineTo(13.0f, 20.0f)
-                lineTo(18.5f, 20.0f)
-                arcTo(1.5f, 1.5f, 0.0f, false, false, 20.0f, 18.5f)
-                lineTo(20.0f, 5.5f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(4.0f, 5.5f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, true, 5.5f, 4.0f),
+                PathNode.LineTo(11.0f, 4.0f),
+                PathNode.LineTo(11.0f, 20.0f),
+                PathNode.LineTo(5.5f, 20.0f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, true, 4.0f, 18.5f),
+                PathNode.LineTo(4.0f, 5.5f),
+                PathNode.Close,
+                PathNode.MoveTo(20.0f, 5.5f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, false, 18.5f, 4.0f),
+                PathNode.LineTo(13.0f, 4.0f),
+                PathNode.LineTo(13.0f, 20.0f),
+                PathNode.LineTo(18.5f, 20.0f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, false, 20.0f, 18.5f),
+                PathNode.LineTo(20.0f, 5.5f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -846,17 +847,17 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(6.0f, 3.0f)
-                lineTo(15.0f, 3.0f)
-                lineTo(19.0f, 7.0f)
-                lineTo(19.0f, 21.0f)
-                lineTo(6.0f, 21.0f)
-                close()
-                moveTo(14.5f, 3.5f)
-                lineTo(14.5f, 8.0f)
-                lineTo(19.0f, 8.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(6.0f, 3.0f),
+                PathNode.LineTo(15.0f, 3.0f),
+                PathNode.LineTo(19.0f, 7.0f),
+                PathNode.LineTo(19.0f, 21.0f),
+                PathNode.LineTo(6.0f, 21.0f),
+                PathNode.Close,
+                PathNode.MoveTo(14.5f, 3.5f),
+                PathNode.LineTo(14.5f, 8.0f),
+                PathNode.LineTo(19.0f, 8.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -874,21 +875,21 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.5f, 10.5f)
-                lineTo(12.0f, 3.5f)
-                lineTo(20.5f, 10.5f)
-                moveTo(5.5f, 9.5f)
-                lineTo(5.5f, 20.0f)
-                arcTo(1.0f, 1.0f, 0.0f, false, false, 6.5f, 21.0f)
-                lineTo(17.5f, 21.0f)
-                arcTo(1.0f, 1.0f, 0.0f, false, false, 18.5f, 20.0f)
-                lineTo(18.5f, 9.5f)
-                moveTo(9.5f, 21.0f)
-                lineTo(9.5f, 15.0f)
-                lineTo(14.5f, 15.0f)
-                lineTo(14.5f, 21.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.5f, 10.5f),
+                PathNode.LineTo(12.0f, 3.5f),
+                PathNode.LineTo(20.5f, 10.5f),
+                PathNode.MoveTo(5.5f, 9.5f),
+                PathNode.LineTo(5.5f, 20.0f),
+                PathNode.ArcTo(1.0f, 1.0f, 0.0f, false, false, 6.5f, 21.0f),
+                PathNode.LineTo(17.5f, 21.0f),
+                PathNode.ArcTo(1.0f, 1.0f, 0.0f, false, false, 18.5f, 20.0f),
+                PathNode.LineTo(18.5f, 9.5f),
+                PathNode.MoveTo(9.5f, 21.0f),
+                PathNode.LineTo(9.5f, 15.0f),
+                PathNode.LineTo(14.5f, 15.0f),
+                PathNode.LineTo(14.5f, 21.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -906,19 +907,19 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(5.5f, 8.5f)
-                arcTo(3.5f, 3.5f, 0.0f, true, true, 12.5f, 8.5f)
-                arcTo(3.5f, 3.5f, 0.0f, true, true, 5.5f, 8.5f)
-                close()
-                moveTo(3.0f, 20.0f)
-                curveTo(3.8f, 16.8f, 6.0f, 15.0f, 9.0f, 15.0f)
-                curveTo(12.0f, 15.0f, 14.2f, 16.8f, 15.0f, 20.0f)
-                moveTo(15.5f, 5.6f)
-                arcTo(3.5f, 3.5f, 0.0f, false, true, 15.5f, 11.4f)
-                moveTo(17.8f, 15.4f)
-                curveTo(19.5f, 16.1f, 20.6f, 17.6f, 21.1f, 20.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(5.5f, 8.5f),
+                PathNode.ArcTo(3.5f, 3.5f, 0.0f, true, true, 12.5f, 8.5f),
+                PathNode.ArcTo(3.5f, 3.5f, 0.0f, true, true, 5.5f, 8.5f),
+                PathNode.Close,
+                PathNode.MoveTo(3.0f, 20.0f),
+                PathNode.CurveTo(3.8f, 16.8f, 6.0f, 15.0f, 9.0f, 15.0f),
+                PathNode.CurveTo(12.0f, 15.0f, 14.2f, 16.8f, 15.0f, 20.0f),
+                PathNode.MoveTo(15.5f, 5.6f),
+                PathNode.ArcTo(3.5f, 3.5f, 0.0f, false, true, 15.5f, 11.4f),
+                PathNode.MoveTo(17.8f, 15.4f),
+                PathNode.CurveTo(19.5f, 16.1f, 20.6f, 17.6f, 21.1f, 20.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -936,32 +937,32 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 6.0f)
-                lineTo(13.0f, 6.0f)
-                moveTo(19.0f, 6.0f)
-                lineTo(21.0f, 6.0f)
-                moveTo(3.0f, 12.0f)
-                lineTo(5.0f, 12.0f)
-                moveTo(11.0f, 12.0f)
-                lineTo(21.0f, 12.0f)
-                moveTo(3.0f, 18.0f)
-                lineTo(13.5f, 18.0f)
-                moveTo(19.5f, 18.0f)
-                lineTo(21.0f, 18.0f)
-                moveTo(13.7f, 6.0f)
-                arcTo(2.3f, 2.3f, 0.0f, true, true, 18.3f, 6.0f)
-                arcTo(2.3f, 2.3f, 0.0f, true, true, 13.7f, 6.0f)
-                close()
-                moveTo(5.7f, 12.0f)
-                arcTo(2.3f, 2.3f, 0.0f, true, true, 10.3f, 12.0f)
-                arcTo(2.3f, 2.3f, 0.0f, true, true, 5.7f, 12.0f)
-                close()
-                moveTo(14.2f, 18.0f)
-                arcTo(2.3f, 2.3f, 0.0f, true, true, 18.8f, 18.0f)
-                arcTo(2.3f, 2.3f, 0.0f, true, true, 14.2f, 18.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 6.0f),
+                PathNode.LineTo(13.0f, 6.0f),
+                PathNode.MoveTo(19.0f, 6.0f),
+                PathNode.LineTo(21.0f, 6.0f),
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.LineTo(5.0f, 12.0f),
+                PathNode.MoveTo(11.0f, 12.0f),
+                PathNode.LineTo(21.0f, 12.0f),
+                PathNode.MoveTo(3.0f, 18.0f),
+                PathNode.LineTo(13.5f, 18.0f),
+                PathNode.MoveTo(19.5f, 18.0f),
+                PathNode.LineTo(21.0f, 18.0f),
+                PathNode.MoveTo(13.7f, 6.0f),
+                PathNode.ArcTo(2.3f, 2.3f, 0.0f, true, true, 18.3f, 6.0f),
+                PathNode.ArcTo(2.3f, 2.3f, 0.0f, true, true, 13.7f, 6.0f),
+                PathNode.Close,
+                PathNode.MoveTo(5.7f, 12.0f),
+                PathNode.ArcTo(2.3f, 2.3f, 0.0f, true, true, 10.3f, 12.0f),
+                PathNode.ArcTo(2.3f, 2.3f, 0.0f, true, true, 5.7f, 12.0f),
+                PathNode.Close,
+                PathNode.MoveTo(14.2f, 18.0f),
+                PathNode.ArcTo(2.3f, 2.3f, 0.0f, true, true, 18.8f, 18.0f),
+                PathNode.ArcTo(2.3f, 2.3f, 0.0f, true, true, 14.2f, 18.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -979,12 +980,12 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(6.0f, 6.0f)
-                lineTo(18.0f, 18.0f)
-                moveTo(18.0f, 6.0f)
-                lineTo(6.0f, 18.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(6.0f, 6.0f),
+                PathNode.LineTo(18.0f, 18.0f),
+                PathNode.MoveTo(18.0f, 6.0f),
+                PathNode.LineTo(6.0f, 18.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1002,16 +1003,16 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(20.0f, 12.5f)
-                lineTo(11.5f, 21.0f)
-                arcTo(5.3f, 5.3f, 0.0f, false, true, 4.0f, 13.5f)
-                lineTo(12.5f, 5.0f)
-                arcTo(3.5f, 3.5f, 0.0f, false, true, 17.5f, 10.0f)
-                lineTo(9.2f, 18.3f)
-                arcTo(1.8f, 1.8f, 0.0f, false, true, 6.7f, 15.8f)
-                lineTo(14.5f, 8.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(20.0f, 12.5f),
+                PathNode.LineTo(11.5f, 21.0f),
+                PathNode.ArcTo(5.3f, 5.3f, 0.0f, false, true, 4.0f, 13.5f),
+                PathNode.LineTo(12.5f, 5.0f),
+                PathNode.ArcTo(3.5f, 3.5f, 0.0f, false, true, 17.5f, 10.0f),
+                PathNode.LineTo(9.2f, 18.3f),
+                PathNode.ArcTo(1.8f, 1.8f, 0.0f, false, true, 6.7f, 15.8f),
+                PathNode.LineTo(14.5f, 8.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1029,24 +1030,24 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(4.0f, 7.0f)
-                lineTo(20.0f, 7.0f)
-                moveTo(9.5f, 7.0f)
-                lineTo(9.5f, 5.0f)
-                arcTo(1.5f, 1.5f, 0.0f, false, true, 11.0f, 3.5f)
-                lineTo(13.0f, 3.5f)
-                arcTo(1.5f, 1.5f, 0.0f, false, true, 14.5f, 5.0f)
-                lineTo(14.5f, 7.0f)
-                moveTo(6.5f, 7.0f)
-                lineTo(7.5f, 20.5f)
-                lineTo(16.5f, 20.5f)
-                lineTo(17.5f, 7.0f)
-                moveTo(10.0f, 11.0f)
-                lineTo(10.0f, 16.5f)
-                moveTo(14.0f, 11.0f)
-                lineTo(14.0f, 16.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(4.0f, 7.0f),
+                PathNode.LineTo(20.0f, 7.0f),
+                PathNode.MoveTo(9.5f, 7.0f),
+                PathNode.LineTo(9.5f, 5.0f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, true, 11.0f, 3.5f),
+                PathNode.LineTo(13.0f, 3.5f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, true, 14.5f, 5.0f),
+                PathNode.LineTo(14.5f, 7.0f),
+                PathNode.MoveTo(6.5f, 7.0f),
+                PathNode.LineTo(7.5f, 20.5f),
+                PathNode.LineTo(16.5f, 20.5f),
+                PathNode.LineTo(17.5f, 7.0f),
+                PathNode.MoveTo(10.0f, 11.0f),
+                PathNode.LineTo(10.0f, 16.5f),
+                PathNode.MoveTo(14.0f, 11.0f),
+                PathNode.LineTo(14.0f, 16.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1064,17 +1065,17 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(14.5f, 5.5f)
-                lineTo(18.5f, 9.5f)
-                lineTo(8.0f, 20.0f)
-                lineTo(4.0f, 20.0f)
-                lineTo(4.0f, 16.0f)
-                lineTo(14.5f, 5.5f)
-                close()
-                moveTo(12.5f, 7.5f)
-                lineTo(16.5f, 11.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(14.5f, 5.5f),
+                PathNode.LineTo(18.5f, 9.5f),
+                PathNode.LineTo(8.0f, 20.0f),
+                PathNode.LineTo(4.0f, 20.0f),
+                PathNode.LineTo(4.0f, 16.0f),
+                PathNode.LineTo(14.5f, 5.5f),
+                PathNode.Close,
+                PathNode.MoveTo(12.5f, 7.5f),
+                PathNode.LineTo(16.5f, 11.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1092,28 +1093,28 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(11.0f, 3.0f)
-                lineTo(12.7f, 8.3f)
-                lineTo(18.0f, 10.0f)
-                lineTo(12.7f, 11.7f)
-                lineTo(11.0f, 17.0f)
-                lineTo(9.3f, 11.7f)
-                lineTo(4.0f, 10.0f)
-                lineTo(9.3f, 8.3f)
-                lineTo(11.0f, 3.0f)
-                close()
-                moveTo(18.5f, 15.0f)
-                lineTo(19.4f, 17.6f)
-                lineTo(22.0f, 18.5f)
-                lineTo(19.4f, 19.4f)
-                lineTo(18.5f, 22.0f)
-                lineTo(17.6f, 19.4f)
-                lineTo(15.f, 18.5f)
-                lineTo(17.6f, 17.6f)
-                lineTo(18.5f, 15.f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(11.0f, 3.0f),
+                PathNode.LineTo(12.7f, 8.3f),
+                PathNode.LineTo(18.0f, 10.0f),
+                PathNode.LineTo(12.7f, 11.7f),
+                PathNode.LineTo(11.0f, 17.0f),
+                PathNode.LineTo(9.3f, 11.7f),
+                PathNode.LineTo(4.0f, 10.0f),
+                PathNode.LineTo(9.3f, 8.3f),
+                PathNode.LineTo(11.0f, 3.0f),
+                PathNode.Close,
+                PathNode.MoveTo(18.5f, 15.0f),
+                PathNode.LineTo(19.4f, 17.6f),
+                PathNode.LineTo(22.0f, 18.5f),
+                PathNode.LineTo(19.4f, 19.4f),
+                PathNode.LineTo(18.5f, 22.0f),
+                PathNode.LineTo(17.6f, 19.4f),
+                PathNode.LineTo(15.0f, 18.5f),
+                PathNode.LineTo(17.6f, 17.6f),
+                PathNode.LineTo(18.5f, 15.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1131,16 +1132,16 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f)
-                close()
-                moveTo(12.0f, 11.0f)
-                lineTo(12.0f, 16.0f)
-                moveTo(12.0f, 7.8f)
-                lineTo(12.01f, 7.8f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f),
+                PathNode.Close,
+                PathNode.MoveTo(12.0f, 11.0f),
+                PathNode.LineTo(12.0f, 16.0f),
+                PathNode.MoveTo(12.0f, 7.8f),
+                PathNode.LineTo(12.01f, 7.8f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1158,19 +1159,19 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(6.5f, 8.0f)
-                arcTo(3.5f, 3.5f, 0.0f, true, true, 13.5f, 8.0f)
-                arcTo(3.5f, 3.5f, 0.0f, true, true, 6.5f, 8.0f)
-                close()
-                moveTo(3.5f, 20.0f)
-                curveTo(4.7f, 16.8f, 7.1f, 15.2f, 10.0f, 15.2f)
-                curveTo(11.6f, 15.2f, 13.0f, 15.7f, 14.2f, 16.6f)
-                moveTo(18.5f, 15.0f)
-                lineTo(18.5f, 21.0f)
-                moveTo(15.5f, 18.0f)
-                lineTo(21.5f, 18.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(6.5f, 8.0f),
+                PathNode.ArcTo(3.5f, 3.5f, 0.0f, true, true, 13.5f, 8.0f),
+                PathNode.ArcTo(3.5f, 3.5f, 0.0f, true, true, 6.5f, 8.0f),
+                PathNode.Close,
+                PathNode.MoveTo(3.5f, 20.0f),
+                PathNode.CurveTo(4.7f, 16.8f, 7.1f, 15.2f, 10.0f, 15.2f),
+                PathNode.CurveTo(11.6f, 15.2f, 13.0f, 15.7f, 14.2f, 16.6f),
+                PathNode.MoveTo(18.5f, 15.0f),
+                PathNode.LineTo(18.5f, 21.0f),
+                PathNode.MoveTo(15.5f, 18.0f),
+                PathNode.LineTo(21.5f, 18.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1188,18 +1189,18 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(8.5f, 6.0f)
-                lineTo(15.5f, 6.0f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 18.0f, 8.5f)
-                lineTo(18.0f, 15.5f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 15.5f, 18.0f)
-                lineTo(8.5f, 18.0f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 6.0f, 15.5f)
-                lineTo(6.0f, 8.5f)
-                arcTo(2.5f, 2.5f, 0.0f, false, true, 8.5f, 6.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(8.5f, 6.0f),
+                PathNode.LineTo(15.5f, 6.0f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 18.0f, 8.5f),
+                PathNode.LineTo(18.0f, 15.5f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 15.5f, 18.0f),
+                PathNode.LineTo(8.5f, 18.0f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 6.0f, 15.5f),
+                PathNode.LineTo(6.0f, 8.5f),
+                PathNode.ArcTo(2.5f, 2.5f, 0.0f, false, true, 8.5f, 6.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1217,15 +1218,15 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f)
-                close()
-                moveTo(8.5f, 12.5f)
-                lineTo(11.0f, 15.0f)
-                lineTo(16.0f, 9.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f),
+                PathNode.Close,
+                PathNode.MoveTo(8.5f, 12.5f),
+                PathNode.LineTo(11.0f, 15.0f),
+                PathNode.LineTo(16.0f, 9.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1243,12 +1244,12 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(3.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f)
-                arcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f)
-                close()
-            },
+            pathData = listOf(
+                PathNode.MoveTo(3.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 21.0f, 12.0f),
+                PathNode.ArcTo(9.0f, 9.0f, 0.0f, true, true, 3.0f, 12.0f),
+                PathNode.Close
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1266,11 +1267,11 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(5.5f, 14.5f)
-                lineTo(12.0f, 8.5f)
-                lineTo(18.5f, 14.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(5.5f, 14.5f),
+                PathNode.LineTo(12.0f, 8.5f),
+                PathNode.LineTo(18.5f, 14.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1288,11 +1289,11 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(5.5f, 9.5f)
-                lineTo(12.0f, 15.5f)
-                lineTo(18.5f, 9.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(5.5f, 9.5f),
+                PathNode.LineTo(12.0f, 15.5f),
+                PathNode.LineTo(18.5f, 9.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1310,21 +1311,21 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(14.0f, 4.0f)
-                lineTo(20.0f, 4.0f)
-                lineTo(20.0f, 10.0f)
-                moveTo(20.0f, 4.0f)
-                lineTo(11.0f, 13.0f)
-                moveTo(19.0f, 13.5f)
-                lineTo(19.0f, 19.0f)
-                arcTo(1.5f, 1.5f, 0.0f, false, true, 17.5f, 20.5f)
-                lineTo(5.5f, 20.5f)
-                arcTo(1.5f, 1.5f, 0.0f, false, true, 4.0f, 19.0f)
-                lineTo(4.0f, 7.0f)
-                arcTo(1.5f, 1.5f, 0.0f, false, true, 5.5f, 5.5f)
-                lineTo(11.0f, 5.5f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(14.0f, 4.0f),
+                PathNode.LineTo(20.0f, 4.0f),
+                PathNode.LineTo(20.0f, 10.0f),
+                PathNode.MoveTo(20.0f, 4.0f),
+                PathNode.LineTo(11.0f, 13.0f),
+                PathNode.MoveTo(19.0f, 13.5f),
+                PathNode.LineTo(19.0f, 19.0f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, true, 17.5f, 20.5f),
+                PathNode.LineTo(5.5f, 20.5f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, true, 4.0f, 19.0f),
+                PathNode.LineTo(4.0f, 7.0f),
+                PathNode.ArcTo(1.5f, 1.5f, 0.0f, false, true, 5.5f, 5.5f),
+                PathNode.LineTo(11.0f, 5.5f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1342,20 +1343,20 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(9.0f, 4.0f)
-                lineTo(4.0f, 4.0f)
-                lineTo(4.0f, 9.0f)
-                moveTo(15.0f, 4.0f)
-                lineTo(20.0f, 4.0f)
-                lineTo(20.0f, 9.0f)
-                moveTo(9.0f, 20.0f)
-                lineTo(4.0f, 20.0f)
-                lineTo(4.0f, 15.0f)
-                moveTo(15.0f, 20.0f)
-                lineTo(20.0f, 20.0f)
-                lineTo(20.0f, 15.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(9.0f, 4.0f),
+                PathNode.LineTo(4.0f, 4.0f),
+                PathNode.LineTo(4.0f, 9.0f),
+                PathNode.MoveTo(15.0f, 4.0f),
+                PathNode.LineTo(20.0f, 4.0f),
+                PathNode.LineTo(20.0f, 9.0f),
+                PathNode.MoveTo(9.0f, 20.0f),
+                PathNode.LineTo(4.0f, 20.0f),
+                PathNode.LineTo(4.0f, 15.0f),
+                PathNode.MoveTo(15.0f, 20.0f),
+                PathNode.LineTo(20.0f, 20.0f),
+                PathNode.LineTo(20.0f, 15.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
@@ -1373,20 +1374,20 @@ object NudgyIcons {
             viewportWidth = 24f,
             viewportHeight = 24f
         ).addPath(
-            pathData = {
-                moveTo(4.0f, 9.5f)
-                lineTo(4.0f, 14.5f)
-                lineTo(7.5f, 14.5f)
-                lineTo(12.0f, 19.0f)
-                lineTo(12.0f, 5.0f)
-                lineTo(7.5f, 9.5f)
-                lineTo(4.0f, 9.5f)
-                close()
-                moveTo(15.5f, 9.5f)
-                arcTo(4.0f, 4.0f, 0.0f, false, true, 15.5f, 14.5f)
-                moveTo(18.0f, 7.0f)
-                arcTo(7.5f, 7.5f, 0.0f, false, true, 18.0f, 17.0f)
-            },
+            pathData = listOf(
+                PathNode.MoveTo(4.0f, 9.5f),
+                PathNode.LineTo(4.0f, 14.5f),
+                PathNode.LineTo(7.5f, 14.5f),
+                PathNode.LineTo(12.0f, 19.0f),
+                PathNode.LineTo(12.0f, 5.0f),
+                PathNode.LineTo(7.5f, 9.5f),
+                PathNode.LineTo(4.0f, 9.5f),
+                PathNode.Close,
+                PathNode.MoveTo(15.5f, 9.5f),
+                PathNode.ArcTo(4.0f, 4.0f, 0.0f, false, true, 15.5f, 14.5f),
+                PathNode.MoveTo(18.0f, 7.0f),
+                PathNode.ArcTo(7.5f, 7.5f, 0.0f, false, true, 18.0f, 17.0f)
+            ),
             fill = null,
             stroke = SolidColor(Color.Black),
             strokeLineWidth = 2f,
