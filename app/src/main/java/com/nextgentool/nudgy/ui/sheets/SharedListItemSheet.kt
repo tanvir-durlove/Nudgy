@@ -1,21 +1,28 @@
 package com.nextgentool.nudgy.ui.sheets
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -23,7 +30,6 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -33,6 +39,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -45,29 +52,34 @@ import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
 import com.nextgentool.nudgy.data.repository.GroupActivityEntry
 import com.nextgentool.nudgy.data.repository.GroupMember
-import com.nextgentool.nudgy.data.repository.activityDisplayText
+import com.nextgentool.nudgy.ui.components.NudgyIcons
+import com.nextgentool.nudgy.ui.screens.ActivityKvRow
+import com.nextgentool.nudgy.ui.screens.AssignChip
+import com.nextgentool.nudgy.ui.theme.NudgyBorder
+import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
-import com.nextgentool.nudgy.ui.components.NudgyIcons
-import java.text.SimpleDateFormat
-import java.util.Locale
 
 /**
  * Shared-list item sheet (micro-task 5, prototype sheet-listitem):
  * Mark done, Assigned to, Comments, this item's Activity history.
  *
  * Mirrors [GroupTaskDetailSheet] (ModalBottomSheet, skipPartiallyExpanded,
- * NudgyCard, 28dp top corners, verticalScroll, 24dp padding). Two
- * deliberate deviations from the prototype, both per the approved spec:
- * the assign picker is an AlertDialog (the app's running pattern, not
- * the prototype's chiprow), and there is NO Attachments section
- * (attachments are parked to Phase 2, Q2). Any member may assign
- * (Q1=(a)) — unlike group tasks, where only the creator may assign
- * (Q3=(b)); the repo enforces it.
+ * NudgyCard, 28dp top corners, verticalScroll). Design Batch 3 (D6,
+ * PO re-opened the K7 dialog pattern): assign is the prototype's
+ * member chiprow, comments are .bubble.ai bubbles, activity is kv
+ * rows, and the extra Close button is gone (the header close +
+ * drag/scrim dismiss carry the a11y). Sheet local pad 10x20x22,
+ * h3 19/700, close 40/22 — the shared sheet chrome system is
+ * Batch 4. Still NO Attachments section (parked, Q2). Any member
+ * may assign (Q1=(a)) — unlike group tasks, where only the creator
+ * may assign (Q3=(b)); the repo enforces it.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SharedListItemSheet(
     item: SharedListItemEntity,
@@ -87,9 +99,6 @@ fun SharedListItemSheet(
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val teal = colorResource(R.color.nudgy_teal)
-    val dateFormatter = remember {
-        SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
-    }
     // The comment field clears only when the new comment actually lands
     // in the flow (same pending-total pattern as the add-item card).
     var newCommentText by remember(item.id) { mutableStateOf("") }
@@ -101,7 +110,6 @@ fun SharedListItemSheet(
             pendingCommentTotal = null
         }
     }
-    var showAssignPicker by remember { mutableStateOf(false) }
     val itemActivity = activity.filter { it.itemId == item.id }
 
     ModalBottomSheet(
@@ -115,14 +123,16 @@ fun SharedListItemSheet(
             modifier = modifier
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 24.dp, vertical = 24.dp)
+                .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
         ) {
             // Header (prototype sheet-listitem): title + meta + close.
             Row(verticalAlignment = Alignment.Top) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = item.text,
-                        style = MaterialTheme.typography.titleLarge,
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontSize = 19.sp, fontWeight = FontWeight.Bold
+                        ),
                         color = NudgyCharcoal,
                         modifier = Modifier.testTag("shared_list_item_sheet_title")
                     )
@@ -136,7 +146,7 @@ fun SharedListItemSheet(
                 IconButton(
                     onClick = onDismiss,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(40.dp)
                         .testTag("shared_list_item_sheet_close")
                 ) {
                     Icon(
@@ -151,19 +161,26 @@ fun SharedListItemSheet(
             Button(
                 onClick = { onToggleDone(item) },
                 colors = ButtonDefaults.buttonColors(containerColor = teal),
+                shape = RoundedCornerShape(100.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
+                    .heightIn(min = 44.dp)
                     .testTag("shared_list_item_sheet_mark_done")
             ) {
                 Text(
                     text = if (item.done) stringResource(R.string.common_mark_not_done) else stringResource(R.string.task_detail_mark_done),
-                    style = MaterialTheme.typography.titleMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 15.sp, fontWeight = FontWeight.Medium
+                    ),
                     color = Color.White
                 )
             }
-            // Assigned to (prototype sheet-listitem): the line, then the
-            // picker — an AlertDialog, the app's running assign pattern
-            // (GroupsScreen assignTask), not the prototype's chiprow.
+            // Assigned to (prototype sheet-listitem): the line, then
+            // the member chiprow (Batch 3 D6 — the PO re-opened the
+            // K7 dialog pattern). Any member may assign (Q1=(a));
+            // the current assignee's chip is teal (.chip.on), self
+            // reads "Name (you)", "Nobody" unassigns.
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.shared_list_assigned_to),
@@ -173,33 +190,70 @@ fun SharedListItemSheet(
                 color = NudgyCharcoal,
                 modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
             )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    text = if (item.assigneeUid != null) {
-                        stringResource(
-                            R.string.common_assigned_to_name,
-                            item.assigneeName?.ifBlank { stringResource(R.string.group_member_fallback) }
-                                ?: stringResource(R.string.group_member_fallback)
-                        )
-                    } else {
-                        stringResource(R.string.shared_list_not_assigned)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted,
-                    modifier = Modifier.weight(1f)
-                )
-                TextButton(
-                    onClick = { showAssignPicker = true },
-                    modifier = Modifier.testTag("shared_list_item_sheet_assign_open")
-                ) {
-                    Text(
-                        text = if (item.assigneeUid != null) stringResource(R.string.common_change) else stringResource(R.string.shared_list_assign),
-                        color = teal
+            Text(
+                text = if (item.assigneeUid != null) {
+                    val assigneeName = item.assigneeName
+                        ?.ifBlank { stringResource(R.string.group_member_fallback) }
+                        ?: stringResource(R.string.group_member_fallback)
+                    stringResource(
+                        R.string.common_assigned_to_name,
+                        if (item.assigneeUid == currentUserUid) {
+                            stringResource(R.string.group_assign_you, assigneeName)
+                        } else {
+                            assigneeName
+                        }
                     )
+                } else {
+                    stringResource(R.string.shared_list_not_assigned)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = NudgyMuted,
+                modifier = Modifier.padding(bottom = 8.dp)
+            )
+            if (members == null) {
+                Text(
+                    text = stringResource(R.string.shared_list_members_loading),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = NudgyMuted
+                )
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .padding(horizontal = 2.dp, vertical = 3.dp)
+                        .testTag("assign_shared_list_item_chiprow")
+                ) {
+                    if (item.assigneeUid != null) {
+                        AssignChip(
+                            label = stringResource(R.string.group_nobody),
+                            selected = false,
+                            testTag = "assign_shared_list_item_chip_nobody",
+                            onClick = { onAssign(null) }
+                        )
+                    }
+                    members.forEach { member ->
+                        val name = member.displayName
+                            .ifBlank { stringResource(R.string.group_member_fallback) }
+                        AssignChip(
+                            label = if (member.uid == currentUserUid) {
+                                stringResource(R.string.group_assign_you, name)
+                            } else {
+                                name
+                            },
+                            selected = member.uid == item.assigneeUid,
+                            testTag = "assign_shared_list_item_chip_${member.uid}",
+                            onClick = { onAssign(member.uid) }
+                        )
+                    }
                 }
             }
             // Comments (prototype sheet-listitem): oldest first (the
-            // repo's observeSharedListComments orders by createdAt ASC).
+            // repo's observeSharedListComments orders by createdAt
+            // ASC). Batch 3 (S13): .bubble.ai bubbles — white on the
+            // sheet's canvas tint, r18 with a 6dp bottom-left corner,
+            // pad 11x14, who 11/700 uppercase, mb8. Delete-comment
+            // (author-or-creator) stays, as a 40dp target.
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.shared_list_comments),
@@ -220,40 +274,58 @@ fun SharedListItemSheet(
                 comments.forEach { comment ->
                     Row(
                         verticalAlignment = Alignment.Top,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(vertical = 6.dp)
+                            .padding(bottom = 8.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = comment.authorName.ifBlank { stringResource(R.string.group_member_fallback) },
-                                style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 14.5.sp, fontWeight = FontWeight.Bold
-                                ),
-                                color = NudgyCharcoal
-                            )
-                            Text(
-                                text = comment.text,
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                color = NudgyCharcoal
-                            )
-                            if (comment.createdAtEpochMillis > 0L) {
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(
+                                    RoundedCornerShape(
+                                        topStart = 18.dp, topEnd = 18.dp,
+                                        bottomEnd = 18.dp, bottomStart = 6.dp
+                                    )
+                                )
+                                .background(NudgyCanvas)
+                                .border(
+                                    BorderStroke(1.dp, NudgyCardBorder),
+                                    RoundedCornerShape(
+                                        topStart = 18.dp, topEnd = 18.dp,
+                                        bottomEnd = 18.dp, bottomStart = 6.dp
+                                    )
+                                )
+                                .padding(horizontal = 14.dp, vertical = 11.dp)
+                        ) {
+                            Column {
                                 Text(
-                                    text = dateFormatter.format(comment.createdAtEpochMillis),
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                    color = NudgyMuted
+                                    text = comment.authorName
+                                        .ifBlank { stringResource(R.string.group_member_fallback) }
+                                        .uppercase(),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                        letterSpacing = 0.22.sp
+                                    ),
+                                    color = NudgyMuted,
+                                    modifier = Modifier.padding(bottom = 4.dp)
+                                )
+                                Text(
+                                    text = comment.text,
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 14.5.sp
+                                    ),
+                                    color = NudgyCharcoal
                                 )
                             }
                         }
-                        // Delete is author-or-creator only (the repo
-                        // enforces it too); anyone else never sees it.
                         if (comment.authorUid == currentUserUid ||
                             groupCreatorUid == currentUserUid
                         ) {
                             IconButton(
                                 onClick = { onDeleteComment(comment.id) },
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(40.dp)
                                     .testTag("delete_shared_list_comment_${comment.id}")
                             ) {
                                 Icon(
@@ -276,7 +348,12 @@ fun SharedListItemSheet(
                 OutlinedTextField(
                     value = newCommentText,
                     onValueChange = { newCommentText = it },
-                    placeholder = { Text(stringResource(R.string.shared_list_add_comment_hint)) },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.shared_list_add_comment_hint),
+                            color = NudgyDim
+                        )
+                    },
                     singleLine = true,
                     shape = RoundedCornerShape(16.dp),
                     colors = OutlinedTextFieldDefaults.colors(
@@ -297,18 +374,23 @@ fun SharedListItemSheet(
                     enabled = newCommentText.isNotBlank(),
                     colors = ButtonDefaults.buttonColors(containerColor = teal),
                     shape = RoundedCornerShape(100.dp),
-                    modifier = Modifier.testTag("add_shared_list_comment_submit")
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                    modifier = Modifier
+                        .heightIn(min = 44.dp)
+                        .testTag("add_shared_list_comment_submit")
                 ) {
                     Text(
                         text = stringResource(R.string.shared_list_post),
-                        style = MaterialTheme.typography.titleMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(
+                            fontSize = 15.sp, fontWeight = FontWeight.Medium
+                        ),
                         color = Color.White
                     )
                 }
             }
             // Activity history for THIS item only (prototype
-            // sheet-listitem): the sentence comes from
-            // activityDisplayText — the sheet never invents wording.
+            // sheet-listitem): Batch 3 (S16) kv rows — short date
+            // left, sentence right, pad9 dividers.
             Spacer(modifier = Modifier.height(20.dp))
             Text(
                 text = stringResource(R.string.group_activity_history),
@@ -326,99 +408,15 @@ fun SharedListItemSheet(
                     modifier = Modifier.padding(start = 2.dp)
                 )
             } else {
-                itemActivity.forEach { entry ->
-                    Column(modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)) {
-                        Text(
-                            text = activityDisplayText(entry),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                            color = NudgyCharcoal
-                        )
-                        if (entry.createdAtEpochMillis > 0L) {
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = dateFormatter.format(entry.createdAtEpochMillis),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                color = NudgyMuted
-                            )
-                        }
+                itemActivity.forEachIndexed { index, entry ->
+                    if (index > 0) {
+                        HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
                     }
+                    ActivityKvRow(entry)
                 }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            TextButton(onClick = onDismiss, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(R.string.common_close), color = NudgyMuted)
-            }
-            Spacer(modifier = Modifier.height(12.dp))
+            // Batch 3 (S17): no extra Close button — the header close
+            // (40dp, labelled), drag handle and scrim dismiss suffice.
         }
-    }
-    // Assign picker — the app's running pattern (GroupsScreen
-    // assignTask): an AlertDialog with the member list, the current
-    // assignee marked, "Nobody" unassigns. Any member may assign
-    // (Q1=(a)); the repo enforces it.
-    if (showAssignPicker) {
-        AlertDialog(
-            tonalElevation = 0.dp,
-            onDismissRequest = { showAssignPicker = false },
-            title = { Text(stringResource(R.string.shared_list_assign_item)) },
-            text = {
-                Column(modifier = Modifier.testTag("assign_shared_list_item_dialog")) {
-                    Text(
-                        text = item.text,
-                        style = MaterialTheme.typography.bodyMedium.copy(
-                            fontWeight = FontWeight.Medium
-                        ),
-                        color = NudgyCharcoal
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    if (members == null) {
-                        Text(
-                            text = stringResource(R.string.shared_list_members_loading),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = NudgyMuted
-                        )
-                    } else {
-                        if (item.assigneeUid != null) {
-                            Text(
-                                text = stringResource(R.string.group_nobody),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                color = NudgyCharcoal,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("assign_shared_list_item_member_row_nobody")
-                                    .clickable {
-                                        onAssign(null)
-                                        showAssignPicker = false
-                                    }
-                                    .padding(vertical = 6.dp)
-                            )
-                        }
-                        members.forEach { member ->
-                            Text(
-                                text = if (member.uid == item.assigneeUid) {
-                                    stringResource(R.string.shared_list_assigned_suffix, member.displayName)
-                                } else {
-                                    member.displayName
-                                },
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.5.sp),
-                                color = NudgyCharcoal,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("assign_shared_list_item_member_row_${member.uid}")
-                                    .clickable {
-                                        onAssign(member.uid)
-                                        showAssignPicker = false
-                                    }
-                                    .padding(vertical = 6.dp)
-                            )
-                        }
-                    }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = { showAssignPicker = false }) {
-                    Text(stringResource(R.string.common_cancel))
-                }
-            }
-        )
     }
 }

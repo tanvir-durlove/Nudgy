@@ -253,7 +253,11 @@ fun NudgyTopBar(
 }
 
 /**
- * Custom Checkbox matching Figma rounded square checkboxes
+ * Custom Checkbox matching Figma rounded square checkboxes.
+ * Design Batch 3 (D4): 26dp -> 22dp, the prototype .ckbox size.
+ * The only live caller is GroupsScreen (group-task + shared-item
+ * rows); HomeScreen is dead code, and Today/Tasks use the raw M3
+ * Checkbox, which stays Batch 7.
  */
 @Composable
 fun NudgyCheckbox(
@@ -277,7 +281,7 @@ fun NudgyCheckbox(
 
     Box(
         modifier = modifier
-            .size(26.dp)
+            .size(22.dp)
             .clip(RoundedCornerShape(7.dp))
             .background(bgColor)
             .border(1.5.dp, borderColor, RoundedCornerShape(7.dp))

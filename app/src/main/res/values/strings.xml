@@ -710,6 +710,15 @@
     <string name="group_shared_intro">Anything added here appears in every member\'s own list — tasks in their task list, schedules in their calendar. Tap a “done” chip on a task to see who has finished it.</string>
     <string name="group_task_lands">A group task lands in every member\'s list. A group schedule lands in every member\'s calendar.</string>
     <string name="group_assigned_to">Assigned to %1$s</string>
+    <!-- Design Batch 3 Part B (Groups): member role composites, who-completed sheet, assign chiprow, activity kv dates. -->
+    <string name="group_member_role_admin_you">Admin · You</string>
+    <string name="group_member_role_admin">Admin</string>
+    <string name="group_who_done">Done</string>
+    <string name="group_who_not_yet">Not yet</string>
+    <string name="group_who_completed_count">%1$s — %2$d of %3$d done</string>
+    <string name="group_assign_you">%1$s (you)</string>
+    <string name="group_activity_today">Today, %1$s</string>
+    <string name="group_activity_yesterday">Yesterday</string>
     <string name="group_shared_placeholder">Shared tasks and admin notices will appear here.</string>
     <string name="group_events_count">%1$d events</string>
     <string name="group_shared_list_intro">A shared list belongs to the whole group — for shopping, supplies, anything. Each item can be assigned to a member, and everyone can comment on it. Tap a list to open it.</string>
@@ -971,6 +980,14 @@
     <string name="shared_list_assign_item">Assign item</string>
     <string name="shared_list_members_loading">Members are loading…</string>
     <string name="shared_list_assigned_suffix">%1$s (assigned)</string>
+    <!-- Design Batch 3 Part B (Groups): shared-item meta line + comments chip. -->
+    <string name="shared_list_unassigned_tap">Unassigned — tap to assign</string>
+    <string name="shared_list_done_suffix">" · Done"</string>
+    <string name="shared_list_comments_cd">Comments on %1$s</string>
+    <plurals name="shared_list_comments_count">
+        <item quantity="one">%1$d comment</item>
+        <item quantity="other">%1$d comments</item>
+    </plurals>
     <string name="your_nudgy_title">Your Nudgy</string>
     <string name="your_nudgy_guest_mode">Guest Mode</string>
     <string name="your_nudgy_signed_in_google">Signed in with Google</string>

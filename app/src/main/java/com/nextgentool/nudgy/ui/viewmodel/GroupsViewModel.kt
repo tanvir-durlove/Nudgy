@@ -239,6 +239,10 @@ class GroupsViewModel @Inject constructor(
     fun observeSharedListComments(itemId: String): Flow<List<SharedListCommentEntity>> =
         groupRepository.observeSharedListComments(itemId)
 
+    /** Design Batch 3 (D5): live per-item comment counts for the row chip. */
+    fun observeSharedListCommentCounts(listId: String): Flow<Map<String, Int>> =
+        groupRepository.observeSharedListCommentCounts(listId)
+
     /**
      * Shared lists (micro-task 5): ANY member may assign an item — to
      * any member, or to themselves (Q1=(a)). This is a DELIBERATE
