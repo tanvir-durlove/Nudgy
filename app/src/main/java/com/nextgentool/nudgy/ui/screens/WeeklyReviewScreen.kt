@@ -34,6 +34,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import androidx.compose.foundation.layout.size
 
@@ -88,26 +89,13 @@ fun WeeklyReviewScreenContent(
             .verticalScroll(scrollState)
             .padding(NudgyTokens.screenPadding)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier.testTag("weekly_review_back")
-            ) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal
-                )
-            }
-            Text(
-                text = stringResource(R.string.settings_section_weekly_review),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                ),
-                color = NudgyCharcoal
-            )
-        }
+        // Batch 8a: shared NudgyBackBar; weekly_review_back tag
+        // on the back button + callback unchanged. Geometry is 8b.
+        NudgyBackBar(
+            title = stringResource(R.string.settings_section_weekly_review),
+            onBack = onBackClick,
+            backTestTag = "weekly_review_back"
+        )
         Spacer(modifier = Modifier.height(16.dp))
         if (review == null) {
             Text(

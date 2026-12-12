@@ -14,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,16 +39,20 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
@@ -475,5 +481,98 @@ fun NudgyChip(
                 textAlign = TextAlign.Center
             )
         }
+    }
+}
+
+/**
+ * Design Batch 8a — the shared back-bar (prototype .backbar,
+ * P:334-335): 40dp back IconButton (ChevronLeft 22) at x=10
+ * against the 18dp screen padding, gap 6, title headlineLarge
+ * (21/800, lh26) ink at x=56, margin top 2 / bottom 12. All 13
+ * back-bar sites render through here; each keeps its own testTag,
+ * back content description, trailing content and callback.
+ *
+ * Geometry note: the prototype's margin-left -8 EXPANDS the bar
+ * (CSS), so the trailing edge stays flush with the 18dp inset.
+ * A bare Compose offset(-8) only shifts the drawing — trailing
+ * would sit 8dp inside the inset (the old exact sites' silent
+ * residual). The layout modifier below widens the row by 16dp
+ * and the end padding is 8dp, so with the -8 offset the button
+ * lands at x=10 AND trailing stays flush at the inset.
+ *
+ * [titleWeight] gives the title weight(1f) + ellipsis (group /
+ * shared-list names); without it the title takes its natural
+ * width and [trailing] sits after it (callers add their own
+ * weighted spacer when they want trailing pushed right).
+ */
+@Composable
+fun NudgyBackBar(
+    title: String,
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    backContentDescription: String? = null,
+    testTag: String? = null,
+    backTestTag: String? = null,
+    titleWeight: Boolean = false,
+    trailing: @Composable RowScope.() -> Unit = {}
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .layout { measurable, constraints ->
+                val widen = 16.dp.roundToPx()
+                val placeable = measurable.measure(
+                    constraints.copy(
+                        minWidth = constraints.minWidth + widen,
+                        maxWidth = if (constraints.hasBoundedWidth) {
+                            constraints.maxWidth + widen
+                        } else {
+                            constraints.maxWidth
+                        }
+                    )
+                )
+                layout(constraints.maxWidth, placeable.height) {
+                    placeable.placeRelative(0, 0)
+                }
+            }
+            .offset(x = (-8).dp)
+            .padding(top = 2.dp, bottom = 12.dp, end = 8.dp)
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+    ) {
+        IconButton(
+            onClick = onBack,
+            modifier = Modifier
+                .size(40.dp)
+                .then(
+                    if (backTestTag != null) {
+                        Modifier.testTag(backTestTag)
+                    } else {
+                        Modifier
+                    }
+                )
+        ) {
+            Icon(
+                modifier = Modifier.size(22.dp),
+                imageVector = NudgyIcons.ChevronLeft,
+                contentDescription = backContentDescription
+                    ?: stringResource(R.string.common_back),
+                tint = NudgyCharcoal
+            )
+        }
+        Text(
+            text = title,
+            style = MaterialTheme.typography.headlineLarge,
+            color = NudgyCharcoal,
+            modifier = if (titleWeight) Modifier.weight(1f) else Modifier,
+            maxLines = if (titleWeight) 1 else Int.MAX_VALUE,
+            overflow = if (titleWeight) {
+                TextOverflow.Ellipsis
+            } else {
+                TextOverflow.Clip
+            }
+        )
+        trailing()
     }
 }

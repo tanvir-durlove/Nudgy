@@ -60,6 +60,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.FocusUiState
 import com.nextgentool.nudgy.ui.viewmodel.FocusViewModel
 import com.nextgentool.nudgy.ui.viewmodel.PomodoroPhase
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
@@ -130,26 +131,14 @@ fun FocusScreenContent(
             .verticalScroll(scrollState)
             .padding(NudgyTokens.screenPadding)
     ) {
-        // Backbar (Sprint 7 — "Focus", 21sp/800 like Calendar).
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(
-                onClick = onBackClick,
-                modifier = Modifier.testTag("focus_back")
-            ) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal
-                )
-            }
-            Text(
-                text = stringResource(R.string.focus_title),
-                fontSize = 21.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = NudgyCharcoal
-            )
-        }
+        // Backbar (Sprint 7 — "Focus"). Batch 8a: shared
+        // NudgyBackBar (40dp target, D8); focus_back tag on the
+        // back button + callback unchanged. Screen geometry is 8b.
+        NudgyBackBar(
+            title = stringResource(R.string.focus_title),
+            onBack = onBackClick,
+            backTestTag = "focus_back"
+        )
         Spacer(modifier = Modifier.height(16.dp))
         // Timer card (prototype: centered, padding 26px/18px).
         Surface(

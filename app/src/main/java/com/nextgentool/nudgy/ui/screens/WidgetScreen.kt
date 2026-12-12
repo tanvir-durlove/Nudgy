@@ -61,6 +61,7 @@ import com.nextgentool.nudgy.widget.widgetAgendaRowLine
 import com.nextgentool.nudgy.widget.widgetHeaderDateLabel
 import com.nextgentool.nudgy.widget.widgetHeaderTitle
 import com.nextgentool.nudgy.widget.widgetPriorityDotColor
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
@@ -147,31 +148,13 @@ fun WidgetScreenContent(
             .verticalScroll(rememberScrollState())
             .padding(NudgyTokens.screenPadding)
     ) {
-        // Backbar (prototype): the same back Row StatsScreen uses
-        // (back + titleLarge, no TopAppBar). Back pops to Settings.
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .testTag("widget_backbar")
-        ) {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal
-                )
-            }
-            Text(
-                text = stringResource(R.string.settings_section_widget),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                ),
-                color = NudgyCharcoal
-            )
-        }
+        // Backbar (prototype). Batch 8a: shared NudgyBackBar;
+        // tag/callback unchanged. Back pops to Settings.
+        NudgyBackBar(
+            title = stringResource(R.string.settings_section_widget),
+            onBack = onBackClick,
+            testTag = "widget_backbar"
+        )
         Text(
             text = stringResource(R.string.widget_screen_intro),
             style = MaterialTheme.typography.bodySmall,

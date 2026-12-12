@@ -68,6 +68,7 @@ import com.nextgentool.nudgy.ui.viewmodel.PlanRow
 import com.nextgentool.nudgy.ui.viewmodel.PlanViewModel
 import com.nextgentool.nudgy.ui.viewmodel.startOfTodayMillis
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 
 /**
@@ -113,23 +114,12 @@ fun PlanScreen(
             .verticalScroll(scrollState)
             .padding(NudgyTokens.screenPadding)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal
-                )
-            }
-            Text(
-                text = stringResource(R.string.plan_title),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                ),
-                color = NudgyCharcoal
-            )
-        }
+        // Batch 8a: shared NudgyBackBar; callback unchanged.
+        // Screen geometry is 8b.
+        NudgyBackBar(
+            title = stringResource(R.string.plan_title),
+            onBack = onBackClick
+        )
         Spacer(modifier = Modifier.height(8.dp))
         // Intro line (prototype scr-plan): the date moved here from the
         // backbar; the body is the prototype copy, verbatim.

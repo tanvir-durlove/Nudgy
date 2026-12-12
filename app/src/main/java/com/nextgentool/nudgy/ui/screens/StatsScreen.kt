@@ -44,6 +44,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import androidx.compose.foundation.layout.size
 
@@ -121,31 +122,13 @@ fun StatsScreenContent(
             .verticalScroll(scrollState)
             .padding(NudgyTokens.screenPadding)
     ) {
-        // Backbar (prototype): the same back Row MatrixScreen uses
-        // (back + titleLarge, no TopAppBar).
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp)
-                .testTag("stats_backbar")
-        ) {
-            IconButton(onClick = onBackClick) {
-                Icon(
-                    modifier = Modifier.size(22.dp),
-                    imageVector = NudgyIcons.ChevronLeft,
-                    contentDescription = stringResource(R.string.common_back),
-                    tint = NudgyCharcoal
-                )
-            }
-            Text(
-                text = stringResource(R.string.settings_section_statistics),
-                style = MaterialTheme.typography.titleLarge.copy(
-                    fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                ),
-                color = NudgyCharcoal
-            )
-        }
+        // Backbar (prototype). Batch 8a: shared NudgyBackBar;
+        // tag/callback unchanged. Screen geometry is 8b.
+        NudgyBackBar(
+            title = stringResource(R.string.settings_section_statistics),
+            onBack = onBackClick,
+            testTag = "stats_backbar"
+        )
         if (review == null) {
             Text(
                 text = stringResource(R.string.stats_loading),

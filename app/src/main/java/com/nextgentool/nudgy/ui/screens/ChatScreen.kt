@@ -105,6 +105,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyWhoOnTeal
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
+import com.nextgentool.nudgy.ui.components.NudgyBackBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Locale
@@ -348,36 +349,13 @@ fun ChatScreen(
                 .padding(horizontal = NudgyTokens.screenPadding),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Sprint 7 — backbar (prototype scr-chat; the same back
-            // Row Templates uses: back + title, no TopAppBar).
-            // Batch 6 A2/A3: margin 2/12, -8 start offset, gap 6,
-            // 40x40 back target, headlineLarge role (21/800).
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .offset(x = (-8).dp)
-                    .padding(top = 2.dp, bottom = 12.dp)
-                    .testTag("chat_backbar")
-            ) {
-                IconButton(
-                    onClick = onNavigateBack,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.ChevronLeft,
-                        contentDescription = stringResource(R.string.common_back),
-                        tint = ink
-                    )
-                }
-                Text(
-                    text = stringResource(R.string.nav_chat),
-                    style = MaterialTheme.typography.headlineLarge,
-                    color = ink
-                )
-            }
+            // Sprint 7 — backbar (prototype scr-chat). Batch 8a:
+            // shared NudgyBackBar; tag/callback unchanged.
+            NudgyBackBar(
+                title = stringResource(R.string.nav_chat),
+                onBack = onNavigateBack,
+                testTag = "chat_backbar"
+            )
             // Sprint 7 — intro (prototype-verbatim). Fixed under the
             // backbar like the Templates intro, so it is always
             // visible; the quick-prompt pills stay in the thread's
