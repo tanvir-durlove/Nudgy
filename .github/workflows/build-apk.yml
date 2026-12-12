@@ -126,13 +126,13 @@ jobs:
 
       # TEMPORARY (Batch 1 golden re-record): removed with the goldens commit.
       - name: Record Paparazzi snapshots
-        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
+        if: ${{ always() && github.event.inputs.record_paparazzi == 'true' }}
         timeout-minutes: 10
         run: |
           ./gradlew recordPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
 
       - name: Upload Paparazzi goldens
-        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
+        if: ${{ always() && github.event.inputs.record_paparazzi == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: paparazzi-goldens
