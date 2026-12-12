@@ -3248,6 +3248,7 @@ private fun WhoCompletedSheet(
  * the old AlertDialog list. Creator-only entry, unchanged.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun AssignTaskSheet(
     taskTitle: String,
