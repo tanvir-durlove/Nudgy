@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -507,9 +508,10 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithText("Water the plants at 6pm").assertExists()
         composeRule.onNodeWithText("Done — I will remind you about the plants.").assertExists()
         // Sprint 7 — WHO labels: the typed user bubble says "YOU",
-        // the assistant bubble "NUDGY".
+        // the assistant bubble "NUDGY". Batch 6 B8: the Tip bubble
+        // carries the NUDGY label too, so two nodes match.
         composeRule.onNodeWithText("YOU").assertExists()
-        composeRule.onNodeWithText("NUDGY").assertExists()
+        composeRule.onAllNodesWithText("NUDGY").assertCountEquals(2)
         composeRule.onNodeWithText("Tell Nudgy what to do…").assertExists()
         composeRule.onNodeWithContentDescription("Voice input").assertExists()
     }
@@ -557,9 +559,10 @@ class ChatScreenSmokeTest {
         // Intro (prototype-verbatim, fixed header).
         composeRule.onNodeWithText("Say or type what you need — in English or বাংলা. Chat works offline on this device; AI help is used only for hard requests, and nothing is saved until you confirm it.").assertIsDisplayed()
         // WHO labels: the voice message says "YOU · VOICE", the
-        // assistant one "NUDGY".
+        // assistant one "NUDGY" (Batch 6 B8: the Tip bubble's label
+        // is the second NUDGY node).
         composeRule.onNodeWithText("YOU · VOICE").assertExists()
-        composeRule.onNodeWithText("NUDGY").assertExists()
+        composeRule.onAllNodesWithText("NUDGY").assertCountEquals(2)
         // Chatbar (fixed footer): the prototype placeholder, the mic
         // and the send button.
         composeRule.onNodeWithText("Tell Nudgy what to do…").assertIsDisplayed()

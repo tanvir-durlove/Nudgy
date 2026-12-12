@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -55,6 +56,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyGrab
 import com.nextgentool.nudgy.ui.theme.NudgyInk
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 
 /**
@@ -85,6 +88,7 @@ val NudgyDialogRadius = 24.dp
 val NudgyDialogPadding = 22.dp
 val NudgyChipMinHeight = 36.dp
 val NudgyPillButtonMinHeight = 44.dp
+val NudgyPillButtonSmallMinHeight = 38.dp
 
 /**
  * Shared bottom-sheet chrome. Owns shape (top-only 28), container,
@@ -203,7 +207,9 @@ fun NudgySheetHeader(
     }
 }
 
-enum class NudgyPillButtonVariant { Teal, Ghost, Destructive }
+enum class NudgyPillButtonVariant { Teal, Ghost, Destructive, Soft }
+
+enum class NudgyPillButtonSize { Regular, Small }
 
 /**
  * Prototype .btn: pill, min-height 44, padding 10x20, 15/500.
@@ -212,6 +218,13 @@ enum class NudgyPillButtonVariant { Teal, Ghost, Destructive }
  * token set — the prototype has no red; delete confirms keep it).
  * Disabled keeps the M3-style grey (D7: behaviour clarity beats the
  * prototype's never-disabled buttons).
+ *
+ * Design Fix Batch 6 extension: Soft variant (teal-soft fill /
+ * teal-dark text) + Small size = prototype .btn-sm (min-height 38,
+ * padding 7x14, 14/500) for the chat confirm/receipt card buttons
+ * and the Quick Chat expand pill — neither the regular pill nor the
+ * selectable chip fit those sites. Regular/Teal/Ghost/Destructive
+ * rendering is unchanged (dialog/sheet goldens must not diff).
  */
 @Composable
 fun NudgyPillButton(
@@ -220,22 +233,30 @@ fun NudgyPillButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     variant: NudgyPillButtonVariant = NudgyPillButtonVariant.Teal,
-    testTag: String? = null
+    size: NudgyPillButtonSize = NudgyPillButtonSize.Regular,
+    testTag: String? = null,
+    contentColor: Color? = null
 ) {
     val background = when {
         !enabled -> NudgyTrack
         variant == NudgyPillButtonVariant.Teal -> NudgyPrimary
         variant == NudgyPillButtonVariant.Destructive -> NudgyError
+        variant == NudgyPillButtonVariant.Soft -> NudgyTealSoft
         else -> NudgyCard
     }
     val foreground = when {
         !enabled -> NudgyDim
+        contentColor != null -> contentColor
         variant == NudgyPillButtonVariant.Ghost -> NudgyCharcoal
+        variant == NudgyPillButtonVariant.Soft -> NudgyTealDark
         else -> Color.White
     }
+    val small = size == NudgyPillButtonSize.Small
     Box(
         modifier = modifier
-            .heightIn(min = NudgyPillButtonMinHeight)
+            .heightIn(
+                min = if (small) NudgyPillButtonSmallMinHeight else NudgyPillButtonMinHeight
+            )
             .clip(CircleShape)
             .background(background)
             .then(
@@ -250,12 +271,19 @@ fun NudgyPillButton(
             )
             .semantics(mergeDescendants = true) {}
             .clickable(enabled = enabled, role = Role.Button) { onClick() }
-            .padding(horizontal = 20.dp, vertical = 10.dp),
+            .padding(
+                horizontal = if (small) 14.dp else 20.dp,
+                vertical = if (small) 7.dp else 10.dp
+            ),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            style = MaterialTheme.typography.labelLarge,
+            style = if (small) {
+                MaterialTheme.typography.labelLarge.copy(fontSize = 14.sp)
+            } else {
+                MaterialTheme.typography.labelLarge
+            },
             color = foreground,
             textAlign = TextAlign.Center
         )
@@ -379,6 +407,12 @@ fun NudgyDialog(
  * is announced via selectable semantics ([role] RadioButton for
  * single-choice sets, Checkbox for multi-choice). Equal-weight
  * day/category rows pass Modifier.weight(1f) — content centres.
+ *
+ * Design Fix Batch 6 extension: [action] chips (chat suggestion /
+ * hero prompts — tapping sends a message, nothing is selected) get
+ * Role.Button clickable semantics instead of selectable, and a
+ * disabled alpha of 0.45 while a reply is pending. Selectable
+ * rendering is unchanged (chipSpecimen golden must not diff).
  */
 @Composable
 fun NudgyChip(
@@ -388,12 +422,14 @@ fun NudgyChip(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     role: Role = Role.RadioButton,
-    testTag: String? = null
+    testTag: String? = null,
+    action: Boolean = false
 ) {
     Box(
         modifier = modifier
             .heightIn(min = NudgyChipMinHeight)
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+            .then(if (action && !enabled) Modifier.alpha(0.45f) else Modifier)
             .clip(CircleShape)
             .background(if (selected) NudgyPrimary else NudgyCard)
             .then(
@@ -404,7 +440,13 @@ fun NudgyChip(
                 }
             )
             .semantics(mergeDescendants = true) {}
-            .selectable(selected = selected, enabled = enabled, role = role) { onClick() }
+            .then(
+                if (action) {
+                    Modifier.clickable(enabled = enabled, role = Role.Button) { onClick() }
+                } else {
+                    Modifier.selectable(selected = selected, enabled = enabled, role = role) { onClick() }
+                }
+            )
             .padding(horizontal = 13.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {

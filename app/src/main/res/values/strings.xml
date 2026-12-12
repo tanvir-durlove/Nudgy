@@ -1013,6 +1013,9 @@
     <string name="group_task_reminder_set">Reminder set</string>
     <string name="quick_chat_open_full_cd">Open full chat</string>
     <string name="quick_chat_greeting">What can I help you get done?</string>
+    <string name="quick_chat_expand">Expand to full Chat</string>
+    <string name="quick_chat_subtitle">Local-first and offline. I never save without your confirmation.</string>
+    <string name="quick_chat_input_hint">e.g. Gym tomorrow at 7 AM</string>
     <string name="notifications_active_nudges">Active Nudges</string>
     <string name="notifications_reminders_today">%1$d reminders for today</string>
     <string name="notifications_all_caught_up">All caught up!</string>

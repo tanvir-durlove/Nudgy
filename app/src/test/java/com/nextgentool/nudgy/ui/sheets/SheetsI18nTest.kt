@@ -136,6 +136,7 @@ class SheetsI18nTest {
                     isListening = false,
                     onSendMessage = {},
                     onExpandToFullChat = {},
+                    onDismiss = {},
                     onStartVoice = {},
                     onStopVoice = {}
                 )
@@ -144,10 +145,21 @@ class SheetsI18nTest {
         composeRule.onNodeWithText(
             bn.getString(R.string.quick_chat_title)
         ).assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(
-            bn.getString(R.string.quick_chat_open_full_cd)
+        // Batch 6: labelled expand pill + subtitle + sheet
+        // placeholder + close CD (common_close reuse), all bn.
+        composeRule.onNodeWithText(
+            bn.getString(R.string.quick_chat_expand)
         ).assertExists()
-        // Empty-history greeting.
+        composeRule.onNodeWithText(
+            bn.getString(R.string.quick_chat_subtitle)
+        ).assertExists()
+        composeRule.onNodeWithText(
+            bn.getString(R.string.quick_chat_input_hint)
+        ).assertExists()
+        composeRule.onNodeWithContentDescription(
+            bn.getString(R.string.common_close)
+        ).assertExists()
+        // Empty-history greeting (now inside the ai bubble).
         composeRule.onNodeWithText(
             bn.getString(R.string.quick_chat_greeting)
         ).assertExists()

@@ -4,47 +4,57 @@ import android.Manifest
 import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.nextgentool.nudgy.R
-import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyDim
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
-import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 
 /**
@@ -65,6 +75,15 @@ import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
  * "বাংলা"); tapping it flips [voiceLanguage] in the ViewModel (the
  * state lives there, so it survives rotation and is shared by the
  * sheet and the full chat). The mic then listens in that language.
+ *
+ * Design Fix Batch 6: the field is a BasicTextField at exactly
+ * 46dp (aligned with the mic/send circles) with a 1.5dp border
+ * that turns teal on focus and 15.5sp text/placeholder — M3
+ * TextField could not hit the height (its min-height made the pill
+ * taller than the circles). Semantics (hasSetTextAction), the
+ * rememberSaveable draft, the send guard and the permission flow
+ * are unchanged. [placeholderRes] lets the Quick Chat sheet pass
+ * its example placeholder; the listening placeholder overrides both.
  */
 @Composable
 fun ChatInputBar(
@@ -75,7 +94,8 @@ fun ChatInputBar(
     onStopVoice: () -> Unit,
     modifier: Modifier = Modifier,
     voiceLanguage: ChatVoiceLanguage = ChatVoiceLanguage.ENGLISH,
-    onToggleVoiceLanguage: () -> Unit = {}
+    onToggleVoiceLanguage: () -> Unit = {},
+    @StringRes placeholderRes: Int = R.string.chat_input_hint
 ) {
     val context = LocalContext.current
     var inputText by rememberSaveable { mutableStateOf("") }
@@ -83,7 +103,9 @@ fun ChatInputBar(
     val cream = colorResource(R.color.nudgy_cream)
     val creamDark = colorResource(R.color.nudgy_cream_dark)
     val ink = colorResource(R.color.nudgy_ink)
-    val muted = colorResource(R.color.nudgy_dim)
+    val muted = colorResource(R.color.nudgy_muted)
+    val fieldInteraction = remember { MutableInteractionSource() }
+    val fieldFocused by fieldInteraction.collectIsFocusedAsState()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -119,57 +141,81 @@ fun ChatInputBar(
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Mic: cream circle (prototype micbtn), ink icon — teal
-        // while listening, when it shows Stop instead.
+        // while listening, when it shows Stop instead. The content
+        // description lives on the clickable box with merged
+        // semantics + Role.Button (Batch 6 H9).
+        val voiceInputCd = stringResource(R.string.chat_voice_input_cd)
         Box(
             modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(cream)
                 .border(BorderStroke(1.dp, creamDark), CircleShape)
-                .clickable { handleVoiceClick() },
+                .semantics(mergeDescendants = true) {
+                    contentDescription = voiceInputCd
+                }
+                .clickable(role = Role.Button) { handleVoiceClick() },
             contentAlignment = Alignment.Center
         ) {
             Icon(
                 imageVector = if (isListening) NudgyIcons.Stop else NudgyIcons.Mic,
-                contentDescription = stringResource(R.string.chat_voice_input_cd),
+                contentDescription = null,
                 tint = if (isListening) teal else ink,
                 modifier = Modifier.size(22.dp)
             )
         }
 
-        // Field: white pill holding the text field and the
-        // voice-language toggle chip.
+        // Field: white pill, exactly 46dp tall (Batch 6 H4/H5),
+        // holding the text field and the voice-language toggle chip.
         Surface(
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .height(46.dp),
             shape = RoundedCornerShape(100.dp),
             color = Color.White,
-            border = BorderStroke(1.dp, NudgyCardBorder),
-            shadowElevation = NudgyTokens.cardElevation
+            border = BorderStroke(
+                1.5.dp,
+                if (fieldFocused) teal else NudgyCardBorder
+            ),
+            shadowElevation = 0.dp
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .fillMaxHeight()
+                    .padding(start = 14.dp, end = 8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                TextField(
+                BasicTextField(
                     value = inputText,
                     onValueChange = { inputText = it },
-                    placeholder = {
-                        Text(
-                            text = if (isListening) stringResource(R.string.chat_listening_voice) else stringResource(R.string.chat_input_hint),
-                            color = muted,
-                            fontSize = 14.5.sp
-                        )
-                    },
-                    colors = TextFieldDefaults.colors(
-                        focusedContainerColor = Color.Transparent,
-                        unfocusedContainerColor = Color.Transparent,
-                        focusedIndicatorColor = Color.Transparent,
-                        unfocusedIndicatorColor = Color.Transparent
-                    ),
-                    modifier = Modifier.weight(1f),
-                    singleLine = true
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    textStyle = TextStyle(color = ink, fontSize = 15.5.sp),
+                    singleLine = true,
+                    cursorBrush = SolidColor(teal),
+                    interactionSource = fieldInteraction,
+                    decorationBox = { innerTextField ->
+                        Box(
+                            modifier = Modifier.fillMaxHeight(),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (inputText.isEmpty()) {
+                                Text(
+                                    text = if (isListening) {
+                                        stringResource(R.string.chat_listening_voice)
+                                    } else {
+                                        stringResource(placeholderRes)
+                                    },
+                                    color = NudgyDim,
+                                    fontSize = 15.5.sp,
+                                    maxLines = 1
+                                )
+                            }
+                            innerTextField()
+                        }
+                    }
                 )
 
                 // Sprint 3-7 — the voice-language toggle: shows the
@@ -180,12 +226,16 @@ fun ChatInputBar(
                 // .semantics { } lambda below. The label itself
                 // ("EN" / "বাংলা") is a language's own name and stays
                 // untranslated.
+                // Batch 6 H6: chip-token height (min 36), contrast
+                // fixed — EN muted on track, বাংলা teal-dark on
+                // teal-soft (was dim/teal, low contrast).
                 val voiceLanguageCd = stringResource(
                     R.string.chat_voice_language_cd,
                     voiceLanguage.label
                 )
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(100.dp))
                         .background(
                             if (voiceLanguage == ChatVoiceLanguage.BENGALI) {
@@ -194,7 +244,7 @@ fun ChatInputBar(
                                 NudgyTrack
                             }
                         )
-                        .clickable { onToggleVoiceLanguage() }
+                        .clickable(role = Role.Button) { onToggleVoiceLanguage() }
                         .semantics {
                             contentDescription = voiceLanguageCd
                         }
@@ -203,7 +253,11 @@ fun ChatInputBar(
                 ) {
                     Text(
                         text = voiceLanguage.label,
-                        color = if (voiceLanguage == ChatVoiceLanguage.BENGALI) teal else muted,
+                        color = if (voiceLanguage == ChatVoiceLanguage.BENGALI) {
+                            NudgyTealDark
+                        } else {
+                            muted
+                        },
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -212,12 +266,16 @@ fun ChatInputBar(
         }
 
         // Send: teal circle with an up arrow (prototype sendbtn).
+        val sendCd = stringResource(R.string.chat_send_cd)
         Box(
             modifier = Modifier
                 .size(46.dp)
                 .clip(CircleShape)
                 .background(teal)
-                .clickable {
+                .semantics(mergeDescendants = true) {
+                    contentDescription = sendCd
+                }
+                .clickable(role = Role.Button) {
                     // Dead while a reply is pending.
                     if (!isThinking && inputText.isNotBlank()) {
                         val textToSend = inputText.trim()
@@ -236,7 +294,7 @@ fun ChatInputBar(
             } else {
                 Icon(
                     imageVector = NudgyIcons.ArrowUp,
-                    contentDescription = stringResource(R.string.chat_send_cd),
+                    contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(22.dp)
                 )

@@ -10,7 +10,6 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.R
@@ -192,14 +191,15 @@ class ChatScreenI18nTest {
         composeRule.onNodeWithText(bn.getString(R.string.chat_rewarded_title)).assertIsDisplayed()
         composeRule.onNodeWithText(bn.getString(R.string.chat_rewarded_body, 1, 3)).assertIsDisplayed()
         composeRule.onNodeWithText(bn.getString(R.string.chat_rewarded_loading)).assertIsDisplayed()
-        // Hero pills (far end of the reversed list): wait for the node
-        // to exist, do not demand it be displayed (see the smoke
-        // test's hero note).
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(bn.getString(R.string.chat_chip_show_tasks))
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithText(bn.getString(R.string.chat_chip_show_tasks_bn)).assertExists()
+        // Batch 6 E1/E3/D2: hero pills are empty-state-only — this
+        // fixture has five messages, so the hero (and its bn chips)
+        // must not render. The bn chip strings stay covered by
+        // I18nCoverageTest; the hero render itself by the smoke
+        // test's empty-thread fixture.
+        composeRule.onNodeWithText(bn.getString(R.string.chat_chip_show_tasks))
+            .assertDoesNotExist()
+        composeRule.onNodeWithText(bn.getString(R.string.chat_chip_show_tasks_bn))
+            .assertDoesNotExist()
     }
 
     @Test

@@ -204,9 +204,17 @@ class QuickChatSheetTest {
         renderSheetOnViewModel()
         waitForWelcome()
         composeRule.onNodeWithText("Quick Chat").assertIsDisplayed()
-        composeRule.onNodeWithText("Tell Nudgy what to do…").assertIsDisplayed()
+        // Batch 6 I11: the sheet passes its example placeholder.
+        // assertExists, not assertIsDisplayed: the taller Batch 6
+        // content (subtitle + greeting bubble + chrome padding)
+        // pushes the input bar below the partial-expand visible
+        // slice in this small viewport; the partial-expand anchor
+        // with taller content is a PO device-check item (brief
+        // §3.1/§11), not something this harness can prove.
+        composeRule.onNodeWithText("e.g. Gym tomorrow at 7 AM").assertExists()
         composeRule.onNodeWithText("Hi! What can I help you get done today?").assertExists()
-        composeRule.onNodeWithContentDescription("Open full chat").assertExists()
+        // Batch 6 I4: labelled expand pill, not an icon-only button.
+        composeRule.onNodeWithText("Expand to full Chat").assertExists()
     }
 
     @Test
@@ -225,7 +233,7 @@ class QuickChatSheetTest {
         val sent = mutableListOf<String>()
         val expandCount = intArrayOf(0)
         renderSheet(messages = emptyList(), sent = sent, expandCount = expandCount)
-        composeRule.onNodeWithContentDescription("Open full chat").performClick()
+        composeRule.onNodeWithText("Expand to full Chat").performClick()
         assertEquals(emptyList<String>(), sent)
         assertEquals(1, expandCount[0])
     }

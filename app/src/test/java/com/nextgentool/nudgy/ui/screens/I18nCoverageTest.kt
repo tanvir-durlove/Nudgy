@@ -534,6 +534,14 @@ class I18nCoverageTest {
         R.string.your_nudgy_gemini_byok_title
     )
 
+    // Design Fix Batch 6 (Chat / Quick Chat): the three new
+    // quick-chat keys have Bengali translations different from EN.
+    private val designBatch6StringKeys = listOf(
+        R.string.quick_chat_expand,
+        R.string.quick_chat_subtitle,
+        R.string.quick_chat_input_hint
+    )
+
     @Test
     fun `PR-1 keys have a Bengali translation different from English`() {
         val context: Context = ApplicationProvider.getApplicationContext()
@@ -652,6 +660,19 @@ class I18nCoverageTest {
         val context: Context = ApplicationProvider.getApplicationContext()
         val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
         for (id in followUpPr5StringKeys) {
+            assertNotEquals(
+                "string ${context.resources.getResourceName(id)} has no Bengali translation",
+                context.getString(id),
+                bnContext.getString(id)
+            )
+        }
+    }
+
+    @Test
+    fun `design batch 6 keys have a Bengali translation different from English`() {
+        val context: Context = ApplicationProvider.getApplicationContext()
+        val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
+        for (id in designBatch6StringKeys) {
             assertNotEquals(
                 "string ${context.resources.getResourceName(id)} has no Bengali translation",
                 context.getString(id),

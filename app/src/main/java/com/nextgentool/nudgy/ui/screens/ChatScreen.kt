@@ -8,13 +8,12 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -23,6 +22,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,16 +32,14 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,15 +55,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
@@ -77,9 +78,11 @@ import com.nextgentool.nudgy.domain.relativeDayLabel
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.settings.SettingsPreferences
+import com.nextgentool.nudgy.ui.components.NudgyChip
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
 import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
+import com.nextgentool.nudgy.ui.components.NudgyPillButtonSize
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.localDateParts
@@ -94,8 +97,12 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealDark
+import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyDoneChipBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyInk
+import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyWhoOnTeal
 import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
 import com.nextgentool.nudgy.ui.components.NudgyIcons
@@ -239,7 +246,8 @@ fun ChatScreen(
     val listState = rememberLazyListState()
     val timeFormat = remember { SimpleDateFormat("h:mm a", Locale.getDefault()) }
     val draftDateFormat = remember { SimpleDateFormat("EEE, MMM d", Locale.getDefault()) }
-    val draftDateTimeFormat = remember { SimpleDateFormat("EEE, MMM d • h:mm a", Locale.getDefault()) }
+    // Batch 6 C4: middle-dot separator, matching the task meta.
+    val draftDateTimeFormat = remember { SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault()) }
 
     // S3-2 — draft edit dialog state. The dialog edits a COPY of the
     // pending draft; only its Save button pushes back through
@@ -259,18 +267,14 @@ fun ChatScreen(
     // screen: teal is the primary, cream the only tint, coral only a
     // small status dot (never text — see brand_colors.xml).
     val teal = colorResource(R.color.nudgy_teal)
-    val cream = colorResource(R.color.nudgy_cream)
     val ink = colorResource(R.color.nudgy_ink)
     val muted = colorResource(R.color.nudgy_muted)
-    // Sprint 7 — the prototype confirm-card button row: soft Edit
-    // (teal-soft fill, teal-dark text) and ghost Discard (white fill,
-    // ink text, track border).
-    val tealSoft = colorResource(R.color.nudgy_teal_soft)
-    val tealDark = colorResource(R.color.nudgy_teal_dark)
-    val track = colorResource(R.color.nudgy_track)
-    // Sprint 7 — the prototype caps bubbles at 82% of the screen
-    // width (both sides); wrap-content below that cap.
-    val maxBubbleWidth = (LocalConfiguration.current.screenWidthDp * 0.82f).dp
+    // Design Fix Batch 6 (B1): the prototype caps bubbles at 82% of
+    // the CONTENT box (screen minus the 18dp padding both sides),
+    // not 82% of the screen — bubbles were ~30dp too wide and the
+    // opposite gutter ~34dp instead of ~68px. Wrap-content below
+    // the cap.
+    val maxBubbleWidth = ((LocalConfiguration.current.screenWidthDp - 36) * 0.82f).dp
     // i18n follow-up PR-2 — resolved here (composable scope) so the
     // default above can stay a plain null.
     val thinkingTextValue = thinkingText ?: stringResource(R.string.chat_thinking)
@@ -341,19 +345,26 @@ fun ChatScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp),
+                .padding(horizontal = NudgyTokens.screenPadding),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
             // Sprint 7 — backbar (prototype scr-chat; the same back
-            // Row Templates uses: back + titleLarge, no TopAppBar).
+            // Row Templates uses: back + title, no TopAppBar).
+            // Batch 6 A2/A3: margin 2/12, -8 start offset, gap 6,
+            // 40x40 back target, headlineLarge role (21/800).
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(vertical = 4.dp)
+                    .offset(x = (-8).dp)
+                    .padding(top = 2.dp, bottom = 12.dp)
                     .testTag("chat_backbar")
             ) {
-                IconButton(onClick = onNavigateBack) {
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(
                         modifier = Modifier.size(22.dp),
                         imageVector = NudgyIcons.ChevronLeft,
@@ -363,21 +374,24 @@ fun ChatScreen(
                 }
                 Text(
                     text = stringResource(R.string.nav_chat),
-                    style = MaterialTheme.typography.titleLarge.copy(
-                        fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
-                    ),
+                    style = MaterialTheme.typography.headlineLarge,
                     color = ink
                 )
             }
             // Sprint 7 — intro (prototype-verbatim). Fixed under the
             // backbar like the Templates intro, so it is always
             // visible; the quick-prompt pills stay in the thread's
-            // hero item below.
+            // hero item below. Batch 6 A4: margin 0 2 14, 13sp
+            // lh19.5. Fixed (not scrolling with the thread) is the
+            // approved deviation D9 — with reverseLayout an in-list
+            // intro lands at the far end.
             Text(
                 text = stringResource(R.string.chat_intro),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 13.sp, lineHeight = 19.5.sp
+                ),
                 color = muted,
-                modifier = Modifier.padding(bottom = 12.dp)
+                modifier = Modifier.padding(start = 2.dp, end = 2.dp, bottom = 14.dp)
             )
             LazyColumn(
                 state = listState,
@@ -385,18 +399,24 @@ fun ChatScreen(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(16.dp)
+                // Batch 6 A6: prototype rhythm — bubble margin-bottom
+                // 10, confirm-card 12 (card-bearing items add +2 at
+                // their visual bottom below).
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                // Batch 6 A6: 0-height anchor item — the 10dp item
+                // gap alone is the space below the last item (was
+                // 12 + 16 = 28).
                 item(key = "trailing_spacer") {
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(0.dp))
                 }
 
                 // Design fix 17 (H3) — the prototype's closing Tip
                 // bubble (scr-chat): a static hint at the bottom of
-                // the thread, above the input bar. AI-bubble style
-                // but with NO "NUDGY" label — the prototype's Tip
-                // has no who-span, the text itself starts with
-                // "Tip:". Chat fix (2026-12-03): one-time only (the
+                // the thread, above the input bar. Batch 6 B8/D3:
+                // the prototype Tip DOES carry the "NUDGY" who label
+                // (P:772) — the old no-label claim was wrong.
+                // Chat fix (2026-12-03): one-time only (the
                 // persisted flag) and never while a confirmation
                 // card is pending — the item renders only when
                 // showChatTip is true, so a pending card is never
@@ -408,22 +428,13 @@ fun ChatScreen(
                             horizontalArrangement = Arrangement.Start,
                             verticalAlignment = Alignment.Top
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
-                                color = Color.White,
-                                border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
-                                modifier = Modifier
-                                    .widthIn(max = maxBubbleWidth)
-                                    .testTag("chat_tip_bubble")
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.chat_tip),
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        color = ink
-                                    ),
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
-                                )
-                            }
+                            ChatBubble(
+                                senderIsUser = false,
+                                whoLabel = "NUDGY",
+                                text = stringResource(R.string.chat_tip),
+                                maxBubbleWidth = maxBubbleWidth,
+                                modifier = Modifier.testTag("chat_tip_bubble")
+                            )
                         }
                     }
                 }
@@ -434,15 +445,25 @@ fun ChatScreen(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
+                            // Batch 6 B9: aligned to the ai bubble —
+                            // tail corner 6 bottomStart, padding
+                            // 11x14, NUDGY who label (phase strings
+                            // themselves stay banked, untouched).
                             Surface(
-                                shape = RoundedCornerShape(18.dp),
+                                shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
                                 color = Color.White,
                                 border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
                             ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
+                                Column(
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)
                                 ) {
+                                    Text(
+                                        text = "NUDGY",
+                                        style = chatWhoLabelStyle(),
+                                        color = muted
+                                    )
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
                                     // Thinking dots: three dots fading in
                                     // sequence, Gemini-style, next to the
                                     // phase text (ভাবছি… / শিডিউল করছি… /
@@ -470,10 +491,12 @@ fun ChatScreen(
                                     Text(
                                         text = thinkingTextValue,
                                         style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 13.sp,
                                             fontStyle = androidx.compose.ui.text.font.FontStyle.Italic
                                         ),
                                         color = muted
                                     )
+                                    }
                                 }
                             }
                         }
@@ -487,29 +510,19 @@ fun ChatScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.End
                         ) {
-                            Surface(
-                                shape = RoundedCornerShape(18.dp).copy(bottomEnd = androidx.compose.foundation.shape.CornerSize(6.dp)),
-                                color = teal,
-                                modifier = Modifier.widthIn(max = maxBubbleWidth)
-                            ) {
-                                Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-                                    // Sprint 7 — WHO label (prototype
-                                    // scr-chat): "YOU · VOICE" on voice
-                                    // messages, "YOU" on typed ones.
-                                    Text(
-                                        text = if (message.isVoice) stringResource(R.string.chat_sender_you_voice) else stringResource(R.string.chat_sender_you),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NudgyWhoOnTeal
-                                    )
-                                    Spacer(modifier = Modifier.height(4.dp))
-                                    Text(
-                                        text = message.text,
-                                        style = MaterialTheme.typography.bodyLarge.copy(
-                                            color = Color.White
-                                        )
-                                    )
-                                }
-                            }
+                            // Sprint 7 — WHO label (prototype
+                            // scr-chat): "YOU · VOICE" on voice
+                            // messages, "YOU" on typed ones.
+                            ChatBubble(
+                                senderIsUser = true,
+                                whoLabel = if (message.isVoice) {
+                                    stringResource(R.string.chat_sender_you_voice)
+                                } else {
+                                    stringResource(R.string.chat_sender_you)
+                                },
+                                text = message.text,
+                                maxBubbleWidth = maxBubbleWidth
+                            )
                         }
                     } else {
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -519,141 +532,49 @@ fun ChatScreen(
                                 verticalAlignment = Alignment.Top
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    Surface(
-                                        shape = RoundedCornerShape(18.dp).copy(bottomStart = androidx.compose.foundation.shape.CornerSize(6.dp)),
-                                        color = Color.White,
-                                        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
-                                        modifier = Modifier.widthIn(max = maxBubbleWidth)
-                                    ) {
-                                        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
-                                            // Sprint 7 — WHO label
-                                            // (prototype scr-chat).
-                                            Text(
-                                                text = "NUDGY",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = muted
-                                            )
-                                            Spacer(modifier = Modifier.height(4.dp))
-                                            Text(
-                                                text = message.text,
-                                                style = MaterialTheme.typography.bodyLarge.copy(
-                                                    color = ink
-                                                )
-                                            )
-                                        }
-                                    }
+                                    // Sprint 7 — WHO label
+                                    // (prototype scr-chat).
+                                    ChatBubble(
+                                        senderIsUser = false,
+                                        whoLabel = "NUDGY",
+                                        text = message.text,
+                                        maxBubbleWidth = maxBubbleWidth
+                                    )
 
                                     // Action Card 1: Task Preview
                                     if (message.actionType == ChatActionType.TASK_PREVIEW && message.associatedTask != null) {
                                         val task = message.associatedTask
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        ChatReceiptCard(
+                                            icon = NudgyIcons.CheckCircle,
+                                            title = task.title,
+                                            meta = stringResource(
+                                                R.string.chat_task_preview_meta,
+                                                priorityLabel(task.priority),
+                                                timeFormat.format(task.dueDateEpochMillis)
+                                            )
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(14.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Icon(
-                                                            imageVector = NudgyIcons.CheckCircle,
-                                                            contentDescription = null,
-                                                            tint = teal,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = task.title,
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            color = ink
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(
-                                                        text = stringResource(
-                                                            R.string.chat_task_preview_meta,
-                                                            priorityLabel(task.priority),
-                                                            timeFormat.format(task.dueDateEpochMillis)
-                                                        ),
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                                        color = muted
-                                                    )
-                                                }
-
-                                                Button(
-                                                    onClick = { onTaskClick(task) },
-                                                    shape = RoundedCornerShape(100.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = teal),
-                                                    modifier = Modifier.padding(start = 8.dp)
-                                                ) {
-                                                    Text(stringResource(R.string.chat_view_task), fontSize = 12.5.sp, color = Color.White)
-                                                }
-                                            }
+                                            NudgyPillButton(
+                                                text = stringResource(R.string.chat_view_task),
+                                                onClick = { onTaskClick(task) },
+                                                modifier = Modifier.padding(start = 8.dp),
+                                                size = NudgyPillButtonSize.Small
+                                            )
                                         }
                                     }
 
                                     // Action Card 1b: Event Preview Card
                                     if (message.actionType == ChatActionType.EVENT_CREATED && message.associatedEvent != null) {
                                         val event = message.associatedEvent
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        ChatReceiptCard(
+                                            icon = NudgyIcons.Clock,
+                                            title = event.title,
+                                            // Batch 6 C4: middle-dot
+                                            // separator to match task meta.
+                                            meta = "${timeFormat.format(event.startEpochMillis)} – ${timeFormat.format(event.endEpochMillis)} · ${event.locationOrLink ?: "Google Meet"}"
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(14.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Icon(
-                                                            imageVector = NudgyIcons.Clock,
-                                                            contentDescription = null,
-                                                            tint = teal,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = event.title,
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            color = ink
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(
-                                                        text = "${timeFormat.format(event.startEpochMillis)} – ${timeFormat.format(event.endEpochMillis)} • ${event.locationOrLink ?: "Google Meet"}",
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                                        color = muted
-                                                    )
-                                                }
-
-                                                Surface(
-                                                    shape = RoundedCornerShape(100.dp),
-                                                    color = Color.White
-                                                ) {
-                                                    Row(
-                                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = NudgyIcons.Check,
-                                                            contentDescription = null,
-                                                            tint = teal,
-                                                            modifier = Modifier.size(14.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(4.dp))
-                                                        Text(stringResource(R.string.chat_scheduled), color = teal, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                                    }
-                                                }
-                                            }
+                                            ChatScheduledPill()
                                         }
                                     }
 
@@ -671,29 +592,14 @@ fun ChatScreen(
                                         message.id == pendingDraftMessageId && pendingDraft != null
                                     ) {
                                         val draft = pendingDraft
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth().testTag("draft_preview_card"),
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.5.dp, teal)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        // Batch 6 C2/D10: title alone
+                                        // (15/700), leading icon dropped —
+                                        // combined cards never had one.
+                                        ChatConfirmCardShell(
+                                            title = draft.title,
+                                            modifier = Modifier.testTag("draft_preview_card")
                                         ) {
-                                            Column(modifier = Modifier.padding(14.dp)) {
-                                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Icon(
-                                                        imageVector = if (draft.kind == DraftKind.SCHEDULE || draft.kind == DraftKind.FOCUS_EVENT) NudgyIcons.Clock else NudgyIcons.CheckCircle,
-                                                        contentDescription = null,
-                                                        tint = teal,
-                                                        modifier = Modifier.size(18.dp)
-                                                    )
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    Text(
-                                                        text = draft.title,
-                                                        style = MaterialTheme.typography.titleMedium,
-                                                        color = ink
-                                                    )
-                                                }
-                                                Spacer(modifier = Modifier.height(4.dp))
                                                 // Sprint 3-5 — the split preview: the parent
                                                 // title is the header above; the card lists
                                                 // the subtasks with a per-item remove, then
@@ -709,7 +615,7 @@ fun ChatScreen(
                                                             draft.isBengali,
                                                             draft.subtaskTitles.size
                                                         ),
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                                        style = chatCardMetaStyle(),
                                                         color = muted
                                                     )
                                                     draft.subtaskTitles.forEachIndexed { index, sub ->
@@ -732,7 +638,7 @@ fun ChatScreen(
                                                             )
                                                             IconButton(
                                                                 onClick = { onRemoveSplitSubtask(index) },
-                                                                modifier = Modifier.testTag("split_subtask_remove_$index").size(28.dp)
+                                                                modifier = Modifier.testTag("split_subtask_remove_$index").size(40.dp)
                                                             ) {
                                                                 Icon(
                                                                     imageVector = NudgyIcons.Close,
@@ -743,32 +649,25 @@ fun ChatScreen(
                                                             }
                                                         }
                                                     }
-                                                    Spacer(modifier = Modifier.height(10.dp))
-                                                    Row(
+                                                    Spacer(modifier = Modifier.height(12.dp))
+                                                    FlowRow(
                                                         modifier = Modifier.fillMaxWidth(),
                                                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        verticalAlignment = Alignment.CenterVertically
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
                                                     ) {
-                                                        Button(
+                                                        NudgyPillButton(
+                                                            text = stringResource(R.string.common_save),
                                                             onClick = onConfirmDraft,
-                                                            shape = RoundedCornerShape(100.dp),
-                                                            colors = ButtonDefaults.buttonColors(containerColor = teal),
-                                                            modifier = Modifier.testTag("draft_confirm_button")
-                                                        ) {
-                                                            Text(stringResource(R.string.common_save), fontSize = 13.5.sp, color = Color.White)
-                                                        }
-                                                        Button(
+                                                            size = NudgyPillButtonSize.Small,
+                                                            testTag = "draft_confirm_button"
+                                                        )
+                                                        NudgyPillButton(
+                                                            text = stringResource(R.string.chat_discard),
                                                             onClick = onDiscardDraft,
-                                                            shape = RoundedCornerShape(100.dp),
-                                                            colors = ButtonDefaults.buttonColors(
-                                                                containerColor = Color.White,
-                                                                contentColor = ink
-                                                            ),
-                                                            border = androidx.compose.foundation.BorderStroke(1.dp, track),
-                                                            modifier = Modifier.testTag("draft_discard_button")
-                                                        ) {
-                                                            Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
-                                                        }
+                                                            variant = NudgyPillButtonVariant.Ghost,
+                                                            size = NudgyPillButtonSize.Small,
+                                                            testTag = "draft_discard_button"
+                                                        )
                                                     }
                                                 } else {
                                                 // i18n follow-up PR-2 — the TASK meta is built
@@ -811,8 +710,8 @@ fun ChatScreen(
                                                             R.string.chat_draft_meta_reminder,
                                                             draftDateTimeFormat.format(draft.startEpochMillis)
                                                         )
-                                                        DraftKind.SCHEDULE -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} • ${draft.scheduleLocation ?: "Google Meet"}"
-                                                        DraftKind.FOCUS_EVENT -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} • " + pluralStringResource(
+                                                        DraftKind.SCHEDULE -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} · ${draft.scheduleLocation ?: "Google Meet"}"
+                                                        DraftKind.FOCUS_EVENT -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} · " + pluralStringResource(
                                                             R.plurals.duration_minutes,
                                                             draft.focusDurationMinutes,
                                                             draft.focusDurationMinutes
@@ -821,7 +720,7 @@ fun ChatScreen(
                                                         // branch above, never this subtitle.
                                                         DraftKind.SUBTASK_SPLIT -> ""
                                                     },
-                                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                                    style = chatCardMetaStyle(),
                                                     color = muted
                                                 )
                                                 if (draft.conflictingTitle != null) {
@@ -836,77 +735,47 @@ fun ChatScreen(
                                                         color = NudgyTealDark
                                                     )
                                                 }
-                                                Spacer(modifier = Modifier.height(10.dp))
+                                                Spacer(modifier = Modifier.height(12.dp))
                                                 // i18n follow-up PR-2 — FlowRow, not Row:
-                                                // the Bengali labels need 333dp at default
-                                                // padding but the card only has 292dp on a
-                                                // 360dp screen, and 12dp padding alone did
-                                                // NOT make Discard displayed (runs 1335–1337
-                                                // still failed it) — the runner measures the
-                                                // labels wider than Noto Sans Bengali on this
-                                                // VM. FlowRow lays out identically in EN
-                                                // (one line) and wraps Discard to a second
-                                                // line instead of clipping it whenever the
-                                                // labels do not fit, so the buttons stay
-                                                // reachable on any font or screen width.
+                                                // the Bengali labels do not fit one line
+                                                // on a 360dp screen (runs 1335–1337);
+                                                // FlowRow wraps Discard to a second
+                                                // line instead of clipping it, so the
+                                                // buttons stay reachable on any font
+                                                // or screen width. Batch 6 C6/C7:
+                                                // btn-sm pills (min-38, pad 7x14,
+                                                // 14/500) via the chrome extension.
                                                 FlowRow(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                                     verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    Button(
+                                                    NudgyPillButton(
+                                                        text = stringResource(R.string.common_save),
                                                         onClick = onConfirmDraft,
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = teal),
-                                                        // i18n follow-up PR-2 — 12dp horizontal
-                                                        // padding (default 24dp): the Bengali
-                                                        // labels ("সংরক্ষণ করো" 72dp + "বদলাও"
-                                                        // 38dp + "বাতিল করো" 63dp at 13sp,
-                                                        // measured in Noto Sans Bengali) need
-                                                        // 333dp at default padding but the card
-                                                        // only has 292dp on a 360dp screen, so
-                                                        // Discard fell off the right edge and
-                                                        // was not displayed (runs 1335/1336).
-                                                        // At 12dp the row measures 261dp; EN
-                                                        // (205dp) is unaffected in layout,
-                                                        // buttons only slightly narrower.
-                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                                        modifier = Modifier.testTag("draft_confirm_button")
-                                                    ) {
-                                                        Text(stringResource(R.string.common_save), fontSize = 13.5.sp, color = Color.White)
-                                                    }
-                                                    Button(
+                                                        size = NudgyPillButtonSize.Small,
+                                                        testTag = "draft_confirm_button"
+                                                    )
+                                                    NudgyPillButton(
+                                                        text = stringResource(R.string.common_edit),
                                                         onClick = {
                                                             editingDraft = draft
                                                             editTitle = draft.title
                                                             editStartMillis = draft.startEpochMillis
                                                         },
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = tealSoft,
-                                                            contentColor = tealDark
-                                                        ),
-                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                                        modifier = Modifier.testTag("draft_edit_button")
-                                                    ) {
-                                                        Text(stringResource(R.string.common_edit), fontSize = 13.5.sp, color = tealDark)
-                                                    }
-                                                    Button(
+                                                        variant = NudgyPillButtonVariant.Soft,
+                                                        size = NudgyPillButtonSize.Small,
+                                                        testTag = "draft_edit_button"
+                                                    )
+                                                    NudgyPillButton(
+                                                        text = stringResource(R.string.chat_discard),
                                                         onClick = onDiscardDraft,
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = Color.White,
-                                                            contentColor = ink
-                                                        ),
-                                                        border = androidx.compose.foundation.BorderStroke(1.dp, track),
-                                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                                                        modifier = Modifier.testTag("draft_discard_button")
-                                                    ) {
-                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
-                                                    }
+                                                        variant = NudgyPillButtonVariant.Ghost,
+                                                        size = NudgyPillButtonSize.Small,
+                                                        testTag = "draft_discard_button"
+                                                    )
                                                 }
                                                 }
-                                            }
                                         }
                                     }
 
@@ -922,26 +791,17 @@ fun ChatScreen(
                                     if (message.actionType == ChatActionType.DRAFT_PREVIEW &&
                                         message.id == pendingBrainDumpMessageId && pendingBrainDumpDrafts.isNotEmpty()
                                     ) {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth().testTag("brain_dump_preview_card"),
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.5.dp, teal)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        ChatConfirmCardShell(
+                                            title = stringResource(
+                                                if (brainDumpCardIsTypedSplit) R.string.chat_split_title else R.string.chat_brain_dump_title
+                                            ) + " — " + pluralStringResource(
+                                                R.plurals.chat_task_count,
+                                                pendingBrainDumpDrafts.size,
+                                                pendingBrainDumpDrafts.size
+                                            ),
+                                            modifier = Modifier.testTag("brain_dump_preview_card")
                                         ) {
-                                            Column(modifier = Modifier.padding(14.dp)) {
-                                                Text(
-                                                    text = stringResource(
-                                                        if (brainDumpCardIsTypedSplit) R.string.chat_split_title else R.string.chat_brain_dump_title
-                                                    ) + " — " + pluralStringResource(
-                                                        R.plurals.chat_task_count,
-                                                        pendingBrainDumpDrafts.size,
-                                                        pendingBrainDumpDrafts.size
-                                                    ),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = ink
-                                                )
-                                                Spacer(modifier = Modifier.height(8.dp))
                                                 pendingBrainDumpDrafts.forEachIndexed { index, item ->
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
@@ -962,7 +822,7 @@ fun ChatScreen(
                                                             )
                                                             Text(
                                                                 text = draftDateTimeFormat.format(item.startEpochMillis),
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
+                                                                style = MaterialTheme.typography.bodySmall,
                                                                 color = muted
                                                             )
                                                         }
@@ -971,20 +831,22 @@ fun ChatScreen(
                                                         // dialog as the single card
                                                         // (title + date + time); Save routes
                                                         // back with this row's index.
-                                                        TextButton(
+                                                        // Batch 6 C8/C9: small soft pill.
+                                                        NudgyPillButton(
+                                                            text = stringResource(R.string.common_edit),
                                                             onClick = {
                                                                 editingBrainDumpIndex = index
                                                                 editingDraft = item
                                                                 editTitle = item.title
                                                                 editStartMillis = item.startEpochMillis
                                                             },
-                                                            modifier = Modifier.testTag("brain_dump_edit_$index")
-                                                        ) {
-                                                            Text(stringResource(R.string.common_edit), fontSize = 12.5.sp, color = tealDark)
-                                                        }
+                                                            variant = NudgyPillButtonVariant.Soft,
+                                                            size = NudgyPillButtonSize.Small,
+                                                            testTag = "brain_dump_edit_$index"
+                                                        )
                                                         IconButton(
                                                             onClick = { onRemoveBrainDumpDraft(index) },
-                                                            modifier = Modifier.testTag("brain_dump_remove_$index").size(28.dp)
+                                                            modifier = Modifier.testTag("brain_dump_remove_$index").size(40.dp)
                                                         ) {
                                                             Icon(
                                                                 imageVector = NudgyIcons.Close,
@@ -995,34 +857,26 @@ fun ChatScreen(
                                                         }
                                                     }
                                                 }
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                Row(
+                                                Spacer(modifier = Modifier.height(12.dp))
+                                                FlowRow(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    Button(
+                                                    NudgyPillButton(
+                                                        text = stringResource(R.string.chat_save_all),
                                                         onClick = onConfirmBrainDump,
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = teal),
-                                                        modifier = Modifier.testTag("brain_dump_confirm_button")
-                                                    ) {
-                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.5.sp, color = Color.White)
-                                                    }
-                                                    Button(
+                                                        size = NudgyPillButtonSize.Small,
+                                                        testTag = "brain_dump_confirm_button"
+                                                    )
+                                                    NudgyPillButton(
+                                                        text = stringResource(R.string.chat_discard),
                                                         onClick = onDiscardBrainDump,
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = Color.White,
-                                                            contentColor = ink
-                                                        ),
-                                                        border = androidx.compose.foundation.BorderStroke(1.dp, track),
-                                                        modifier = Modifier.testTag("brain_dump_discard_button")
-                                                    ) {
-                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
-                                                    }
+                                                        variant = NudgyPillButtonVariant.Ghost,
+                                                        size = NudgyPillButtonSize.Small,
+                                                        testTag = "brain_dump_discard_button"
+                                                    )
                                                 }
-                                            }
                                         }
                                     }
 
@@ -1041,24 +895,15 @@ fun ChatScreen(
                                     if (message.actionType == ChatActionType.DRAFT_PREVIEW &&
                                         message.id == pendingPlanMessageId && pendingPlanDrafts.isNotEmpty()
                                     ) {
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth().testTag("day_plan_preview_card"),
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.5.dp, teal)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        ChatConfirmCardShell(
+                                            title = stringResource(R.string.chat_day_plan_title) + " — " + pluralStringResource(
+                                                R.plurals.chat_focus_block_count,
+                                                pendingPlanDrafts.size,
+                                                pendingPlanDrafts.size
+                                            ),
+                                            modifier = Modifier.testTag("day_plan_preview_card")
                                         ) {
-                                            Column(modifier = Modifier.padding(14.dp)) {
-                                                Text(
-                                                    text = stringResource(R.string.chat_day_plan_title) + " — " + pluralStringResource(
-                                                        R.plurals.chat_focus_block_count,
-                                                        pendingPlanDrafts.size,
-                                                        pendingPlanDrafts.size
-                                                    ),
-                                                    style = MaterialTheme.typography.titleMedium,
-                                                    color = ink
-                                                )
-                                                Spacer(modifier = Modifier.height(8.dp))
                                                 pendingPlanDrafts.forEachIndexed { index, item ->
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
@@ -1081,13 +926,13 @@ fun ChatScreen(
                                                                 ?: (item.startEpochMillis + item.focusDurationMinutes * 60 * 1000L)
                                                             Text(
                                                                 text = "${timeFormat.format(item.startEpochMillis)} – ${timeFormat.format(planEnd)}",
-                                                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
+                                                                style = MaterialTheme.typography.bodySmall,
                                                                 color = muted
                                                             )
                                                         }
                                                         IconButton(
                                                             onClick = { onRemovePlanDraft(index) },
-                                                            modifier = Modifier.testTag("day_plan_remove_$index").size(28.dp)
+                                                            modifier = Modifier.testTag("day_plan_remove_$index").size(40.dp)
                                                         ) {
                                                             Icon(
                                                                 imageVector = NudgyIcons.Close,
@@ -1098,119 +943,57 @@ fun ChatScreen(
                                                         }
                                                     }
                                                 }
-                                                Spacer(modifier = Modifier.height(10.dp))
-                                                Row(
+                                                Spacer(modifier = Modifier.height(12.dp))
+                                                FlowRow(
                                                     modifier = Modifier.fillMaxWidth(),
                                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                    verticalAlignment = Alignment.CenterVertically
+                                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                                 ) {
-                                                    Button(
+                                                    NudgyPillButton(
+                                                        text = stringResource(R.string.chat_save_all),
                                                         onClick = onConfirmPlan,
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = teal),
-                                                        modifier = Modifier.testTag("day_plan_confirm_button")
-                                                    ) {
-                                                        Text(stringResource(R.string.chat_save_all), fontSize = 13.5.sp, color = Color.White)
-                                                    }
-                                                    Button(
+                                                        size = NudgyPillButtonSize.Small,
+                                                        testTag = "day_plan_confirm_button"
+                                                    )
+                                                    NudgyPillButton(
+                                                        text = stringResource(R.string.chat_discard),
                                                         onClick = onDiscardPlan,
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(
-                                                            containerColor = Color.White,
-                                                            contentColor = ink
-                                                        ),
-                                                        border = androidx.compose.foundation.BorderStroke(1.dp, track),
-                                                        modifier = Modifier.testTag("day_plan_discard_button")
-                                                    ) {
-                                                        Text(stringResource(R.string.chat_discard), fontSize = 13.5.sp, color = ink)
-                                                    }
+                                                        variant = NudgyPillButtonVariant.Ghost,
+                                                        size = NudgyPillButtonSize.Small,
+                                                        testTag = "day_plan_discard_button"
+                                                    )
                                                 }
-                                            }
                                         }
                                     }
 
                                     // Action Card 2: Focus Time Proposal
                                     if (message.actionType == ChatActionType.FOCUS_TIME_PROPOSAL && message.focusStartMillis != null && message.focusEndMillis != null) {
                                         var focusScheduled by remember { mutableStateOf(message.focusActionCompleted) }
-                                        Spacer(modifier = Modifier.height(8.dp))
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            shape = RoundedCornerShape(16.dp),
-                                            color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        // i18n follow-up PR-2 — resolved here, in
+                                        // @Composable scope: stringResource cannot be
+                                        // called inside the button's onClick below.
+                                        val focusTimeLabel = stringResource(R.string.chat_focus_time)
+                                        ChatReceiptCard(
+                                            icon = NudgyIcons.Clock,
+                                            title = stringResource(
+                                                R.string.chat_focus_session_title,
+                                                message.focusDurationMinutes
+                                            ),
+                                            meta = "${timeFormat.format(message.focusStartMillis)} – ${timeFormat.format(message.focusEndMillis)}"
                                         ) {
-                                            Row(
-                                                modifier = Modifier.padding(14.dp),
-                                                horizontalArrangement = Arrangement.SpaceBetween,
-                                                verticalAlignment = Alignment.CenterVertically
-                                            ) {
-                                                Column(modifier = Modifier.weight(1f)) {
-                                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                                        Icon(
-                                                            imageVector = NudgyIcons.Clock,
-                                                            contentDescription = null,
-                                                            tint = teal,
-                                                            modifier = Modifier.size(18.dp)
-                                                        )
-                                                        Spacer(modifier = Modifier.width(6.dp))
-                                                        Text(
-                                                            text = stringResource(
-                                                                R.string.chat_focus_session_title,
-                                                                message.focusDurationMinutes
-                                                            ),
-                                                            style = MaterialTheme.typography.titleMedium,
-                                                            color = ink
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.height(4.dp))
-                                                    Text(
-                                                        text = "${timeFormat.format(message.focusStartMillis)} – ${timeFormat.format(message.focusEndMillis)}",
-                                                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                                                        color = muted
-                                                    )
-                                                }
-
-                                                // i18n follow-up PR-2 — resolved here, in
-                                                // @Composable scope: stringResource cannot be
-                                                // called inside the Button's onClick below.
-                                                val focusTimeLabel = stringResource(R.string.chat_focus_time)
-                                                if (focusScheduled) {
-                                                    Surface(
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        color = Color.White
-                                                    ) {
-                                                        Row(
-                                                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
-                                                            verticalAlignment = Alignment.CenterVertically
-                                                        ) {
-                                                            Icon(
-                                                                imageVector = NudgyIcons.Check,
-                                                                contentDescription = null,
-                                                                tint = teal,
-                                                                modifier = Modifier.size(14.dp)
-                                                            )
-                                                            Spacer(modifier = Modifier.width(4.dp))
-                                                            Text(
-                                                                text = stringResource(R.string.chat_scheduled),
-                                                                color = teal,
-                                                                fontSize = 12.5.sp,
-                                                                fontWeight = FontWeight.Bold
-                                                            )
-                                                        }
-                                                    }
-                                                } else {
-                                                    Button(
-                                                        onClick = {
-                                                            focusScheduled = true
-                                                            onBlockFocusTime(message.focusStartMillis, message.focusEndMillis, focusTimeLabel, message.id)
-                                                        },
-                                                        shape = RoundedCornerShape(100.dp),
-                                                        colors = ButtonDefaults.buttonColors(containerColor = teal),
-                                                        modifier = Modifier.padding(start = 8.dp)
-                                                    ) {
-                                                        Text(stringResource(R.string.chat_block_time), fontSize = 12.5.sp, color = Color.White)
-                                                    }
-                                                }
+                                            if (focusScheduled) {
+                                                ChatScheduledPill()
+                                            } else {
+                                                NudgyPillButton(
+                                                    text = stringResource(R.string.chat_block_time),
+                                                    onClick = {
+                                                        focusScheduled = true
+                                                        onBlockFocusTime(message.focusStartMillis, message.focusEndMillis, focusTimeLabel, message.id)
+                                                    },
+                                                    modifier = Modifier.padding(start = 8.dp),
+                                                    size = NudgyPillButtonSize.Small
+                                                )
                                             }
                                         }
                                     }
@@ -1230,10 +1013,10 @@ fun ChatScreen(
                                     if (message.actionType == ChatActionType.DAILY_PLAN &&
                                         message.id == pendingPriorityMessageId
                                     ) {
-                                        Spacer(modifier = Modifier.height(8.dp))
+                                        Spacer(modifier = Modifier.height(10.dp))
                                         Surface(
                                             modifier = Modifier.fillMaxWidth().testTag("priority_apply_card"),
-                                            shape = RoundedCornerShape(16.dp),
+                                            shape = RoundedCornerShape(18.dp),
                                             color = Color.White,
                                             border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
                                         ) {
@@ -1244,58 +1027,69 @@ fun ChatScreen(
                                             ) {
                                                 Text(
                                                     text = stringResource(R.string.chat_apply_order),
-                                                    style = MaterialTheme.typography.titleMedium.copy(
-                                                        fontSize = 14.5.sp
-                                                    ),
+                                                    style = chatCardTitleStyle(),
                                                     color = ink,
                                                     modifier = Modifier.weight(1f)
                                                 )
-                                                Button(
+                                                NudgyPillButton(
+                                                    text = stringResource(R.string.common_apply),
                                                     onClick = onApplyPriorityOrder,
-                                                    shape = RoundedCornerShape(100.dp),
-                                                    colors = ButtonDefaults.buttonColors(containerColor = teal),
-                                                    modifier = Modifier.testTag("priority_apply_button").padding(start = 8.dp)
-                                                ) {
-                                                    Text(stringResource(R.string.common_apply), fontSize = 12.5.sp, color = Color.White)
-                                                }
-                                                TextButton(
+                                                    modifier = Modifier.padding(start = 8.dp),
+                                                    size = NudgyPillButtonSize.Small,
+                                                    testTag = "priority_apply_button"
+                                                )
+                                                NudgyPillButton(
+                                                    text = stringResource(R.string.chat_not_now),
                                                     onClick = onDismissPriorityOrder,
-                                                    modifier = Modifier.testTag("priority_dismiss_button")
-                                                ) {
-                                                    Text(stringResource(R.string.chat_not_now), fontSize = 12.5.sp, color = muted)
-                                                }
+                                                    variant = NudgyPillButtonVariant.Ghost,
+                                                    size = NudgyPillButtonSize.Small,
+                                                    testTag = "priority_dismiss_button",
+                                                    contentColor = muted
+                                                )
                                             }
                                         }
                                     }
 
-                                    // Contextual Quick Suggestions chips under Nudgy message
+                                    // Contextual Quick Suggestions chips under Nudgy message.
+                                    // Batch 6 D4: prototype chip spec via the
+                                    // action-chip variant (36dp, 7x13, 13.5/500,
+                                    // disabled alpha while thinking).
                                     if (message.quickSuggestions.isNotEmpty()) {
                                         Spacer(modifier = Modifier.height(10.dp))
                                         FlowRow(
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
                                             message.quickSuggestions.forEach { suggestion ->
-                                                Surface(
-                                                    shape = RoundedCornerShape(100.dp),
-                                                    color = Color.White,
-                                                    border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
+                                                NudgyChip(
+                                                    label = suggestion,
+                                                    selected = false,
                                                     // C1: disabled while thinking (see
-                                                    // quick-prompt pills above).
-                                                    modifier = Modifier.clickable(enabled = !isThinking) { onSendMessage(suggestion) }
-                                                ) {
-                                                    Text(
-                                                        text = suggestion,
-                                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                                            fontSize = 12.5.sp,
-                                                            fontWeight = FontWeight.Medium
-                                                        ),
-                                                        color = ink,
-                                                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-                                                    )
-                                                }
+                                                    // quick-prompt pills below).
+                                                    enabled = !isThinking,
+                                                    action = true,
+                                                    onClick = { onSendMessage(suggestion) }
+                                                )
                                             }
                                         }
+                                    }
+
+                                    // Batch 6 A6: card-bearing items get +2
+                                    // at their visual bottom (confirm-card
+                                    // margin 12 vs bubble 10).
+                                    val hasCard =
+                                        (message.actionType == ChatActionType.TASK_PREVIEW && message.associatedTask != null) ||
+                                            (message.actionType == ChatActionType.EVENT_CREATED && message.associatedEvent != null) ||
+                                            (message.actionType == ChatActionType.DRAFT_PREVIEW &&
+                                                ((message.id == pendingDraftMessageId && pendingDraft != null) ||
+                                                    (message.id == pendingBrainDumpMessageId && pendingBrainDumpDrafts.isNotEmpty()) ||
+                                                    (message.id == pendingPlanMessageId && pendingPlanDrafts.isNotEmpty()))) ||
+                                            (message.actionType == ChatActionType.FOCUS_TIME_PROPOSAL &&
+                                                message.focusStartMillis != null && message.focusEndMillis != null) ||
+                                            (message.actionType == ChatActionType.DAILY_PLAN &&
+                                                message.id == pendingPriorityMessageId)
+                                    if (hasCard) {
+                                        Spacer(modifier = Modifier.height(2.dp))
                                     }
                                 }
                             }
@@ -1310,10 +1104,16 @@ fun ChatScreen(
                 // so far, so the user sees what was caught.
                 if (isListening || isBrainDumpActive) {
                     item(key = "listening_banner") {
+                        // Batch 6 G1/D6: banner kept (brain-dump
+                        // transcript has no toast equivalent), radius
+                        // 18 + 1dp line border — was borderless white
+                        // on canvas, the weakest separation in the
+                        // slice.
                         Surface(
                             modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(16.dp),
-                            color = Color.White
+                            shape = RoundedCornerShape(18.dp),
+                            color = Color.White,
+                            border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
                         ) {
                             Row(
                                 modifier = Modifier.padding(14.dp),
@@ -1328,14 +1128,14 @@ fun ChatScreen(
                                 Column {
                                     Text(
                                         text = if (isBrainDumpActive) stringResource(R.string.chat_listening_brain_dump) else stringResource(R.string.chat_listening),
-                                        style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
+                                        style = MaterialTheme.typography.titleSmall,
                                         color = ink
                                     )
                                     if (isBrainDumpActive && brainDumpTranscript.isNotBlank()) {
                                         Spacer(modifier = Modifier.height(2.dp))
                                         Text(
                                             text = brainDumpTranscript,
-                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                                            style = MaterialTheme.typography.bodySmall,
                                             color = muted,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis
@@ -1352,37 +1152,36 @@ fun ChatScreen(
                 // the quick-prompt pills stay here, at the top of the
                 // thread. The pills are behaviour (S3), not
                 // decoration: tapping one sends that command.
-                item(key = "hero") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 16.dp, bottom = 8.dp)
-                    ) {
-                        // Quick Prompt Pills
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                // Batch 6 E1/E3/D2: empty-state-only (thread at most
+                // the seeded welcome message) — chips buried at the
+                // far end of a reversed list serve nobody. Chips are
+                // the prototype chip spec via the action variant.
+                if (messages.size <= 1) {
+                    item(key = "hero") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(top = 10.dp)
                         ) {
-                            quickPrompts.forEach { prompt ->
-                                Surface(
-                                    shape = RoundedCornerShape(100.dp),
-                                    color = Color.Transparent,
-                                    border = androidx.compose.foundation.BorderStroke(1.2.dp, NudgyCardBorder),
-                                    // C1: disabled while a reply is pending —
-                                    // a second prompt must not start a second
-                                    // send run (duplicate tasks / double-spent
-                                    // turns). The guard in ChatViewModel
-                                    // .sendMessage is the backstop; this is
-                                    // the visible one.
-                                    modifier = Modifier.clickable(enabled = !isThinking) { onSendMessage(prompt) }
-                                ) {
-                                    Text(
-                                        text = prompt,
-                                        style = MaterialTheme.typography.bodyMedium.copy(
-                                            fontWeight = FontWeight.Medium
-                                        ),
-                                        color = ink,
-                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp)
+                            // Quick Prompt Pills
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                quickPrompts.forEach { prompt ->
+                                    NudgyChip(
+                                        label = prompt,
+                                        selected = false,
+                                        // C1: disabled while a reply is
+                                        // pending — a second prompt must
+                                        // not start a second send run
+                                        // (duplicate tasks / double-spent
+                                        // turns). The guard in
+                                        // ChatViewModel.sendMessage is the
+                                        // backstop; this is the visible one.
+                                        enabled = !isThinking,
+                                        action = true,
+                                        onClick = { onSendMessage(prompt) }
                                     )
                                 }
                             }
@@ -1399,14 +1198,17 @@ fun ChatScreen(
                 // A failed rewarded load leaves the button tappable as a
                 // retry — the user must never be stranded on "Loading ad…".
                 val showRewardedRetry = !rewardedAdReady && rewardedLoadError != null
+                // Batch 6 F2: radius 18, 1dp line border, flat —
+                // was the only elevated surface in the slice.
+                // Gating/callbacks/tag untouched.
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(bottom = 12.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(18.dp),
                     color = Color.White,
-                    border = androidx.compose.foundation.BorderStroke(1.2.dp, NudgyCardBorder),
-                    shadowElevation = 2.dp
+                    border = androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder),
+                    shadowElevation = 0.dp
                 ) {
                     Column(
                         modifier = Modifier
@@ -1439,36 +1241,25 @@ fun ChatScreen(
                                 )
                             },
                             color = muted,
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
+                            lineHeight = 19.5.sp,
                             textAlign = TextAlign.Center
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(
+                        // Batch 6 F3: regular .btn pill; disabled is
+                        // the chrome track/dim (was a muted slab).
+                        // S3-4 — the smoke test taps the offer by tag.
+                        NudgyPillButton(
+                            text = when {
+                                rewardedAdReady || !chatCapState.canEarnMoreRewarded -> stringResource(R.string.chat_rewarded_watch)
+                                showRewardedRetry -> stringResource(R.string.chat_rewarded_retry)
+                                else -> stringResource(R.string.chat_rewarded_loading)
+                            },
                             onClick = if (showRewardedRetry) onRetryRewardedAd else onWatchRewardedAd,
                             enabled = chatCapState.canEarnMoreRewarded &&
                                 (rewardedAdReady || rewardedLoadError != null),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = teal,
-                                contentColor = Color.White,
-                                disabledContainerColor = muted,
-                                disabledContentColor = Color.White
-                            ),
-                            shape = RoundedCornerShape(100.dp),
-                            // S3-4 — the smoke test taps the offer by
-                            // tag (clicking merged Button text is
-                            // fragile across Compose versions).
-                            modifier = Modifier.testTag("rewarded_watch_button")
-                        ) {
-                            Text(
-                                text = when {
-                                    rewardedAdReady || !chatCapState.canEarnMoreRewarded -> stringResource(R.string.chat_rewarded_watch)
-                                    showRewardedRetry -> stringResource(R.string.chat_rewarded_retry)
-                                    else -> stringResource(R.string.chat_rewarded_loading)
-                                },
-                                fontSize = 14.5.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                        }
+                            testTag = "rewarded_watch_button"
+                        )
                     }
                 }
             }
@@ -1488,12 +1279,16 @@ fun ChatScreen(
                 onToggleVoiceLanguage = onToggleVoiceLanguage
             )
             // Sprint 7 — footer note (prototype-verbatim): the
-            // assistant never saves directly.
+            // assistant never saves directly. Batch 6 A5: .tiny
+            // 12sp, margin 8 2 0, input/footer stay pinned
+            // (approved structure, IME-proven).
             Text(
                 text = stringResource(R.string.chat_footer_note),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 12.sp, lineHeight = 16.sp
+                ),
                 color = muted,
-                modifier = Modifier.padding(top = 8.dp, bottom = 12.dp)
+                modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp)
             )
         }
 
@@ -1541,28 +1336,40 @@ fun ChatScreen(
                 }
             ) {
                     Column {
+                        // Batch 6 J1: explicit field border colours
+                        // (unfocused line, focused teal — prototype
+                        // .field); shell/buttons already Batch 4.
                         OutlinedTextField(
                             shape = NudgyTokens.fieldRadius,
                             value = editTitle,
                             onValueChange = { editTitle = it },
                             label = { Text(stringResource(R.string.common_title)) },
                             singleLine = true,
+                            colors = OutlinedTextFieldDefaults.colors(
+                                unfocusedBorderColor = NudgyCardBorder,
+                                focusedBorderColor = teal
+                            ),
                             modifier = Modifier.fillMaxWidth().testTag("draft_edit_title")
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            TextButton(
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            NudgyPillButton(
+                                text = draftDateFormat.format(editStartMillis),
                                 onClick = { showEditDatePicker = true },
-                                modifier = Modifier.testTag("draft_edit_date_button")
-                            ) {
-                                Text(draftDateFormat.format(editStartMillis), color = teal)
-                            }
-                            TextButton(
+                                variant = NudgyPillButtonVariant.Soft,
+                                size = NudgyPillButtonSize.Small,
+                                testTag = "draft_edit_date_button"
+                            )
+                            NudgyPillButton(
+                                text = timeFormat.format(editStartMillis),
                                 onClick = { showEditTimePicker = true },
-                                modifier = Modifier.testTag("draft_edit_time_button")
-                            ) {
-                                Text(timeFormat.format(editStartMillis), color = teal)
-                            }
+                                variant = NudgyPillButtonVariant.Soft,
+                                size = NudgyPillButtonSize.Small,
+                                testTag = "draft_edit_time_button"
+                            )
                         }
                     }
             }
@@ -1617,6 +1424,205 @@ fun ChatScreen(
                     }.timeInMillis
                 },
                 onDismiss = { showEditTimePicker = false }
+            )
+        }
+    }
+}
+
+/**
+ * Design Fix Batch 6 — shared chat geometry, one spec for the full
+ * Chat thread and the Quick Chat sheet (brief §2.2/§3.1): bubble
+ * padding 11x14, radius 18, tail corner 6, who label 11/700
+ * ls0.22 margin-bottom 4, body 14.5/lh21. The who style is a local
+ * copy — the global labelSmall role (12/0.6) serves overlines
+ * elsewhere and must not move (brief §0.6).
+ */
+@Composable
+internal fun chatWhoLabelStyle(): TextStyle =
+    MaterialTheme.typography.labelSmall.copy(
+        fontSize = 11.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.22.sp
+    )
+
+/** Confirm/receipt card title: prototype h4 15/700 (brief C2). */
+@Composable
+internal fun chatCardTitleStyle(): TextStyle =
+    MaterialTheme.typography.titleMedium.copy(
+        fontSize = 15.sp,
+        fontWeight = FontWeight.Bold
+    )
+
+/** Confirm/receipt card meta: 13sp lh19.5 muted (brief C3). */
+@Composable
+internal fun chatCardMetaStyle(): TextStyle =
+    MaterialTheme.typography.bodyMedium.copy(
+        fontSize = 13.sp,
+        lineHeight = 19.5.sp
+    )
+
+/**
+ * One chat bubble. [maxBubbleWidth] is 82% of the content column
+ * (full Chat: screen − 36dp padding; sheet: content column width),
+ * never 82% of the screen (brief B1/I8). The ai bubble keeps its
+ * 1dp line border instead of the prototype shadow — flat-card
+ * decision, and a borderless white bubble is invisible on the
+ * white Quick Chat sheet (brief B3, partial-approved).
+ */
+@Composable
+internal fun ChatBubble(
+    senderIsUser: Boolean,
+    whoLabel: String,
+    text: String,
+    maxBubbleWidth: Dp,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp).copy(
+            bottomEnd = if (senderIsUser) {
+                androidx.compose.foundation.shape.CornerSize(6.dp)
+            } else {
+                androidx.compose.foundation.shape.CornerSize(18.dp)
+            },
+            bottomStart = if (senderIsUser) {
+                androidx.compose.foundation.shape.CornerSize(18.dp)
+            } else {
+                androidx.compose.foundation.shape.CornerSize(6.dp)
+            }
+        ),
+        color = if (senderIsUser) NudgyPrimary else Color.White,
+        border = if (senderIsUser) {
+            null
+        } else {
+            androidx.compose.foundation.BorderStroke(1.dp, NudgyCardBorder)
+        },
+        modifier = modifier.widthIn(max = maxBubbleWidth)
+    ) {
+        Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp)) {
+            Text(
+                text = whoLabel,
+                style = chatWhoLabelStyle(),
+                color = if (senderIsUser) NudgyWhoOnTeal else NudgyMuted
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = text,
+                style = MaterialTheme.typography.bodyLarge.copy(
+                    color = if (senderIsUser) Color.White else NudgyInk
+                )
+            )
+        }
+    }
+}
+
+/**
+ * Confirm-card shell (brief C1/C2): white, 1.5dp teal border,
+ * radius 18, padding 14, title 15/700 alone (no leading icon),
+ * margin-bottom 6, then the card content.
+ */
+@Composable
+internal fun ChatConfirmCardShell(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.5.dp, NudgyPrimary)
+    ) {
+        Column(modifier = Modifier.padding(14.dp)) {
+            Text(
+                text = title,
+                style = chatCardTitleStyle(),
+                color = NudgyInk
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            content()
+        }
+    }
+}
+
+/**
+ * Receipt/focus card (brief §2.4): white, radius 18, padding 14,
+ * done-chip border (the established done tint), icon 18 + gap 6,
+ * title 15/700, meta 13/lh19.5 muted, action at the end.
+ */
+@Composable
+internal fun ChatReceiptCard(
+    icon: ImageVector,
+    title: String,
+    meta: String,
+    modifier: Modifier = Modifier,
+    action: @Composable () -> Unit
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(18.dp),
+        color = Color.White,
+        border = androidx.compose.foundation.BorderStroke(1.dp, NudgyDoneChipBorder)
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = NudgyPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = title,
+                        style = chatCardTitleStyle(),
+                        color = NudgyInk
+                    )
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = meta,
+                    style = chatCardMetaStyle(),
+                    color = NudgyMuted
+                )
+            }
+            action()
+        }
+    }
+}
+
+/**
+ * The Scheduled pill (brief §0.5/§2.4): teal-soft fill (was white
+ * on the white card — invisible), padding 7x12 unified, Check 14
+ * teal + gap 4, text 12.5/700 teal-dark.
+ */
+@Composable
+internal fun ChatScheduledPill(modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(100.dp),
+        color = NudgyTealSoft,
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                imageVector = NudgyIcons.Check,
+                contentDescription = null,
+                tint = NudgyPrimary,
+                modifier = Modifier.size(14.dp)
+            )
+            Spacer(modifier = Modifier.width(4.dp))
+            Text(
+                text = stringResource(R.string.chat_scheduled),
+                color = NudgyTealDark,
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.Bold
             )
         }
     }
