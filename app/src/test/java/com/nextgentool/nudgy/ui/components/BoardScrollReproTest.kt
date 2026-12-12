@@ -6,6 +6,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -138,9 +142,13 @@ class BoardScrollReproTest {
         val edgePx = px(56)
         val stepPx = px(24)
         composeRule.setContent {
+            // Mirror TasksScreen exactly: page scroll disabled while a
+            // card drag is in flight (Design Batch 5b seam).
+            var dragActive by remember { mutableStateOf(false) }
             Box(modifier = Modifier.fillMaxSize()) {
                 LazyColumn(
                     state = listState,
+                    userScrollEnabled = !dragActive,
                     modifier = Modifier
                         .width(360.dp)
                         .height(viewportHeight)
@@ -154,7 +162,8 @@ class BoardScrollReproTest {
                             onDragPositionChanged = onDragPositionChanged,
                             onDragAutoScroll = boardDragAutoScrollHandler(
                                 listState, { bounds }, edgePx, stepPx
-                            )
+                            ),
+                            onDragActiveChanged = { dragActive = it }
                         )
                     }
                 }
@@ -446,6 +455,7 @@ class BoardScrollReproTest {
         }
         composeRule.runOnIdle {
             assertTrue(positions.isNotEmpty())
+            assertTrue(positions.size > 1)
             assertTrue(positions.last().y < px(56))
             assertTrue(listState.firstVisibleItemScrollOffset < px(50).toInt())
         }

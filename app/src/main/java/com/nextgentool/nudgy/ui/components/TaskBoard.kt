@@ -329,6 +329,12 @@ fun TaskBoard(
     // the host scrolls its list (see boardDragAutoScrollHandler).
     // Null = no page scroll (a board that fits on screen).
     onDragAutoScroll: ((Float) -> Unit)? = null,
+    // Design Batch 5b — drag-active seam: the host disables its own
+    // list scrolling while a card drag is in flight, so the page
+    // scroll gesture cannot fight (or steal) the card drag; page
+    // movement during the drag is the auto-scroll seam's job alone.
+    // True on drag start, false on end/cancel.
+    onDragActiveChanged: ((Boolean) -> Unit)? = null,
     // S1-4g — the Board's display order. True (default): sections sort
     // by boardOrder (Tasks Board). False: the input order is kept (My
     // Day Board — plannedStart order, the day's plan, not the manual
@@ -364,6 +370,7 @@ fun TaskBoard(
     val onMoveTaskState = rememberUpdatedState(onMoveTask)
     val groupedState = rememberUpdatedState(grouped)
     val onDragAutoScrollState = rememberUpdatedState(onDragAutoScroll)
+    val onDragActiveChangedState = rememberUpdatedState(onDragActiveChanged)
 
     // The drop target (section + index among OTHER cards) for a pointer
     // in root coordinates. Section from the Y-band over measured
@@ -474,6 +481,7 @@ fun TaskBoard(
                     onSectionBounds = { sectionBounds[status] = it },
                     onMoveTaskState = onMoveTaskState,
                     onDragPositionChanged = onDragPositionChanged,
+                    onDragActiveChangedState = onDragActiveChangedState,
                     requestMoveScrollState = requestMoveScrollState,
                     // The live insertion indicator lives only in the
                     // section under the pointer, at the computed index.
@@ -533,6 +541,7 @@ private fun BoardSection(
     onSectionBounds: (Rect) -> Unit,
     onMoveTaskState: State<(TaskEntity, TaskStatus, Int, List<TaskEntity>) -> Unit>,
     onDragPositionChanged: ((Offset) -> Unit)?,
+    onDragActiveChangedState: State<((Boolean) -> Unit)?>,
     requestMoveScrollState: State<(Float, Long) -> Unit>,
     // The live drop position in THIS section (null = not the section
     // under the pointer) — the insertion indicator renders here.
@@ -652,6 +661,7 @@ private fun BoardSection(
                                 dragState = dragState,
                                 onMoveTaskState = onMoveTaskState,
                                 onDragPositionChanged = onDragPositionChanged,
+                                onDragActiveChangedState = onDragActiveChangedState,
                                 requestMoveScrollState = requestMoveScrollState,
                                 groupedState = groupedState,
                                 computeDropTargetState = computeDropTargetState,
@@ -679,6 +689,7 @@ private fun BoardTaskCard(
     dragState: MutableState<BoardDrag?>,
     onMoveTaskState: State<(TaskEntity, TaskStatus, Int, List<TaskEntity>) -> Unit>,
     onDragPositionChanged: ((Offset) -> Unit)?,
+    onDragActiveChangedState: State<((Boolean) -> Unit)?>,
     requestMoveScrollState: State<(Float, Long) -> Unit>,
     groupedState: State<Map<TaskStatus, List<TaskListItem>>>,
     computeDropTargetState: State<(String, Offset) -> Pair<TaskStatus, Int>>,
@@ -724,6 +735,7 @@ private fun BoardTaskCard(
                         dragState.value = BoardDrag(
                             task.id, startRoot, startTarget, startIndex
                         )
+                        onDragActiveChangedState.value?.invoke(true)
                         onDragPositionChanged?.invoke(startRoot)
                     },
                     // Required by the detector (no default in 1.7).
@@ -757,6 +769,7 @@ private fun BoardTaskCard(
                     onDragEnd = {
                         val info = dragState.value
                         dragState.value = null
+                        onDragActiveChangedState.value?.invoke(false)
                         if (info != null && info.taskId == task.id) {
                             // Recompute the target from the FINAL pointer
                             // and the LIVE bounds/centres — the page may
@@ -783,6 +796,7 @@ private fun BoardTaskCard(
                     },
                     onDragCancel = {
                         if (dragState.value?.taskId == task.id) dragState.value = null
+                        onDragActiveChangedState.value?.invoke(false)
                     }
                 )
             }

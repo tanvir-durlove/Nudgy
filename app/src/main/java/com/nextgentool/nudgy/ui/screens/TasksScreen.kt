@@ -173,6 +173,11 @@ fun TasksScreen(
     // handler steps the list near the viewport edges.
     val tasksListState = rememberLazyListState()
     var tasksListBounds by remember { mutableStateOf<Rect?>(null) }
+    // Design Batch 5b — while a Board card drag is in flight the page
+    // must not scroll under the finger (the drag's own auto-scroll
+    // seam moves it); the list scroll gesture would otherwise fight
+    // an upward card drag from a scrolled page.
+    var boardDragActive by remember { mutableStateOf(false) }
     val tasksDensity = LocalDensity.current
     val boardDragAutoScroll = remember(tasksListState, tasksDensity) {
         boardDragAutoScrollHandler(
@@ -259,6 +264,7 @@ fun TasksScreen(
 
         LazyColumn(
             state = tasksListState,
+            userScrollEnabled = !boardDragActive,
             modifier = Modifier
                 .fillMaxSize()
                 .testTag("tasks_list")
@@ -450,6 +456,7 @@ fun TasksScreen(
                             },
                             onTaskClick = { viewModel.selectTask(it.id) },
                             onDragAutoScroll = boardDragAutoScroll,
+                            onDragActiveChanged = { boardDragActive = it },
                             // Sprint 6-3 — the board card carries the
                             // sample delete too (same deleteTask).
                             onDeleteSample = { viewModel.deleteTask(it) }
