@@ -127,7 +127,8 @@ fun SignInScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 // ---------- HERO ----------
-                NudgyLogoMark(width = 72.dp, height = 32.dp)
+                // Batch 8a (D1): proto-exact drawn size (was 72x32).
+                NudgyLogoMark(width = 49.dp, height = 21.dp)
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = stringResource(R.string.signin_title),
