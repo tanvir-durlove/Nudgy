@@ -446,6 +446,15 @@ class BoardScrollReproTest {
         composeRule.onNodeWithTag("board_card_t6").performTouchInput {
             down(center)
             advanceEventTime(1000)
+            // Nudge to fire drag start, then pump a frame so the
+            // drag-active recomposition (page scroll disabled) lands
+            // before the big upward move — with the main clock paused
+            // it otherwise never applies mid-gesture and the parent
+            // list steals the upward drag (onDrag never fires; CI
+            // proved this four runs running). On device frames run
+            // continuously, so the seam applies by itself.
+            moveBy(Offset(0f, -px(2)))
+            composeRule.mainClock.advanceTimeBy(100)
             moveBy(Offset(0f, px(20) - startY))
             repeat(15) {
                 advanceEventTime(50)
