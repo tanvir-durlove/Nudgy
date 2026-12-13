@@ -464,6 +464,11 @@ fun NudgyNavHost(
     // Calendar destination consumes them (below).
     var searchOpenEventId by rememberSaveable { mutableStateOf<String?>(null) }
     var searchOpenEventDayMillis by rememberSaveable { mutableStateOf<Long?>(null) }
+    // Device finding item 5 (D1) — Plan's no-candidates CTA: set
+    // locally, Plan pops to Today, and the Today destination focuses
+    // the quick-add field through the SAME focus signal the widget
+    // "+" uses (pendingOpenQuickAdd), then consumes both flags.
+    var planOpenQuickAdd by rememberSaveable { mutableStateOf(false) }
     NavHost(
         navController = navController,
         startDestination = TODAY_GRAPH_ROUTE,
@@ -496,13 +501,22 @@ fun NudgyNavHost(
                     // Sprint 6-5 (step 3b) — the widget "+" quick-add:
                     // the quick-add field focuses on entry and
                     // consumes the flag once.
-                    focusQuickAdd = pendingOpenQuickAdd,
-                    onFocusQuickAddConsumed = onOpenQuickAddConsumed,
+                    focusQuickAdd = pendingOpenQuickAdd || planOpenQuickAdd,
+                    onFocusQuickAddConsumed = {
+                        onOpenQuickAddConsumed()
+                        planOpenQuickAdd = false
+                    },
                     habitViewModel = habitViewModel
                 )
             }
             composable(NudgyRoute.Plan.route) {
-                PlanScreen(onBackClick = { navController.popBackStack() })
+                PlanScreen(
+                    onBackClick = { navController.popBackStack() },
+                    onAddTaskClick = {
+                        planOpenQuickAdd = true
+                        navController.popBackStack()
+                    }
+                )
             }
         }
         // Sprint 4-1 — Focus timer. NOT a bottom destination: no tab is

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -130,14 +131,32 @@ class PlanScreenTest {
         db.close()
     }
 
-    private fun setPlanContent(onBackClick: () -> Unit = {}) {
+    private fun setPlanContent(
+        onBackClick: () -> Unit = {},
+        onAddTaskClick: () -> Unit = {}
+    ) {
         composeRule.setContent {
-            PlanScreen(onBackClick = onBackClick, viewModel = viewModel)
+            PlanScreen(
+                onBackClick = onBackClick,
+                onAddTaskClick = onAddTaskClick,
+                viewModel = viewModel
+            )
         }
+        // Candidates render the draft chrome; no candidates render
+        // the trimmed empty card instead (D7) — wait for either.
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Draft — in order")
-                .fetchSemanticsNodes().isNotEmpty()
+                .fetchSemanticsNodes().isNotEmpty() ||
+                composeRule.onAllNodesWithText("No tasks for today yet", substring = true)
+                    .fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    /** D4: unpicked rows live behind the collapsed "Removed (n)" header. */
+    private fun expandRemoved() {
+        composeRule.onNodeWithTag("plan_removed_header")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
     }
 
     /**
@@ -265,6 +284,8 @@ class PlanScreenTest {
         // move-down test proves topOf tracks order changes. Traversal
         // order follows the picked Column's child order directly, so it
         // pins the same behaviour without the flaky measurement.
+        // (The move-down test older comments cited is gone with the
+        // chevron tower, D3.)
         composeRule.waitUntil(timeoutMillis = 10_000) {
             traversalIndex("Old report") >= 0 &&
                 traversalIndex("Dentist") >= 0 &&
@@ -275,9 +296,12 @@ class PlanScreenTest {
         assertTrue(traversalIndex("Dentist") < traversalIndex("No-est task"))
         // 120 + 60 = 180 min picked; the 500-min task no longer fits.
         composeRule.onNodeWithText("3h 0m of 8h max").assertIsDisplayed()
+        // D4: the over-budget task sits behind the collapsed
+        // "Removed (1)" header — not composed until expanded.
+        composeRule.onNodeWithText("Removed (1)").assertExists()
+        composeRule.onNodeWithText("Big project").assertDoesNotExist()
+        expandRemoved()
         composeRule.onNodeWithText("Big project").assertExists()
-        // The over-budget task is present (in "Not planned"), not hidden.
-        composeRule.onNodeWithText("Not planned").assertExists()
     }
 
     @Test
@@ -348,6 +372,8 @@ class PlanScreenTest {
         // draft would never pick it (500 min does not fit the 8h budget
         // after the first two), so the second Plan proves the previous
         // picks are remembered — not re-derived from the budget.
+        // D4: it sits behind the collapsed Removed header first.
+        expandRemoved()
         composeRule.onNodeWithTag("plan_row_Big project")
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitUntil(timeoutMillis = 10_000) {
@@ -384,30 +410,6 @@ class PlanScreenTest {
         }
         composeRule.onNodeWithText("11h 20m of 8h max").assertIsDisplayed()
         composeRule.onNodeWithText("Big project").assertExists()
-    }
-
-    @Test
-    fun `move down reorders the plan`() {
-        seedPlanData()
-        setPlanContent()
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("Old report")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        // Full draft first (see waitForFullDraft).
-        waitForFullDraft()
-        // Traversal order, not pixel tops: boundsInRoot is unreliable
-        // in Robolectric (S1-2 — the measurement was the liar, not the
-        // product), and test 1 above already proves this order.
-        assertTrue(traversalIndex("Old report") < traversalIndex("Dentist"))
-        composeRule.onNodeWithContentDescription("Move Old report down")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            traversalIndex("Dentist") >= 0 &&
-                traversalIndex("Old report") >= 0 &&
-                traversalIndex("Dentist") < traversalIndex("Old report")
-        }
-        assertTrue(traversalIndex("Dentist") < traversalIndex("Old report"))
     }
 
     @Test
@@ -522,7 +524,9 @@ class PlanScreenTest {
         composeRule.onNodeWithText(
             "No estimate — timeline point", substring = true
         ).assertExists()
-        // The over-budget task sits in "Not planned" with its due time.
+        // The over-budget task sits in the collapsed Removed section
+        // with its due time (expand first, D4).
+        expandRemoved()
         composeRule.onNodeWithText(
             timeLabel(at(0, 10)), substring = true
         ).assertExists()
@@ -562,6 +566,7 @@ class PlanScreenTest {
         seedPlanData()
         setPlanContent()
         waitForFullDraft()
+        expandRemoved()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithTag("plan_priority_dot", useUnmergedTree = true)
                 .fetchSemanticsNodes().size == 4
@@ -571,7 +576,9 @@ class PlanScreenTest {
     /**
      * Design fix 13 (P-1) — picked rows offer a "Remove" ghost
      * button instead of a checkbox; tapping it moves the row to
-     * "Not planned", same as the old checkbox did. Removing the
+     * the collapsed Removed section, same as the old checkbox did.
+     * Removing the last picked carry row also hides the carry
+     * banner (picked-only count). Removing the
      * No-est task proves the no-time fallback: its due is midnight
      * and it has no estimate, so its unpicked meta is "No time set".
      */
@@ -597,12 +604,17 @@ class PlanScreenTest {
             .assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Remove Dentist from draft")
             .assertExists()
-        composeRule.onNodeWithText("Not planned").assertExists()
+        // Old report + the over-budget Big project are unpicked now.
+        composeRule.onNodeWithText("Removed (2)").assertExists()
+        // The carry banner counts picked rows only — Old report was
+        // the only picked carry row, so the banner is gone.
+        composeRule.onNodeWithTag("plan_carry_banner").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Remove No-est task from draft")
             .performSemanticsAction(SemanticsActions.OnClick)
         pumpMainLooperUntil {
             viewModel.uiState.value.unpickedRows.any { it.task.title == "No-est task" }
         }
+        expandRemoved()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("No time set", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
@@ -611,25 +623,70 @@ class PlanScreenTest {
     }
 
     /**
-     * Design fix 13 (P-2) — the empty draft shows the prototype's
-     * copy verbatim. A no-due task is never a Plan candidate, so the
-     * draft is empty and there is no "Not planned" section either.
+     * D1/D7 — no candidates at all (a no-due task is never a Plan
+     * candidate): honest copy (nothing was "removed"), a CTA to
+     * Today quick-add, and the budget/draft/Start chrome trimmed.
      */
     @Test
-    fun `empty draft shows the prototype copy`() {
+    fun `no candidates shows honest empty copy with CTA and trimmed chrome`() {
         createTask("Someday task", 0L, estimatedMinutes = null)
-        setPlanContent()
+        var addTaskCalled = false
+        setPlanContent(onAddTaskClick = { addTaskCalled = true })
+        composeRule.onNodeWithText(
+            "No tasks for today yet. Create a task for today, then come " +
+                "back here to plan your day."
+        ).assertExists()
+        // Chrome trimmed: no budget card, no draft title, no Start,
+        // no Removed section.
+        composeRule.onNodeWithTag("plan_time_budget_card").assertDoesNotExist()
+        composeRule.onNodeWithText("Draft — in order").assertDoesNotExist()
+        composeRule.onNodeWithTag("plan_start_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("plan_removed_header").assertDoesNotExist()
+        composeRule.onNodeWithTag("plan_add_task_cta")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertTrue(addTaskCalled)
+    }
+
+    /**
+     * D2/D4 — candidates exist but nothing is picked (all removed):
+     * truthful copy pointing at the collapsed Removed section, and
+     * Start stays enabled; tapping it returns to Today and stamps
+     * nothing.
+     */
+    @Test
+    fun `nothing picked shows pick-below copy and Start returns unstamped`() {
+        seedPlanData()
+        var backCalled = false
+        setPlanContent(onBackClick = { backCalled = true })
+        waitForFullDraft()
+        listOf("Old report", "Dentist", "No-est task").forEach { title ->
+            composeRule.onNodeWithContentDescription("Remove $title from draft")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            pumpMainLooperUntil {
+                viewModel.uiState.value.unpickedRows.any { it.task.title == title }
+            }
+        }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("The draft is empty", substring = true)
+            composeRule.onAllNodesWithText("Nothing picked yet", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText(
-            "The draft is empty. Everything was removed — you can still " +
-                "start the day and add tasks from Today."
+            "Nothing picked yet — open Removed below to pick a task, " +
+                "or start the day as it is."
         ).assertExists()
-        composeRule.onNodeWithText("Nothing picked yet — pick tasks below")
-            .assertDoesNotExist()
-        composeRule.onNodeWithText("Not planned").assertDoesNotExist()
+        composeRule.onNodeWithText("Removed (4)").assertExists()
+        composeRule.onNodeWithTag("plan_start_button").assertIsEnabled()
+        composeRule.onNodeWithTag("plan_start_button")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        pumpMainLooperUntil { viewModel.uiState.value.planApplied }
+        composeRule.waitForIdle()
+        assertTrue(backCalled)
+        val tasks = runBlocking {
+            repository.getAllTasksOnce(repository.currentUserId())
+        }
+        assertTrue(tasks.all { it.plannedDate == null })
+        assertTrue(tasks.all { it.plannedStartEpochMillis == null })
     }
 
     @Test
@@ -649,5 +706,7 @@ class PlanScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("আমার দিন সাজাও").assertIsDisplayed()
+        // D5: the bn carry title carries the %d count now.
+        composeRule.onNodeWithText("গতকালের 1টা টাস্ক বাকি আছে").assertExists()
     }
 }

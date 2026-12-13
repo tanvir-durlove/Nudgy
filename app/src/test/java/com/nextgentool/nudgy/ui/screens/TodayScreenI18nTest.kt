@@ -116,7 +116,8 @@ class TodayScreenI18nTest {
         }
         // Hero card (above the fold).
         composeRule.onNodeWithText("আজকের দিনটাকে কাজে লাগাও।").assertIsDisplayed()
-        composeRule.onNodeWithText("আজকের দিন পরিকল্পনা করো").assertIsDisplayed()
+        // D5: one screen name everywhere — matches plan_title bn.
+        composeRule.onNodeWithText("আমার দিন সাজাও").assertIsDisplayed()
         composeRule.onNodeWithText("দ্রুত যোগ — আজকের জন্য").assertIsDisplayed()
         // The 1-key bn fix: the Upcoming tab renders its Bengali label.
         composeRule.onNodeWithText("আগামী ৭ দিন").performScrollTo().assertIsDisplayed()

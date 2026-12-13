@@ -254,7 +254,9 @@
     <string name="plan_start_note">Start my day confirms these tasks into My Day on Today.</string>
 
     <!-- Design fix 13 — Plan small items (P-1, P-2). -->
-    <string name="plan_draft_empty">The draft is empty. Everything was removed — you can still start the day and add tasks from Today.</string>
+    <string name="plan_draft_empty">Nothing picked yet — open Removed below to pick a task, or start the day as it is.</string>
+    <string name="plan_no_candidates_empty">No tasks for today yet. Create a task for today, then come back here to plan your day.</string>
+    <string name="plan_add_task_cta">Go to Today and add a task</string>
     <string name="plan_no_estimate">No estimate — timeline point</string>
     <string name="plan_no_time">No time set</string>
     <string name="plan_remove">Remove</string>
@@ -567,11 +569,9 @@
 
     <!-- Plan -->
     <string name="plan_title">Plan my day</string>
-    <string name="plan_not_planned">Not planned</string>
+    <string name="plan_not_planned">Removed (%1$d)</string>
     <string name="plan_start">Start my day</string>
     <string name="plan_time_budget_of_max">" of 8h max"</string>
-    <string name="plan_move_up">Move %1$s up</string>
-    <string name="plan_move_down">Move %1$s down</string>
     <string name="plan_remove_from_draft">Remove %1$s from draft</string>
 
     <!-- Stats -->
