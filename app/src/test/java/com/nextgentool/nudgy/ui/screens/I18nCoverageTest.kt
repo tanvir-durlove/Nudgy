@@ -191,7 +191,6 @@ class I18nCoverageTest {
         // Residual tail
         R.string.weekly_review_loading,
         R.string.privacy_last_updated,
-        R.string.shell_soon,
         R.string.settings_delete_memory,
         R.string.quick_chat_title,
         // D-1: built-in template names
@@ -311,7 +310,6 @@ class I18nCoverageTest {
         R.string.calendar_type,
         R.string.calendar_type_meeting,
         R.string.calendar_type_focus_time,
-        R.string.calendar_pick_start_time,
         R.string.calendar_view_month,
         R.string.calendar_view_week,
         R.string.calendar_task_label,
@@ -404,7 +402,6 @@ class I18nCoverageTest {
         R.string.quick_add_set_due,
         R.string.quick_add_set_time,
         R.string.nudgy_logo_cd,
-        R.string.nudgy_progress_complete
     )
 
     private val followUpPr4PluralKeys = listOf(
@@ -413,10 +410,9 @@ class I18nCoverageTest {
 
     // i18n follow-up PR-5 (Sheets): every new string in this PR has
     // a Bengali translation that differs from the English text.
-    // `your_nudgy_api_key_label` (D-7) and
-    // `your_nudgy_gemini_byok_title` stay English in both locales
-    // (technical terms, settings_section_gemini_key precedent) and
-    // live in the allow-list below. `signin_privacy_policy` is
+    // (The D-7 identical-in-both-locales keys were deleted with
+    // the dead YourNudgySheet strings; the allow-list below is
+    // empty.) `signin_privacy_policy` is
     // listed here too: D-4 gave it its Bengali value in this PR.
     private val followUpPr5StringKeys = listOf(
         R.string.common_change,
@@ -466,7 +462,6 @@ class I18nCoverageTest {
         R.string.edit_task_notes_hint,
         R.string.edit_task_edit_due_cd,
         R.string.edit_task_due_date_time,
-        R.string.edit_task_pick_due_time,
         R.string.edit_task_past_time_roll,
         R.string.edit_task_past_date,
         R.string.edit_task_notification_reminder,
@@ -489,48 +484,21 @@ class I18nCoverageTest {
         R.string.shared_list_close_item_cd,
         R.string.shared_list_assigned_to,
         R.string.shared_list_not_assigned,
-        R.string.shared_list_assign,
         R.string.shared_list_comments,
         R.string.shared_list_no_comments,
         R.string.shared_list_delete_comment_cd,
         R.string.shared_list_add_comment_hint,
         R.string.shared_list_post,
-        R.string.shared_list_assign_item,
         R.string.shared_list_members_loading,
-        R.string.shared_list_assigned_suffix,
-        R.string.your_nudgy_title,
-        R.string.your_nudgy_guest_mode,
-        R.string.your_nudgy_signed_in_google,
-        R.string.your_nudgy_google_logo_cd,
-        R.string.your_nudgy_sign_in_sync,
-        R.string.your_nudgy_notifications_reminders,
-        R.string.your_nudgy_remembers,
-        R.string.your_nudgy_no_memories_yet,
-        R.string.your_nudgy_view_memories_cd,
-        R.string.your_nudgy_notification_preferences,
-        R.string.your_nudgy_morning_brief_alert,
-        R.string.your_nudgy_morning_brief_sub,
-        R.string.your_nudgy_sound_haptics,
-        R.string.your_nudgy_sound_sub,
-        R.string.your_nudgy_byok_body,
-        R.string.your_nudgy_api_key_saved,
-        R.string.your_nudgy_using_builtin_ai,
-        R.string.your_nudgy_reset,
         R.string.group_task_reminder_set,
         R.string.quick_chat_greeting,
-        R.string.notifications_active_nudges,
-        R.string.notifications_reminders_today,
-        R.string.notifications_all_caught_up,
-        R.string.notifications_empty_body,
-        R.string.notifications_due_at,
-        R.string.notifications_snooze,
         R.string.signin_privacy_policy
     )
 
-    private val followUpPr5IdenticalKeys = listOf(
-        R.string.your_nudgy_api_key_label,
-        R.string.your_nudgy_gemini_byok_title
-    )
+    // Empty since dead-code deletion: its only entries
+    // (your_nudgy_api_key_label, your_nudgy_gemini_byok_title)
+    // were deleted with the dead YourNudgySheet strings.
+    private val followUpPr5IdenticalKeys = listOf<Int>()
 
     // Design Fix Batch 6 (Chat / Quick Chat): the three new
     // quick-chat keys have Bengali translations different from EN.
