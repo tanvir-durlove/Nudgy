@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
-import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
@@ -78,8 +77,11 @@ import java.util.Locale
  * Sprint 1-1 — task detail sheet (Feature 2).
  *
  * Title (tap the header title to edit) / description edit here (saved
- * with Save changes); due date + time, priority and subtasks apply
- * immediately. A subtask is one level only — the sheet
+ * with Save changes); due date + time and subtasks apply
+ * immediately. Priority shows only as the header dot + meta line
+ * (Package A clean, 2026-12-13 — no Priority / Actual time sections;
+ * Break down + Delete live under the collapsed "More" row).
+ * A subtask is one level only — the sheet
  * of a subtask shows no subtask section.
  *
  * Group tasks (groupId != null) are READ-ONLY here: everything is shown
@@ -121,6 +123,9 @@ fun TaskDetailSheet(
     // field when tapped; (TD-10) the Reminder sheet's visibility.
     var editingTitle by remember(task.id) { mutableStateOf(false) }
     var showReminderSheet by remember { mutableStateOf(false) }
+    // Package A clean (2026-12-13) — Break down + Delete sit under
+    // one collapsed "More" row below the actions.
+    var showMore by remember(task.id) { mutableStateOf(false) }
 
     // Batch 4 — shared sheet chrome; the LazyColumn manages its own
     // insets (Batch 9 X-1: top 10 like the shared content padding,
@@ -243,9 +248,8 @@ fun TaskDetailSheet(
             }
 
             // Phase 3 (issue 2, TD-8) — the kv block first, prototype
-            // order: Due / Estimate / Status / Repeat. The extra
-            // sections (Priority / Actual time) sit below it, then
-            // Subtasks.
+            // order: Due / Estimate / Status / Repeat, then Subtasks.
+            // Package A clean: no Priority / Actual time sections.
             item {
                 Column(modifier = Modifier.padding(top = 10.dp)) {
                     // Due as a kv row (TD-9): tap opens the date picker;
@@ -348,45 +352,6 @@ fun TaskDetailSheet(
                 }
             }
 
-            // Estimate + actual time live below the kv block now
-            // (TD-8): Estimate is a kv row in the block above, Actual
-            // time follows Priority.
-
-            // Priority.
-            item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(top = 18.dp)
-                ) {
-                    SectionTitle(stringResource(R.string.task_detail_priority))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Priority.entries.forEach { priority ->
-                            NudgyChip(
-                                label = priorityLabel(priority),
-                                selected = task.priority == priority,
-                                onClick = { onUpdateTask(task.copy(priority = priority)) },
-                                enabled = !isGroup
-                            )
-                        }
-                    }
-                }
-            }
-
-            // Actual time (S1-5, Feature 18) — top-level personal tasks
-            // only, after Priority (TD-8). A subtask's actual time means
-            // nothing to the Weekly review, and group tasks are
-            // read-only.
-            if (!isGroup && !isSubtask) {
-                item {
-                    Box(modifier = Modifier.padding(top = 18.dp)) {
-                        ActualTimeSection(
-                            task = task,
-                            onUpdateTask = onUpdateTask
-                        )
-                    }
-                }
-            }
-
             // Subtasks (one level only — a subtask has no subtask section).
             if (!isSubtask) {
                 item {
@@ -399,30 +364,22 @@ fun TaskDetailSheet(
                                 color = NudgyCharcoal,
                                 modifier = Modifier.weight(1f)
                             )
-                            Text(
-                                text = stringResource(
-                                    R.string.task_detail_subtasks_done,
-                                    detail.subtasks.count { it.isCompleted },
-                                    detail.subtasks.size
-                                ),
-                                fontSize = 12.5.sp,
-                                color = NudgyMuted,
-                                modifier = Modifier.testTag("subtask_progress_count")
-                            )
-                            // Sprint 3-5 — break this task down (feature
-                            // 20): asks the chat to split it with the
-                            // LLM. A group task is read-only and a
-                            // subtask has no subtask section, so the
-                            // button only ever shows on a personal
-                            // top-level task.
-                            if (!isGroup) {
-                                TextButton(
-                                    onClick = { onSplitTask(task.id) },
-                                    modifier = Modifier
-                                        .height(36.dp)
-                                        .testTag("split_task_button")
-                                ) { Text(stringResource(R.string.task_detail_break_down), color = NudgyAccent) }
+                            // D7 empty-state trim: no "0 of 0 done"
+                            // count when there are no subtasks.
+                            if (detail.subtasks.isNotEmpty()) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.task_detail_subtasks_done,
+                                        detail.subtasks.count { it.isCompleted },
+                                        detail.subtasks.size
+                                    ),
+                                    fontSize = 12.5.sp,
+                                    color = NudgyMuted,
+                                    modifier = Modifier.testTag("subtask_progress_count")
+                                )
                             }
+                            // Break down moved under "More" below the
+                            // actions (Package A clean).
                         }
                         // Phase 3 (issue 2, TD-13) — full-width progress
                         // bar, prototype 8px, #E7ECEA track, teal fill.
@@ -673,6 +630,8 @@ fun TaskDetailSheet(
                     if (!isGroup) {
                         // Completion path unchanged (ads detail-sheet
                         // defer rule): same onUpdateTask toggle.
+                        // D6: Mark done closes the sheet (prototype);
+                        // Mark not done stays open.
                         NudgyPillButton(
                             text = stringResource(
                                 if (task.status == TaskStatus.DONE) {
@@ -682,15 +641,17 @@ fun TaskDetailSheet(
                                 }
                             ),
                             onClick = {
+                                val markingDone = task.status != TaskStatus.DONE
                                 onUpdateTask(
                                     task.copy(
-                                        status = if (task.status == TaskStatus.DONE) {
-                                            TaskStatus.TODO
-                                        } else {
+                                        status = if (markingDone) {
                                             TaskStatus.DONE
+                                        } else {
+                                            TaskStatus.TODO
                                         }
                                     )
                                 )
+                                if (markingDone) onDismiss()
                             },
                             modifier = Modifier.weight(1f),
                             variant = NudgyPillButtonVariant.Teal,
@@ -726,31 +687,80 @@ fun TaskDetailSheet(
                     )
                 }
             }
-            // Delete sits below Save changes as a small text button
-            // (TD-4 decision): the sheet is the only delete path for a
-            // normal task, so it stays — just separated from the
-            // primary actions.
+            // Package A clean (2026-12-13) — one collapsed "More"
+            // row under the actions expands to Break down + Delete.
+            // Delete is the only delete path for a normal personal
+            // task, so it is demoted here, never bare-removed.
+            // Break down (Sprint 3-5, feature 20) only ever applied
+            // to a personal top-level task, so a subtask's More
+            // shows Delete only. Group tasks are read-only: no More.
             if (!isGroup) {
                 item {
-                    // Established form kept: Delete is an immediate
-                    // action here, not a confirm, so it stays a
-                    // separated text button (TD-4) — now red text
-                    // (approved destructive token) instead of ink.
-                    TextButton(
-                        onClick = {
-                            onDeleteTask(task)
-                            onDismiss()
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp)
-                            .heightIn(min = 40.dp)
-                            .testTag("task_detail_delete")
-                    ) {
-                        Text(
-                            text = stringResource(R.string.task_detail_delete_task),
-                            color = NudgyError
-                        )
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 40.dp)
+                                .clickable(role = Role.Button) { showMore = !showMore }
+                                .testTag("task_detail_more")
+                        ) {
+                            Text(
+                                text = stringResource(R.string.task_detail_more),
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Medium,
+                                color = NudgyMuted,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                modifier = Modifier.size(22.dp),
+                                imageVector = if (showMore) {
+                                    NudgyIcons.ChevronUp
+                                } else {
+                                    NudgyIcons.ChevronDown
+                                },
+                                contentDescription = null,
+                                tint = NudgyMuted
+                            )
+                        }
+                        if (showMore) {
+                            if (!isSubtask) {
+                                TextButton(
+                                    onClick = { onSplitTask(task.id) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 40.dp)
+                                        .testTag("split_task_button")
+                                ) {
+                                    Text(
+                                        text = stringResource(
+                                            R.string.task_detail_break_down
+                                        ),
+                                        color = NudgyAccent
+                                    )
+                                }
+                            }
+                            // Established form kept: Delete is an
+                            // immediate action here, not a confirm —
+                            // red text (approved destructive token).
+                            TextButton(
+                                onClick = {
+                                    onDeleteTask(task)
+                                    onDismiss()
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 40.dp)
+                                    .testTag("task_detail_delete")
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        R.string.task_detail_delete_task
+                                    ),
+                                    color = NudgyError
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -865,8 +875,8 @@ private fun SectionTitle(text: String) {
  * Sprint 1-5 — estimate editor (Feature 18, spec §6).
  *
  * Quick-pick 15 / 30 / 60 minutes + a custom number of minutes, or
- * clear the estimate (Q8 — never mandatory). Applies immediately, the
- * same as Priority in this sheet. Plan's 8h budget and the Timeline's
+ * clear the estimate (Q8 — never mandatory). Applies immediately.
+ * Plan's 8h budget and the Timeline's
  * blocks already read estimatedMinutes (S1-2); setting one here makes
  * the block longer there. A task with no estimate stays a point on
  * the timeline, never a block.
@@ -980,81 +990,6 @@ private enum class EstimateQuickPick(val minutes: Int) {
 private const val MAX_MINUTES_PER_TASK = 1440
 
 /**
- * Sprint 1-5 — actual-time editor (Feature 18, spec §6).
- *
- * Hand-written only — there is no timer in Sprint 1 (auto-tracking
- * comes with Sprint 4's Pomodoro, feature 24). The logged actual
- * surfaces on the finished task in the Weekly review. Applies
- * immediately, the same as the estimate above.
- */
-@Composable
-private fun ActualTimeSection(
-    task: TaskEntity,
-    onUpdateTask: (TaskEntity) -> Unit
-) {
-    var actualText by remember(task.id, task.actualMinutes) {
-        mutableStateOf(task.actualMinutes?.toString() ?: "")
-    }
-    val actualMinutes = actualText.toIntOrNull()
-    val actualValid = actualMinutes != null && actualMinutes in 1..MAX_MINUTES_PER_TASK
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        SectionTitle(stringResource(R.string.task_detail_actual_time))
-        Text(
-            text = stringResource(R.string.task_detail_actual_time_hint),
-            style = MaterialTheme.typography.bodySmall,
-            color = NudgyMuted
-        )
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            OutlinedTextField(
-                value = actualText,
-                onValueChange = { actualText = it.filter { c -> c.isDigit() } },
-                placeholder = { Text(stringResource(R.string.templates_minutes)) },
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(
-                    keyboardType = KeyboardType.Number,
-                    imeAction = ImeAction.Done
-                ),
-                shape = NudgyTokens.fieldRadius,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("actual_minutes_field")
-            )
-            NudgyPillButton(
-                text = stringResource(R.string.common_save),
-                onClick = {
-                    if (actualValid) {
-                        onUpdateTask(task.copy(actualMinutes = actualMinutes))
-                    }
-                },
-                enabled = actualValid && actualMinutes != task.actualMinutes,
-                testTag = "actual_minutes_save"
-            )
-            if (task.actualMinutes != null) {
-                TextButton(
-                    onClick = { onUpdateTask(task.copy(actualMinutes = null)) },
-                    modifier = Modifier
-                        .height(36.dp)
-                        .testTag("actual_minutes_clear")
-                ) { Text(stringResource(R.string.common_clear), color = NudgyMuted) }
-            }
-        }
-        if (task.actualMinutes != null) {
-            Text(
-                text = stringResource(
-                        R.string.task_detail_actually_took,
-                        formatMinutesLocalized(task.actualMinutes)
-                    ),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                color = NudgyMuted
-            )
-        }
-    }
-}
-
-/**
  * Sprint 1-4 — file attachments (Feature 10, spec §6).
  *
  * Files are LOCAL-ONLY (locked decision 6): copied into app-private
@@ -1098,13 +1033,8 @@ private fun AttachmentSection(
             )
             Spacer(modifier = Modifier.height(10.dp))
         }
-        if (attachments.isEmpty()) {
-            Text(
-                text = stringResource(R.string.task_detail_no_files),
-                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                color = NudgyMuted
-            )
-        }
+        // D7 empty-state trim: no "No files attached yet" line —
+        // the limits line + Attach button carry the empty state.
         attachments.forEach { attachment ->
             // Attachment row: top divider, 38x38 tile (radius 11,
             // bg + border), name 14.5/500, 40dp actions.

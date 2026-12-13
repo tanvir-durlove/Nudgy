@@ -280,7 +280,8 @@ class S15SmokeTest {
             )
         }
         // Sheet items for a top-level personal task: 0 header, 1 kv
-        // block, 2 Priority, 3 Actual time, 4 Subtasks. The Estimate
+        // block, 2 Subtasks (Package A clean removed Priority /
+        // Actual time). The Estimate
         // editor is collapsed until its kv
         // row is tapped (Phase 3, issue 2).
         composeRule.waitForIdle()
@@ -301,29 +302,5 @@ class S15SmokeTest {
         assertEquals(45, updates.last().estimatedMinutes)
     }
 
-    @Test
-    fun `detail sheet actual time saves the hand-written minutes`() {
-        val task = TaskEntity(id = "t1", userId = "u1", title = "Timed task")
-        val updates = mutableListOf<TaskEntity>()
-        composeRule.setContent {
-            TaskDetailSheet(
-                detail = TaskDetailState(task = task),
-                onUpdateTask = { updates.add(it) },
-                onDeleteTask = {},
-                onAddSubtask = { _, _ -> },
-                onToggleSubtask = {},
-                onDeleteSubtask = {},
-                onDismiss = {}
-            )
-        }
-        composeRule.waitForIdle()
-        // Actual time is item 3 now (header, kv block, Priority,
-        // Actual time).
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(3)
-        composeRule.onNodeWithText("Actual time").assertIsDisplayed()
-        composeRule.onNodeWithTag("actual_minutes_field").performTextInput("45")
-        composeRule.onNodeWithTag("actual_minutes_save").performClick()
-        composeRule.waitForIdle()
-        assertEquals(45, updates.last().actualMinutes)
-    }
+
 }
