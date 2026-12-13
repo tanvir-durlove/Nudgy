@@ -167,7 +167,7 @@ fun ReminderSection(
         if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
             Text(
                 text = stringResource(R.string.task_detail_set_due_for_reminder),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
             return@Column
@@ -269,7 +269,7 @@ fun ReminderSection(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = stringResource(R.string.task_detail_reminder_missed),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyCharcoal
                     )
                     Text(
@@ -518,7 +518,7 @@ fun RecurrenceSection(
         if (due == TaskRepository.NO_DUE_DATE) {
             Text(
                 text = stringResource(R.string.task_detail_set_due_to_repeat),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
             return@Column
@@ -624,7 +624,7 @@ fun RecurrenceSection(
                         R.string.task_detail_next_occurrence,
                         SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault()).format(next)
                     ),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
             }

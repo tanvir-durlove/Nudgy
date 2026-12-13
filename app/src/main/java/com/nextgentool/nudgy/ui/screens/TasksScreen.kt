@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -450,7 +449,11 @@ fun TasksScreen(
                 // moves it; ticking in the List moves it to Done here.
                 item(key = "board") {
                     Column(
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                        // Batch 10: no spacedBy here — each board
+                        // section already carries margin-bottom 16,
+                        // which IS the prototype note gap; the old
+                        // spacedBy(12) + offset(-12) left 12dp of
+                        // dead layout space below the note.
                         // Prototype: board wrap margin-top 14.
                         modifier = Modifier.padding(top = 14.dp)
                     ) {
@@ -472,13 +475,10 @@ fun TasksScreen(
                             text = stringResource(R.string.tasks_board_note),
                             fontSize = 12.sp,
                             color = NudgyMuted,
-                            // Batch 9 #43: section mb16 + host
-                            // spacedBy12 stacked to 28; pull the note
-                            // up 12 at its own site (host untouched)
-                            // so it sits 16 below the last section.
-                            modifier = Modifier
-                                .padding(start = 2.dp)
-                                .offset(y = (-12).dp)
+                            // Sits 16 below the last section (its
+                            // margin-bottom); NEW TASK card follows
+                            // at its own margin-top 6 (prototype).
+                            modifier = Modifier.padding(start = 2.dp)
                         )
                     }
                 }
