@@ -60,6 +60,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.HabitUiState
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
+import com.nextgentool.nudgy.ui.components.DeleteErrorToastEffect
 import com.nextgentool.nudgy.ui.components.NudgyCheckbox
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 
@@ -124,6 +125,7 @@ fun HabitsSection(
     viewModel: HabitViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    DeleteErrorToastEffect(viewModel.deleteError)
     HabitsSectionContent(
         state = uiState,
         onNewTitleChange = { viewModel.setNewTitle(it) },

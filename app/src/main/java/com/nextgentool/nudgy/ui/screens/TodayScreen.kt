@@ -78,6 +78,7 @@ import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.domain.formatTimeRange
 import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.timeLabel
+import com.nextgentool.nudgy.ui.components.DeleteErrorToastEffect
 import com.nextgentool.nudgy.ui.components.NudgyTaskRow
 import com.nextgentool.nudgy.ui.components.QuickAddTask
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
@@ -193,6 +194,7 @@ fun TodayScreen(
 ) {
     val uiState by todayViewModel.uiState.collectAsState()
     val tasksUiState by tasksViewModel.uiState.collectAsState()
+    DeleteErrorToastEffect(tasksViewModel.deleteError)
     val scrollState = rememberScrollState()
     // Sprint 7-2b — the Habits tile scrolls Today to the Habits
     // section (no Habits screen exists). The section's and the

@@ -29,6 +29,7 @@ class I18nCoverageTest {
         R.string.common_back,
         R.string.common_cancel,
         R.string.common_delete,
+        R.string.delete_failed,
         R.string.common_close,
         R.string.common_save,
         R.string.common_add_task,

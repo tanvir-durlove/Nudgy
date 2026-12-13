@@ -63,6 +63,7 @@ import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.domain.model.BuiltInTemplates
 import com.nextgentool.nudgy.domain.model.TaskTemplate
 import com.nextgentool.nudgy.domain.model.TemplateDraft
+import com.nextgentool.nudgy.ui.components.DeleteErrorToastEffect
 import com.nextgentool.nudgy.ui.components.NudgyDatePickerDialog
 import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
@@ -128,6 +129,7 @@ fun TemplatesScreen(
     viewModel: TemplatesViewModel = hiltViewModel()
 ) {
     val templates by viewModel.templates.collectAsState()
+    DeleteErrorToastEffect(viewModel.deleteError)
     var pendingTemplate by remember { mutableStateOf<TaskTemplate?>(null) }
     var editorTemplate by remember { mutableStateOf<TaskTemplate?>(null) }
     var showEditor by remember { mutableStateOf(false) }

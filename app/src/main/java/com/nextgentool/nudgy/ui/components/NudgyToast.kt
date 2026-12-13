@@ -17,9 +17,12 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.theme.NudgyInk
 import com.nextgentool.nudgy.ui.theme.NudgyPrimaryLight
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -103,6 +106,22 @@ fun NudgyToastHost(modifier: Modifier = Modifier) {
                     modifier = Modifier.padding(start = 8.dp)
                 )
             }
+        }
+    }
+}
+
+/**
+ * Device findings 2026-12-13 (item 1) — collects a ViewModel's
+ * one-shot deleteError flow and toasts the localized failure.
+ * Delete paths used to let exceptions escape uncaught and crash
+ * the app; now the row simply stays and this tells the user.
+ */
+@Composable
+fun DeleteErrorToastEffect(deleteError: Flow<Unit>) {
+    val context = LocalContext.current
+    LaunchedEffect(deleteError) {
+        deleteError.collect {
+            NudgyToast.show(context.getString(R.string.delete_failed), long = true)
         }
     }
 }

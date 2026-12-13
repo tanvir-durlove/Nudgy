@@ -32,7 +32,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -59,6 +59,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -260,6 +262,11 @@ fun NudgyApp(
         // above (the Activity is the ViewModelStoreOwner at this root).
         val chatViewModel: ChatViewModel = hiltViewModel()
         var quickChatOpen by rememberSaveable { mutableStateOf(false) }
+        // Device findings 2026-12-13 (item 2): tapping the Groups
+        // tab while already in Groups resets its internal detail
+        // (selectedGroup / selectedSharedList live in GroupsScreen,
+        // not on the nav stack) — the counter is the signal.
+        var groupsResetSignal by rememberSaveable { mutableStateOf(0) }
         // Sprint 6-3 — the tutorial re-view (spec §6): the Settings
         // row opens the same OnboardingScreen over the whole app
         // (re-view mode — no sample offer, no re-seed, the flag is
@@ -289,7 +296,8 @@ fun NudgyApp(
                 if (shouldShowBottomNav(isImeVisible)) {
                     NudgyBottomNav(
                         navController,
-                        onCentreChatClick = { quickChatOpen = true }
+                        onCentreChatClick = { quickChatOpen = true },
+                        onGroupsReselect = { groupsResetSignal++ }
                     )
                 }
             }
@@ -322,7 +330,8 @@ fun NudgyApp(
                 onOpenTaskIdConsumed = onOpenTaskIdConsumed,
                 // Sprint 6-3 — the Settings row opens the tutorial
                 // re-view (no sample offer, no re-seed).
-                onShowOnboardingClick = { showOnboarding = true }
+                onShowOnboardingClick = { showOnboarding = true },
+                groupsResetSignal = groupsResetSignal
                 )
                 // Batch 8a (D7): 21dp above the custom nav puts the
                 // toast ~104dp from the screen bottom (proto P:231;
@@ -430,7 +439,10 @@ fun NudgyNavHost(
     onOpenTaskIdConsumed: () -> Unit = {},
     // Sprint 6-3 — the Settings row opens the tutorial re-view
     // (NudgyApp owns the state; this route only reports the tap).
-    onShowOnboardingClick: () -> Unit = {}
+    onShowOnboardingClick: () -> Unit = {},
+    // Device findings 2026-12-13 (item 2): Groups-tab reselection
+    // counter, forwarded to GroupsScreen (see NudgyApp).
+    groupsResetSignal: Int = 0
 ) {
     // Sprint 6-4 (step 2c) — a search tap on a group opens that
     // group's detail: the same openGroupId mechanism as the
@@ -930,7 +942,8 @@ fun NudgyNavHost(
                     onOpenGroupIdConsumed()
                 },
                 prefillJoinCode = groupsUiState.prefillJoinCode,
-                onPrefillJoinCodeConsumed = { groupsViewModel.consumePrefillJoinCode() }
+                onPrefillJoinCodeConsumed = { groupsViewModel.consumePrefillJoinCode() },
+                resetSignal = groupsResetSignal
             )
         }
         composable(NudgyRoute.Settings.route) {
@@ -1244,8 +1257,9 @@ internal fun navSelectedRoute(current: NudgyRoute): NudgyRoute = when (current) 
  * sitting 6dp above the bar's bottom padding. Bar height is
  * 83dp + navigation-bar inset (divider 1 + top 8 + FAB column
  * 58+6 + bottom 10; the FAB column is the tallest). The M3
- * indicator animation is lost — accepted (brief §2.1). Click
- * behaviour is unchanged: tabs navigateTo (popUpTo/saveState),
+ * indicator animation is lost — accepted (brief §2.1). Tab taps
+ * go through onTabClick (device findings 2026-12-13 item 2:
+ * reselection pops to the tab root, prototype behaviour),
  * the centre opens Quick Chat and is a no-op in full Chat, and
  * the centre is never selected. TalkBack: tabs are Role.Tab with
  * the selected state, the centre is Role.Button.
@@ -1253,6 +1267,10 @@ internal fun navSelectedRoute(current: NudgyRoute): NudgyRoute = when (current) 
 @Composable
 fun NudgyBottomNav(
     navController: NavController,
+    // Device findings 2026-12-13 (item 2): fired when the Groups
+    // tab is tapped while Groups is already current, so the screen
+    // can reset its internal detail to the list.
+    onGroupsReselect: () -> Unit = {},
     // Sprint 3-1 — the centre + button opens the Quick Chat sheet; it
     // does not navigate (Q8(a)). The full chat is reached from the
     // sheet (first message / expand).
@@ -1277,6 +1295,7 @@ fun NudgyBottomNav(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .selectableGroup()
                 .navigationBarsPadding()
                 .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 10.dp),
             verticalAlignment = Alignment.Bottom
@@ -1331,10 +1350,21 @@ fun NudgyBottomNav(
                             // radius 14 — clip so the selectable
                             // ripple follows it instead of a rectangle.
                             .clip(RoundedCornerShape(14.dp))
-                            .selectable(
-                                selected = selected,
-                                role = Role.Tab
-                            ) { navigateTo(navController, entry.route) }
+                            // Device findings 2026-12-13 (item 2):
+                            // selectable() never fires onClick for the
+                            // already-selected tab, and Plan/Tasks/
+                            // Stats/... all read Today-selected — so
+                            // Home tap was a no-op from those screens
+                            // (Batch 8a regression). clickable always
+                            // fires; the selected state moves to
+                            // semantics so TalkBack still announces it.
+                            .semantics { this.selected = selected }
+                            .clickable(role = Role.Tab) {
+                                onTabClick(
+                                    navController, currentRoute, entry.route,
+                                    onGroupsReselect
+                                )
+                            }
                             .padding(horizontal = 2.dp, vertical = 6.dp)
                     ) {
                         Box(
@@ -1378,6 +1408,38 @@ private fun navigateTo(navController: NavController, route: NudgyRoute) {
         popUpTo(navController.graph.findStartDestination().id) { saveState = true }
         launchSingleTop = true
         restoreState = true
+    }
+}
+
+/**
+ * Device findings 2026-12-13 (item 2) — bottom-tab tap handling.
+ * The PO's ask (and the prototype's flat go(name)): tapping Home
+ * from anywhere lands home. Routes that read a tab as selected
+ * without being it (Plan/Tasks/Templates/Stats/Focus/Matrix/
+ * Search/Widget/Chat/WeeklyReview -> Today, Privacy -> Settings)
+ * pop back to that tab's root; Groups reselection resets the
+ * screen's internal detail via [onGroupsReselect]; tapping the
+ * tab you are already rooted on is a no-op; every other tap is
+ * the established navigateTo. Pure branching over the controller
+ * so it is mock-testable (real controller poisons Robolectric —
+ * NudgyNavHostTest KDoc).
+ */
+internal fun onTabClick(
+    navController: NavController,
+    current: NudgyRoute,
+    entry: NudgyRoute,
+    onGroupsReselect: () -> Unit = {}
+) {
+    when {
+        entry == NudgyRoute.Groups && current == NudgyRoute.Groups ->
+            onGroupsReselect()
+        current == entry -> Unit // already at this tab's root
+        navSelectedRoute(current) == entry -> {
+            if (!navController.popBackStack(entry.route, false)) {
+                navigateTo(navController, entry)
+            }
+        }
+        else -> navigateTo(navController, entry)
     }
 }
 

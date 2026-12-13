@@ -32,6 +32,9 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -326,12 +329,30 @@ class TasksViewModel @Inject constructor(
         viewModelScope.launch { toggleCompletion(task) }
     }
 
+    /**
+     * Device findings 2026-12-13 (item 1) — one-shot delete failures:
+     * every personal delete below runs through [launchDelete], so a
+     * Room/repository exception toasts (the screens collect this and
+     * show R.string.delete_failed) instead of crashing the app from
+     * an uncaught viewModelScope coroutine. Replay 0, buffer 1
+     * (SettingsViewModel.settingsError pattern).
+     */
+    private val _deleteError = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
+    val deleteError: SharedFlow<Unit> = _deleteError
+
+    private fun launchDelete(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            runDeleteSafely(onError = { _deleteError.tryEmit(Unit) }, block = block)
+        }
+    }
+
     fun deleteTask(task: TaskEntity) {
         if (task.groupId != null) return // group rows are read-only here (Sprint 5)
-        viewModelScope.launch {
-            deleteTask(task)
-            if (selectedTaskIdFlow.value == task.id) selectedTaskIdFlow.value = null
-        }
+        // Close the detail sheet BEFORE the async delete: the sheet
+        // dismiss and the list-row removal no longer race in the
+        // same recomposition (device findings item 1, cause 2).
+        if (selectedTaskIdFlow.value == task.id) selectedTaskIdFlow.value = null
+        launchDelete { deleteTask(task) }
     }
 
     fun selectTask(taskId: String) {
@@ -441,7 +462,7 @@ class TasksViewModel @Inject constructor(
     }
 
     fun removeAttachment(attachmentId: String) {
-        viewModelScope.launch { repository.deleteAttachment(attachmentId) }
+        launchDelete { repository.deleteAttachment(attachmentId) }
     }
 
     fun setAttachmentError(message: String) {
@@ -463,7 +484,7 @@ class TasksViewModel @Inject constructor(
     }
 
     fun deleteSubtask(subtaskId: String) {
-        viewModelScope.launch { repository.deleteSubtask(subtaskId) }
+        launchDelete { repository.deleteSubtask(subtaskId) }
     }
 
     // ------------------------------------------------------- tags / projects
@@ -478,7 +499,7 @@ class TasksViewModel @Inject constructor(
     }
 
     fun deleteTag(tagId: String) {
-        viewModelScope.launch { repository.deleteTag(currentUserId, tagId) }
+        launchDelete { repository.deleteTag(currentUserId, tagId) }
     }
 
     fun setTaskTags(taskId: String, tagIds: List<String>) {
@@ -495,7 +516,7 @@ class TasksViewModel @Inject constructor(
     }
 
     fun deleteProject(projectId: String) {
-        viewModelScope.launch { repository.deleteProject(currentUserId, projectId) }
+        launchDelete { repository.deleteProject(currentUserId, projectId) }
     }
 
     // ------------------------------------------------------- filter / search
@@ -528,12 +549,31 @@ class TasksViewModel @Inject constructor(
     }
 
     fun deleteSavedView(viewId: String) {
-        viewModelScope.launch {
+        launchDelete {
             repository.deleteSavedView(currentUserId, viewId)
             if (activeViewIdFlow.value == viewId) {
                 activeViewIdFlow.value = null
                 filterFlow.value = SavedViewFilter.empty()
             }
         }
+    }
+}
+
+/**
+ * Device findings 2026-12-13 (item 1) — the delete guard every
+ * personal delete path shares: a failure is reported through
+ * [onError] (toast) instead of escaping as an uncaught coroutine
+ * exception that crashes the app. Cancellation is never swallowed.
+ * Top-level and pure so the failure path is unit-testable without
+ * a ViewModel (the VM's Main-launched delete hangs Robolectric —
+ * SampleTaskDeleteTest KDoc).
+ */
+internal suspend fun runDeleteSafely(onError: () -> Unit, block: suspend () -> Unit) {
+    try {
+        block()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        onError()
     }
 }

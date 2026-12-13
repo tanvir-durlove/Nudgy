@@ -11,7 +11,9 @@ import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.dateStringOf
 import com.nextgentool.nudgy.domain.weekDateStrings
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -104,6 +106,10 @@ class HabitViewModel @Inject constructor(
     private val currentUserId: String get() = userFlow.value.uid
 
     private val _uiState = MutableStateFlow(HabitUiState())
+
+    /** Device findings 2026-12-13 (item 1): delete failures toast. */
+    private val _deleteError = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
+    val deleteError: SharedFlow<Unit> = _deleteError
     val uiState: StateFlow<HabitUiState> = _uiState.asStateFlow()
 
     /** Serialises refreshes: the habits-Flow collection and the
@@ -235,7 +241,12 @@ class HabitViewModel @Inject constructor(
     fun confirmDelete(now: Long = System.currentTimeMillis()) {
         val habitId = _uiState.value.confirmingDeleteHabitId ?: return
         viewModelScope.launch {
-            focusRepository.deleteHabit(habitId)
+            // Device findings 2026-12-13 (item 1): a delete failure
+            // toasts instead of crashing; the confirm dialog closes
+            // either way.
+            runDeleteSafely(onError = { _deleteError.tryEmit(Unit) }) {
+                focusRepository.deleteHabit(habitId)
+            }
             _uiState.update { it.copy(confirmingDeleteHabitId = null) }
             refresh(now)
         }

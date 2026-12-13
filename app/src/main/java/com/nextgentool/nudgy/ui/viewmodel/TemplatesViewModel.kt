@@ -9,7 +9,9 @@ import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.model.TaskTemplate
 import com.nextgentool.nudgy.domain.model.TemplateDraft
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flatMapLatest
@@ -99,11 +101,17 @@ class TemplatesViewModel @Inject constructor(
         }
     }
 
+    /** Device findings 2026-12-13 (item 1): delete failures toast. */
+    private val _deleteError = MutableSharedFlow<Unit>(replay = 0, extraBufferCapacity = 1)
+    val deleteError: SharedFlow<Unit> = _deleteError
+
     fun deleteTemplate(template: TaskTemplate) {
         viewModelScope.launch {
             if (template.isBuiltIn) return@launch
             // Deleting a template never deletes the tasks it created.
-            repository.deleteTemplate(currentUserId, template.id)
+            runDeleteSafely(onError = { _deleteError.tryEmit(Unit) }) {
+                repository.deleteTemplate(currentUserId, template.id)
+            }
         }
     }
 

@@ -790,6 +790,7 @@
     <string name="task_detail_mark_not_done">Mark not done</string>
     <string name="task_detail_save_changes">Save changes</string>
     <string name="task_detail_delete_task">Delete task</string>
+    <string name="delete_failed">Could not delete. Please try again.</string>
     <string name="task_detail_status_todo">To do</string>
     <string name="task_detail_status_in_progress">In progress</string>
     <string name="task_detail_status_done">Done</string>
