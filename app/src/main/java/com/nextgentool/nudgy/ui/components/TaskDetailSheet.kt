@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -70,8 +71,6 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
-import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
-import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.TaskDetailState
 import java.text.SimpleDateFormat
@@ -161,7 +160,8 @@ fun TaskDetailSheet(
     var showReminderSheet by remember { mutableStateOf(false) }
 
     // Batch 4 — shared sheet chrome; the LazyColumn manages its own
-    // insets (20 horizontal, 22 + nav-bar bottom) and the section
+    // insets (Batch 9 X-1: top 10 like the shared content padding,
+    // 20 horizontal, 22 + nav-bar bottom) and the section
     // rhythm (header->kv 10, sections 18 top / 10 title->content,
     // actions margin-top 20) via per-item top padding below.
     NudgySheet(
@@ -172,8 +172,13 @@ fun TaskDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                // Batch 9 X-14: keyboard inset, matching Create's
+                // scroll-column placement.
+                .imePadding()
                 .testTag("task_detail_sheet_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 22.dp)
+            contentPadding = PaddingValues(
+                start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp
+            )
         ) {
             // Phase 3 (issue 2, TD-1/2/3) — the header IS the task:
             // priority dot + title (19sp/700, tap to edit) + meta line
@@ -291,32 +296,26 @@ fun TaskDetailSheet(
                         valueTestTag = "task_detail_due_value"
                     ) {
                         if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE && !isGroup) {
-                            TextButton(
+                            // Batch 9 X-11: soft/small pills instead of
+                            // forced-36dp TextButtons; Clear keeps its
+                            // muted text colour distinction.
+                            NudgyPillButton(
+                                text = stringResource(R.string.task_detail_change_time),
                                 onClick = { showTimePicker = true },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.task_detail_change_time),
-                                    color = NudgyAccent,
-                                    fontSize = 13.5.sp
-                                )
-                            }
-                            TextButton(
+                                variant = NudgyPillButtonVariant.Soft,
+                                size = NudgyPillButtonSize.Small
+                            )
+                            NudgyPillButton(
+                                text = stringResource(R.string.common_clear),
                                 onClick = {
                                     onUpdateTask(
                                         task.copy(dueDateEpochMillis = TaskRepository.NO_DUE_DATE)
                                     )
                                 },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.common_clear),
-                                    color = NudgyMuted,
-                                    fontSize = 13.5.sp
-                                )
-                            }
+                                variant = NudgyPillButtonVariant.Soft,
+                                size = NudgyPillButtonSize.Small,
+                                contentColor = NudgyMuted
+                            )
                         }
                     }
                     // Estimate as a kv row (TD-12): tap expands the chip
@@ -379,11 +378,13 @@ fun TaskDetailSheet(
                     SectionTitle(stringResource(R.string.task_detail_project))
                     val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
                         ?: stringResource(R.string.task_detail_no_project)
-                    TextButton(
+                    NudgyPillButton(
+                        text = projectName,
                         onClick = { showProjectDialog = true },
                         enabled = !isGroup,
-                        modifier = Modifier.height(36.dp)
-                    ) { Text(projectName, color = NudgyAccent) }
+                        variant = NudgyPillButtonVariant.Soft,
+                        size = NudgyPillButtonSize.Small
+                    )
                 }
             }
 
@@ -421,11 +422,13 @@ fun TaskDetailSheet(
                                 }
                             }
                         }
-                        TextButton(
+                        NudgyPillButton(
+                            text = stringResource(R.string.task_detail_edit_tags),
                             onClick = { showTagDialog = true },
                             enabled = !isGroup,
-                            modifier = Modifier.height(36.dp)
-                        ) { Text(stringResource(R.string.task_detail_edit_tags), color = NudgyAccent) }
+                            variant = NudgyPillButtonVariant.Soft,
+                            size = NudgyPillButtonSize.Small
+                        )
                     }
                 }
             }
@@ -591,7 +594,10 @@ fun TaskDetailSheet(
                                 // Phase 3 (issue 2, TD-15) — btn-soft
                                 // "Add" (teal-soft bg, teal-dark text)
                                 // instead of the "+" icon button.
-                                Button(
+                                // Batch 9 X-11: shared pill, same
+                                // soft/44/15-500 form + testTag.
+                                NudgyPillButton(
+                                    text = stringResource(R.string.task_detail_add),
                                     onClick = {
                                         if (newSubtaskTitle.isNotBlank()) {
                                             onAddSubtask(task.id, newSubtaskTitle)
@@ -599,22 +605,9 @@ fun TaskDetailSheet(
                                         }
                                     },
                                     enabled = newSubtaskTitle.isNotBlank(),
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = NudgyTealSoft,
-                                        contentColor = NudgyTealDark
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 44.dp)
-                                        .testTag("subtask_add_button")
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.task_detail_add),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                                    variant = NudgyPillButtonVariant.Soft,
+                                    testTag = "subtask_add_button"
+                                )
                             }
                         }
                     }

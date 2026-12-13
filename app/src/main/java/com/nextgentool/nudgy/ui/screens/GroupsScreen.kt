@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
@@ -560,6 +561,10 @@ fun GroupsScreen(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(rememberScrollState())
+            // Batch 9 X-14: keyboard inset for the shared-list
+            // composer (and this screen's other fields), matching
+            // Create's scroll-column placement.
+            .imePadding()
             // Prototype screen pad: 6 top, 18 sides. The Scaffold's
             // innerPadding already clears the bottom bar, so no
             // banner spacer is needed at the list's end (Batch 3 G15).

@@ -151,7 +151,13 @@ fun WidgetScreenContent(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(rememberScrollState())
-            .padding(NudgyTokens.screenPadding)
+            // Batch 9: prototype .screen top 6, sides 18; bottom unchanged.
+            .padding(
+                start = NudgyTokens.screenPadding,
+                end = NudgyTokens.screenPadding,
+                top = 6.dp,
+                bottom = NudgyTokens.screenPadding
+            )
     ) {
         // Backbar (prototype). Batch 8a: shared NudgyBackBar;
         // tag/callback unchanged. Back pops to Settings.

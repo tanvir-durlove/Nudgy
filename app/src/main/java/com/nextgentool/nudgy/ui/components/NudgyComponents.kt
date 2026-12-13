@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -313,7 +314,11 @@ fun NudgyCheckbox(
         }
     )
     val bgColor by animateColorAsState(
-        targetValue = if (checked) NudgyPrimary else Color.Transparent,
+        targetValue = if (checked) {
+            NudgyPrimary
+        } else {
+            MaterialTheme.colorScheme.surface.copy(alpha = 0f)
+        },
         animationSpec = tween(200),
         label = "checkboxBg"
     )
@@ -368,7 +373,7 @@ fun NudgyCheckbox(
                         // content description above; the glyph
                         // itself is decorative.
                         contentDescription = null,
-                        tint = Color.White,
+                        tint = MaterialTheme.colorScheme.onPrimary,
                         modifier = Modifier.size(14.dp)
                     )
                 }
@@ -662,8 +667,8 @@ fun priorityDotColor(priority: Priority): Color = when (priority) {
  * Shared priority selector (Create/Edit sheets): selected is teal for
  * every priority — coral/amber/green full-fills were a coral-law
  * violation. The priority dot inside keeps the lawful dot colours.
- * Geometry (48dp) is unchanged here; chip geometry lands in the
- * sheets batch.
+ * Batch 9 (C-8/E-4): chip geometry — min-height 36, padding 7x13,
+ * 13.5/500 in both states, equal weight(1f) thirds.
  */
 @Composable
 fun PrioritySelector(
@@ -681,15 +686,21 @@ fun PrioritySelector(
                 modifier = Modifier
                     .weight(1f)
                     .clip(CircleShape)
-                    .background(if (isSelected) NudgyPrimary else Color.White)
+                    .background(
+                        if (isSelected) {
+                            NudgyPrimary
+                        } else {
+                            MaterialTheme.colorScheme.surface
+                        }
+                    )
                     .border(
                         1.dp,
                         if (isSelected) NudgyPrimary else NudgyCardBorder,
                         CircleShape
                     )
                     .clickable { onSelect(p) }
-                    .height(48.dp)
-                    .padding(vertical = 10.dp),
+                    .heightIn(min = NudgyChipMinHeight)
+                    .padding(horizontal = 13.dp, vertical = 7.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
@@ -704,8 +715,12 @@ fun PrioritySelector(
                     )
                     Text(
                         text = priorityLabel(p),
-                        color = if (isSelected) Color.White else NudgyCharcoal,
-                        fontWeight = if (isSelected) FontWeight.Medium else FontWeight.Normal,
+                        color = if (isSelected) {
+                            MaterialTheme.colorScheme.onPrimary
+                        } else {
+                            NudgyCharcoal
+                        },
+                        fontWeight = FontWeight.Medium,
                         fontSize = 13.5.sp
                     )
                 }
