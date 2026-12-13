@@ -125,13 +125,13 @@ jobs:
           ./gradlew verifyPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
 
       - name: Record Paparazzi snapshots (temporary)
-        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
+        if: ${{ always() && github.event.inputs.record_paparazzi == 'true' }}
         timeout-minutes: 10
         run: |
           ./gradlew recordPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
 
       - name: Upload recorded goldens (temporary)
-        if: ${{ github.event.inputs.record_paparazzi == 'true' }}
+        if: ${{ always() && github.event.inputs.record_paparazzi == 'true' }}
         uses: actions/upload-artifact@v4
         with:
           name: nudgy-goldens
