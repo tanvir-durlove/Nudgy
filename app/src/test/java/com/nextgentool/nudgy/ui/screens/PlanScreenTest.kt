@@ -706,7 +706,8 @@ class PlanScreenTest {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("আমার দিন সাজাও").assertIsDisplayed()
-        // D5: the bn carry title carries the %d count now.
-        composeRule.onNodeWithText("গতকালের 1টা টাস্ক বাকি আছে").assertExists()
+        // D5: the bn carry title carries the %d count now
+        // (bn locale formats %d with Bengali digits).
+        composeRule.onNodeWithText("গতকালের ১টা টাস্ক বাকি আছে").assertExists()
     }
 }
