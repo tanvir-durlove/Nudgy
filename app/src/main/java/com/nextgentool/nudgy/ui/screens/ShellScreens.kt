@@ -7,7 +7,6 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -56,41 +55,12 @@ import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import kotlinx.coroutines.flow.SharedFlow
 
 /**
- * Sprint 0 — shell screens for the scratch rebuild (v2).
- *
- * Placeholders only: each destination shows its title + skeleton
- * loading rows. Sprint 1+ fills each shell with the real screen.
- * Content must arrive in steps with skeleton/shimmer covering the
- * load — never pop in all at once (the feel rule).
+ * Shell screens for the scratch rebuild (v2): the Settings shell
+ * (real screen since Sprint 6 / Design Batch 3) and the shared
+ * skeleton loading row. Content must arrive in steps with
+ * skeleton/shimmer covering the load — never pop in all at once
+ * (the feel rule).
  */
-
-@Composable
-private fun ShellScaffold(
-    title: String,
-    note: String,
-    // Sprint 4-4 — a real row above the note (the Settings weekly
-    // review entry). Null on the other shells: they stay placeholders.
-    content: @Composable (() -> Unit)? = null
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NudgyCanvas)
-            .padding(NudgyTokens.screenPadding),
-        verticalArrangement = Arrangement.Top
-    ) {
-        Text(text = title, color = NudgyCharcoal)
-        Spacer(modifier = Modifier.height(16.dp))
-        NudgyStaticPlaceholderRow()
-        Spacer(modifier = Modifier.height(12.dp))
-        NudgyStaticPlaceholderRow()
-        Spacer(modifier = Modifier.height(12.dp))
-        NudgyStaticPlaceholderRow()
-        Spacer(modifier = Modifier.height(16.dp))
-        content?.invoke()
-        Text(text = note, color = NudgyMuted)
-    }
-}
 
 /** Shimmer placeholder: a pulsing rounded box (skeleton loading). */
 @Composable
@@ -118,36 +88,6 @@ fun NudgySkeletonRow() {
             )
     )
 }
-
-/**
- * Sprint 5 fix round — STATIC placeholder row for the shell screens
- * (device test on ci-792: the Settings placeholder's shimmer pulsed
- * dim/bright forever, which reads as a blinking light). The real
- * Settings screen lands in Sprint 6; until then the placeholder
- * stands still. [NudgySkeletonRow] keeps its shimmer for REAL
- * transient loading (Plan/Tasks/Today) — never use it for a
- * permanent screen.
- */
-@Composable
-fun NudgyStaticPlaceholderRow() {
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(72.dp)
-            .testTag("settings_placeholder_row")
-            .alpha(0.6f)
-            .background(
-                color = NudgyTrack,
-                shape = NudgyTokens.cardRadius
-            )
-    )
-}
-
-@Composable
-fun CalendarShell() = ShellScaffold(
-    title = "Calendar",
-    note = "Sprint 2 fills this in: Google / Outlook sync, time blocking, drag to slot."
-)
 
 /**
  * Design Batch 3 — Settings regrouped into the prototype's

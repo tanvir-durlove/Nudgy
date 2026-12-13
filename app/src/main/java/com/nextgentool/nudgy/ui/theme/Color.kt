@@ -50,12 +50,6 @@ val NudgyLavenderBorder = NudgyDoneChipBorder
 val NudgySageBorder = NudgyDoneChipBorder
 val NudgyFieldBorder = NudgyDashedBorder // D2: prototype dashed grey, visible on white
 
-// Mascot Specific Colors (illustration — theme-independent)
-val MascotCoral = Color(0xFFCC3F27)
-val MascotCheek = Color(0xFFFF9F92)
-val MascotSnout = Color(0xFFFF8875)
-val MascotDark = Color(0xFF1C1B1F)
-
 // Theme-switching palette. Screens keep referring to the token names below;
 // NudgyTheme swaps the palette when the system is in dark mode, so every
 // composable call site follows the theme with no per-screen changes.
