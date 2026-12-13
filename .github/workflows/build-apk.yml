@@ -12,6 +12,11 @@ on:
         required: false
         type: boolean
         default: true
+      record_paparazzi:
+        description: 'TEMP Batch9: re-record Paparazzi goldens'
+        required: false
+        type: boolean
+        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -117,6 +122,20 @@ jobs:
         timeout-minutes: 10
         run: |
           ./gradlew verifyPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
+
+      - name: TEMP Record Paparazzi snapshots
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && github.event.inputs.record_paparazzi == 'true' }}
+        timeout-minutes: 10
+        run: |
+          ./gradlew recordPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
+
+      - name: TEMP Upload recorded goldens
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && github.event.inputs.record_paparazzi == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: nudgy-recorded-goldens
+          path: app/src/test/snapshots/images/*.png
+          retention-days: 3
 
             # No reflective Moshi adapters: a Moshi adapter found by reflection
       # breaks under R8 (ci-345 launch crash — the generated adapter was
