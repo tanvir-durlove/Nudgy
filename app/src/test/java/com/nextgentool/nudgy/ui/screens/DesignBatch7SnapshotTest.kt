@@ -23,8 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.cash.paparazzi.DeviceConfig
 import app.cash.paparazzi.Paparazzi
-import com.nextgentool.nudgy.data.local.entity.ProjectEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
@@ -35,7 +33,6 @@ import com.nextgentool.nudgy.ui.components.QuickAddTask
 import com.nextgentool.nudgy.ui.components.TaskRowContainer
 import com.nextgentool.nudgy.ui.components.TaskRowMetaMode
 import com.nextgentool.nudgy.ui.components.TaskViewMode
-import com.nextgentool.nudgy.ui.components.colorFromHex
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -51,12 +48,14 @@ import org.junit.Test
  * Design Batch 7 goldens (brief §9): (a) task-row states — card +
  * flat + timeline block: pdot -> checkbox order, checked/unchecked,
  * high/med/low dots (coral on the high dot only), rich meta with
- * estimate + project/tag chips + cream group chip + assignee +
- * Subtasks d/n bar, sample chip + delete; (b) Today hero (fixed
- * seed percent/date line, Plan/Focus stacked in the left column)
- * + quick-add with an empty field and the always-teal Save;
- * (c) Tasks header — backbar, search, saved/filter chips (selected
- * teal/white, user-colour leading dots), seg, one card row.
+ * estimate + cream group chip + assignee + Subtasks d/n bar,
+ * sample chip + delete; (b) Today hero (fixed seed percent/date
+ * line, Plan/Focus stacked in the left column) + quick-add with
+ * an empty field and the always-teal Save; (c) Tasks header —
+ * backbar, search, saved/filter chips (selected teal/white),
+ * seg, one card row. (Project/tag chips and leading dots went
+ * with that feature, 2026-12-13 — the two goldens that showed
+ * them were re-recorded.)
  * Stateless seeds only (the stateful screens are not statically
  * renderable); fixed strings/dates, no today-dependence. The
  * backbar/search/seg/row/hero are the real extracted/internal
@@ -79,8 +78,6 @@ class DesignBatch7SnapshotTest {
         isSample: Boolean = false,
         groupId: String? = null,
         assigneeName: String? = null,
-        project: ProjectEntity? = null,
-        tags: List<TagEntity> = emptyList(),
         subtaskDone: Int = 0,
         subtaskTotal: Int = 0
     ) = TaskListItem(
@@ -98,8 +95,6 @@ class DesignBatch7SnapshotTest {
             assigneeName = assigneeName,
             isSample = isSample
         ),
-        tags = tags,
-        project = project,
         subtaskDone = subtaskDone,
         subtaskTotal = subtaskTotal
     )
@@ -136,16 +131,6 @@ class DesignBatch7SnapshotTest {
                         estimate = 45,
                         groupId = "g1",
                         assigneeName = "Kazim",
-                        project = ProjectEntity(
-                            id = "p1", userId = "u1",
-                            name = "Home", color = "#0F766E"
-                        ),
-                        tags = listOf(
-                            TagEntity(
-                                id = "t1", userId = "u1",
-                                name = "Errands", color = "#2563EB"
-                            )
-                        ),
                         subtaskDone = 1,
                         subtaskTotal = 3
                     ),
@@ -338,7 +323,7 @@ class DesignBatch7SnapshotTest {
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
-                            // Filters: Checkbox chips, user-colour dots.
+                            // Filters: Checkbox chips (All selected).
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 modifier = Modifier.padding(
@@ -348,18 +333,16 @@ class DesignBatch7SnapshotTest {
                                 )
                             ) {
                                 NudgyChip(
-                                    label = "Project: Home",
+                                    label = "All",
                                     selected = true,
                                     onClick = {},
-                                    role = Role.Checkbox,
-                                    leadingDotColor = colorFromHex("#0F766E")
+                                    role = Role.Checkbox
                                 )
                                 NudgyChip(
-                                    label = "Tag: Errands",
+                                    label = "Status: To do",
                                     selected = false,
                                     onClick = {},
-                                    role = Role.Checkbox,
-                                    leadingDotColor = colorFromHex("#2563EB")
+                                    role = Role.Checkbox
                                 )
                             }
                             Spacer(modifier = Modifier.height(8.dp))
@@ -388,11 +371,7 @@ class DesignBatch7SnapshotTest {
                             TaskRow(
                                 item = item(
                                     "a", "Write the release notes",
-                                    estimate = 30,
-                                    project = ProjectEntity(
-                                        id = "p1", userId = "u1",
-                                        name = "Home", color = "#0F766E"
-                                    )
+                                    estimate = 30
                                 ),
                                 onToggle = {},
                                 onClick = {},

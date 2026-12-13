@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -43,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.pluralStringResource
@@ -56,8 +54,6 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
-import com.nextgentool.nudgy.data.local.entity.ProjectEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
@@ -65,13 +61,11 @@ import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
-import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
-import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
@@ -81,34 +75,11 @@ import java.util.Calendar
 import java.util.Locale
 
 /**
- * Tag / project colours — restricted to the prototype palette (D3):
- * teal, teal-dark, sub, muted. Legacy stored hexes render as teal;
- * user data is never rewritten.
- */
-val TagColorPalette = listOf(
-    "#0F766E", "#0B5E57", "#475569", "#94A3B8"
-)
-
-fun colorFromHex(hex: String): Color =
-    if (hex.uppercase() in TagColorPalette) {
-        try {
-            Color(android.graphics.Color.parseColor(hex))
-        } catch (e: Exception) {
-            NudgyPrimary
-        }
-    } else {
-        NudgyPrimary
-    }
-
-/** A tag or project, reduced to what the selector dialog needs. */
-data class LabelItem(val id: String, val name: String, val colorHex: String)
-
-/**
  * Sprint 1-1 — task detail sheet (Feature 2).
  *
  * Title (tap the header title to edit) / description edit here (saved
- * with Save changes); due date + time, priority, project, tags and
- * subtasks apply immediately. A subtask is one level only — the sheet
+ * with Save changes); due date + time, priority and subtasks apply
+ * immediately. A subtask is one level only — the sheet
  * of a subtask shows no subtask section.
  *
  * Group tasks (groupId != null) are READ-ONLY here: everything is shown
@@ -118,18 +89,9 @@ data class LabelItem(val id: String, val name: String, val colorHex: String)
 @Composable
 fun TaskDetailSheet(
     detail: TaskDetailState,
-    allTags: List<TagEntity>,
-    allProjects: List<ProjectEntity>,
     exactAlarmsAllowed: Boolean = true,
     onUpdateTask: (TaskEntity) -> Unit,
     onDeleteTask: (TaskEntity) -> Unit,
-    onSetTags: (taskId: String, tagIds: List<String>) -> Unit,
-    onCreateTag: (String, String) -> Unit,
-    onDeleteTag: (String) -> Unit,
-    onRenameTag: (TagEntity, String) -> Unit,
-    onCreateProject: (String, String) -> Unit,
-    onDeleteProject: (String) -> Unit,
-    onRenameProject: (ProjectEntity, String) -> Unit,
     onAddSubtask: (String, String) -> Unit,
     onToggleSubtask: (TaskEntity) -> Unit,
     onDeleteSubtask: (String) -> Unit,
@@ -154,8 +116,6 @@ fun TaskDetailSheet(
     var description by remember(task.id) { mutableStateOf(task.description ?: "") }
     var showDatePicker by remember { mutableStateOf(false) }
     var showTimePicker by remember { mutableStateOf(false) }
-    var showTagDialog by remember { mutableStateOf(false) }
-    var showProjectDialog by remember { mutableStateOf(false) }
     var newSubtaskTitle by remember { mutableStateOf("") }
     // Phase 3 (issue 2, TD-1) — the header title turns into the edit
     // field when tapped; (TD-10) the Reminder sheet's visibility.
@@ -188,15 +148,13 @@ fun TaskDetailSheet(
             // + X. The old "Task details" label and the separate Title
             // field are gone; title edits still save with Save changes.
             item {
-                val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
                 val metaText = stringResource(
                     R.string.task_detail_priority_meta, priorityLabel(task.priority)
-                ) + (projectName?.let { " · $it" }
-                    ?: if (isGroup) {
-                        " " + stringResource(R.string.task_detail_group_task_suffix)
-                    } else {
-                        ""
-                    })
+                ) + if (isGroup) {
+                    " " + stringResource(R.string.task_detail_group_task_suffix)
+                } else {
+                    ""
+                }
                 // Coral is a dot only, never text — the high-priority
                 // dot is the one approved coral use in this sheet.
                 val dotColor = priorityDotColor(task.priority)
@@ -286,8 +244,8 @@ fun TaskDetailSheet(
 
             // Phase 3 (issue 2, TD-8) — the kv block first, prototype
             // order: Due / Estimate / Status / Repeat. The extra
-            // sections (Priority / Project / Tags / Actual time) sit
-            // below it, then Subtasks.
+            // sections (Priority / Actual time) sit below it, then
+            // Subtasks.
             item {
                 Column(modifier = Modifier.padding(top = 10.dp)) {
                     // Due as a kv row (TD-9): tap opens the date picker;
@@ -392,7 +350,7 @@ fun TaskDetailSheet(
 
             // Estimate + actual time live below the kv block now
             // (TD-8): Estimate is a kv row in the block above, Actual
-            // time follows Tags.
+            // time follows Priority.
 
             // Priority.
             item {
@@ -414,75 +372,8 @@ fun TaskDetailSheet(
                 }
             }
 
-            // Project.
-            item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(top = 18.dp)
-                ) {
-                    SectionTitle(stringResource(R.string.task_detail_project))
-                    val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
-                        ?: stringResource(R.string.task_detail_no_project)
-                    NudgyPillButton(
-                        text = projectName,
-                        onClick = { showProjectDialog = true },
-                        enabled = !isGroup,
-                        variant = NudgyPillButtonVariant.Soft,
-                        size = NudgyPillButtonSize.Small
-                    )
-                }
-            }
-
-            // Tags.
-            item {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.padding(top = 18.dp)
-                ) {
-                    SectionTitle(stringResource(R.string.task_detail_tags))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        if (detail.tags.isEmpty()) {
-                            Text(
-                                text = stringResource(R.string.task_detail_no_tags),
-                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                color = NudgyMuted
-                            )
-                        } else {
-                            detail.tags.forEach { tag ->
-                                // Tag chip: pill, padding 2x8, 11.5sp.
-                                // Palette stays restricted (Batch 1 D3);
-                                // legacy stored colours still render via
-                                // colorFromHex in the selector, untouched.
-                                Box(
-                                    modifier = Modifier
-                                        .clip(CircleShape)
-                                        .background(NudgyBackground)
-                                        // Batch 9 T-6: 1dp line border.
-                                        .border(1.dp, NudgyCardBorder, CircleShape)
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                ) {
-                                    Text(
-                                        text = tag.name,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        color = NudgyMuted
-                                    )
-                                }
-                            }
-                        }
-                        NudgyPillButton(
-                            text = stringResource(R.string.task_detail_edit_tags),
-                            onClick = { showTagDialog = true },
-                            enabled = !isGroup,
-                            variant = NudgyPillButtonVariant.Soft,
-                            size = NudgyPillButtonSize.Small
-                        )
-                    }
-                }
-            }
-
             // Actual time (S1-5, Feature 18) — top-level personal tasks
-            // only, after Tags (TD-8). A subtask's actual time means
+            // only, after Priority (TD-8). A subtask's actual time means
             // nothing to the Weekly review, and group tasks are
             // read-only.
             if (!isGroup && !isSubtask) {
@@ -914,44 +805,7 @@ fun TaskDetailSheet(
             onDismiss = { showTimePicker = false }
         )
     }
-    if (showTagDialog) {
-        LabelSelectorDialog(
-            title = stringResource(R.string.task_detail_tags),
-            labels = allTags.map { LabelItem(it.id, it.name, it.color) },
-            selectedIds = detail.tags.map { it.id }.toSet(),
-            multiSelect = true,
-            onToggle = { tagId ->
-                val current = detail.tags.map { it.id }.toSet()
-                onSetTags(
-                    task.id,
-                    if (tagId in current) (current - tagId).toList() else (current + tagId).toList()
-                )
-            },
-            onCreate = onCreateTag,
-            onDelete = onDeleteTag,
-            onRename = { id, name ->
-                allTags.firstOrNull { it.id == id }?.let { onRenameTag(it, name) }
-            },
-            onDismiss = { showTagDialog = false }
-        )
-    }
-    if (showProjectDialog) {
-        LabelSelectorDialog(
-            title = stringResource(R.string.task_detail_project),
-            labels = allProjects.map { LabelItem(it.id, it.name, it.color) },
-            selectedIds = task.projectId?.let { setOf(it) }.orEmpty(),
-            multiSelect = false,
-            onToggle = { projectId ->
-                onUpdateTask(task.copy(projectId = if (task.projectId == projectId) null else projectId))
-            },
-            onCreate = onCreateProject,
-            onDelete = onDeleteProject,
-            onRename = { id, name ->
-                allProjects.firstOrNull { it.id == id }?.let { onRenameProject(it, name) }
-            },
-            onDismiss = { showProjectDialog = false }
-        )
-    }
+
 }
 
 /**
@@ -1358,171 +1212,4 @@ private fun formatFileSize(bytes: Long): String = when {
     bytes < 1024L -> "$bytes B"
     bytes < 1024L * 1024L -> "${bytes / 1024L} KB"
     else -> String.format(Locale.getDefault(), "%.1f MB", bytes / (1024.0 * 1024.0))
-}
-
-/**
- * One dialog for tags (multi-select) and projects (single-select): pick,
- * create (name + colour), rename (tap the name) and delete. The same
- * dialog is the management UI — there is no separate Tags screen.
- */
-@Composable
-fun LabelSelectorDialog(
-    title: String,
-    labels: List<LabelItem>,
-    selectedIds: Set<String>,
-    multiSelect: Boolean,
-    onToggle: (String) -> Unit,
-    onCreate: (String, String) -> Unit,
-    onDelete: (String) -> Unit,
-    onRename: (String, String) -> Unit,
-    onDismiss: () -> Unit
-) {
-    var newName by remember { mutableStateOf("") }
-    var newColor by remember { mutableStateOf(TagColorPalette.first()) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var editingName by remember { mutableStateOf("") }
-
-    // Batch 4 — shared dialog shell; single Done = full-width teal (D3).
-    NudgyDialog(
-        onDismissRequest = onDismiss,
-        title = title,
-        confirmButton = {
-            NudgyPillButton(
-                text = stringResource(R.string.common_done),
-                onClick = onDismiss,
-                modifier = Modifier.fillMaxWidth()
-            )
-        }
-    ) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 240.dp)
-                ) {
-                    items(labels, key = { it.id }) { label ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 40.dp)
-                                .clickable { onToggle(label.id) }
-                                .padding(vertical = 4.dp)
-                        ) {
-                            // Batch 7: same compensation as the
-                            // subtask row — offset -6, gap absorbed
-                            // by the 34dp footprint, height stays
-                            // 22 reported (row min-height 40).
-                            NudgyCheckbox(
-                                checked = label.id in selectedIds,
-                                onCheckedChange = { onToggle(label.id) },
-                                contentDescription = label.name,
-                                modifier = Modifier.offset(x = (-6).dp)
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .size(12.dp)
-                                    .clip(CircleShape)
-                                    .background(colorFromHex(label.colorHex))
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            if (editingId == label.id) {
-                                OutlinedTextField(
-                                    shape = NudgyTokens.fieldRadius,
-                                    value = editingName,
-                                    onValueChange = { editingName = it },
-                                    singleLine = true,
-                                    trailingIcon = {
-                                        IconButton(onClick = {
-                                            if (editingName.isNotBlank()) {
-                                                onRename(label.id, editingName.trim())
-                                            }
-                                            editingId = null
-                                        }) {
-                                            Icon(
-                                                modifier = Modifier.size(22.dp),
-                                                imageVector = NudgyIcons.Check,
-                                                contentDescription = stringResource(R.string.task_detail_save_name_cd)
-                                            )
-                                        }
-                                    },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            } else {
-                                Text(
-                                    text = label.name,
-                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
-                                    color = NudgyCharcoal,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clickable {
-                                            editingId = label.id
-                                            editingName = label.name
-                                        }
-                                )
-                            }
-                            IconButton(
-                                onClick = { onDelete(label.id) },
-                                modifier = Modifier.size(40.dp)
-                            ) {
-                                Icon(
-                                    modifier = Modifier.size(22.dp),
-                                    imageVector = NudgyIcons.Trash,
-                                    contentDescription = stringResource(R.string.task_detail_delete_item_cd, label.name),
-                                    tint = NudgyMuted
-                                )
-                            }
-                        }
-                    }
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                OutlinedTextField(
-                    value = newName,
-                    onValueChange = { newName = it },
-                    placeholder = { Text(stringResource(R.string.task_detail_new_name)) },
-                    singleLine = true,
-                    shape = NudgyTokens.fieldRadius,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    TagColorPalette.forEach { hex ->
-                        // 36dp touch target around the 24dp swatch.
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .clip(CircleShape)
-                                .clickable { newColor = hex },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(24.dp)
-                                    .clip(CircleShape)
-                                    .background(colorFromHex(hex)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                if (newColor == hex) {
-                                    Icon(
-                                        imageVector = NudgyIcons.Check,
-                                        contentDescription = null,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-                TextButton(
-                    onClick = {
-                        if (newName.isNotBlank()) {
-                            onCreate(newName.trim(), newColor)
-                            newName = ""
-                        }
-                    },
-                    enabled = newName.isNotBlank(),
-                    modifier = Modifier.height(36.dp)
-                ) { Text(stringResource(R.string.common_add), color = NudgyAccent) }
-            }
-    }
 }

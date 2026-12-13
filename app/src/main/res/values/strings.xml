@@ -133,11 +133,6 @@
     <string name="task_detail_change_time">Change time</string>
     <string name="task_detail_status">Status</string>
     <string name="task_detail_priority">Priority</string>
-    <string name="task_detail_project">Project</string>
-    <string name="task_detail_no_project">No project</string>
-    <string name="task_detail_tags">Tags</string>
-    <string name="task_detail_no_tags">No tags</string>
-    <string name="task_detail_edit_tags">Edit tags</string>
     <string name="task_detail_subtasks">Subtasks</string>
     <string name="task_row_subtasks">Subtasks %1$d/%2$d</string>
     <string name="task_detail_break_down">Break down</string>
@@ -156,8 +151,6 @@
     <string name="task_detail_stored_on_device">%1$s · stored on this device</string>
     <string name="task_detail_open_file_cd">Open %1$s</string>
     <string name="task_detail_delete_item_cd">Delete %1$s</string>
-    <string name="task_detail_save_name_cd">Save name</string>
-    <string name="task_detail_new_name">New name</string>
     <string name="task_detail_reminder_off">Off</string>
     <string name="task_detail_reminder_before">%1$s before</string>
     <string name="task_detail_reminder_at_due">At due time</string>
@@ -418,8 +411,6 @@
     <!-- Sprint 7 — Tasks rebuilt to the prototype (scr-tasks). -->
     <string name="tasks_my_filters_label">MY FILTERS</string>
     <string name="tasks_filters_note">“My filters” are views you saved. Tap a filter to narrow the list — tap it again to clear it.</string>
-    <string name="tasks_filter_project">Project: %1$s</string>
-    <string name="tasks_filter_tag">Tag: %1$s</string>
     <string name="tasks_filter_status">Status: %1$s</string>
     <string name="tasks_view_hint_list">List view — every matching task in one list.</string>
     <string name="tasks_view_hint_board">The Board shows the same tasks grouped by status — To do, In progress, Done — so you can see at a glance what is waiting and what is stuck.</string>

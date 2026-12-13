@@ -37,8 +37,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
  *
  * Design Batch 7 (D8): the chip takes the prototype `.tagchip`
  * values — canvas background, 1px line border, 11.5sp/500 sub
- * text, padding 2x8 — the same spec as the task row's project/tag
- * chips, instead of the old teal tint.
+ * text, padding 2x8 — instead of the old teal tint.
  */
 @Composable
 fun SampleChip(modifier: Modifier = Modifier) {

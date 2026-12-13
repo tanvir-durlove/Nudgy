@@ -39,8 +39,8 @@ import kotlinx.coroutines.launch
  * empty list; a section with no data at all still shows the screen's
  * "Type to search".
  *
- * Scope of this step: tasks only (title / description / tag name, one
- * grouped result — "notes" means task notes/descriptions, spec Q5).
+ * Scope of this step: tasks only (title / description, one grouped
+ * result — "notes" means task notes/descriptions, spec Q5).
  * Schedules, Notes-as-own-section and Groups land in step 2c.
  *
  * Step 2c — the remaining three groups are wired: schedules (the
@@ -206,22 +206,6 @@ class SearchViewModel @Inject constructor(
                     }
                 }
             }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
-
-    /**
-     * Design fix 18 — project names for the task meta ("Project:
-     * Home"): TaskEntity carries only projectId, so the names are
-     * resolved here from [TaskRepository.observeProjects] (the
-     * groupMeta pattern) — the screen falls back to the bare
-     * due/description meta when a task has no entry (no project, or
-     * an orphaned projectId — never an invented name).
-     */
-    val projectNames: StateFlow<Map<String, String>> =
-        userFlow.flatMapLatest { user ->
-            repository.observeProjects(user.uid).map { projects ->
-                projects.associate { it.id to it.name }
-            }
-        }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyMap())
 
     init {

@@ -1896,9 +1896,8 @@ private fun UpcomingDayTitle(text: String, first: Boolean) {
 /**
  * One row in My Day / Anytime / Upcoming — the shared
  * [NudgyTaskRow] (Design Batch 7): dot -> checkbox -> body, D7
- * rich meta (estimate + subtask bar + inline group chip;
- * project/tag chips wait on the Today VM populating that data —
- * named D7 follow-up). Flat rows (My Day / Anytime inside a
+ * rich meta (estimate + subtask bar + inline group chip).
+ * Flat rows (My Day / Anytime inside a
  * section card) take the prototype in-list padding: 12 vertical,
  * 2 horizontal, first/last 2. Card rows (Upcoming / No-date)
  * are radius 18, padding 14.

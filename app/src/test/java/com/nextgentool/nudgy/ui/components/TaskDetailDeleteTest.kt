@@ -49,17 +49,8 @@ class TaskDetailDeleteTest {
             NudgyTheme {
                 TaskDetailSheet(
                     detail = TaskDetailState(task = task),
-                    allTags = emptyList(),
-                    allProjects = emptyList(),
                     onUpdateTask = {},
                     onDeleteTask = { calls += "delete:${it.id}" },
-                    onSetTags = { _, _ -> },
-                    onCreateTag = { _, _ -> },
-                    onDeleteTag = {},
-                    onRenameTag = { _, _ -> },
-                    onCreateProject = { _, _ -> },
-                    onDeleteProject = {},
-                    onRenameProject = { _, _ -> },
                     onAddSubtask = { _, _ -> },
                     onToggleSubtask = {},
                     onDeleteSubtask = {},

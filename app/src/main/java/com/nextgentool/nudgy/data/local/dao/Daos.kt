@@ -201,27 +201,18 @@ interface TaskDao {
     @Query("UPDATE tasks SET status = :status, isCompleted = :isCompleted, completedAtEpochMillis = :completedAt, boardOrder = :boardOrder, plannedStartEpochMillis = :plannedStart, updatedAtEpochMillis = :now WHERE id = :id AND userId = :userId")
     suspend fun setStatusCompletionBoardOrderLocal(userId: String, id: String, status: String, isCompleted: Boolean, completedAt: Long?, boardOrder: Int, plannedStart: Long?, now: Long)
 
-    /** Deleting a project orphans its tasks (projectId -> NULL); tasks are never deleted. */
-    @Query("UPDATE tasks SET projectId = NULL, updatedAtEpochMillis = :now WHERE projectId = :projectId")
-    suspend fun clearProjectFromTasks(projectId: String, now: Long)
-
     // ---- Sprint 6-4 (step 2b, global search) ----
     //
     // One query for the Tasks section: title + description ("notes",
-    // spec Q5) + tag name. Tags are not a TaskEntity column — the tag
-    // match JOINs tags ⨝ task_tags. DISTINCT: a task with several
-    // matching tags must appear once. The LIKE pattern comes from
-    // the shared likePattern (wildcards escaped) — see
-    // data/repository/LikePattern.kt. Query-only change: no schema
-    // change, no migration.
+    // spec Q5). The LIKE pattern comes from the shared likePattern
+    // (wildcards escaped) — see data/repository/LikePattern.kt.
+    // (The tag-name JOIN went with the tags tables in
+    // MIGRATION_17_18.)
     @Query(
-        "SELECT DISTINCT t.* FROM tasks t " +
-            "LEFT JOIN task_tags tt ON t.id = tt.taskId " +
-            "LEFT JOIN tags g ON g.id = tt.tagId " +
+        "SELECT t.* FROM tasks t " +
             "WHERE t.userId = :userId " +
             "AND (t.title LIKE :pattern ESCAPE '\\' COLLATE NOCASE " +
-            "OR t.description LIKE :pattern ESCAPE '\\' COLLATE NOCASE " +
-            "OR g.name LIKE :pattern ESCAPE '\\' COLLATE NOCASE) " +
+            "OR t.description LIKE :pattern ESCAPE '\\' COLLATE NOCASE) " +
             "ORDER BY t.dueDateEpochMillis ASC"
     )
     fun searchTasksFlow(userId: String, pattern: String): Flow<List<TaskEntity>>

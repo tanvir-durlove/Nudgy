@@ -6,9 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
-import com.nextgentool.nudgy.data.local.entity.TaskTagCrossRef
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.model.TaskStatus
@@ -18,6 +16,7 @@ import com.nextgentool.nudgy.data.repository.TaskRepository
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -92,7 +91,6 @@ class DataExportTest {
         estimatedMinutes = 45,
         actualMinutes = 30,
         parentTaskId = "task-parent-1",
-        projectId = "project-1",
         carriedOverFromDate = "2023-11-13",
         templateId = "template-1",
         reminderRepeatMinutes = 15,
@@ -123,22 +121,12 @@ class DataExportTest {
         createdAtEpochMillis = 1_699_998_000_000
     )
 
-    /** Step 2-1 — every field set, so the round-trip must preserve all of them. */
-    private fun fullTag(id: String = "tag-full-1", name: String = "Home") = TagEntity(
-        id = id,
-        userId = userId,
-        name = name,
-        color = "#0F766E"
-    )
-
     private fun fullExport() = NudgyDataExport(
         schemaVersion = NudgyDataExport.CURRENT_SCHEMA_VERSION,
         exportedAtEpochMillis = 1_700_002_000_000,
         tasks = listOf(fullTask()),
         schedules = listOf(fullSchedule()),
-        memories = listOf(fullMemory()),
-        tags = listOf(fullTag()),
-        taskTags = listOf(TaskTagCrossRef(taskId = "task-full-1", tagId = "tag-full-1"))
+        memories = listOf(fullMemory())
     )
 
     @Test
@@ -161,7 +149,11 @@ class DataExportTest {
         assertTrue(json.contains("task-full-1"))
         assertTrue(json.contains("event-full-1"))
         assertTrue(json.contains("memory-full-1"))
-        assertTrue(json.contains("tag-full-1"))
+        // Project/tag removal (2026-12-13): schema stays v2, the
+        // keys are simply never written.
+        assertFalse(json.contains("\"tags\""))
+        assertFalse(json.contains("\"taskTags\""))
+        assertFalse(json.contains("\"projectId\""))
     }
 
     @Test
@@ -239,66 +231,51 @@ class DataExportTest {
         assertTrue(name.matches(Regex("nudgy-export-\\d{4}-\\d{2}-\\d{2}\\.json")))
     }
 
-    // ------------------------------------------------------------ Step 2-1: tags
+    // ------------------------------------------ Project/tag removal (2026-12-13)
 
     @Test
-    fun `round-trip preserves tags and task links in schema v2`() {
-        val export = fullExport()
-        val parsed = NudgyDataExport.fromJson(export.toJson())
-        assertEquals(export, parsed)
+    fun `an old v2 file with tags taskTags and projectId reads with those keys ignored`() {
+        // A genuine pre-removal v2 document: tags + taskTags arrays
+        // and a per-task projectId. The reader skips all three as
+        // unknown keys; the task itself parses whole.
+        val oldV2Json = """{"schemaVersion":2,"exportedAtEpochMillis":1700002000000,"tasks":[{"id":"task-old-1","userId":"test-user-1","title":"Old task","projectId":"project-1"}],"schedules":[],"memories":[],"tags":[{"id":"tag-1","userId":"test-user-1","name":"Home","color":"#0F766E"}],"taskTags":[{"taskId":"task-old-1","tagId":"tag-1"}]}"""
+        val parsed = NudgyDataExport.fromJson(oldV2Json)
+        assertNotNull(parsed)
         assertEquals(2, parsed!!.schemaVersion)
-        assertEquals(listOf(fullTag()), parsed.tags)
-        assertEquals(
-            listOf(TaskTagCrossRef(taskId = "task-full-1", tagId = "tag-full-1")),
-            parsed.taskTags
-        )
+        assertEquals(listOf("task-old-1"), parsed.tasks.map { it.id })
+        assertEquals("Old task", parsed.tasks.single().title)
     }
 
     @Test
-    fun `a v1 file without tags keys reads with empty tags and task tags`() {
-        // A genuine v1 document: schemaVersion 1, no "tags" / "taskTags"
-        // keys at all. The reader accepts the omitted keys (its own
-        // contract) and the tasks still parse.
+    fun `a v1 file without the later keys still reads`() {
+        // A genuine v1 document: schemaVersion 1, no "tags" /
+        // "taskTags" keys at all. The reader accepts the omitted
+        // keys (its own contract) and the tasks still parse.
         val v1Json = """{"schemaVersion":1,"exportedAtEpochMillis":1700002000000,"tasks":[{"id":"task-v1-1","userId":"test-user-1","title":"Old task"}],"schedules":[],"memories":[]}"""
         val parsed = NudgyDataExport.fromJson(v1Json)
         assertNotNull(parsed)
         assertEquals(1, parsed!!.schemaVersion)
         assertEquals(listOf("task-v1-1"), parsed.tasks.map { it.id })
         assertEquals("Old task", parsed.tasks.single().title)
-        assertTrue(parsed.tags.isEmpty())
-        assertTrue(parsed.taskTags.isEmpty())
     }
 
     @Test
-    fun `collectExport reads only the user's tags and only their tasks links`() = runTest {
+    fun `collectExport json carries no tags or projectId keys`() = runTest {
         db.taskDao().insertTask(fullTask())
         db.taskDao().insertTask(
             TaskEntity(id = "task-other-user", userId = "other-user", title = "Not mine")
         )
-        db.tagDao().insertTag(fullTag(id = "tag-1", name = "Home"))
-        db.tagDao().insertTag(fullTag(id = "tag-2", name = "Work").copy(color = "#F97360"))
-        db.tagDao().insertTag(
-            TagEntity(id = "tag-other", userId = "other-user", name = "Other", color = "#0F766E")
-        )
-        // Both links of the user's task, plus a link from the user's
-        // tag to the OTHER user's task — that one must not be exported.
-        db.tagDao().insertCrossRef(TaskTagCrossRef("task-full-1", "tag-1"))
-        db.tagDao().insertCrossRef(TaskTagCrossRef("task-full-1", "tag-2"))
-        db.tagDao().insertCrossRef(TaskTagCrossRef("task-other-user", "tag-1"))
-        db.tagDao().insertCrossRef(TaskTagCrossRef("task-other-user", "tag-other"))
 
         val export = DataExporter.collectExport(
             userId, taskRepository, calendarRepository, memoryRepository
         )
 
-        assertEquals(listOf("tag-1", "tag-2"), export.tags.map { it.id })
-        // No ORDER BY on the cross-ref query, so compare as a set.
-        assertEquals(
-            setOf(
-                TaskTagCrossRef("task-full-1", "tag-1"),
-                TaskTagCrossRef("task-full-1", "tag-2")
-            ),
-            export.taskTags.toSet()
-        )
+        assertEquals(listOf("task-full-1"), export.tasks.map { it.id })
+        val json = export.toJson()
+        assertFalse(json.contains("\"tags\""))
+        assertFalse(json.contains("\"taskTags\""))
+        assertFalse(json.contains("\"projectId\""))
+        // And it round-trips through the reader unchanged.
+        assertEquals(export, NudgyDataExport.fromJson(json))
     }
 }

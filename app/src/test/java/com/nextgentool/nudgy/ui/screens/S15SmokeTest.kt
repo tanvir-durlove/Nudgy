@@ -271,17 +271,8 @@ class S15SmokeTest {
         composeRule.setContent {
             TaskDetailSheet(
                 detail = TaskDetailState(task = task),
-                allTags = emptyList(),
-                allProjects = emptyList(),
                 onUpdateTask = { updates.add(it) },
                 onDeleteTask = {},
-                onSetTags = { _, _ -> },
-                onCreateTag = { _, _ -> },
-                onDeleteTag = {},
-                onRenameTag = { _, _ -> },
-                onCreateProject = { _, _ -> },
-                onDeleteProject = {},
-                onRenameProject = { _, _ -> },
                 onAddSubtask = { _, _ -> },
                 onToggleSubtask = {},
                 onDeleteSubtask = {},
@@ -289,8 +280,8 @@ class S15SmokeTest {
             )
         }
         // Sheet items for a top-level personal task: 0 header, 1 kv
-        // block, 2 Priority, 3 Project, 4 Tags, 5 Actual time,
-        // 6 Subtasks. The Estimate editor is collapsed until its kv
+        // block, 2 Priority, 3 Actual time, 4 Subtasks. The Estimate
+        // editor is collapsed until its kv
         // row is tapped (Phase 3, issue 2).
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(1)
@@ -317,17 +308,8 @@ class S15SmokeTest {
         composeRule.setContent {
             TaskDetailSheet(
                 detail = TaskDetailState(task = task),
-                allTags = emptyList(),
-                allProjects = emptyList(),
                 onUpdateTask = { updates.add(it) },
                 onDeleteTask = {},
-                onSetTags = { _, _ -> },
-                onCreateTag = { _, _ -> },
-                onDeleteTag = {},
-                onRenameTag = { _, _ -> },
-                onCreateProject = { _, _ -> },
-                onDeleteProject = {},
-                onRenameProject = { _, _ -> },
                 onAddSubtask = { _, _ -> },
                 onToggleSubtask = {},
                 onDeleteSubtask = {},
@@ -335,9 +317,9 @@ class S15SmokeTest {
             )
         }
         composeRule.waitForIdle()
-        // Actual time is item 5 now (header, kv block, Priority,
-        // Project, Tags, Actual time).
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(5)
+        // Actual time is item 3 now (header, kv block, Priority,
+        // Actual time).
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(3)
         composeRule.onNodeWithText("Actual time").assertIsDisplayed()
         composeRule.onNodeWithTag("actual_minutes_field").performTextInput("45")
         composeRule.onNodeWithTag("actual_minutes_save").performClick()

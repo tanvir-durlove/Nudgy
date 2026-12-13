@@ -6,18 +6,14 @@ package com.nextgentool.nudgy.data.repository
  */
 data class RestoreCounts(val inserted: Int, val skipped: Int)
 
-/** All five tables' id-merge results for one restore. */
+/** All three tables' id-merge results for one restore. */
 data class RestoreSummary(
     val tasks: RestoreCounts,
     val schedules: RestoreCounts,
-    val memories: RestoreCounts,
-    /** Step 2-1 — defaulted, so older call sites keep compiling. */
-    val tags: RestoreCounts = RestoreCounts(0, 0),
-    /** Step 2-1 — defaulted, so older call sites keep compiling. */
-    val taskTags: RestoreCounts = RestoreCounts(0, 0)
+    val memories: RestoreCounts
 ) {
     val totalInserted: Int get() =
-        tasks.inserted + schedules.inserted + memories.inserted + tags.inserted + taskTags.inserted
+        tasks.inserted + schedules.inserted + memories.inserted
     val totalSkipped: Int get() =
-        tasks.skipped + schedules.skipped + memories.skipped + tags.skipped + taskTags.skipped
+        tasks.skipped + schedules.skipped + memories.skipped
 }

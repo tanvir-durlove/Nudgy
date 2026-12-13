@@ -18,7 +18,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Sprint 6-4, step 2b — the Tasks search: one Room LIKE query over
- * title + description ("notes", spec Q5) + tag name.
+ * title + description ("notes", spec Q5).
  *
  * Real in-memory Room + real TaskRepository (no Hilt), following the
  * S1-5 TaskRepositoryS15Test pattern. The query runs through
@@ -50,9 +50,9 @@ class TaskRepositorySearchTest {
     private val userId get() = repository.currentUserId()
 
     /**
-     * Three tasks: "Buy groceries" matches on title and on the
-     * "shopping" tag; "Call mom" and "Read book" match on description
-     * ("garden" / "gardening").
+     * Three tasks: "Buy groceries" matches on title; "Call mom" and
+     * "Read book" match on description ("garden" / "gardening").
+     * No task carries the word "shopping" in title or description.
      */
     private suspend fun seed() {
         repository.createTask(
@@ -70,10 +70,6 @@ class TaskRepositorySearchTest {
             title = "Read book",
             description = "Chapter on gardening"
         )
-        val tag = repository.createTag(userId, "shopping", "#0F766E")
-        val groceries = repository.getAllTasksOnce(userId)
-            .first { it.title == "Buy groceries" }
-        repository.setTaskTags(groceries.id, listOf(tag.id))
     }
 
     @Test
@@ -91,10 +87,12 @@ class TaskRepositorySearchTest {
     }
 
     @Test
-    fun `tag name match returns the tagged task`() = runTest {
+    fun `a word in neither title nor description returns nothing`() = runTest {
+        // "shopping" was the old tag name on "Buy groceries" — with
+        // tags removed (2026-12-13) it matches nothing.
         seed()
         val results = repository.searchTasks(userId, "shopping").first()
-        assertEquals(listOf("Buy groceries"), results.map { it.title })
+        assertTrue(results.isEmpty())
     }
 
     @Test

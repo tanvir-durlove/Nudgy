@@ -44,8 +44,6 @@ data class TaskEntity(
     val actualMinutes: Int? = null,
     /** Subtask's parent task id; null = top-level task. ONE level only. */
     val parentTaskId: String? = null,
-    /** Project/list id (Feature 2); null = no project. */
-    val projectId: String? = null,
     /** Date (yyyy-MM-dd) the task was carried over from (Feature 16). */
     val carriedOverFromDate: String? = null,
     /** Template this task was created from (Feature 13); null = not from a template. */

@@ -4,9 +4,8 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
-import com.nextgentool.nudgy.data.local.entity.ProjectEntity
 import com.nextgentool.nudgy.data.local.entity.SavedViewEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
+import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
@@ -228,7 +227,7 @@ class Migration7To8Test {
         // The 8 -> 9 and 9 -> 10 steps do not touch the v7 assertions
         // below: 9 -> 10 only adds three empty tables.)
         return Room.databaseBuilder(context, NudgyDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+            .addMigrations(MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
             .allowMainThreadQueries()
             .build()
     }
@@ -257,7 +256,6 @@ class Migration7To8Test {
             assertNull(pending.estimatedMinutes)
             assertNull(pending.actualMinutes)
             assertNull(pending.parentTaskId)
-            assertNull(pending.projectId)
             assertNull(pending.carriedOverFromDate)
             assertNull(pending.templateId)
             assertNull(pending.reminderRepeatMinutes)
@@ -278,20 +276,14 @@ class Migration7To8Test {
     }
 
     @Test
-    fun `migrate 7 to 8 creates the new tables and cascades work`() = runTest {
+    fun `migrate 7 to 8 creates the surviving new tables and cascades work`() = runTest {
         createV7Database()
         val db = openMigratedDatabase()
         try {
-            // New tables are usable right after the migration.
-            val tag = TagEntity(id = "tag-1", userId = "user-1", name = "Home", color = "#0F766E")
-            db.tagDao().insertTag(tag)
-            db.tagDao().setTagsForTask("task-pending", listOf("tag-1"))
-            assertEquals(listOf(tag), db.tagDao().getTagsForTaskOnce("task-pending"))
-
-            val project = ProjectEntity(id = "proj-1", userId = "user-1", name = "Work", color = "#F97360")
-            db.projectDao().insertProject(project)
-            assertEquals(project, db.projectDao().getProjectById("user-1", "proj-1"))
-
+            // The chain now runs to v18: tags / task_tags / projects
+            // (created by MIGRATION_7_8) are dropped again by
+            // MIGRATION_17_18, so the surviving Sprint 1 tables are
+            // saved_views / task_attachments / task_templates.
             val view = SavedViewEntity(
                 id = "view-1", userId = "user-1", name = "High priority",
                 filterJson = """{"priority":"HIGH"}"""
@@ -299,23 +291,29 @@ class Migration7To8Test {
             db.savedViewDao().insertSavedView(view)
             assertEquals(listOf(view), db.savedViewDao().getSavedViewsOnce("user-1"))
 
-            // Deleting a tag removes its links but never the task.
-            db.tagDao().deleteTagById("user-1", "tag-1")
-            assertTrue(db.tagDao().getTagsForTaskOnce("task-pending").isEmpty())
-            assertEquals("Buy milk", db.taskDao().getTaskById("task-pending")?.title)
+            val attachment = TaskAttachmentEntity(
+                id = "att-1", taskId = "task-pending", userId = "user-1",
+                fileName = "photo.jpg", mimeType = "image/jpeg",
+                localPath = "/data/photo.jpg", sizeBytes = 1234L
+            )
+            db.taskAttachmentDao().insertAttachment(attachment)
+            assertEquals(
+                listOf(attachment),
+                db.taskAttachmentDao().getAttachmentsForTaskOnce("task-pending")
+            )
 
-            // Deleting a task removes its tag links (CASCADE).
-            db.tagDao().insertTag(tag)
-            db.tagDao().setTagsForTask("task-pending", listOf("tag-1"))
+            // Deleting a task removes its attachment rows (CASCADE).
             db.taskDao().deleteTaskById("task-pending")
-            assertTrue(db.tagDao().getTagsForTaskOnce("task-pending").isEmpty())
+            assertTrue(
+                db.taskAttachmentDao().getAttachmentsForTaskOnce("task-pending").isEmpty()
+            )
         } finally {
             db.close()
         }
     }
 
     @Test
-    fun `fresh v8 install round-trips the new columns`() = runTest {
+    fun `fresh install round-trips the Sprint 1 columns`() = runTest {
         val db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -325,7 +323,6 @@ class Migration7To8Test {
                 dueDateEpochMillis = 0L, // No date (Feature 1 sentinel)
                 status = TaskStatus.IN_PROGRESS,
                 estimatedMinutes = 30,
-                projectId = "proj-1",
                 parentTaskId = null
             )
             db.taskDao().insertTask(task)
