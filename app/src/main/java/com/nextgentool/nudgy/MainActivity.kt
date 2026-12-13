@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -47,6 +48,7 @@ import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.ui.components.NudgySplashScreen
 import com.nextgentool.nudgy.ui.navigation.NudgyApp
 import com.nextgentool.nudgy.ui.screens.OnboardingScreen
+import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import com.nextgentool.nudgy.ui.viewmodel.OnboardingViewModel
 import com.nextgentool.nudgy.ui.viewmodel.ShareIntentViewModel
 import com.nextgentool.nudgy.widget.refreshTodayWidget
@@ -99,8 +101,11 @@ internal fun resolveLaunchGate(
  * drops until its sprint lands: sign-in gate, splash timing, ads,
  * and the App Links join-code prefill while signed out (the
  * /nudgy/join deep link itself still routes via the NavHost).
- * NudgyApp() owns the theme (NudgyTheme) so this file stays
- * a one-line root.
+ * PR-B (device findings item 7): the whole gate switch renders
+ * inside NudgyTheme here — splash/lock/sign-in/onboarding used
+ * to sit outside it and leaked M3 baseline colours/type (pink
+ * onboarding card). NudgyApp's inner theme is now redundant but
+ * harmless (same resolveDarkTheme expression).
  * Sprint 5-3 wires the notification tap → group detail (the dropped
  * item from this list) through the same one-shot pattern as the
  * date link: the worker's launch intent carries the group id, the
@@ -317,6 +322,11 @@ class MainActivity : FragmentActivity() {
             // lock overlay / sign-in / tutorial / app follows.
             // Design fix 10 (SI-8) — the gate order is decided by
             // resolveLaunchGate: Onboarding BEFORE Sign in.
+            NudgyTheme(
+                darkTheme = SettingsPreferences.resolveDarkTheme(
+                    themeMode, isSystemInDarkTheme()
+                )
+            ) {
             when (
                 resolveLaunchGate(
                     showSplash = showSplash,
@@ -376,6 +386,7 @@ class MainActivity : FragmentActivity() {
                         interstitialTrigger = interstitialTrigger
                     )
                 }
+            }
             }
         }
     }

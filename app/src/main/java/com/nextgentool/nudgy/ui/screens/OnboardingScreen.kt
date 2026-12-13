@@ -13,7 +13,9 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -95,16 +97,26 @@ fun OnboardingScreen(
         scrollState.scrollTo(0)
     }
 
+    // PR-B (item 7): status/navigation insets (logo was clipped
+    // under the status bar, edge-to-edge targetSdk 36) and the
+    // dots/buttons pinned to the bottom (D7.1 weight distribution
+    // — the scroll area takes the slack, no large empty bottom).
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(NudgyCanvas)
-            .verticalScroll(scrollState)
+            .statusBarsPadding()
+            .navigationBarsPadding()
             // Batch 8a: prototype pad 6/18 (P:86); bottom stays
             // 18 + the 16dp trailing spacer = 34 total (D5 — the
             // prototype's 110 is nav-overlay leakage, partial).
             .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
     ) {
+      Column(
+        modifier = Modifier
+            .weight(1f)
+            .verticalScroll(scrollState)
+      ) {
         // Hero (prototype scr-onboarding): centred logo + name + tagline.
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -113,7 +125,15 @@ fun OnboardingScreen(
             // Hero pad-top 26 (P:385); logo drawn 44x19 (D1
             // proto-exact — the 64px box draws ~43.5x19).
             Spacer(modifier = Modifier.height(26.dp))
-            NudgyLogoMark(width = 44.dp, height = 19.dp)
+            // PR-B: prototype 64px logo box restored, mark centred
+            // (D1 shrank the box with the mark and shifted the
+            // screen up; the box whitespace is layout).
+            Box(
+                modifier = Modifier.size(64.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                NudgyLogoMark(width = 44.dp, height = 19.dp)
+            }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(R.string.app_name),
@@ -187,6 +207,7 @@ fun OnboardingScreen(
                 }
             }
         }
+      }
         // Page dots (prototype .ob-dots: 8dp circles, the active one a
         // 24dp pill — design fix 25, OB-1).
         Spacer(modifier = Modifier.height(18.dp))
