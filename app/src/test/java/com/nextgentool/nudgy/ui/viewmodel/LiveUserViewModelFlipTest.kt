@@ -213,8 +213,8 @@ class LiveUserViewModelFlipTest {
             createTaskUseCase = CreateTaskUseCase(taskRepository),
             toggleCompletion = ToggleTaskCompletionUseCase(taskRepository),
             updateTask = UpdateTaskUseCase(taskRepository),
-            deleteTask = DeleteTaskUseCase(taskRepository),
-            addSubtask = AddSubtaskUseCase(taskRepository),
+            deleteTaskUseCase = DeleteTaskUseCase(taskRepository),
+            addSubtaskUseCase = AddSubtaskUseCase(taskRepository),
             saveView = SaveViewUseCase(taskRepository),
             groupAuth = fakeAuth
         ).also { store.put("tasks", it) }

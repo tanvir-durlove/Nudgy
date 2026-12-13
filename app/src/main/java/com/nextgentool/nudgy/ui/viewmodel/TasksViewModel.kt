@@ -122,8 +122,8 @@ class TasksViewModel @Inject constructor(
     private val createTaskUseCase: CreateTaskUseCase,
     private val toggleCompletion: ToggleTaskCompletionUseCase,
     private val updateTask: UpdateTaskUseCase,
-    private val deleteTask: DeleteTaskUseCase,
-    private val addSubtask: AddSubtaskUseCase,
+    private val deleteTaskUseCase: DeleteTaskUseCase,
+    private val addSubtaskUseCase: AddSubtaskUseCase,
     private val saveView: SaveViewUseCase,
     // Sprint 5 fix round 4 — the live-user seam (device test on
     // ci-803: tab ViewModels froze the uid captured at construction).
@@ -352,7 +352,7 @@ class TasksViewModel @Inject constructor(
         // dismiss and the list-row removal no longer race in the
         // same recomposition (device findings item 1, cause 2).
         if (selectedTaskIdFlow.value == task.id) selectedTaskIdFlow.value = null
-        launchDelete { deleteTask(task) }
+        launchDelete { deleteTaskUseCase(task) }
     }
 
     fun selectTask(taskId: String) {
@@ -476,7 +476,7 @@ class TasksViewModel @Inject constructor(
     // ------------------------------------------------------------- subtasks
 
     fun addSubtask(parentId: String, title: String) {
-        viewModelScope.launch { addSubtask(parentId, title) }
+        viewModelScope.launch { addSubtaskUseCase(parentId, title) }
     }
 
     fun toggleSubtask(subtask: TaskEntity) {

@@ -88,8 +88,8 @@ class TasksScreenDeepLinkTest {
             createTaskUseCase = CreateTaskUseCase(repository),
             toggleCompletion = ToggleTaskCompletionUseCase(repository),
             updateTask = UpdateTaskUseCase(repository),
-            deleteTask = DeleteTaskUseCase(repository),
-            addSubtask = AddSubtaskUseCase(repository),
+            deleteTaskUseCase = DeleteTaskUseCase(repository),
+            addSubtaskUseCase = AddSubtaskUseCase(repository),
             saveView = SaveViewUseCase(repository)
         )
         viewModelStore.put("tasks", viewModel)

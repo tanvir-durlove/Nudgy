@@ -12,7 +12,10 @@ import com.nextgentool.nudgy.domain.usecase.DeleteTaskUseCase
 import com.nextgentool.nudgy.domain.usecase.SaveViewUseCase
 import com.nextgentool.nudgy.domain.usecase.ToggleTaskCompletionUseCase
 import com.nextgentool.nudgy.domain.usecase.UpdateTaskUseCase
+import android.os.Looper
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.robolectric.Shadows
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -109,8 +112,8 @@ class SampleTaskDeleteTest {
             createTaskUseCase = CreateTaskUseCase(repository),
             toggleCompletion = ToggleTaskCompletionUseCase(repository),
             updateTask = UpdateTaskUseCase(repository),
-            deleteTask = DeleteTaskUseCase(repository),
-            addSubtask = AddSubtaskUseCase(repository),
+            deleteTaskUseCase = DeleteTaskUseCase(repository),
+            addSubtaskUseCase = AddSubtaskUseCase(repository),
             saveView = SaveViewUseCase(repository)
         )
         store.put("tasks", viewModel)
@@ -155,5 +158,84 @@ class SampleTaskDeleteTest {
         assertEquals(1, after.size)
         assertEquals("Real task", after[0].title)
         assertTrue(after.none { it.id == sample.id })
+    }
+
+    /**
+     * 2026-12-13 — the rounds 11–13 hang was NOT a harness
+     * interaction: the constructor property `deleteTask` collided
+     * with `fun deleteTask(task)`, so the bare call recursed into
+     * the member function forever (infinite viewModelScope launch
+     * flood → hang/ANR on device, 10-minute timeout here). The
+     * property is now `deleteTaskUseCase`. This restores the
+     * VM-level delete test that was dropped in November, bounded
+     * so a regression fails fast instead of eating the CI step.
+     */
+    @Test
+    fun `viewModel deleteTask actually deletes the task`() {
+        val tasksViewModel = buildViewModel()
+        val sample = runBlocking {
+            repository.createTask(
+                userId = userId,
+                title = "Morning walk",
+                dueEpochMillis = startOfTodayMillis(),
+                isSample = true
+            )
+        }
+        runBlocking {
+            repository.createTask(
+                userId = userId,
+                title = "Real task",
+                dueEpochMillis = startOfTodayMillis()
+            )
+        }
+        assertEquals(2, runBlocking { repository.getAllTasksOnce(userId) }.size)
+
+        tasksViewModel.deleteTask(sample)
+
+        pumpMainLooperUntil {
+            runBlocking { repository.getAllTasksOnce(userId) }
+                .none { it.id == sample.id }
+        }
+        val after = runBlocking { repository.getAllTasksOnce(userId) }
+        assertEquals(1, after.size)
+        assertEquals("Real task", after[0].title)
+    }
+
+    /**
+     * Same collision class: property `addSubtask` vs
+     * `fun addSubtask(parentId, title)` recursed identically.
+     * Renamed to `addSubtaskUseCase`; pinned here.
+     */
+    @Test
+    fun `viewModel addSubtask actually adds the subtask`() {
+        val tasksViewModel = buildViewModel()
+        val parent = runBlocking {
+            repository.createTask(
+                userId = userId,
+                title = "Parent task",
+                dueEpochMillis = startOfTodayMillis()
+            )
+        }
+
+        tasksViewModel.addSubtask(parent.id, "Note tomorrow's top 3")
+
+        pumpMainLooperUntil {
+            runBlocking { repository.observeSubtasks(parent.id).first() }
+                .any { it.title == "Note tomorrow's top 3" }
+        }
+    }
+
+    private fun pumpMainLooperUntil(
+        timeoutMillis: Long = 10_000,
+        condition: () -> Boolean
+    ) {
+        val deadline = System.currentTimeMillis() + timeoutMillis
+        while (System.currentTimeMillis() < deadline) {
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (condition()) return
+            Thread.sleep(50)
+        }
+        Shadows.shadowOf(Looper.getMainLooper()).idle()
+        assertTrue(condition())
     }
 }

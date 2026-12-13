@@ -91,8 +91,8 @@ class EisenhowerMatrixViewModelTest {
             createTaskUseCase = CreateTaskUseCase(taskRepository),
             toggleCompletion = ToggleTaskCompletionUseCase(taskRepository),
             updateTask = UpdateTaskUseCase(taskRepository),
-            deleteTask = DeleteTaskUseCase(taskRepository),
-            addSubtask = AddSubtaskUseCase(taskRepository),
+            deleteTaskUseCase = DeleteTaskUseCase(taskRepository),
+            addSubtaskUseCase = AddSubtaskUseCase(taskRepository),
             saveView = SaveViewUseCase(taskRepository)
         )
         store.put("tasks", viewModel)
