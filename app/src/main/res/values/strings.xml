@@ -20,7 +20,7 @@
     <string name="chat_intro">Say or type what you need — in English or বাংলা. Chat works offline on this device; AI help is used only for hard requests, and nothing is saved until you confirm it.</string>
     <string name="chat_sender_you">YOU</string>
     <string name="chat_sender_you_voice">YOU · VOICE</string>
-    <string name="chat_task_preview_meta">Priority: %1$s • Due: %2$s</string>
+    <string name="chat_task_preview_meta">Priority: %1$s · Due: %2$s</string>
     <string name="chat_view_task">View Task</string>
     <string name="chat_scheduled">Scheduled</string>
     <string name="chat_split_header">Smaller steps:</string>
@@ -287,8 +287,8 @@
     <string name="plan_remove">Remove</string>
     <string name="plan_carried_over">Carried over</string>
 
-    <string name="settings_guest_user">Guest User</string>
-    <string name="settings_guest_subtitle">Sign in with Google to sync your data</string>
+    <string name="settings_guest_user">Guest</string>
+    <string name="settings_guest_subtitle">Data stays on this device</string>
     <string name="settings_profile_signed_in_sub">Signed in with Google · %1$s</string>
     <string name="settings_sign_in_button">Sign in with Google</string>
     <string name="settings_sign_out">Sign out</string>

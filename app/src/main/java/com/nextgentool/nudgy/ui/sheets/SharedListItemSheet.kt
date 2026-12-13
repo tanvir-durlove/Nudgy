@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -250,68 +252,73 @@ fun SharedListItemSheet(
                 )
             } else {
                 comments.forEach { comment ->
-                    Row(
-                        verticalAlignment = Alignment.Top,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 8.dp)
-                    ) {
-                        Box(
+                    BoxWithConstraints {
+                        Row(
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             modifier = Modifier
-                                .weight(1f)
-                                .clip(
-                                    RoundedCornerShape(
-                                        topStart = 18.dp, topEnd = 18.dp,
-                                        bottomEnd = 18.dp, bottomStart = 6.dp
-                                    )
-                                )
-                                .background(NudgyCanvas)
-                                .border(
-                                    BorderStroke(1.dp, NudgyCardBorder),
-                                    RoundedCornerShape(
-                                        topStart = 18.dp, topEnd = 18.dp,
-                                        bottomEnd = 18.dp, bottomStart = 6.dp
-                                    )
-                                )
-                                .padding(horizontal = 14.dp, vertical = 11.dp)
+                                .fillMaxWidth()
+                                .padding(bottom = 8.dp)
                         ) {
-                            Column {
-                                Text(
-                                    text = comment.authorName
-                                        .ifBlank { stringResource(R.string.group_member_fallback) }
-                                        .uppercase(),
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                                        letterSpacing = 0.22.sp
-                                    ),
-                                    color = NudgyMuted,
-                                    modifier = Modifier.padding(bottom = 4.dp)
-                                )
-                                Text(
-                                    text = comment.text,
-                                    style = MaterialTheme.typography.bodyMedium.copy(
-                                        fontSize = 14.5.sp
-                                    ),
-                                    color = NudgyCharcoal
-                                )
-                            }
-                        }
-                        if (comment.authorUid == currentUserUid ||
-                            groupCreatorUid == currentUserUid
-                        ) {
-                            IconButton(
-                                onClick = { onDeleteComment(comment.id) },
+                            Box(
                                 modifier = Modifier
-                                    .size(40.dp)
-                                    .testTag("delete_shared_list_comment_${comment.id}")
+                                    // Batch 9 S13: prototype bubble
+                                    // max-width 82% (bg canvas+border
+                                    // kept, approved deviation D3).
+                                    .widthIn(max = maxWidth * 0.82f)
+                                    .clip(
+                                        RoundedCornerShape(
+                                            topStart = 18.dp, topEnd = 18.dp,
+                                            bottomEnd = 18.dp, bottomStart = 6.dp
+                                        )
+                                    )
+                                    .background(NudgyCanvas)
+                                    .border(
+                                        BorderStroke(1.dp, NudgyCardBorder),
+                                        RoundedCornerShape(
+                                            topStart = 18.dp, topEnd = 18.dp,
+                                            bottomEnd = 18.dp, bottomStart = 6.dp
+                                        )
+                                    )
+                                    .padding(horizontal = 14.dp, vertical = 11.dp)
                             ) {
-                                Icon(
-                                    imageVector = NudgyIcons.Trash,
-                                    contentDescription = stringResource(R.string.shared_list_delete_comment_cd),
-                                    tint = NudgyMuted,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                Column {
+                                    Text(
+                                        text = comment.authorName
+                                            .ifBlank { stringResource(R.string.group_member_fallback) }
+                                            .uppercase(),
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                            letterSpacing = 0.22.sp
+                                        ),
+                                        color = NudgyMuted,
+                                        modifier = Modifier.padding(bottom = 4.dp)
+                                    )
+                                    Text(
+                                        text = comment.text,
+                                        style = MaterialTheme.typography.bodyMedium.copy(
+                                            fontSize = 14.5.sp, lineHeight = 21.sp
+                                        ),
+                                        color = NudgyCharcoal
+                                    )
+                                }
+                            }
+                            if (comment.authorUid == currentUserUid ||
+                                groupCreatorUid == currentUserUid
+                            ) {
+                                IconButton(
+                                    onClick = { onDeleteComment(comment.id) },
+                                    modifier = Modifier
+                                        .size(40.dp)
+                                        .testTag("delete_shared_list_comment_${comment.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = NudgyIcons.Trash,
+                                        contentDescription = stringResource(R.string.shared_list_delete_comment_cd),
+                                        tint = NudgyMuted,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
                             }
                         }
                     }

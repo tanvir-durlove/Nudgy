@@ -170,7 +170,8 @@ private fun SettingsRowValue(value: String) {
  * fake email). Step 2-2 — a signed-in user gets a soft "Edit"
  * pill at the row end (prototype btn-soft btn-sm: h38, padding
  * 7x14, 14sp/500); guests get none — there is no Firebase user to
- * rename ("Guest User" is a local label).
+ * rename (Batch 9 E6: guest copy is the prototype "Guest — data
+ * stays on this device", split title/subtitle).
  */
 @Composable
 fun SettingsProfileRow(

@@ -357,7 +357,6 @@ fun GroupScheduleSheet(
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
                     .background(NudgyTealSoft)
-                    .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showDatePicker() }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {
@@ -457,7 +456,6 @@ fun GroupScheduleSheet(
                     .fillMaxWidth()
                     .clip(MaterialTheme.shapes.medium)
                     .background(NudgyTealSoft)
-                    .border(1.dp, NudgyPrimary, MaterialTheme.shapes.medium)
                     .clickable { showTimePicker() }
                     .padding(horizontal = 14.dp, vertical = 10.dp)
             ) {

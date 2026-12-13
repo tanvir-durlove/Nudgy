@@ -288,14 +288,38 @@ fun TaskDetailSheet(
                     // Due as a kv row (TD-9): tap opens the date picker;
                     // Change time / Clear sit inside the row, next to the
                     // value — no separate button row.
+                    // Batch 9 T-3: relative-day Due value
+                    // (prototype "Today · 10:30 AM"); other days
+                    // keep the date form. Today/Tomorrow words
+                    // reuse existing bare strings (no new pair);
+                    // locale source unchanged (Locale.getDefault).
+                    val dueValue = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
+                        stringResource(R.string.task_detail_no_date)
+                    } else {
+                        val dueDay = Calendar.getInstance()
+                            .apply { timeInMillis = task.dueDateEpochMillis }
+                        fun sameDayAs(offsetDays: Int): Boolean {
+                            val other = Calendar.getInstance()
+                                .apply { add(Calendar.DAY_OF_YEAR, offsetDays) }
+                            return other.get(Calendar.YEAR) == dueDay.get(Calendar.YEAR) &&
+                                other.get(Calendar.DAY_OF_YEAR) ==
+                                dueDay.get(Calendar.DAY_OF_YEAR)
+                        }
+                        val dueTime = SimpleDateFormat("h:mm a", Locale.getDefault())
+                            .format(task.dueDateEpochMillis)
+                        when {
+                            sameDayAs(0) ->
+                                "${stringResource(R.string.today_time_label)} · $dueTime"
+                            sameDayAs(1) ->
+                                "${stringResource(R.string.templates_use_tomorrow)} · $dueTime"
+                            else -> SimpleDateFormat(
+                                "EEE, MMM d · h:mm a", Locale.getDefault()
+                            ).format(task.dueDateEpochMillis)
+                        }
+                    }
                     KvRow(
                         label = stringResource(R.string.task_detail_due),
-                        value = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
-                            stringResource(R.string.task_detail_no_date)
-                        } else {
-                            SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
-                                .format(task.dueDateEpochMillis)
-                        },
+                        value = dueValue,
                         onClick = if (!isGroup) ({ showDatePicker = true }) else null,
                         valueTestTag = "task_detail_due_value"
                     ) {
@@ -592,6 +616,8 @@ fun TaskDetailSheet(
                                     value = newSubtaskTitle,
                                     onValueChange = { newSubtaskTitle = it },
                                     placeholder = { Text(stringResource(R.string.task_detail_add_subtask), color = NudgyDim) },
+                                    textStyle = MaterialTheme.typography.bodyLarge
+                                        .copy(fontSize = 15.5.sp),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     shape = NudgyTokens.fieldRadius,
@@ -634,7 +660,14 @@ fun TaskDetailSheet(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { if (!isGroup) description = it },
-                        placeholder = { Text(stringResource(R.string.task_detail_notes_hint)) },
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.task_detail_notes_hint),
+                                color = NudgyDim
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge
+                            .copy(fontSize = 15.5.sp),
                         readOnly = isGroup,
                         minLines = 2,
                         shape = NudgyTokens.fieldRadius,

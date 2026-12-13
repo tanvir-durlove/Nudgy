@@ -113,8 +113,8 @@ class SettingsRowsTest {
         var signInClicks = 0
         setGuestShell(onSignInClick = { signInClicks++ })
 
-        composeRule.onNodeWithText("Guest User").assertIsDisplayed()
-        composeRule.onNodeWithText("Sign in with Google to sync your data").assertIsDisplayed()
+        composeRule.onNodeWithText("Guest").assertIsDisplayed()
+        composeRule.onNodeWithText("Data stays on this device").assertIsDisplayed()
         composeRule.onNodeWithTag("settings_sign_in_button").performScrollTo().performClick()
         assertEquals(1, signInClicks)
         // Guests never see the sign-out button (design fix 11, SE-13).
