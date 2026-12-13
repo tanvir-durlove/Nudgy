@@ -100,7 +100,6 @@
     <string name="calendar_type">TYPE</string>
     <string name="calendar_type_meeting">Meeting</string>
     <string name="calendar_type_focus_time">Focus Time</string>
-    <string name="calendar_pick_start_time">Pick start time</string>
     <string name="calendar_view_month">Month</string>
     <string name="calendar_view_week">Week</string>
     <string name="calendar_task_label">Task</string>
@@ -184,7 +183,6 @@
     <string name="quick_add_set_due">Set due date</string>
     <string name="quick_add_set_time">Set time</string>
     <string name="nudgy_logo_cd">Nudgy logo</string>
-    <string name="nudgy_progress_complete">complete</string>
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
@@ -194,22 +192,11 @@
     <string name="settings_group_security_data">Security &amp; data</string>
     <string name="settings_group_about">About</string>
     <string name="settings_memories_saved_value">%1$d saved</string>
-    <string name="settings_section_profile">Profile</string>
-    <string name="settings_section_profile_sub">Your name, email and photo</string>
-    <string name="settings_section_sign_in">Sign in</string>
-    <string name="settings_section_sign_in_sub">Google sign-in and guest mode</string>
     <string name="settings_section_statistics">Statistics</string>
     <string name="settings_section_statistics_sub">Completed, streaks, focus time</string>
     <string name="settings_section_notifications">Notifications</string>
-    <string name="settings_section_notifications_sub">Morning plan nudge, sound and haptics</string>
-    <string name="settings_section_appearance">Appearance</string>
-    <string name="settings_section_appearance_sub">System, light or dark theme</string>
     <string name="settings_section_language">Language</string>
     <string name="settings_section_language_sub">English or বাংলা</string>
-    <string name="settings_section_calendar">Calendar connections</string>
-    <string name="settings_section_calendar_sub">Google Calendar sync</string>
-    <string name="settings_section_gemini_key">Gemini API key</string>
-    <string name="settings_section_gemini_key_sub">Your own key (BYOK)</string>
     <string name="settings_section_privacy">Privacy Policy</string>
     <string name="settings_section_privacy_sub">How your data is handled</string>
     <string name="settings_section_help_feedback">Help &amp; feedback</string>
@@ -217,19 +204,15 @@
     <string name="settings_section_memories">Memories</string>
     <string name="settings_section_memories_sub">Things Nudgy remembers about you</string>
     <string name="settings_section_delete_account">Delete account</string>
-    <string name="settings_section_delete_account_sub">Erase your account and data</string>
     <string name="settings_section_weekly_review">Weekly review</string>
     <string name="settings_section_onboarding">Replay the tour</string>
     <string name="settings_section_onboarding_sub">See the first-run tutorial again</string>
     <string name="settings_footer">Nudgy · No ads, no premium — just the planner.</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->
     <string name="settings_section_app_lock">App lock</string>
-    <string name="settings_section_app_lock_sub">Biometric or PIN to open the app</string>
     <string name="settings_app_lock_on_sub">Locked — fingerprint, face or device PIN</string>
     <string name="settings_app_lock_off_sub">Off — your data opens without a check</string>
     <string name="settings_app_lock_unavailable">No fingerprint, face or PIN is set up on this device</string>
-    <string name="settings_section_data">Backup &amp; restore</string>
-    <string name="settings_section_data_sub">Export or restore your data as a file</string>
     <string name="settings_export_title">Export my data</string>
     <string name="settings_export_sub">Save tasks, schedules and memories as a JSON file</string>
     <string name="settings_restore_title">Restore from a file</string>
@@ -305,7 +288,6 @@
     <string name="settings_gemini_key_body">Chat works offline without a key. A key is only used for hard requests, and stays on this device.</string>
     <string name="settings_gemini_key_hint">Paste your own API key…</string>
     <string name="settings_memories_empty">Nothing remembered yet</string>
-    <string name="settings_memories_facts">%1$d facts</string>
     <string name="settings_weekly_review_sub">This week\'s finished, focus minutes and streaks</string>
 
     <!-- Design fix 11 (SE-5) — notifications: prototype's three toggles + Sound & Haptics kept -->
@@ -319,11 +301,6 @@
     <string name="settings_sound_sub">Play sound when a reminder triggers</string>
 
     <!-- Sprint 6-2 — appearance (v1 radio rows) -->
-    <string name="settings_theme_system">System default</string>
-    <string name="settings_theme_system_short">System</string>
-    <string name="settings_theme_light">Light</string>
-    <string name="settings_theme_dark">Dark</string>
-    <string name="settings_appearance_hint">Light is the default high-contrast theme</string>
 
     <!-- Sprint 6-2 — language -->
     <string name="settings_language_english">English</string>
@@ -356,13 +333,11 @@
 
     <!-- Today screen headers -->
     <string name="today_tab_today">Today</string>
-    <string name="today_tab_upcoming">Upcoming</string>
     <!-- Sprint 7-2a — the prototype labels the tab with its scope. -->
     <string name="today_tab_upcoming_7days">Upcoming · 7 days</string>
     <string name="today_my_day">My Day</string>
     <string name="today_view_list">List</string>
     <string name="today_view_board">Board</string>
-    <string name="today_view_matrix">Matrix</string>
     <string name="today_nothing_planned">Nothing planned for today yet</string>
     <!-- Design fix 12 — Today small items (T-1, T-5, T-6). -->
     <string name="today_quick_add_placeholder">Add a task for today…</string>
@@ -370,7 +345,6 @@
     <string name="upcoming_empty_day">Nothing scheduled yet. A clear day — or a good day to plan ahead.</string>
     <string name="upcoming_plan_ahead">Plan ahead</string>
     <string name="today_all_tasks">All tasks</string>
-    <string name="today_tasks_count">%1$d tasks</string>
     <string name="today_time_label">Today</string>
     <string name="today_anytime">Anytime</string>
     <string name="today_no_due_date">No due date</string>
@@ -667,7 +641,6 @@
     <string name="group_no_activity">No activity yet.</string>
     <string name="group_no_notices">No notices yet.</string>
     <string name="group_no_items">No items yet.</string>
-    <string name="group_no_completed">No one has completed this yet.</string>
     <string name="group_add_a_task">+ Add a task</string>
     <string name="group_add_a_schedule">+ Add a schedule</string>
     <string name="group_join">Join</string>
@@ -684,11 +657,8 @@
     <string name="group_from_admin">From the admin</string>
     <string name="group_you_are_admin">You are admin</string>
     <string name="group_role_member">Member</string>
-    <string name="group_creator">Creator</string>
-    <string name="group_you">You</string>
     <string name="group_join_code_label">JOIN CODE</string>
     <string name="group_nobody">Nobody</string>
-    <string name="group_assigned">%1$s (assigned)</string>
     <string name="group_tag">%1$s group</string>
     <string name="group_admin_fallback">Admin</string>
     <string name="group_name_fallback">Group</string>
@@ -714,7 +684,6 @@
     <string name="group_member_role_admin_you">Admin · You</string>
     <string name="group_member_role_admin">Admin</string>
     <string name="group_who_done">Done</string>
-    <string name="group_who_not_yet">Not yet</string>
     <string name="group_who_completed_count">%1$s — %2$d of %3$d done</string>
     <string name="group_assign_you">%1$s (you)</string>
     <string name="group_activity_today">Today, %1$s</string>
@@ -736,7 +705,6 @@
     <string name="group_invite_title">Invite to %1$s</string>
     <string name="group_share_text">Join \"%1$s\" on Nudgy: %2$s</string>
     <string name="group_code_copied">Code copied: %1$s</string>
-    <string name="group_who_completed">Who completed this</string>
     <string name="group_assign_task">Assign task</string>
     <string name="group_delete_task_title">Delete this task?</string>
     <string name="group_delete_task_body">\"%1$s\" will be removed from every member\'s task list. This cannot be undone.</string>
@@ -847,7 +815,6 @@
          Shell / SettingsDialogs / NavHost). -->
     <string name="weekly_review_loading">Loading this week\'s review…</string>
     <string name="privacy_last_updated">Last updated: %1$s</string>
-    <string name="shell_soon">Soon</string>
     <string name="settings_delete_memory">Delete memory</string>
     <string name="quick_chat_title">Quick Chat</string>
 
@@ -948,7 +915,6 @@
     <string name="edit_task_notes_hint">Add any notes or context...</string>
     <string name="edit_task_edit_due_cd">Edit due time</string>
     <string name="edit_task_due_date_time">Due Date &amp; Time</string>
-    <string name="edit_task_pick_due_time">Pick due time</string>
     <string name="edit_task_past_time_roll">⚠ This time has already passed today — saving will move it to tomorrow at the same time.</string>
     <string name="edit_task_past_date">⚠ This date is in the past — the task will stay overdue and no reminder will fire.</string>
     <string name="edit_task_notification_reminder">Notification Reminder</string>
@@ -971,15 +937,12 @@
     <string name="shared_list_close_item_cd">Close item</string>
     <string name="shared_list_assigned_to">Assigned to</string>
     <string name="shared_list_not_assigned">Not assigned yet — anyone can take it.</string>
-    <string name="shared_list_assign">Assign</string>
     <string name="shared_list_comments">Comments</string>
     <string name="shared_list_no_comments">No comments yet.</string>
     <string name="shared_list_delete_comment_cd">Delete comment</string>
     <string name="shared_list_add_comment_hint">Add a comment…</string>
     <string name="shared_list_post">Post</string>
-    <string name="shared_list_assign_item">Assign item</string>
     <string name="shared_list_members_loading">Members are loading…</string>
-    <string name="shared_list_assigned_suffix">%1$s (assigned)</string>
     <!-- Design Batch 3 Part B (Groups): shared-item meta line + comments chip. -->
     <string name="shared_list_unassigned_tap">Unassigned — tap to assign</string>
     <string name="shared_list_done_suffix">" · Done"</string>
@@ -988,35 +951,9 @@
         <item quantity="one">%1$d comment</item>
         <item quantity="other">%1$d comments</item>
     </plurals>
-    <string name="your_nudgy_title">Your Nudgy</string>
-    <string name="your_nudgy_guest_mode">Guest Mode</string>
-    <string name="your_nudgy_signed_in_google">Signed in with Google</string>
-    <string name="your_nudgy_google_logo_cd">Google Logo</string>
-    <string name="your_nudgy_sign_in_sync">Sign in with Google to Sync</string>
-    <string name="your_nudgy_notifications_reminders">Notifications &amp; Reminders</string>
-    <string name="your_nudgy_gemini_byok_title">Gemini API Key (BYOK)</string>
-    <string name="your_nudgy_remembers">Nudgy remembers</string>
-    <string name="your_nudgy_no_memories_yet">No memories stored yet</string>
-    <string name="your_nudgy_view_memories_cd">View memories</string>
-    <string name="your_nudgy_notification_preferences">Notification Preferences</string>
-    <string name="your_nudgy_morning_brief_alert">Morning Brief Alert</string>
-    <string name="your_nudgy_morning_brief_sub">Receive schedule summary at 8:00 AM</string>
-    <string name="your_nudgy_sound_haptics">Sound &amp; Haptics</string>
-    <string name="your_nudgy_sound_sub">Play sound when a reminder triggers</string>
-    <string name="your_nudgy_byok_body">Bring Your Own Key: Enter your personal Gemini API key from Google AI Studio. Stored privately on this device to protect developer quota.</string>
-    <string name="your_nudgy_api_key_label">API Key</string>
-    <string name="your_nudgy_api_key_saved">Custom Gemini API Key saved!</string>
-    <string name="your_nudgy_using_builtin_ai">Using Nudgy\'s built-in AI</string>
-    <string name="your_nudgy_reset">Reset</string>
     <string name="group_task_reminder_set">Reminder set</string>
     <string name="quick_chat_greeting">What can I help you get done?</string>
     <string name="quick_chat_expand">Expand to full Chat</string>
     <string name="quick_chat_subtitle">Local-first and offline. I never save without your confirmation.</string>
     <string name="quick_chat_input_hint">e.g. Gym tomorrow at 7 AM</string>
-    <string name="notifications_active_nudges">Active Nudges</string>
-    <string name="notifications_reminders_today">%1$d reminders for today</string>
-    <string name="notifications_all_caught_up">All caught up!</string>
-    <string name="notifications_empty_body">No pending task alerts right now. Enjoy your focused day!</string>
-    <string name="notifications_due_at">Due at %1$s</string>
-    <string name="notifications_snooze">Snooze %1$s</string>
 </resources>

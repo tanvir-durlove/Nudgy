@@ -14,7 +14,6 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.R
-import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.settings.SettingsPreferences
 import org.junit.Rule
@@ -22,7 +21,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import java.util.Calendar
 
 /**
  * i18n follow-up PR-5 (Sheets) — sheet content re-renders in
@@ -34,10 +32,10 @@ import java.util.Calendar
  * The sheets themselves are ModalBottomSheets — their Dialog window
  * does not inherit the test's LocalContext override (PR-4 finding;
  * production is unaffected: AppLocale wraps the activity context),
- * so the Notifications and Quick Chat areas render through their
- * extracted content composables directly. The remaining sheets
- * (Create/Edit task, GroupSchedule, SharedListItem, YourNudgy,
- * GroupTaskDetail) have no extracted content sections, so their
+ * so the Quick Chat area renders through its extracted content
+ * composable directly. The remaining sheets (Create/Edit task,
+ * GroupSchedule, SharedListItem, GroupTaskDetail) have no
+ * extracted content sections, so their
  * Bengali strings are covered by I18nCoverageTest instead — same
  * as the task detail sheet in PR-4. Dialog-free by design:
  * opening an AlertDialog under the Bengali wrapped context never
@@ -71,55 +69,6 @@ class SheetsI18nTest {
     private fun bnContext(): Context {
         val context: Context = ApplicationProvider.getApplicationContext()
         return AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
-    }
-
-    @Test
-    fun `notifications sheet content renders Bengali strings in the Bengali locale`() {
-        val bn = bnContext()
-        val due = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, 15)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val task = TaskEntity(
-            userId = "test-user-1",
-            title = "Submit report",
-            dueDateEpochMillis = due
-        )
-        composeRule.setContent {
-            CompositionLocalProvider(LocalContext provides bn) {
-                NotificationsSheetContent(
-                    pendingTasks = listOf(task),
-                    onToggleTask = {},
-                    onSnoozeTask = {},
-                    onDismiss = {}
-                )
-            }
-        }
-        // Header + count line (expected text built from bn
-        // resources — %d renders Bengali digits in the bn locale).
-        composeRule.onNodeWithText(
-            bn.getString(R.string.notifications_active_nudges)
-        ).assertIsDisplayed()
-        composeRule.onNodeWithText(
-            bn.getString(R.string.notifications_reminders_today, 1)
-        ).assertExists()
-        composeRule.onNodeWithContentDescription(
-            bn.getString(R.string.common_close)
-        ).assertExists()
-        // Snooze chip composes the format key + compact plural;
-        // Mark done is the D-12 unified key.
-        composeRule.onNodeWithText(
-            bn.getString(
-                R.string.notifications_snooze,
-                bn.resources.getQuantityString(R.plurals.duration_minutes_compact, 30, 30)
-            )
-        ).assertExists()
-        composeRule.onNodeWithText(
-            bn.getString(R.string.task_detail_mark_done)
-        ).assertExists()
     }
 
     @Test
