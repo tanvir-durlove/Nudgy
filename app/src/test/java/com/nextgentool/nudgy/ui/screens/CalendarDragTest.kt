@@ -53,10 +53,11 @@ import java.util.Calendar
  * only when the rule idles, so a mid-gesture read of the live slot
  * never sees the wanted value.
  *
- * Design Batch 5 (D4a + D5): Week mode now also renders the month
- * grid (~350 dp) and the Schedule card always renders (~200 dp with
- * no slot), pushing the grid top well past the old 1600 dp
+ * Design Batch 5 (D5): the Schedule card always renders (~200 dp
+ * with no slot), pushing the grid top well past the old 1600 dp
  * viewport — raised to 2400 dp (the chip-drag test's viewport).
+ * (Batch 5 D4a also rendered the month grid in Week mode; the PO
+ * hid it again on 2026-12-13 — the tall viewport stays.)
  */
 @RunWith(RobolectricTestRunner::class)
 // The viewport is 2400 dp tall (w360dp-h2400dp) for two reasons:
@@ -64,9 +65,8 @@ import java.util.Calendar
 // Robolectric (below the fold it reads zero — runs 1142–1144), and
 // the 05:30 drag target must clear the auto-scroll edge zone
 // (viewport − 56 dp) so no move-scroll shifts the drop slot.
-// Batch 5 (D4a grid-in-Week + D5 always schedule card) pushed the
-// grid top past the old 1600 dp viewport. No scrolling happens
-// during these drags now.
+// Batch 5 (D5 always schedule card) pushed the grid top past the
+// old 1600 dp viewport. No scrolling happens during these drags now.
 @Config(sdk = [36], qualifiers = "w360dp-h2400dp")
 class CalendarDragTest {
 
@@ -146,9 +146,8 @@ class CalendarDragTest {
      * Sprint 7 — the screen defaults to Month mode; the drag wiring
      * is mode-independent (the strip + grid are the same composables
      * in both modes), so this switches the seg to Week first.
-     * Design Batch 5 (D4a): the month grid now renders in Week mode
-     * too, so the switch no longer buys height — the 2400 dp
-     * viewport does.
+     * The month grid is Month-mode only again (PO, 2026-12-13),
+     * so the switch buys height — the 2400 dp viewport does the rest.
      *
      * Design fix 5 — the grid top is measured here again (single fetch,
      * as before): with the tall viewport the grid is in view, so
