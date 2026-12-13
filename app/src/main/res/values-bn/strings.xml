@@ -19,7 +19,7 @@
     <string name="chat_intro">যা দরকার বলো বা লেখো — ইংরেজি বা বাংলায়। চ্যাট এই ডিভাইসেই অফলাইনে চলে; কঠিন অনুরোধেই শুধু AI সাহায্য নেওয়া হয়, আর তুমি নিশ্চিত না করা পর্যন্ত কিছুই সংরক্ষণ করা হয় না।</string>
     <string name="chat_sender_you">তুমি</string>
     <string name="chat_sender_you_voice">তুমি · ভয়েস</string>
-    <string name="chat_task_preview_meta">অগ্রাধিকার: %1$s • নির্ধারিত সময়: %2$s</string>
+    <string name="chat_task_preview_meta">অগ্রাধিকার: %1$s · নির্ধারিত সময়: %2$s</string>
     <string name="chat_view_task">টাস্ক দেখো</string>
     <string name="chat_scheduled">নির্ধারিত হয়েছে</string>
     <string name="chat_split_header">%1$dটা ছোট ভাগে ভাগ করব:</string>
@@ -270,8 +270,8 @@
     <string name="onboarding_sample_title">নমুনা টাস্ক দিয়ে শুরু করি</string>
     <string name="onboarding_sample_sub">৩টা স্পষ্ট চিহ্নিত নমুনা টাস্ক — এক ট্যাপে মুছে ফেলা যায়।</string>
 
-    <string name="settings_guest_user">গেস্ট ব্যবহারকারী</string>
-    <string name="settings_guest_subtitle">ডেটা সিঙ্ক করতে Google দিয়ে সাইন ইন করো</string>
+    <string name="settings_guest_user">গেস্ট</string>
+    <string name="settings_guest_subtitle">ডেটা এই ডিভাইসেই থাকে</string>
     <string name="settings_profile_signed_in_sub">Google দিয়ে সাইন ইন করা · %1$s</string>
     <string name="settings_sign_in_button">Google দিয়ে সাইন ইন</string>
     <string name="settings_sign_out">সাইন আউট</string>

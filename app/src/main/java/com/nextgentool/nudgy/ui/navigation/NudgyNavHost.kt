@@ -11,8 +11,11 @@ import android.net.NetworkRequest
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -27,6 +30,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
@@ -105,6 +109,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyIsDarkTheme
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTealBright
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgyTealContainerDark
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
 import com.nextgentool.nudgy.ui.viewmodel.CalendarViewModel
@@ -1280,6 +1285,9 @@ fun NudgyBottomNav(
                 if (entry.isCentreChat) {
                     // Prototype .fab: 58dp teal circle, margin 0 4 6,
                     // white 26 plus, no label, never selected.
+                    // Batch 9: .fab:active teal-dark while pressed.
+                    val fabInteraction = remember { MutableInteractionSource() }
+                    val fabPressed by fabInteraction.collectIsPressedAsState()
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -1292,10 +1300,14 @@ fun NudgyBottomNav(
                                 spotColor = teal.copy(alpha = 0.35f)
                             )
                             .background(
-                                color = teal,
+                                color = if (fabPressed) NudgyTealDark else teal,
                                 shape = CircleShape
                             )
-                            .clickable(role = Role.Button) {
+                            .clickable(
+                                interactionSource = fabInteraction,
+                                indication = LocalIndication.current,
+                                role = Role.Button
+                            ) {
                                 // Already in the full chat — nothing to open.
                                 if (currentRoute != NudgyRoute.Chat) onCentreChatClick()
                             }
@@ -1315,6 +1327,10 @@ fun NudgyBottomNav(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier
                             .weight(1f)
+                            // Batch 9 (01-19): prototype nav item
+                            // radius 14 — clip so the selectable
+                            // ripple follows it instead of a rectangle.
+                            .clip(RoundedCornerShape(14.dp))
                             .selectable(
                                 selected = selected,
                                 role = Role.Tab

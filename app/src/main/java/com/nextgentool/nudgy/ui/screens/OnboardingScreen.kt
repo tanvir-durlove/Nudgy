@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -323,7 +324,9 @@ private fun OnboardingTaskRow(checked: Boolean, titleRes: Int, metaRes: Int) {
                     )
                 }
             }
-            Spacer(modifier = Modifier.size(12.dp))
+            // Batch 9 01-41: ckbox footprint 28 + gap12 puts the
+            // title at 54 (pad14 + 22 box + 18 spacer).
+            Spacer(modifier = Modifier.width(18.dp))
             Column {
                 Text(
                     text = stringResource(titleRes),
@@ -363,7 +366,8 @@ private fun OnboardingSlideTwo() {
             imageVector = NudgyIcons.Calendar,
             contentDescription = null,
             tint = colorResource(R.color.nudgy_teal),
-            modifier = Modifier.size(22.dp)
+            // Batch 9 01-43: prototype icon margin-top 2.
+            modifier = Modifier.padding(top = 2.dp).size(22.dp)
         )
         Spacer(modifier = Modifier.size(12.dp))
         Column {

@@ -108,7 +108,13 @@ fun MatrixScreenContent(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(scrollState)
-            .padding(NudgyTokens.screenPadding)
+            // Batch 9: prototype .screen top 6, sides 18; bottom unchanged.
+            .padding(
+                start = NudgyTokens.screenPadding,
+                end = NudgyTokens.screenPadding,
+                top = 6.dp,
+                bottom = NudgyTokens.screenPadding
+            )
     ) {
         // Backbar (prototype .backbar). Batch 8a: shared
         // NudgyBackBar; tag/callback unchanged.

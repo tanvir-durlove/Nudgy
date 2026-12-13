@@ -306,7 +306,14 @@ fun SettingsShell(
         modifier = Modifier
             .fillMaxSize()
             .background(NudgyCanvas)
-            .padding(NudgyTokens.screenPadding)
+            // Batch 9: prototype .screen top 6, sides 18; bottom
+            // unchanged (Scaffold-cleared).
+            .padding(
+                start = NudgyTokens.screenPadding,
+                end = NudgyTokens.screenPadding,
+                top = 6.dp,
+                bottom = NudgyTokens.screenPadding
+            )
             .verticalScroll(rememberScrollState())
     ) {
         Text(

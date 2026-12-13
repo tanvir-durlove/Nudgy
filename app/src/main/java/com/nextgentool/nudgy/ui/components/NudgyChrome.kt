@@ -99,11 +99,12 @@ val NudgyPillButtonSmallMinHeight = 38.dp
 /**
  * Shared bottom-sheet chrome. Owns shape (top-only 28), container,
  * grab handle, scrim and the 88% max-height cap. Content padding is
- * the prototype 20 horizontal / 22+nav-bar bottom; the handle's
- * 14dp bottom margin replaces the old content top padding, so
- * migrated sheets drop their top pad. Set [applyContentPadding] =
- * false only where the content manages its own insets (LazyColumn
- * lists, QuickChat) — chrome (handle/scrim/shape/cap) still applies.
+ * the prototype 10 top / 20 horizontal / 22+nav-bar bottom (Batch 9
+ * X-1: the top 10 sits above the handle's 4/14 margins, title at
+ * 33dp like the prototype). Set [applyContentPadding] = false only
+ * where the content manages its own insets (the TaskDetail
+ * LazyColumn, which carries the same top 10 in its contentPadding)
+ * — chrome (handle/scrim/shape/cap) still applies.
  *
  * Scroll/IME: the cap is a max-height on the content column; sheets
  * keep their own verticalScroll + imePadding inside it.
@@ -122,7 +123,10 @@ fun NudgySheet(
     val sheetState = rememberModalBottomSheetState(
         skipPartiallyExpanded = skipPartiallyExpanded
     )
-    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp
+    // Batch 9 X-5: the prototype 88% max-height is the whole sheet,
+    // handle included — cap the content column at 88% minus the
+    // handle block (4 top + 5 pill + 14 bottom = 23dp).
+    val maxHeight = (LocalConfiguration.current.screenHeightDp * 0.88f).dp - 23.dp
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         modifier = modifier,
@@ -144,7 +148,7 @@ fun NudgySheet(
                     if (applyContentPadding) {
                         Modifier
                             .navigationBarsPadding()
-                            .padding(start = 20.dp, end = 20.dp, bottom = 22.dp)
+                            .padding(start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp)
                     } else {
                         Modifier
                     }
@@ -255,7 +259,9 @@ fun NudgyPillButton(
         contentColor != null -> contentColor
         variant == NudgyPillButtonVariant.Ghost -> NudgyCharcoal
         variant == NudgyPillButtonVariant.Soft -> NudgyTealDark
-        else -> Color.White
+        variant == NudgyPillButtonVariant.Destructive ->
+            MaterialTheme.colorScheme.onError
+        else -> MaterialTheme.colorScheme.onPrimary
     }
     val small = size == NudgyPillButtonSize.Small
     Box(
@@ -342,7 +348,10 @@ fun NudgyDialog(
                 ) {
                     if (properties.dismissOnClickOutside) onDismissRequest()
                 }
-                .padding(horizontal = 28.dp),
+                // Batch 9: prototype modal overlay padding is 28 on
+                // ALL sides (P:223-228), not horizontal-only — tall
+                // dialogs keep a 28dp vertical edge distance too.
+                .padding(28.dp),
             contentAlignment = Alignment.Center
         ) {
             val surfaceInteraction = remember { MutableInteractionSource() }
@@ -356,6 +365,11 @@ fun NudgyDialog(
                     ) { /* swallow: taps on the dialog never dismiss */ },
                 shape = RoundedCornerShape(NudgyDialogRadius),
                 color = NudgyCard,
+                // Batch 9: prototype box shadow is --shadow
+                // (0 8px 24px ink 6% + 0 1px 2px ink 4%); 6dp is the
+                // M3 elevation approximating that blur/offset (the
+                // M3 shadow alpha itself is stronger than 6%).
+                shadowElevation = 6.dp,
                 tonalElevation = 0.dp
             ) {
                 Column(modifier = Modifier.padding(NudgyDialogPadding)) {
@@ -477,7 +491,11 @@ fun NudgyChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (selected) Color.White else NudgyCharcoal,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimary
+                } else {
+                    NudgyCharcoal
+                },
                 textAlign = TextAlign.Center
             )
         }

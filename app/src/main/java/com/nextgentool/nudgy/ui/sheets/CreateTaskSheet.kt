@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -190,10 +191,11 @@ fun CreateTaskSheet(
             )
 
             headerSubtitle?.let { subtitle ->
-                Spacer(modifier = Modifier.height(6.dp))
+                // Batch 9 C-1: h3 mb4 + .small 13.
+                Spacer(modifier = Modifier.height(4.dp))
                 Text(
                     text = subtitle,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
             }
@@ -266,8 +268,14 @@ fun CreateTaskSheet(
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
+            // Batch 9 C-3 (D6): natural-width chiprow scrolls
+            // (prototype .chiprow pad 3x2), chips no longer squeezed
+            // into equal weights.
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 2.dp, vertical = 3.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 val dayOptions = listOf(
@@ -284,8 +292,7 @@ fun CreateTaskSheet(
                             hasNoDueDate = false
                             hasCustomDate = false
                             selectedDayOption = index
-                        },
-                        modifier = Modifier.weight(1f)
+                        }
                     )
                 }
                 // Sprint 2-3 — "No date": a share carries no due date
@@ -296,8 +303,7 @@ fun CreateTaskSheet(
                     onClick = {
                         hasNoDueDate = true
                         hasCustomDate = false
-                    },
-                    modifier = Modifier.weight(1f)
+                    }
                 )
                 // Custom-date picker entry (shown only when no custom date is picked;
                 // once picked, the banner row below shows it with Change).
@@ -588,7 +594,7 @@ fun CreateTaskSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(NudgyCard)
-                    .border(1.dp, NudgyCardBorder, RoundedCornerShape(18.dp))
+                    .border(1.5.dp, NudgyCardBorder, RoundedCornerShape(18.dp))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -608,13 +614,13 @@ fun CreateTaskSheet(
                             imageVector = NudgyIcons.Bell,
                             contentDescription = null,
                             tint = if (reminderSet) NudgyPrimary else NudgyMuted,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Column {
                         Text(
                             text = stringResource(R.string.create_task_notification_nudge),
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
                             color = NudgyCharcoal
                         )
                         Text(

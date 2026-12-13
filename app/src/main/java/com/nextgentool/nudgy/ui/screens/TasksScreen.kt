@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -471,7 +472,13 @@ fun TasksScreen(
                             text = stringResource(R.string.tasks_board_note),
                             fontSize = 12.sp,
                             color = NudgyMuted,
-                            modifier = Modifier.padding(start = 2.dp)
+                            // Batch 9 #43: section mb16 + host
+                            // spacedBy12 stacked to 28; pull the note
+                            // up 12 at its own site (host untouched)
+                            // so it sits 16 below the last section.
+                            modifier = Modifier
+                                .padding(start = 2.dp)
+                                .offset(y = (-12).dp)
                         )
                     }
                 }

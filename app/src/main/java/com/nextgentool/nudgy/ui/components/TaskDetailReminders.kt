@@ -37,8 +37,11 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.TaskRepository
@@ -46,6 +49,7 @@ import com.nextgentool.nudgy.domain.usecase.Recurrence
 import com.nextgentool.nudgy.reminders.ReminderManager
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import java.text.DateFormatSymbols
@@ -374,13 +378,14 @@ fun ReminderSheet(
                 closeContentDescription = stringResource(R.string.task_detail_close),
                 closeTestTag = "reminder_sheet_close"
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            // Batch 9 R-1: .small 13, margin 0 0 12 (h3 mb4 above).
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.task_detail_reminder_intro),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             ReminderSection(
                 task = task,
                 exactAlarmsAllowed = exactAlarmsAllowed,
@@ -568,6 +573,10 @@ fun RecurrenceSection(
             }
         }
         if (type == RepeatType.MONTHLY) {
+            // Batch 9 X-9: placeholder-only field (B4 D5
+            // precedent); the old floating label survives as
+            // the semantics label.
+            val dayOfMonthLabel = stringResource(R.string.task_detail_day_of_month)
             OutlinedTextField(
                 value = monthlyDay,
                 onValueChange = { text ->
@@ -577,14 +586,19 @@ fun RecurrenceSection(
                         applyRule("MONTHLY:$it")
                     }
                 },
-                label = { Text(stringResource(R.string.task_detail_day_of_month)) },
+                placeholder = { Text(dayOfMonthLabel, color = NudgyDim) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = NudgyTokens.fieldRadius,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = dayOfMonthLabel }
             )
         }
         if (type == RepeatType.EVERY_N_DAYS) {
+            val everyNLabel = stringResource(
+                R.string.task_detail_repeat_every_n_days_chip
+            )
             OutlinedTextField(
                 value = everyN,
                 onValueChange = { text ->
@@ -594,11 +608,13 @@ fun RecurrenceSection(
                         applyRule("EVERY_N_DAYS:$it")
                     }
                 },
-                label = { Text(stringResource(R.string.task_detail_repeat_every_n_days_chip)) },
+                placeholder = { Text(everyNLabel, color = NudgyDim) },
                 singleLine = true,
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                 shape = NudgyTokens.fieldRadius,
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = everyNLabel }
             )
         }
         task.recurrenceRule?.let { rule ->

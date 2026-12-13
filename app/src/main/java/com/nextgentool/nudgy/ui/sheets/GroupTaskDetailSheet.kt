@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.sheets
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,11 +37,11 @@ import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgySheet
 import com.nextgentool.nudgy.ui.components.categoryLabel
 import com.nextgentool.nudgy.ui.components.priorityLabel
-import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyCream
+import com.nextgentool.nudgy.ui.theme.NudgyCreamBorder
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
-import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import java.text.SimpleDateFormat
 import java.util.Locale
 
@@ -71,10 +72,13 @@ fun GroupTaskDetailSheet(
         ) {
             // Group tagchip + close X (GT-3: this sheet had none).
             Row(verticalAlignment = Alignment.CenterVertically) {
+                // Batch 9 GT-1: prototype .tagchip.grp — cream fill,
+                // #FBE3D3 border, ink text.
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(100.dp))
-                        .background(NudgyTealSoft)
+                        .background(NudgyCream)
+                        .border(1.dp, NudgyCreamBorder, RoundedCornerShape(100.dp))
                         .padding(horizontal = 8.dp, vertical = 2.dp)
                 ) {
                     Text(
@@ -82,7 +86,7 @@ fun GroupTaskDetailSheet(
                         style = MaterialTheme.typography.bodyMedium.copy(
                             fontSize = 11.5.sp, fontWeight = FontWeight.Medium
                         ),
-                        color = NudgyAccent
+                        color = NudgyCharcoal
                     )
                 }
                 Spacer(modifier = Modifier.weight(1f))
@@ -107,7 +111,7 @@ fun GroupTaskDetailSheet(
                 Spacer(modifier = Modifier.height(6.dp))
                 Text(
                     text = task.description!!,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyCharcoal
                 )
             }
@@ -147,12 +151,8 @@ fun GroupTaskDetailSheet(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                NudgyPillButton(
-                    text = stringResource(R.string.common_close),
-                    onClick = onDismiss,
-                    variant = NudgyPillButtonVariant.Ghost,
-                    modifier = Modifier.weight(1f)
-                )
+                // Batch 9 GT-3 (D7): prototype order — teal
+                // Mark-done first/left, ghost second.
                 NudgyPillButton(
                     text = if (task.isCompleted) {
                         stringResource(R.string.common_mark_not_done)
@@ -160,6 +160,12 @@ fun GroupTaskDetailSheet(
                         stringResource(R.string.common_mark_as_done)
                     },
                     onClick = { onToggleComplete(task); onDismiss() },
+                    modifier = Modifier.weight(1f)
+                )
+                NudgyPillButton(
+                    text = stringResource(R.string.common_close),
+                    onClick = onDismiss,
+                    variant = NudgyPillButtonVariant.Ghost,
                     modifier = Modifier.weight(1f)
                 )
             }

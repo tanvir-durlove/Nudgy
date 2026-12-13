@@ -684,10 +684,26 @@ fun ChatScreen(
                                                                 append(draftMetaLead)
                                                             }
                                                         }
-                                                        DraftKind.REMINDER -> stringResource(
-                                                            R.string.chat_draft_meta_reminder,
-                                                            draftDateTimeFormat.format(draft.startEpochMillis)
-                                                        )
+                                                        // Batch 9 C4: lead-time form
+                                                        // (prototype "Reminder 2h
+                                                        // before"), mirroring the TASK
+                                                        // meta minus priority; the old
+                                                        // "Reminder: <date>" string is
+                                                        // only the no-lead fallback.
+                                                        DraftKind.REMINDER -> if (draftMetaLead != null) {
+                                                            buildString {
+                                                                append(draftMetaDay)
+                                                                append(" · ")
+                                                                append(timeLabel(draft.startEpochMillis))
+                                                                append(" · ")
+                                                                append(draftMetaLead)
+                                                            }
+                                                        } else {
+                                                            stringResource(
+                                                                R.string.chat_draft_meta_reminder,
+                                                                draftDateTimeFormat.format(draft.startEpochMillis)
+                                                            )
+                                                        }
                                                         DraftKind.SCHEDULE -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} · ${draft.scheduleLocation ?: "Google Meet"}"
                                                         DraftKind.FOCUS_EVENT -> "${draftDateTimeFormat.format(draft.startEpochMillis)} – ${timeFormat.format(draft.endEpochMillis ?: draft.startEpochMillis)} · " + pluralStringResource(
                                                             R.plurals.duration_minutes,

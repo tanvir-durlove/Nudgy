@@ -280,10 +280,10 @@ fun TodayScreen(
             Column(modifier = Modifier.padding(14.dp)) {
                 Text(
                     text = stringResource(R.string.today_quick_add_label),
-                    fontSize = 13.5.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyMuted,
-                    letterSpacing = 0.65.sp
+                    letterSpacing = 0.52.sp
                 )
                 Spacer(modifier = Modifier.height(9.dp))
                 val lastCreated = tasksUiState.items
@@ -382,7 +382,7 @@ fun TodayScreen(
                                 R.string.plan_carry_banner_title,
                                 uiState.carryOverItems.size
                             ),
-                            fontSize = 15.5.sp,
+                            fontSize = 15.sp,
                             fontWeight = FontWeight.Bold,
                             color = colorResource(R.color.nudgy_ink)
                         )
@@ -576,7 +576,7 @@ fun TodayScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.today_plan_nudge_title),
-                                fontSize = 15.5.sp,
+                                fontSize = 15.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = NudgyCharcoal
                             )
@@ -1169,7 +1169,7 @@ private fun SectionHead(title: String, meta: String) {
         )
         Text(
             text = meta,
-            fontSize = 12.5.sp,
+            fontSize = 12.sp,
             color = NudgyMuted
         )
     }
@@ -1998,7 +1998,7 @@ private fun NowLineRow(atMillis: Long) {
             ) {
                 Text(
                     text = stringResource(R.string.today_now_line, timeLabel(atMillis)),
-                    fontSize = 11.5.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCard,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)

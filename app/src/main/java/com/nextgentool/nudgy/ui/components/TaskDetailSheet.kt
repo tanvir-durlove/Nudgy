@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
@@ -63,6 +64,8 @@ import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
@@ -70,8 +73,6 @@ import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
-import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
-import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.TaskDetailState
 import java.text.SimpleDateFormat
@@ -161,7 +162,8 @@ fun TaskDetailSheet(
     var showReminderSheet by remember { mutableStateOf(false) }
 
     // Batch 4 — shared sheet chrome; the LazyColumn manages its own
-    // insets (20 horizontal, 22 + nav-bar bottom) and the section
+    // insets (Batch 9 X-1: top 10 like the shared content padding,
+    // 20 horizontal, 22 + nav-bar bottom) and the section
     // rhythm (header->kv 10, sections 18 top / 10 title->content,
     // actions margin-top 20) via per-item top padding below.
     NudgySheet(
@@ -172,8 +174,13 @@ fun TaskDetailSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                // Batch 9 X-14: keyboard inset, matching Create's
+                // scroll-column placement.
+                .imePadding()
                 .testTag("task_detail_sheet_list"),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, bottom = 22.dp)
+            contentPadding = PaddingValues(
+                start = 20.dp, end = 20.dp, top = 10.dp, bottom = 22.dp
+            )
         ) {
             // Phase 3 (issue 2, TD-1/2/3) — the header IS the task:
             // priority dot + title (19sp/700, tap to edit) + meta line
@@ -237,9 +244,11 @@ fun TaskDetailSheet(
                                     .testTag("task_detail_title")
                             )
                         }
+                        // Batch 9 T-2: h3 mb4 + .small 13 meta.
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = metaText,
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
                             color = NudgyMuted
                         )
                     }
@@ -264,7 +273,7 @@ fun TaskDetailSheet(
                     Text(
                         modifier = Modifier.padding(top = 10.dp),
                         text = stringResource(R.string.task_detail_group_readonly),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyMuted
                     )
                 }
@@ -279,44 +288,62 @@ fun TaskDetailSheet(
                     // Due as a kv row (TD-9): tap opens the date picker;
                     // Change time / Clear sit inside the row, next to the
                     // value — no separate button row.
+                    // Batch 9 T-3: relative-day Due value
+                    // (prototype "Today · 10:30 AM"); other days
+                    // keep the date form. Today/Tomorrow words
+                    // reuse existing bare strings (no new pair);
+                    // locale source unchanged (Locale.getDefault).
+                    val dueValue = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
+                        stringResource(R.string.task_detail_no_date)
+                    } else {
+                        val dueDay = Calendar.getInstance()
+                            .apply { timeInMillis = task.dueDateEpochMillis }
+                        fun sameDayAs(offsetDays: Int): Boolean {
+                            val other = Calendar.getInstance()
+                                .apply { add(Calendar.DAY_OF_YEAR, offsetDays) }
+                            return other.get(Calendar.YEAR) == dueDay.get(Calendar.YEAR) &&
+                                other.get(Calendar.DAY_OF_YEAR) ==
+                                dueDay.get(Calendar.DAY_OF_YEAR)
+                        }
+                        val dueTime = SimpleDateFormat("h:mm a", Locale.getDefault())
+                            .format(task.dueDateEpochMillis)
+                        when {
+                            sameDayAs(0) ->
+                                "${stringResource(R.string.today_time_label)} · $dueTime"
+                            sameDayAs(1) ->
+                                "${stringResource(R.string.templates_use_tomorrow)} · $dueTime"
+                            else -> SimpleDateFormat(
+                                "EEE, MMM d · h:mm a", Locale.getDefault()
+                            ).format(task.dueDateEpochMillis)
+                        }
+                    }
                     KvRow(
                         label = stringResource(R.string.task_detail_due),
-                        value = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
-                            stringResource(R.string.task_detail_no_date)
-                        } else {
-                            SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
-                                .format(task.dueDateEpochMillis)
-                        },
+                        value = dueValue,
                         onClick = if (!isGroup) ({ showDatePicker = true }) else null,
                         valueTestTag = "task_detail_due_value"
                     ) {
                         if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE && !isGroup) {
-                            TextButton(
+                            // Batch 9 X-11: soft/small pills instead of
+                            // forced-36dp TextButtons; Clear keeps its
+                            // muted text colour distinction.
+                            NudgyPillButton(
+                                text = stringResource(R.string.task_detail_change_time),
                                 onClick = { showTimePicker = true },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.task_detail_change_time),
-                                    color = NudgyAccent,
-                                    fontSize = 13.5.sp
-                                )
-                            }
-                            TextButton(
+                                variant = NudgyPillButtonVariant.Soft,
+                                size = NudgyPillButtonSize.Small
+                            )
+                            NudgyPillButton(
+                                text = stringResource(R.string.common_clear),
                                 onClick = {
                                     onUpdateTask(
                                         task.copy(dueDateEpochMillis = TaskRepository.NO_DUE_DATE)
                                     )
                                 },
-                                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
-                                modifier = Modifier.height(36.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.common_clear),
-                                    color = NudgyMuted,
-                                    fontSize = 13.5.sp
-                                )
-                            }
+                                variant = NudgyPillButtonVariant.Soft,
+                                size = NudgyPillButtonSize.Small,
+                                contentColor = NudgyMuted
+                            )
                         }
                     }
                     // Estimate as a kv row (TD-12): tap expands the chip
@@ -379,11 +406,13 @@ fun TaskDetailSheet(
                     SectionTitle(stringResource(R.string.task_detail_project))
                     val projectName = allProjects.firstOrNull { it.id == task.projectId }?.name
                         ?: stringResource(R.string.task_detail_no_project)
-                    TextButton(
+                    NudgyPillButton(
+                        text = projectName,
                         onClick = { showProjectDialog = true },
                         enabled = !isGroup,
-                        modifier = Modifier.height(36.dp)
-                    ) { Text(projectName, color = NudgyAccent) }
+                        variant = NudgyPillButtonVariant.Soft,
+                        size = NudgyPillButtonSize.Small
+                    )
                 }
             }
 
@@ -398,7 +427,7 @@ fun TaskDetailSheet(
                         if (detail.tags.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.task_detail_no_tags),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                 color = NudgyMuted
                             )
                         } else {
@@ -411,21 +440,26 @@ fun TaskDetailSheet(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(NudgyBackground)
+                                        // Batch 9 T-6: 1dp line border.
+                                        .border(1.dp, NudgyCardBorder, CircleShape)
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = tag.name,
                                         fontSize = 11.5.sp,
-                                        color = NudgyCharcoal
+                                        fontWeight = FontWeight.Medium,
+                                        color = NudgyMuted
                                     )
                                 }
                             }
                         }
-                        TextButton(
+                        NudgyPillButton(
+                            text = stringResource(R.string.task_detail_edit_tags),
                             onClick = { showTagDialog = true },
                             enabled = !isGroup,
-                            modifier = Modifier.height(36.dp)
-                        ) { Text(stringResource(R.string.task_detail_edit_tags), color = NudgyAccent) }
+                            variant = NudgyPillButtonVariant.Soft,
+                            size = NudgyPillButtonSize.Small
+                        )
                     }
                 }
             }
@@ -581,7 +615,9 @@ fun TaskDetailSheet(
                                 OutlinedTextField(
                                     value = newSubtaskTitle,
                                     onValueChange = { newSubtaskTitle = it },
-                                    placeholder = { Text(stringResource(R.string.task_detail_add_subtask)) },
+                                    placeholder = { Text(stringResource(R.string.task_detail_add_subtask), color = NudgyDim) },
+                                    textStyle = MaterialTheme.typography.bodyLarge
+                                        .copy(fontSize = 15.5.sp),
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     shape = NudgyTokens.fieldRadius,
@@ -591,30 +627,22 @@ fun TaskDetailSheet(
                                 // Phase 3 (issue 2, TD-15) — btn-soft
                                 // "Add" (teal-soft bg, teal-dark text)
                                 // instead of the "+" icon button.
-                                Button(
+                                // Batch 9 X-11: shared pill, same
+                                // soft/44/15-500 form + testTag.
+                                // Batch 9 T-7: prototype .btn-soft is
+                                // never disabled-grey; empty tap is a
+                                // guarded no-op, colours stay soft.
+                                NudgyPillButton(
+                                    text = stringResource(R.string.task_detail_add),
                                     onClick = {
                                         if (newSubtaskTitle.isNotBlank()) {
                                             onAddSubtask(task.id, newSubtaskTitle)
                                             newSubtaskTitle = ""
                                         }
                                     },
-                                    enabled = newSubtaskTitle.isNotBlank(),
-                                    shape = CircleShape,
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = NudgyTealSoft,
-                                        contentColor = NudgyTealDark
-                                    ),
-                                    contentPadding = PaddingValues(horizontal = 16.dp),
-                                    modifier = Modifier
-                                        .heightIn(min = 44.dp)
-                                        .testTag("subtask_add_button")
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.task_detail_add),
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
+                                    variant = NudgyPillButtonVariant.Soft,
+                                    testTag = "subtask_add_button"
+                                )
                             }
                         }
                     }
@@ -632,7 +660,14 @@ fun TaskDetailSheet(
                     OutlinedTextField(
                         value = description,
                         onValueChange = { if (!isGroup) description = it },
-                        placeholder = { Text(stringResource(R.string.task_detail_notes_hint)) },
+                        placeholder = {
+                            Text(
+                                stringResource(R.string.task_detail_notes_hint),
+                                color = NudgyDim
+                            )
+                        },
+                        textStyle = MaterialTheme.typography.bodyLarge
+                            .copy(fontSize = 15.5.sp),
                         readOnly = isGroup,
                         minLines = 2,
                         shape = NudgyTokens.fieldRadius,
@@ -668,7 +703,7 @@ fun TaskDetailSheet(
                     if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
                         Text(
                             text = stringResource(R.string.task_detail_set_due_for_reminder),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted
                         )
                     } else {
@@ -680,7 +715,7 @@ fun TaskDetailSheet(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(NudgyCard)
                                 .border(
-                                    BorderStroke(1.dp, NudgyBorder),
+                                    BorderStroke(1.5.dp, NudgyBorder),
                                     RoundedCornerShape(18.dp)
                                 )
                                 .clickable(enabled = !isGroup) { showReminderSheet = true }
@@ -696,7 +731,7 @@ fun TaskDetailSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = reminderSummaryLabel(task),
-                                    fontSize = 15.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = NudgyCharcoal
                                 )
@@ -706,7 +741,7 @@ fun TaskDetailSheet(
                                     } else {
                                         stringResource(R.string.task_detail_reminder_tap_to_change)
                                     },
-                                    fontSize = 13.5.sp,
+                                    fontSize = 12.5.sp,
                                     color = NudgyMuted
                                 )
                             }
@@ -1186,8 +1221,8 @@ private fun AttachmentSection(
         if (error != null) {
             Text(
                 text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyAccent,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                color = NudgyError,
                 modifier = Modifier.clickable { onClearError() }
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -1195,7 +1230,7 @@ private fun AttachmentSection(
         if (attachments.isEmpty()) {
             Text(
                 text = stringResource(R.string.task_detail_no_files),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
         }
@@ -1206,10 +1241,10 @@ private fun AttachmentSection(
                 HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 9.dp)
+                        .padding(vertical = 10.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1220,7 +1255,7 @@ private fun AttachmentSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                             imageVector = NudgyIcons.Paperclip,
                             contentDescription = null,
                             tint = NudgyMuted
@@ -1281,7 +1316,7 @@ private fun AttachmentSection(
                 containerColor = NudgyCard,
                 contentColor = NudgyCharcoal
             ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
             modifier = Modifier
                 .heightIn(min = 38.dp)
                 .testTag("attach_file_button")
@@ -1289,7 +1324,7 @@ private fun AttachmentSection(
             Icon(
                 imageVector = NudgyIcons.Paperclip,
                 contentDescription = null,
-                tint = colorResource(R.color.nudgy_teal),
+                tint = NudgyCharcoal,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))
