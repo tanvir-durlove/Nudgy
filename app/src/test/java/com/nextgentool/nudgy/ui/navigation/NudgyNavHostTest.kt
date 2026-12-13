@@ -160,8 +160,10 @@ class NudgyNavHostTest {
         onTabClick(navController, NudgyRoute.Groups, NudgyRoute.Groups) { resets++ }
 
         assertEquals(1, resets)
+        // popBackStack(route, inclusive, saveState) — all three
+        // arguments need matchers.
         Mockito.verify(navController, Mockito.never()).popBackStack(
-            Mockito.anyString(), Mockito.anyBoolean()
+            Mockito.anyString(), Mockito.anyBoolean(), Mockito.anyBoolean()
         )
         Mockito.verify(navController, Mockito.never()).navigate(
             Mockito.anyString(), Mockito.isNull(), Mockito.isNull()
