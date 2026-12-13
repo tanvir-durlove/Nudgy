@@ -253,6 +253,7 @@ fun SharedListItemSheet(
             } else {
                 comments.forEach { comment ->
                     BoxWithConstraints {
+                        val bubbleMaxWidth = maxWidth * 0.82f
                         Row(
                             verticalAlignment = Alignment.Top,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -265,7 +266,7 @@ fun SharedListItemSheet(
                                     // Batch 9 S13: prototype bubble
                                     // max-width 82% (bg canvas+border
                                     // kept, approved deviation D3).
-                                    .widthIn(max = maxWidth * 0.82f)
+                                    .widthIn(max = bubbleMaxWidth)
                                     .clip(
                                         RoundedCornerShape(
                                             topStart = 18.dp, topEnd = 18.dp,
