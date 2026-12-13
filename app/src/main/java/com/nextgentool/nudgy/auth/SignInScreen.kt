@@ -118,17 +118,31 @@ fun SignInScreen(
                 }
             )
         } else {
+            // PR-B (item 7): prototype P:81 — centred as one group,
+            // pad 28 top / 36 bottom, no large empty bottom.
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .padding(horizontal = NudgyTokens.screenPadding),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .padding(
+                        start = NudgyTokens.screenPadding,
+                        end = NudgyTokens.screenPadding,
+                        top = 28.dp,
+                        bottom = 36.dp
+                    ),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
             ) {
                 // ---------- HERO ----------
-                // Batch 8a (D1): proto-exact drawn size (was 72x32).
-                NudgyLogoMark(width = 49.dp, height = 21.dp)
+                // PR-B: prototype 72px logo box restored, mark
+                // centred (drawn size stays Batch 8a D1 49x21).
+                Box(
+                    modifier = Modifier.size(72.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    NudgyLogoMark(width = 49.dp, height = 21.dp)
+                }
                 Spacer(modifier = Modifier.height(14.dp))
                 Text(
                     text = stringResource(R.string.signin_title),
