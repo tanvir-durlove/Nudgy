@@ -1,6 +1,5 @@
 package com.nextgentool.nudgy.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,13 +30,12 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -49,7 +47,11 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
+import com.nextgentool.nudgy.ui.theme.NudgyDim
+import com.nextgentool.nudgy.ui.theme.NudgyInk
+import com.nextgentool.nudgy.ui.theme.NudgyTealDark
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.viewmodel.GroupSearchMeta
@@ -178,7 +180,8 @@ fun SearchScreen(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(rememberScrollState())
-            .padding(NudgyTokens.screenPadding)
+            // Batch 8b (G2): prototype .screen padding 6/18.
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
             .testTag("search_screen")
     ) {
         // Backbar (prototype). Batch 8a: shared NudgyBackBar;
@@ -188,25 +191,50 @@ fun SearchScreen(
             onBack = onBackClick,
             testTag = "search_backbar"
         )
-        Spacer(modifier = Modifier.height(8.dp))
+        // Batch 8b (SE1/G6/D11): field copy of the B7
+        // TasksSearchField spec verbatim (text/placeholder
+        // 15.5, dim placeholder, teal focus border, line
+        // unfocused border, white container, muted icon);
+        // M3 height ~56 vs proto ~47 stays residual.
         OutlinedTextField(
             value = query,
             onValueChange = { viewModel.setQuery(it) },
-            placeholder = { Text(stringResource(R.string.search_hint)) },
+            textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+            placeholder = {
+                Text(
+                    stringResource(R.string.search_hint),
+                    fontSize = 15.5.sp,
+                    color = NudgyDim
+                )
+            },
             leadingIcon = {
-                Icon(NudgyIcons.Search, contentDescription = null, modifier = Modifier.size(18.dp))
+                Icon(
+                    NudgyIcons.Search,
+                    contentDescription = null,
+                    tint = NudgyMuted,
+                    modifier = Modifier.size(18.dp)
+                )
             },
             singleLine = true,
-            shape = RoundedCornerShape(16.dp),
+            shape = NudgyTokens.fieldRadius,
             colors = OutlinedTextFieldDefaults.colors(
-                focusedContainerColor = Color.White,
-                unfocusedContainerColor = Color.White
+                focusedBorderColor = colorResource(R.color.nudgy_teal),
+                unfocusedBorderColor = NudgyCardBorder,
+                focusedContainerColor = MaterialTheme.colorScheme.surface,
+                unfocusedContainerColor = MaterialTheme.colorScheme.surface,
+                focusedTextColor = NudgyCharcoal,
+                unfocusedTextColor = NudgyCharcoal,
+                cursorColor = colorResource(R.color.nudgy_teal)
             ),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("search_field")
         )
-        Spacer(modifier = Modifier.height(16.dp))
+        // Batch 8b (SE2): rhythm rule — field->first header 18
+        // (searchgroup margin-top), inter-section 26 (header
+        // margin-top 18 + previous section's last row
+        // margin-bottom 8).
+        Spacer(modifier = Modifier.height(18.dp))
         if (nothingMatches) {
             Text(
                 text = stringResource(R.string.search_nothing_matches),
@@ -236,7 +264,7 @@ fun SearchScreen(
                 projectNames = projectNames,
                 onTaskClick = onTaskClick
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(26.dp))
             // Step 2c — the Schedules section is live (calendar_events
             // LIKE results).
             SearchScheduleSection(
@@ -244,7 +272,7 @@ fun SearchScreen(
                 emptyText = emptyText,
                 onScheduleClick = onScheduleClick
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(26.dp))
             // Step 2c — the Notes section is live (description hits of
             // the task search, as their own group).
             SearchNoteSection(
@@ -252,7 +280,7 @@ fun SearchScreen(
                 emptyText = emptyText,
                 onTaskClick = onTaskClick
             )
-            Spacer(modifier = Modifier.height(20.dp))
+            Spacer(modifier = Modifier.height(26.dp))
             // Step 2c — the Groups section is live (name filter over
             // the observed groups).
             SearchGroupSection(
@@ -274,7 +302,7 @@ private fun SearchSectionHeader(text: String) {
         fontWeight = FontWeight.Bold,
         letterSpacing = 0.65.sp,
         color = NudgyMuted,
-        modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        modifier = Modifier.padding(start = 4.dp, end = 4.dp, bottom = 8.dp)
     )
 }
 
@@ -291,12 +319,13 @@ private fun SearchResultCard(
     onClick: () -> Unit,
     content: @Composable RowScope.() -> Unit
 ) {
+    // Batch 8b (SE3/G9): prototype .result-row has no border
+    // (white on canvas, shadow only).
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
-        shadowElevation = NudgyTokens.cardElevation,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        shadowElevation = NudgyTokens.cardElevation
     ) {
         Row(
             modifier = Modifier
@@ -317,17 +346,18 @@ private fun RowScope.SearchRowTexts(title: String, meta: String?) {
     Column(modifier = Modifier.weight(1f)) {
         Text(
             text = title,
-            fontSize = 15.5.sp,
+            // Batch 8b (SE3): result title 16/500.
+            fontSize = 16.sp,
             fontWeight = FontWeight.Medium,
             color = NudgyCharcoal
         )
         meta?.let {
+            // Batch 8b (SE3): meta wraps (prototype block tiny),
+            // no single-line ellipsis truncation.
             Text(
                 text = it,
                 fontSize = 12.sp,
-                color = NudgyMuted,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                color = NudgyMuted
             )
         }
     }
@@ -495,7 +525,7 @@ private fun SearchScheduleSection(
                             imageVector = NudgyIcons.Calendar,
                             contentDescription = null,
                             tint = NudgyMuted,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         SearchRowTexts(
@@ -553,7 +583,7 @@ private fun SearchNoteSection(
                             imageVector = NudgyIcons.File,
                             contentDescription = null,
                             tint = NudgyMuted,
-                            modifier = Modifier.size(22.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         SearchRowTexts(
@@ -629,7 +659,11 @@ private fun SearchGroupSection(
                                     ?.uppercase() ?: "G",
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = colorResource(R.color.nudgy_teal_dark)
+                                // Batch 8b (SE5): cream avatar
+                                // letter ink, teal-soft letter
+                                // teal-dark (prototype .avatar /
+                                // .coralbg).
+                                color = if (isCreamAvatar) NudgyInk else NudgyTealDark
                             )
                         }
                         Spacer(modifier = Modifier.width(12.dp))

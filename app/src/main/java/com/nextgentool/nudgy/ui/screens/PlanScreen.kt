@@ -7,12 +7,15 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -112,7 +115,8 @@ fun PlanScreen(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(scrollState)
-            .padding(NudgyTokens.screenPadding)
+            // Batch 8b (G2): prototype .screen padding 6/18.
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
     ) {
         // Batch 8a: shared NudgyBackBar; callback unchanged.
         // Screen geometry is 8b.
@@ -120,13 +124,15 @@ fun PlanScreen(
             title = stringResource(R.string.plan_title),
             onBack = onBackClick
         )
-        Spacer(modifier = Modifier.height(8.dp))
         // Intro line (prototype scr-plan): the date moved here from the
         // backbar; the body is the prototype copy, verbatim.
+        // Batch 8b: margin 0 2px 14px (backbar supplies the 12
+        // above; the 14 below is the existing spacer).
         Text(
             text = "${dayLabel(startOfTodayMillis())} · ${stringResource(R.string.plan_intro_body)}",
             style = MaterialTheme.typography.bodyMedium,
-            color = NudgyMuted
+            color = NudgyMuted,
+            modifier = Modifier.padding(horizontal = 2.dp)
         )
         Spacer(modifier = Modifier.height(14.dp))
         if (uiState.isLoading) {
@@ -142,24 +148,39 @@ fun PlanScreen(
                 Spacer(modifier = Modifier.height(14.dp))
             }
             PlanTimeBudgetCard(totalMinutes = uiState.totalEstimatedMinutes)
-            Spacer(modifier = Modifier.height(16.dp))
+            // Batch 8b (P1): prototype .sec-title 17/700,
+            // margin 22px 2px 10px.
+            Spacer(modifier = Modifier.height(22.dp))
             Text(
                 text = stringResource(R.string.plan_draft_title),
-                style = MaterialTheme.typography.titleMedium,
-                color = NudgyCharcoal
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold,
+                color = NudgyCharcoal,
+                modifier = Modifier.padding(start = 2.dp)
             )
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
             if (uiState.pickedRows.isEmpty()) {
-                Text(
-                    // Design fix 13 (P-2) — the prototype's empty-draft
-                    // copy, verbatim, as a string resource.
-                    text = stringResource(R.string.plan_draft_empty),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted,
-                    modifier = Modifier.padding(vertical = 8.dp)
-                )
+                // Batch 8b (P5): prototype empty draft is a white
+                // .card (r22, pad 18), not bare text on canvas.
+                Surface(
+                    shape = NudgyTokens.cardRadius,
+                    color = MaterialTheme.colorScheme.surface,
+                    shadowElevation = NudgyTokens.cardElevation,
+                    border = BorderStroke(1.dp, NudgyCardBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        // Design fix 13 (P-2) — the prototype's empty-draft
+                        // copy, verbatim, as a string resource.
+                        text = stringResource(R.string.plan_draft_empty),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NudgyMuted,
+                        modifier = Modifier.padding(18.dp)
+                    )
+                }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Batch 8b (P4): prototype .task margin-bottom 10.
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     uiState.pickedRows.forEachIndexed { index, row ->
                         PlanPickedRow(
                             row = row,
@@ -174,14 +195,16 @@ fun PlanScreen(
                 }
             }
             if (uiState.unpickedRows.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(22.dp))
                 Text(
                     text = stringResource(R.string.plan_not_planned),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = NudgyCharcoal
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = NudgyCharcoal,
+                    modifier = Modifier.padding(start = 2.dp)
                 )
-                Spacer(modifier = Modifier.height(12.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     uiState.unpickedRows.forEach { row ->
                         PlanUnpickedRow(
                             row = row,
@@ -190,7 +213,15 @@ fun PlanScreen(
                     }
                 }
             }
-            Spacer(modifier = Modifier.height(24.dp))
+            // Batch 8b (P6): spacer rule — 8 after the draft
+            // list (prototype margin-top 8); when Not-planned
+            // intervenes it is 22 after that list (sec rhythm),
+            // since Start then closes the screen, not the draft.
+            Spacer(
+                modifier = Modifier.height(
+                    if (uiState.unpickedRows.isEmpty()) 8.dp else 22.dp
+                )
+            )
             Button(
                 onClick = { viewModel.startMyDay() },
                 enabled = uiState.pickedRows.isNotEmpty(),
@@ -198,6 +229,8 @@ fun PlanScreen(
                     containerColor = colorResource(R.color.nudgy_teal),
                     contentColor = Color.White
                 ),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 52.dp)
@@ -209,7 +242,12 @@ fun PlanScreen(
                     contentDescription = null
                 )
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(text = stringResource(R.string.plan_start), color = Color.White)
+                Text(
+                    text = stringResource(R.string.plan_start),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
+                )
             }
             Spacer(modifier = Modifier.height(10.dp))
             Text(
@@ -245,13 +283,17 @@ private fun PlanCarryBanner(carryCount: Int) {
             imageVector = NudgyIcons.Refresh,
             contentDescription = null,
             tint = colorResource(R.color.nudgy_teal),
-            modifier = Modifier.size(22.dp)
+            // Batch 8b (P7): prototype banner icon margin-top 2.
+            modifier = Modifier
+                .padding(top = 2.dp)
+                .size(22.dp)
         )
         Spacer(modifier = Modifier.width(12.dp))
         Column {
             Text(
                 text = stringResource(R.string.plan_carry_banner_title, carryCount),
-                style = MaterialTheme.typography.titleMedium,
+                // Batch 8b (P7): prototype .banner b 15/700.
+                fontSize = 15.sp,
                 fontWeight = FontWeight.Bold,
                 color = NudgyCharcoal
             )
@@ -341,8 +383,10 @@ private fun PlanTimeBudgetCard(totalMinutes: Int) {
  * The up/down arrows stay (reorder is approved Sprint 1-2
  * behaviour; the static prototype mock has no reorder UI at all).
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PlanPickedRow(
+// Internal so the Batch 8b specimen renders the real row.
+internal fun PlanPickedRow(
     row: PlanRow,
     startMillis: Long?,
     canMoveUp: Boolean,
@@ -352,54 +396,76 @@ private fun PlanPickedRow(
     onUnpick: () -> Unit
 ) {
     val task = row.task
+    // Batch 8b (P2): prototype .task — radius 18, padding 14,
+    // align top, pdot margin-top 6, gap 12.
     Surface(
         modifier = Modifier
             .fillMaxWidth()
             .testTag("plan_row_" + task.title),
-        shape = NudgyTokens.cardRadius,
+        shape = NudgyTokens.rowRadius,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = NudgyTokens.cardElevation,
         border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(14.dp)
         ) {
             Box(
                 modifier = Modifier
+                    .padding(top = 6.dp)
                     .size(9.dp)
                     .clip(CircleShape)
                     .background(priorityDotColor(task.priority))
                     .testTag("plan_priority_dot")
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Medium,
                     color = NudgyCharcoal
                 )
-                Text(
-                    text = planRowDetail(task, startMillis),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NudgyMuted
-                )
-                if (row.isCarryOver) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    PlanCarriedOverChip()
-                }
-                // Sprint 6-3 — the sample chip (Plan is a picker, so
-                // the chip only: the one-tap delete lives on the
-                // task rows in Today/Tasks).
-                if (task.isSample) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SampleChip()
+                // Batch 8b (P3): prototype .meta FlowRow — time,
+                // estimate and chips inline (gap 6x10, margin-top
+                // 5), wrapping instead of stacking. Each part is
+                // its own node; the joined detail string is gone.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 5.dp)
+                ) {
+                    planRowMetaParts(task, startMillis).forEach { part ->
+                        Text(
+                            text = part,
+                            fontSize = 12.5.sp,
+                            color = NudgyMuted
+                        )
+                    }
+                    if (row.isCarryOver) {
+                        PlanCarriedOverChip()
+                    }
+                    // Sprint 6-3 — the sample chip (Plan is a
+                    // picker, so the chip only: the one-tap
+                    // delete lives on the task rows in
+                    // Today/Tasks).
+                    if (task.isSample) {
+                        SampleChip()
+                    }
                 }
             }
+            Spacer(modifier = Modifier.width(12.dp))
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                IconButton(onClick = onMoveUp, enabled = canMoveUp) {
+                // Batch 8b (P2/D13): chevron targets 40 (was 48);
+                // the column shrinks in place, ~118dp residual.
+                IconButton(
+                    onClick = onMoveUp,
+                    enabled = canMoveUp,
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(
                         modifier = Modifier.size(22.dp),
                         imageVector = NudgyIcons.ChevronUp,
@@ -411,7 +477,11 @@ private fun PlanPickedRow(
                         }
                     )
                 }
-                IconButton(onClick = onMoveDown, enabled = canMoveDown) {
+                IconButton(
+                    onClick = onMoveDown,
+                    enabled = canMoveDown,
+                    modifier = Modifier.size(40.dp)
+                ) {
                     Icon(
                         modifier = Modifier.size(22.dp),
                         imageVector = NudgyIcons.ChevronDown,
@@ -430,22 +500,26 @@ private fun PlanPickedRow(
                 // the semantics block below is not one.
                 val removeDescription =
                     stringResource(R.string.plan_remove_from_draft, task.title)
+                // Batch 8b (P2): prototype .btn-ghost.btn-sm
+                // exact — min-height 38, padding 7x14, 14/500.
                 OutlinedButton(
                     onClick = onUnpick,
-                    modifier = Modifier.semantics {
-                        contentDescription = removeDescription
-                    },
-                    shape = RoundedCornerShape(100.dp),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 38.dp)
+                        .semantics {
+                            contentDescription = removeDescription
+                        },
+                    shape = RoundedCornerShape(999.dp),
                     border = BorderStroke(1.dp, NudgyCardBorder),
                     colors = ButtonDefaults.outlinedButtonColors(
                         containerColor = MaterialTheme.colorScheme.surface,
                         contentColor = NudgyCharcoal
                     ),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.plan_remove),
-                        fontSize = 13.5.sp,
+                        fontSize = 14.sp,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -455,6 +529,7 @@ private fun PlanPickedRow(
 }
 
 /** An unpicked candidate row: checkbox + priority dot + title + times. */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun PlanUnpickedRow(
     row: PlanRow,
@@ -466,16 +541,16 @@ private fun PlanUnpickedRow(
             .fillMaxWidth()
             .clickable { onPick() }
             .testTag("plan_row_" + task.title),
-        shape = NudgyTokens.cardRadius,
+        shape = NudgyTokens.rowRadius,
         color = MaterialTheme.colorScheme.surface,
         shadowElevation = NudgyTokens.cardElevation,
         border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Top,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(12.dp)
+                .padding(14.dp)
         ) {
             // Batch 7 (D3): shared checkbox system. Always
             // unchecked — this is a pick affordance, not a done
@@ -491,39 +566,49 @@ private fun PlanUnpickedRow(
             // right before the title like TodayScreen's task rows.
             Box(
                 modifier = Modifier
+                    .padding(top = 6.dp)
                     .size(9.dp)
                     .clip(CircleShape)
                     .background(priorityDotColor(task.priority))
                     .testTag("plan_priority_dot")
             )
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(6.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = task.title,
-                    style = MaterialTheme.typography.titleMedium,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Medium,
                     color = NudgyCharcoal
                 )
-                Text(
-                    // Design fix 13 (P-1) — unpicked rows show their
-                    // due time (when they have one); picked rows show
-                    // the planned start instead.
-                    text = planRowDetail(
+                // Batch 8b (P3): same .meta FlowRow as picked
+                // rows. Design fix 13 (P-1) — unpicked rows show
+                // their due time (when they have one); picked
+                // rows show the planned start instead.
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 5.dp)
+                ) {
+                    planRowMetaParts(
                         task,
                         task.dueDateEpochMillis.takeIf {
                             it != 0L && it != startOfTodayMillis()
                         }
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = NudgyMuted
-                )
-                if (row.isCarryOver) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    PlanCarriedOverChip()
-                }
-                // Sprint 6-3 — the sample chip (see PlanPickedRow).
-                if (task.isSample) {
-                    Spacer(modifier = Modifier.height(4.dp))
-                    SampleChip()
+                    ).forEach { part ->
+                        Text(
+                            text = part,
+                            fontSize = 12.5.sp,
+                            color = NudgyMuted
+                        )
+                    }
+                    if (row.isCarryOver) {
+                        PlanCarriedOverChip()
+                    }
+                    // Sprint 6-3 — the sample chip (see
+                    // PlanPickedRow).
+                    if (task.isSample) {
+                        SampleChip()
+                    }
                 }
             }
         }
@@ -531,23 +616,23 @@ private fun PlanUnpickedRow(
 }
 
 /**
- * Design fix 13 (P-1) — the prototype's two-part meta: "{time} ·
- * {estimate}" or "{time} · No estimate — timeline point". The time is
- * the planned start for picked rows, the due time for unpicked rows
- * (null when there is none); no "Starts"/"Due" labels — the prototype
- * shows just the time, and the old format duplicated it ("Starts
- * 5:00 PM · Due 5:00 PM"). No time at all: just the estimate if
- * there is one, else "No time set".
+ * Design fix 13 (P-1) — the prototype's two-part meta: time and
+ * estimate as separate .meta spans (Batch 8b P3 FlowRow; the
+ * prototype joins them visually with gap, not a "·" string).
+ * The time is the planned start for picked rows, the due time
+ * for unpicked rows (null when there is none); no "Starts"/"Due"
+ * labels — the prototype shows just the time. No time at all:
+ * just the estimate if there is one, else "No time set".
  */
 @Composable
-private fun planRowDetail(task: TaskEntity, timeMillis: Long?): String {
+private fun planRowMetaParts(task: TaskEntity, timeMillis: Long?): List<String> {
     val estimateMinutes = task.estimatedMinutes
     val estimateText = estimateMinutes?.let { formatMinutesLocalized(it) }
         ?: stringResource(R.string.plan_no_estimate)
     return when {
-        timeMillis != null -> "${timeLabel(timeMillis)} · $estimateText"
-        estimateMinutes != null -> formatMinutesLocalized(estimateMinutes)
-        else -> stringResource(R.string.plan_no_time)
+        timeMillis != null -> listOf(timeLabel(timeMillis), estimateText)
+        estimateMinutes != null -> listOf(formatMinutesLocalized(estimateMinutes))
+        else -> listOf(stringResource(R.string.plan_no_time))
     }
 }
 
@@ -571,7 +656,9 @@ private fun PlanCarriedOverChip(modifier: Modifier = Modifier) {
     ) {
         Text(
             text = stringResource(R.string.plan_carried_over),
-            style = MaterialTheme.typography.bodySmall,
+            // Batch 8b (P3): tagchip spec 11.5/500 (SampleChip).
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
             color = NudgyCharcoal
         )
     }

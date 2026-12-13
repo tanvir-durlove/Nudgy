@@ -301,9 +301,7 @@ class I18nCoverageTest {
         R.string.calendar_delete_body,
         R.string.calendar_edit_event,
         R.string.calendar_schedule_event,
-        R.string.calendar_event_name,
         R.string.calendar_event_name_hint,
-        R.string.calendar_location_link,
         R.string.calendar_location_hint,
         R.string.calendar_start_time,
         R.string.calendar_pick_time_cd,
@@ -406,7 +404,6 @@ class I18nCoverageTest {
         R.string.quick_add_set_due,
         R.string.quick_add_set_time,
         R.string.nudgy_logo_cd,
-        R.string.nudgy_checked_cd,
         R.string.nudgy_progress_complete
     )
 
@@ -520,7 +517,6 @@ class I18nCoverageTest {
         R.string.your_nudgy_using_builtin_ai,
         R.string.your_nudgy_reset,
         R.string.group_task_reminder_set,
-        R.string.quick_chat_open_full_cd,
         R.string.quick_chat_greeting,
         R.string.notifications_active_nudges,
         R.string.notifications_reminders_today,

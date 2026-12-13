@@ -1571,8 +1571,11 @@ fun WeeklyReviewCard(
         shadowElevation = NudgyTokens.cardElevation,
         border = BorderStroke(1.dp, NudgyCardBorder)
     ) {
+        // Batch 8b (S3/W2): kv-like restyle only — card padding
+        // 18; the finished/missed/slipped lists stay (approved
+        // structure, no kv strip replacing them, D13).
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (showHeader) {
@@ -1632,72 +1635,105 @@ fun WeeklyReviewCard(
 private fun WeeklyReviewStatsBlock(
     stats: com.nextgentool.nudgy.domain.usecase.WeeklyReviewStats
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column {
         Text(
             text = stringResource(R.string.habit_this_week),
-            style = MaterialTheme.typography.titleSmall,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
             color = NudgyCharcoal
         )
+        Spacer(modifier = Modifier.height(6.dp))
+        // Batch 8b (S3): prototype .kv rows — padding 9/0,
+        // divider between rows, name 14 sub / value 14/500 ink.
         Row(
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(vertical = 9.dp)
                 .testTag("weekly_review_focus_minutes")
         ) {
             Text(
                 text = stringResource(R.string.focus_title),
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyCharcoal,
+                fontSize = 14.sp,
+                color = NudgyMuted,
                 modifier = Modifier.weight(1f)
             )
             Text(
                 text = formatMinutes(stats.focusMinutesThisWeek),
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyMuted
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Medium,
+                color = NudgyCharcoal
             )
         }
         if (stats.habits.isEmpty()) {
-            Text(
-                text = stringResource(R.string.stats_no_habits),
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyMuted,
-                modifier = Modifier.testTag("weekly_review_no_habits")
-            )
-        } else {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(1.dp)
+                    .background(NudgyCardBorder)
+            )
+            Text(
+                text = stringResource(R.string.stats_no_habits),
+                fontSize = 14.sp,
+                color = NudgyMuted,
+                modifier = Modifier
+                    .padding(vertical = 9.dp)
+                    .testTag("weekly_review_no_habits")
+            )
+        } else {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(NudgyCardBorder)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 9.dp)
                     .testTag("weekly_review_current_streak")
             ) {
                 Text(
                     text = stringResource(R.string.today_weekly_current_streak),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyCharcoal,
+                    fontSize = 14.sp,
+                    color = NudgyMuted,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = streakDaysLabel(stats.bestCurrentStreak),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NudgyCharcoal
                 )
             }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .height(1.dp)
+                    .background(NudgyCardBorder)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 9.dp)
                     .testTag("weekly_review_best_streak")
             ) {
                 Text(
                     text = stringResource(R.string.stats_best_streak),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyCharcoal,
+                    fontSize = 14.sp,
+                    color = NudgyMuted,
                     modifier = Modifier.weight(1f)
                 )
                 Text(
                     text = streakDaysLabel(stats.bestLongestStreak),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = NudgyMuted
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NudgyCharcoal
                 )
             }
         }
@@ -1714,7 +1750,8 @@ private fun WeeklyReviewSection(
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(
             text = title,
-            style = MaterialTheme.typography.titleSmall,
+            fontSize = 15.5.sp,
+            fontWeight = FontWeight.Bold,
             color = NudgyCharcoal
         )
         if (tasks.isEmpty()) {

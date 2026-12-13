@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.ui.screens
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -43,6 +44,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -56,7 +58,10 @@ import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.viewmodel.FocusUiState
 import com.nextgentool.nudgy.ui.viewmodel.FocusViewModel
 import com.nextgentool.nudgy.ui.viewmodel.PomodoroPhase
@@ -129,7 +134,10 @@ fun FocusScreenContent(
             .fillMaxSize()
             .background(NudgyCanvas)
             .verticalScroll(scrollState)
-            .padding(NudgyTokens.screenPadding)
+            // Batch 8b (G2): prototype .screen padding 6/18 —
+            // top 6, sides 18 (bottom stays 18; the 110 nav
+            // clearance is host-owned, partial residual).
+            .padding(start = 18.dp, end = 18.dp, top = 6.dp, bottom = 18.dp)
     ) {
         // Backbar (Sprint 7 — "Focus"). Batch 8a: shared
         // NudgyBackBar (40dp target, D8); focus_back tag on the
@@ -139,7 +147,6 @@ fun FocusScreenContent(
             onBack = onBackClick,
             backTestTag = "focus_back"
         )
-        Spacer(modifier = Modifier.height(16.dp))
         // Timer card (prototype: centered, padding 26px/18px).
         Surface(
             shape = NudgyTokens.cardRadius,
@@ -177,12 +184,17 @@ fun FocusScreenContent(
                     )
                 }
                 Spacer(modifier = Modifier.height(14.dp))
+                // Batch 8b (F1): prototype .timerface explicit —
+                // 64/900, letter-spacing -.02em (-1.28sp), tabular
+                // numerals; lineHeight 75 so the 64sp face is not
+                // clipped by the old displayLarge lh32 box.
                 Text(
                     text = PomodoroCycle.formatRemaining(state.remainingMillis),
-                    style = MaterialTheme.typography.displayLarge.copy(
-                        fontSize = 64.sp,
-                        fontFeatureSettings = "tnum"
-                    ),
+                    fontSize = 64.sp,
+                    lineHeight = 75.sp,
+                    letterSpacing = (-1.28).sp,
+                    fontWeight = FontWeight.Black,
+                    textAlign = TextAlign.Center,
                     color = NudgyCharcoal,
                     modifier = Modifier.testTag("focus_countdown")
                 )
@@ -220,7 +232,9 @@ fun FocusScreenContent(
                         .fillMaxWidth()
                         .testTag("focus_progress"),
                     color = colorResource(R.color.nudgy_teal),
-                    trackColor = NudgyCard
+                    // Batch 8b (F8): track = NudgyTrack #E7ECEA
+                    // (was white NudgyCard, invisible on the card).
+                    trackColor = NudgyTrack
                 )
                 // Session-complete prompt (Q4=(a): the break never auto-starts).
                 if (state.phase == PomodoroPhase.IDLE && state.justFinishedKind != null) {
@@ -310,12 +324,15 @@ fun FocusScreenContent(
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold,
             color = NudgyCharcoal,
-            modifier = Modifier.testTag("focus_statistics_title")
+            modifier = Modifier
+                .padding(start = 2.dp)
+                .testTag("focus_statistics_title")
         )
         Spacer(modifier = Modifier.height(10.dp))
+        // Batch 8b (F4): prototype .statgrid gap 12.
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             FocusStatBox(
                 value = formatMinutesLocalized(state.todaysFocusMinutes),
@@ -330,10 +347,10 @@ fun FocusScreenContent(
                 valueTestTag = "focus_week_minutes"
             )
         }
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(12.dp))
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             FocusStatBox(
                 // Null = nothing ended this week yet: "–", never a
@@ -362,7 +379,8 @@ fun FocusScreenContent(
                     .fillMaxWidth()
                     .testTag("focus_recent_sessions")
             ) {
-                Column(modifier = Modifier.padding(16.dp)) {
+                // Batch 8b (F6): prototype .card padding 18.
+                Column(modifier = Modifier.padding(18.dp)) {
                     Text(
                         text = stringResource(R.string.focus_recent_sessions),
                         fontSize = 15.5.sp,
@@ -370,17 +388,28 @@ fun FocusScreenContent(
                         color = NudgyCharcoal
                     )
                     Spacer(modifier = Modifier.height(6.dp))
-                    state.recentSessions.forEach { session ->
+                    // Batch 8b (F6): prototype .kv rows — padding
+                    // 9/0, 1px divider except before the first row,
+                    // 14sp both sides (value 500, right-aligned).
+                    state.recentSessions.forEachIndexed { index, session ->
+                        if (index > 0) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(1.dp)
+                                    .background(NudgyCardBorder)
+                            )
+                        }
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(vertical = 4.dp),
+                                .padding(vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
                                 text = "${session.dayLabel} · ${session.title ?: stringResource(R.string.focus_standalone)}",
-                                fontSize = 14.5.sp,
+                                fontSize = 14.sp,
                                 color = NudgyMuted,
                                 modifier = Modifier
                                     .weight(1f)
@@ -389,9 +418,10 @@ fun FocusScreenContent(
                             Text(
                                 text = formatMinutesLocalized(session.durationMinutes) + " · " +
                                     if (session.completed) stringResource(R.string.focus_session_done) else stringResource(R.string.focus_session_stopped),
-                                fontSize = 14.5.sp,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium,
-                                color = NudgyCharcoal
+                                color = NudgyCharcoal,
+                                textAlign = TextAlign.End
                             )
                         }
                     }
@@ -406,7 +436,8 @@ fun FocusScreenContent(
                 text = stringResource(R.string.focus_on),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.Bold,
-                color = NudgyCharcoal
+                color = NudgyCharcoal,
+                modifier = Modifier.padding(start = 2.dp)
             )
             Spacer(modifier = Modifier.height(10.dp))
             TaskPickerRow(
@@ -444,15 +475,19 @@ private fun FocusStatBox(
     modifier: Modifier = Modifier,
     valueTestTag: String? = null
 ) {
+    // Batch 8b (F2/G9): prototype .statbox has no border (white
+    // on canvas, shadow only) — the B1 border-removal half.
     Surface(
         shape = NudgyTokens.cardRadius,
         color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
         modifier = modifier
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
+            // Batch 8b (F5/D12): number 26/900 + unit suffix
+            // 15/500 in ONE Text node (prototype "75 min"), so
+            // the full value string stays searchable.
             Text(
-                text = value,
+                text = statValueWithUnitSuffix(value),
                 fontSize = 26.sp,
                 fontWeight = FontWeight.Black,
                 color = NudgyCharcoal,
@@ -460,9 +495,35 @@ private fun FocusStatBox(
             )
             Text(
                 text = label,
-                fontSize = 13.5.sp,
+                fontSize = 13.sp,
                 color = NudgyMuted
             )
+        }
+    }
+}
+
+/**
+ * Batch 8b (F5/D12) — trailing-unit shrink: letter runs (the
+ * unit suffixes: "min", "h"/"m", "days", Bengali unit words)
+ * render 15/500 inside the 26/900 value; digits, "%" and "–"
+ * stay full size. One annotated string, so the semantics text
+ * is the unchanged full value.
+ */
+private fun statValueWithUnitSuffix(value: String) = buildAnnotatedString {
+    var index = 0
+    while (index < value.length) {
+        if (value[index].isLetter()) {
+            var end = index
+            while (end < value.length && value[end].isLetter()) end++
+            withStyle(
+                SpanStyle(fontSize = 15.sp, fontWeight = FontWeight.Medium)
+            ) {
+                append(value.substring(index, end))
+            }
+            index = end
+        } else {
+            append(value[index])
+            index++
         }
     }
 }
@@ -479,7 +540,7 @@ private fun TealButton(text: String, onClick: () -> Unit, modifier: Modifier = M
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
         modifier = modifier.defaultMinSize(minWidth = 118.dp, minHeight = 44.dp)
     ) {
-        Text(text = text, color = Color.White)
+        Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.Medium, color = Color.White)
     }
 }
 
@@ -495,7 +556,7 @@ private fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = M
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
         modifier = modifier.defaultMinSize(minWidth = 118.dp, minHeight = 44.dp)
     ) {
-        Text(text = text)
+        Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -512,7 +573,7 @@ private fun GhostButton(text: String, onClick: () -> Unit, modifier: Modifier = 
         contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
         modifier = modifier.defaultMinSize(minHeight = 44.dp)
     ) {
-        Text(text = text)
+        Text(text = text, fontSize = 15.sp, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -530,12 +591,22 @@ private fun TaskPickerRow(
             .clickable(onClick = onClick)
             .padding(vertical = 10.dp)
     ) {
+        // Batch 8b: picker dot (approved extra, restyled) —
+        // selected = teal fill, unselected = white face with a
+        // switch-off ring (was a white fill, invisible on canvas).
         Box(
             modifier = Modifier
                 .size(12.dp)
                 .background(
                     color = if (selected) colorResource(R.color.nudgy_teal) else NudgyCard,
                     shape = CircleShape
+                )
+                .then(
+                    if (selected) {
+                        Modifier
+                    } else {
+                        Modifier.border(1.5.dp, NudgySwitchOff, CircleShape)
+                    }
                 )
         )
         Spacer(modifier = Modifier.width(12.dp))

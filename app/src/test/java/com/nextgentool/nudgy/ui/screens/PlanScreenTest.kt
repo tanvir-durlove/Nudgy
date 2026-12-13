@@ -487,14 +487,16 @@ class PlanScreenTest {
     }
 
     /**
-     * Design fix 13 (P-1) — the prototype's two-part meta: "{time} ·
-     * {estimate}" or "{time} · No estimate — timeline point". The
-     * expected times come from production itself: the ViewModel's
-     * startTimes (assignStartTimes) for picked rows, the seeded due
-     * time for the unpicked row — the No-est slot is wall-clock
-     * dependent, so it is never hardcoded. Substring matches: the
-     * unpicked row's clickable merges its title and meta into one
-     * semantics node.
+     * Design fix 13 (P-1) + Batch 8b (P3) — the prototype's
+     * two-part meta as separate .meta nodes in a FlowRow: the
+     * time node and the estimate node, no joined "·" string.
+     * The expected times come from production itself: the
+     * ViewModel's startTimes (assignStartTimes) for picked
+     * rows, the seeded due time for the unpicked row — the
+     * No-est slot is wall-clock dependent, so it is never
+     * hardcoded. Substring matches: the unpicked row's
+     * clickable merges its title and meta into one semantics
+     * node.
      */
     @Test
     fun `picked rows show the prototype two-part meta`() {
@@ -508,16 +510,24 @@ class PlanScreenTest {
         }
         val dentistId = tasks.first { it.title == "Dentist" }.id
         val noEstId = tasks.first { it.title == "No-est task" }.id
-        val dentistMeta =
-            "${timeLabel(state.startTimes[dentistId]!!)} · ${formatMinutes(60)}"
-        val noEstMeta =
-            "${timeLabel(state.startTimes[noEstId]!!)} · No estimate — timeline point"
-        composeRule.onNodeWithText(dentistMeta, substring = true).assertExists()
-        composeRule.onNodeWithText(noEstMeta, substring = true).assertExists()
+        // Each part is its own node now (P3): time + estimate.
+        composeRule.onNodeWithText(
+            timeLabel(state.startTimes[dentistId]!!), substring = true
+        ).assertExists()
+        composeRule.onNodeWithText(formatMinutes(60), substring = true)
+            .assertExists()
+        composeRule.onNodeWithText(
+            timeLabel(state.startTimes[noEstId]!!), substring = true
+        ).assertExists()
+        composeRule.onNodeWithText(
+            "No estimate — timeline point", substring = true
+        ).assertExists()
         // The over-budget task sits in "Not planned" with its due time.
-        val bigProjectMeta =
-            "${timeLabel(at(0, 10))} · ${formatMinutes(500)}"
-        composeRule.onNodeWithText(bigProjectMeta, substring = true).assertExists()
+        composeRule.onNodeWithText(
+            timeLabel(at(0, 10)), substring = true
+        ).assertExists()
+        composeRule.onNodeWithText(formatMinutes(500), substring = true)
+            .assertExists()
         // The old "Starts … · Due …" format is gone.
         composeRule.onNodeWithText("Starts ", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Due ", substring = true).assertDoesNotExist()

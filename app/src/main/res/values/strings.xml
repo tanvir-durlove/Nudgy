@@ -90,9 +90,7 @@
     <string name="calendar_delete_body">\"%1$s\" will be deleted.</string>
     <string name="calendar_edit_event">Edit event</string>
     <string name="calendar_schedule_event">Schedule Event</string>
-    <string name="calendar_event_name">Event Name</string>
     <string name="calendar_event_name_hint">e.g. Design review</string>
-    <string name="calendar_location_link">Location / Link</string>
     <string name="calendar_location_hint">Google Meet or Room 4B</string>
     <string name="calendar_start_time">START TIME</string>
     <string name="calendar_pick_time_cd">Pick Time</string>
@@ -186,7 +184,6 @@
     <string name="quick_add_set_due">Set due date</string>
     <string name="quick_add_set_time">Set time</string>
     <string name="nudgy_logo_cd">Nudgy logo</string>
-    <string name="nudgy_checked_cd">Checked</string>
     <string name="nudgy_progress_complete">complete</string>
 
     <!-- Settings screen -->
@@ -1012,7 +1009,6 @@
     <string name="your_nudgy_using_builtin_ai">Using Nudgy\'s built-in AI</string>
     <string name="your_nudgy_reset">Reset</string>
     <string name="group_task_reminder_set">Reminder set</string>
-    <string name="quick_chat_open_full_cd">Open full chat</string>
     <string name="quick_chat_greeting">What can I help you get done?</string>
     <string name="quick_chat_expand">Expand to full Chat</string>
     <string name="quick_chat_subtitle">Local-first and offline. I never save without your confirmation.</string>
