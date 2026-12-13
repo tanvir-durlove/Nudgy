@@ -27,7 +27,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -37,6 +36,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -44,6 +46,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
@@ -80,27 +83,38 @@ import com.nextgentool.nudgy.ui.components.NudgyIcons
  * Full-screen, never auto-opened (Q7): the Today hero's "Plan my day"
  * button and the nudge card open it; back returns to Today. The auto
  * draft (Q1) is carry-over first, then today-due, within an 8h
- * estimate budget; the user picks, unpicks and reorders, then "Start
- * my day" stamps plannedDate = today + plannedStartEpochMillis on the
- * picked tasks — they show in Today My Day. Doing Plan a second time
- * shows the previous picks.
- *
- * Reorder is via the up/down controls on each picked row (see
- * PlanViewModel's note on why there is no long-press drag here).
+ * estimate budget; the user picks and unpicks (seed order stands —
+ * carry-over first, then due time; the chevron reorder tower was
+ * dropped 2026-12-13, device finding item 5 / D3, so picked rows
+ * match the prototype height), then "Start my day" stamps
+ * plannedDate = today + plannedStartEpochMillis on the picked tasks
+ * — they show in Today My Day. Doing Plan a second time shows the
+ * previous picks.
  *
  * Sprint 7 — rebuilt to the prototype (scr-plan): backbar + intro
  * line (the date moved here from the backbar), cream carry banner
  * (live count, hidden when nothing is carried over), white
  * Time-budget card (total + 9px bar + note), "Draft — in order",
  * "Start my day" 52dp with a play icon + a tiny note below it.
- * Design-only: the ViewModel, pick/unpick/reorder and startMyDay
- * are untouched. One disclosed deviation: the "Not planned" section
- * stays below the draft — the prototype shows no such section, but
- * it is the pick/unpick mechanism; removing it would break behaviour.
+ * Device finding item 5 (2026-12-13, D1-D8): the empty states are
+ * split by kind with truthful copy — no candidates at all (honest
+ * copy + a CTA to Today quick-add, budget/draft/Start chrome
+ * trimmed) vs nothing picked (pick from the collapsed "Removed (n)"
+ * section below, or start as-is; Start is enabled on empty and
+ * stamps/records nothing then). One disclosed deviation stays: the
+ * collapsed "Removed (n)" section below the draft — the prototype
+ * shows no such section, but it is the pick/unpick mechanism;
+ * removing it would break behaviour. Meta FlowRow wrap (vs the
+ * prototype's nowrap scroll) is a recorded partial-approved
+ * deviation (D6).
  */
 @Composable
 fun PlanScreen(
     onBackClick: () -> Unit = {},
+    // D1: the no-candidates empty CTA — NavHost sets the quick-add
+    // focus flag and pops to Today. Defaults to back for call sites
+    // that do not wire it (tests render the screen standalone).
+    onAddTaskClick: () -> Unit = onBackClick,
     viewModel: PlanViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -139,14 +153,25 @@ fun PlanScreen(
             NudgySkeletonRow()
         } else {
             // Carry banner (prototype .banner, cream): only when at least
-            // one row is carried over — hide-when-empty, the app's rule.
-            // The count is derived from the existing rows; no new state.
-            val carryCount = (uiState.pickedRows + uiState.unpickedRows)
-                .count { it.isCarryOver }
+            // one PICKED row is carried over — hide-when-empty, the
+            // app's rule, and the prototype's (it hides when no carry
+            // row is in the draft; a removed carry row sits in the
+            // collapsed section, not in today's draft). The count is
+            // derived from the existing rows; no new state.
+            val carryCount = uiState.pickedRows.count { it.isCarryOver }
             if (carryCount > 0) {
                 PlanCarryBanner(carryCount = carryCount)
                 Spacer(modifier = Modifier.height(14.dp))
             }
+            // D7: no candidates at all — nothing to budget, draft or
+            // start, so that chrome is trimmed; backbar + intro +
+            // honest empty card + CTA only.
+            val noCandidates = uiState.pickedRows.isEmpty() &&
+                uiState.unpickedRows.isEmpty()
+            if (noCandidates) {
+                PlanNoCandidatesCard(onAddTaskClick = onAddTaskClick)
+                Spacer(modifier = Modifier.height(24.dp))
+            } else {
             PlanTimeBudgetCard(totalMinutes = uiState.totalEstimatedMinutes)
             // Batch 8b (P1): prototype .sec-title 17/700,
             // margin 22px 2px 10px.
@@ -170,8 +195,10 @@ fun PlanScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
-                        // Design fix 13 (P-2) — the prototype's empty-draft
-                        // copy, verbatim, as a string resource.
+                        // Nothing picked, but candidates exist below
+                        // (all removed, or the 8h seed left them
+                        // unpicked) — copy covers both truthfully and
+                        // Start below really is enabled (D2).
                         text = stringResource(R.string.plan_draft_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = NudgyMuted,
@@ -181,50 +208,82 @@ fun PlanScreen(
             } else {
                 // Batch 8b (P4): prototype .task margin-bottom 10.
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    uiState.pickedRows.forEachIndexed { index, row ->
+                    uiState.pickedRows.forEach { row ->
                         PlanPickedRow(
                             row = row,
                             startMillis = uiState.startTimes[row.task.id],
-                            canMoveUp = index > 0,
-                            canMoveDown = index < uiState.pickedRows.size - 1,
-                            onMoveUp = { viewModel.movePicked(row.task.id, -1) },
-                            onMoveDown = { viewModel.movePicked(row.task.id, 1) },
                             onUnpick = { viewModel.togglePick(row.task.id) }
                         )
                     }
                 }
             }
+            // D4: unpicked candidates collapse behind a "Removed (n)"
+            // header (prototype-clean default; tap to expand and
+            // re-pick). Collapsed state is screen-local.
+            var removedExpanded by rememberSaveable { mutableStateOf(false) }
             if (uiState.unpickedRows.isNotEmpty()) {
                 Spacer(modifier = Modifier.height(22.dp))
-                Text(
-                    text = stringResource(R.string.plan_not_planned),
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NudgyCharcoal,
-                    modifier = Modifier.padding(start = 2.dp)
-                )
-                Spacer(modifier = Modifier.height(10.dp))
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    uiState.unpickedRows.forEach { row ->
-                        PlanUnpickedRow(
-                            row = row,
-                            onPick = { viewModel.togglePick(row.task.id) }
-                        )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button) {
+                            removedExpanded = !removedExpanded
+                        }
+                        .padding(start = 2.dp, top = 4.dp, bottom = 4.dp)
+                        .testTag("plan_removed_header")
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.plan_not_planned,
+                            uiState.unpickedRows.size
+                        ),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = NudgyCharcoal
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        modifier = Modifier.size(22.dp),
+                        imageVector = if (removedExpanded) {
+                            NudgyIcons.ChevronUp
+                        } else {
+                            NudgyIcons.ChevronDown
+                        },
+                        contentDescription = null,
+                        tint = NudgyCharcoal
+                    )
+                }
+                if (removedExpanded) {
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        uiState.unpickedRows.forEach { row ->
+                            PlanUnpickedRow(
+                                row = row,
+                                onPick = { viewModel.togglePick(row.task.id) }
+                            )
+                        }
                     }
                 }
             }
-            // Batch 8b (P6): spacer rule — 8 after the draft
-            // list (prototype margin-top 8); when Not-planned
-            // intervenes it is 22 after that list (sec rhythm),
-            // since Start then closes the screen, not the draft.
+            // Batch 8b (P6): spacer rule — 8 after the draft list
+            // (prototype margin-top 8) and after the collapsed
+            // Removed header; 22 after the expanded Removed list
+            // (sec rhythm), since Start then closes the screen.
             Spacer(
                 modifier = Modifier.height(
-                    if (uiState.unpickedRows.isEmpty()) 8.dp else 22.dp
+                    if (uiState.unpickedRows.isNotEmpty() && removedExpanded) {
+                        22.dp
+                    } else {
+                        8.dp
+                    }
                 )
             )
+            // D2: Start is enabled on empty too (prototype) — tapping
+            // it returns to Today and stamps/records nothing (the
+            // ViewModel's empty path; ST-3 guard intact).
             Button(
                 onClick = { viewModel.startMyDay() },
-                enabled = uiState.pickedRows.isNotEmpty(),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = colorResource(R.color.nudgy_teal),
                     contentColor = Color.White
@@ -258,6 +317,54 @@ fun PlanScreen(
                 modifier = Modifier.fillMaxWidth()
             )
             Spacer(modifier = Modifier.height(24.dp))
+            }
+        }
+    }
+}
+
+/**
+ * D1/D7 — the no-candidates empty: honest copy (nothing was removed;
+ * there is simply no task for today yet) plus the CTA to Today,
+ * where quick-add creates a due-today task that becomes a candidate
+ * on return. Same white card as the nothing-picked empty; the CTA is
+ * the Start button's teal pill form.
+ */
+@Composable
+private fun PlanNoCandidatesCard(onAddTaskClick: () -> Unit) {
+    Surface(
+        shape = NudgyTokens.cardRadius,
+        color = MaterialTheme.colorScheme.surface,
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(18.dp)) {
+            Text(
+                text = stringResource(R.string.plan_no_candidates_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = NudgyMuted
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            Button(
+                onClick = onAddTaskClick,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorResource(R.color.nudgy_teal),
+                    contentColor = Color.White
+                ),
+                shape = RoundedCornerShape(999.dp),
+                contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 52.dp)
+                    .testTag("plan_add_task_cta")
+            ) {
+                Text(
+                    text = stringResource(R.string.plan_add_task_cta),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color.White
+                )
+            }
         }
     }
 }
@@ -375,13 +482,12 @@ private fun PlanTimeBudgetCard(totalMinutes: Int) {
 }
 
 /**
- * A picked row: priority dot + title + times + up/down reorder
- * controls + a "Remove" ghost button. Design fix 13 (P-1): the
- * prototype's row has a priority dot, a "Carried over" chip and a
- * "Remove" button — and no checkbox; the button calls the same
- * onUnpick the checkbox used to, so the behaviour is unchanged.
- * The up/down arrows stay (reorder is approved Sprint 1-2
- * behaviour; the static prototype mock has no reorder UI at all).
+ * A picked row: priority dot + title + meta + a "Remove" ghost
+ * button inline right, vertically centred (prototype .task).
+ * Design fix 13 (P-1): no checkbox; the button calls the same
+ * onUnpick the checkbox used to. D3 (2026-12-13): the chevron
+ * reorder tower is dropped — seed order stands — so the row is
+ * prototype height (~72dp) instead of ~146dp.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -389,10 +495,6 @@ private fun PlanTimeBudgetCard(totalMinutes: Int) {
 internal fun PlanPickedRow(
     row: PlanRow,
     startMillis: Long?,
-    canMoveUp: Boolean,
-    canMoveDown: Boolean,
-    onMoveUp: () -> Unit,
-    onMoveDown: () -> Unit,
     onUnpick: () -> Unit
 ) {
     val task = row.task
@@ -458,71 +560,36 @@ internal fun PlanPickedRow(
                 }
             }
             Spacer(modifier = Modifier.width(12.dp))
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                // Batch 8b (P2/D13): chevron targets 40 (was 48);
-                // the column shrinks in place, ~118dp residual.
-                IconButton(
-                    onClick = onMoveUp,
-                    enabled = canMoveUp,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.ChevronUp,
-                        contentDescription = stringResource(R.string.plan_move_up, task.title),
-                        tint = if (canMoveUp) {
-                            NudgyCharcoal
-                        } else {
-                            NudgyMuted
-                        }
-                    )
-                }
-                IconButton(
-                    onClick = onMoveDown,
-                    enabled = canMoveDown,
-                    modifier = Modifier.size(40.dp)
-                ) {
-                    Icon(
-                        modifier = Modifier.size(22.dp),
-                        imageVector = NudgyIcons.ChevronDown,
-                        contentDescription = stringResource(R.string.plan_move_down, task.title),
-                        tint = if (canMoveDown) {
-                            NudgyCharcoal
-                        } else {
-                            NudgyMuted
-                        }
-                    )
-                }
-                // Design fix 13 (P-1) — the prototype's small ghost
-                // "Remove" button (aria-label verbatim). Same onUnpick
-                // the checkbox called — behaviour unchanged. The
-                // description is read here (composable scope) because
-                // the semantics block below is not one.
-                val removeDescription =
-                    stringResource(R.string.plan_remove_from_draft, task.title)
-                // Batch 8b (P2): prototype .btn-ghost.btn-sm
-                // exact — min-height 38, padding 7x14, 14/500.
-                OutlinedButton(
-                    onClick = onUnpick,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 38.dp)
-                        .semantics {
-                            contentDescription = removeDescription
-                        },
-                    shape = RoundedCornerShape(999.dp),
-                    border = BorderStroke(1.dp, NudgyCardBorder),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = NudgyCharcoal
-                    ),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.plan_remove),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+            // Design fix 13 (P-1) — the prototype's small ghost
+            // "Remove" button (aria-label verbatim), inline right and
+            // vertically centred. Same onUnpick the checkbox called.
+            // The description is read here (composable scope) because
+            // the semantics block below is not one.
+            val removeDescription =
+                stringResource(R.string.plan_remove_from_draft, task.title)
+            // Batch 8b (P2): prototype .btn-ghost.btn-sm
+            // exact — min-height 38, padding 7x14, 14/500.
+            OutlinedButton(
+                onClick = onUnpick,
+                modifier = Modifier
+                    .align(Alignment.CenterVertically)
+                    .defaultMinSize(minHeight = 38.dp)
+                    .semantics {
+                        contentDescription = removeDescription
+                    },
+                shape = RoundedCornerShape(999.dp),
+                border = BorderStroke(1.dp, NudgyCardBorder),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = NudgyCharcoal
+                ),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.plan_remove),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Medium
+                )
             }
         }
     }
@@ -620,20 +687,19 @@ private fun PlanUnpickedRow(
  * estimate as separate .meta spans (Batch 8b P3 FlowRow; the
  * prototype joins them visually with gap, not a "·" string).
  * The time is the planned start for picked rows, the due time
- * for unpicked rows (null when there is none); no "Starts"/"Due"
- * labels — the prototype shows just the time. No time at all:
- * just the estimate if there is one, else "No time set".
+ * for unpicked rows; no "Starts"/"Due" labels — the prototype
+ * shows just the time. App data can lack a time (the prototype
+ * mock cannot), so the time part falls back to "No time set"
+ * and the estimate part to "No estimate" — always two parts,
+ * the prototype shape.
  */
 @Composable
 private fun planRowMetaParts(task: TaskEntity, timeMillis: Long?): List<String> {
-    val estimateMinutes = task.estimatedMinutes
-    val estimateText = estimateMinutes?.let { formatMinutesLocalized(it) }
+    val timeText = timeMillis?.let { timeLabel(it) }
+        ?: stringResource(R.string.plan_no_time)
+    val estimateText = task.estimatedMinutes?.let { formatMinutesLocalized(it) }
         ?: stringResource(R.string.plan_no_estimate)
-    return when {
-        timeMillis != null -> listOf(timeLabel(timeMillis), estimateText)
-        estimateMinutes != null -> listOf(formatMinutesLocalized(estimateMinutes))
-        else -> listOf(stringResource(R.string.plan_no_time))
-    }
+    return listOf(timeText, estimateText)
 }
 
 /**

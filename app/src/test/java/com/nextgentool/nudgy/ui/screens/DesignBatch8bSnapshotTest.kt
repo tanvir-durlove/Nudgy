@@ -213,10 +213,6 @@ class DesignBatch8bSnapshotTest {
                                 isCarryOver = true
                             ),
                             startMillis = 1_704_067_200_000L + 9 * 3_600_000L,
-                            canMoveUp = true,
-                            canMoveDown = true,
-                            onMoveUp = {},
-                            onMoveDown = {},
                             onUnpick = {}
                         )
                         Spacer(modifier = Modifier.height(14.dp))

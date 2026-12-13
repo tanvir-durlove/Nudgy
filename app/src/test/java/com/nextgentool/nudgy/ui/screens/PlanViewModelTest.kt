@@ -223,7 +223,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `startMyDay with no picks records nothing`() {
+    fun `startMyDay with no picks applies empty and records nothing`() {
         val planningViewModel = buildViewModelWithPlanning()
         pumpUntil { !planningViewModel.uiState.value.isLoading }
         planningViewModel.uiState.value.pickedRows
@@ -231,14 +231,19 @@ class PlanViewModelTest {
             .forEach { planningViewModel.togglePick(it) }
         pumpUntil { planningViewModel.uiState.value.pickedRows.isEmpty() }
         planningViewModel.startMyDay()
-        // No planApplied signal to wait on — the guard returns early.
-        // Idle a few turns so the launch (had it run) would have written.
+        // D2: the empty path applies (screen returns to Today) but
+        // stamps nothing and records no planned day (ST-3 guard).
+        pumpUntil { planningViewModel.uiState.value.planApplied }
         idleABit()
-        assertTrue(!planningViewModel.uiState.value.planApplied)
         val dates = runBlocking {
             db.planDayDao().getPlannedDates(repository.currentUserId())
         }
         assertTrue(dates.isEmpty())
+        val tasks = runBlocking {
+            repository.getAllTasksOnce(repository.currentUserId())
+        }
+        assertTrue(tasks.all { it.plannedDate == null })
+        assertTrue(tasks.all { it.plannedStartEpochMillis == null })
     }
 
     @Test

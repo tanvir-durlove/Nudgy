@@ -52,12 +52,13 @@ data class PlanUiState(
  * second time shows the previous picks: they are seeded as picked
  * (plannedDate = today).
  *
- * Reorder is via up/down controls on each picked row. Long-press drag
- * is NOT implemented here: stock Compose has no built-in reorder API
- * (the `detectReorderAfterLongPress` API belongs to a third-party
- * library that is not in this build), and a hand-rolled drag gesture
- * cannot be verified on a device from this VM. The order — which is
- * what "Start my day" stamps as start times — is identical either way.
+ * There is no reorder UI (D3, 2026-12-13: the chevron tower was
+ * dropped for prototype row height; long-press drag was already
+ * ruled out — stock Compose has no built-in reorder API and a
+ * hand-rolled gesture cannot be verified on a device from this VM).
+ * Seed order stands: carry-over first, then due time. The order —
+ * which is what "Start my day" stamps as start times — is that
+ * seed order, minus whatever the user removed.
  */
 @HiltViewModel
 class PlanViewModel @Inject constructor(
@@ -115,7 +116,7 @@ class PlanViewModel @Inject constructor(
     private val appliedFlow = MutableStateFlow(false)
 
     /**
-     * Set the moment the user picks, unpicks, reorders or starts the
+     * Set the moment the user picks, unpicks or starts the
      * day: from then on the plan is theirs and later database emissions
      * never rewrite it. Before that the draft is re-seeded from every
      * emission, so it always reflects the current task list — seeding
@@ -236,20 +237,6 @@ class PlanViewModel @Inject constructor(
         pickedFlow.value = if (taskId in picked) picked - taskId else picked + taskId
     }
 
-    /** Move a picked row one step up (-1) or down (+1) in the plan order. */
-    fun movePicked(taskId: String, delta: Int) {
-        val order = orderFlow.value ?: return
-        val picked = pickedFlow.value ?: return
-        userInteracted = true
-        val pickedOrdered = order.filter { it in picked }
-        val index = pickedOrdered.indexOf(taskId)
-        val target = index + delta
-        if (index < 0 || target !in pickedOrdered.indices) return
-        val swapped = pickedOrdered.toMutableList().apply { add(target, removeAt(index)) }
-        val unpickedOrdered = order.filter { it !in picked }
-        orderFlow.value = swapped + unpickedOrdered
-    }
-
     /**
      * "Start my day": stamps the plan into Room, then the screen goes
      * back to Today. Picked tasks get plannedDate = today +
@@ -263,7 +250,15 @@ class PlanViewModel @Inject constructor(
         userInteracted = true
         viewModelScope.launch {
             val state = uiState.value
-            if (state.isLoading || state.pickedRows.isEmpty()) return@launch
+            if (state.isLoading) return@launch
+            // D2: Start on empty just returns to Today — stamps
+            // nothing, clears nothing, and records no planned day
+            // (ST-3: recordPlannedDay below stays reachable only
+            // with >= 1 picked task).
+            if (state.pickedRows.isEmpty()) {
+                appliedFlow.value = true
+                return@launch
+            }
             val now = System.currentTimeMillis()
             val starts = planDayUseCase.assignStartTimes(
                 pickedOrdered = state.pickedRows.map { it.task },
@@ -301,9 +296,9 @@ class PlanViewModel @Inject constructor(
                 )
             }
             // ST-3 — record the planned day, ONLY when the plan actually
-            // applied: the guard above already returned on empty picks
-            // (isLoading or pickedRows empty), and this line sits after both
-            // stamp loops, so a half-applied plan never records a day.
+            // applied: the empty-picks path above returns before any
+            // stamping, and this line sits after both stamp loops, so
+            // a half-applied plan never records a day.
             // Idempotent: the (userId, localDate) key + IGNORE makes a
             // second "Start my day" the same day a no-op. Never deletes.
             focusHabitRepository?.recordPlannedDay(currentUserId, now)

@@ -317,7 +317,9 @@
     <string name="upcoming_empty_day">এখনো কিছু নির্ধারিত হয়নি। ফাঁকা দিন — আগাম পরিকল্পনার জন্য ভালো দিন।</string>
     <string name="upcoming_plan_ahead">আগাম পরিকল্পনা করো</string>
     <!-- Design fix 13 — Plan small items (P-1, P-2). -->
-    <string name="plan_draft_empty">খসড়া খালি। সব সরিয়ে ফেলা হয়েছে — তুমি এখনো দিন শুরু করতে পারো, আর Today থেকে টাস্ক যোগ করতে পারো।</string>
+    <string name="plan_draft_empty">এখনো কিছু বাছাই করা হয়নি — নিচে ‘সরানো’ খুলে টাস্ক বাছাই করো, অথবা যেমন আছে তেমনই দিন শুরু করো।</string>
+    <string name="plan_no_candidates_empty">আজকের জন্য এখনো কোনো টাস্ক নেই। আজকের একটা টাস্ক তৈরি করো, তারপর এখানে এসে দিনটা সাজাও।</string>
+    <string name="plan_add_task_cta">Today-তে গিয়ে টাস্ক যোগ করো</string>
     <string name="plan_no_estimate">এস্টিমেট নেই — টাইমলাইনে একটি পয়েন্ট</string>
     <string name="plan_no_time">সময় ঠিক করা হয়নি</string>
     <string name="plan_remove">সরাও</string>
@@ -330,7 +332,7 @@
     <!-- i18n follow-up PR-1 — Today screen strings. -->
     <string name="today_hero_title">আজকের দিনটাকে কাজে লাগাও।</string>
     <string name="today_hero_date_line">%1$s · %3$dটির মধ্যে %2$dটি সম্পন্ন</string>
-    <string name="today_plan_my_day">আজকের দিন পরিকল্পনা করো</string>
+    <string name="today_plan_my_day">আমার দিন সাজাও</string>
     <string name="today_quick_add_label">দ্রুত যোগ — আজকের জন্য</string>
     <string name="today_quick_add_hint">নতুন টাস্কগুলো সঙ্গে সঙ্গে নিচে টাইমলাইনে চলে আসবে।</string>
     <string name="today_carry_over_hint">ক্যারি-ওভার কখনো নিজে থেকে হয় না — তুমি ঠিক করো।</string>
@@ -548,11 +550,9 @@
 
     <!-- Plan -->
     <string name="plan_title">আমার দিন সাজাও</string>
-    <string name="plan_not_planned">পরিকল্পনা হয়নি</string>
+    <string name="plan_not_planned">সরানো (%1$d)</string>
     <string name="plan_start">আমার দিন শুরু করো</string>
     <string name="plan_time_budget_of_max">, সর্বোচ্চ ৮ ঘণ্টার মধ্যে</string>
-    <string name="plan_move_up">%1$s উপরে নাও</string>
-    <string name="plan_move_down">%1$s নিচে নাও</string>
     <string name="plan_remove_from_draft">%1$s খসড়া থেকে সরাও</string>
 
     <!-- Stats -->
@@ -808,11 +808,11 @@
     <string name="quick_chat_title">কুইক চ্যাট</string>
 
     <!-- i18n PR-1 §2.8 (খ): Bengali translations for keys already resourced in EN -->
-    <string name="plan_intro_body">আজ কী করা হবে, নিজে সাজাও। টাস্ক টেনে ক্রম বদলাও, শুধু আজ করবে সেগুলোই রাখো, তারপর শুরু করো।</string>
-    <string name="plan_carry_banner_title">গতকালের কিছু টাস্ক বাকি আছে</string>
-    <string name="plan_carry_banner_sub">ওগুলো নিচের খসড়ায় আছে, “Carried over” লেখা। যেটা আজ চাও না সরিয়ে দাও।</string>
+    <string name="plan_intro_body">এটা তোমার আজকের দিনের খসড়া। গতকালের বাকি টাস্ক আগে, তারপর সময় অনুযায়ী বাকিগুলো। যেটা মানায় না সরিয়ে দাও — সিদ্ধান্ত সবসময় তোমারই।</string>
+    <string name="plan_carry_banner_title">গতকালের %dটা টাস্ক বাকি আছে</string>
+    <string name="plan_carry_banner_sub">ওগুলো নিচের খসড়ায় আছে, “গতকালের বাকি” লেখা। যেটা আজ চাও না সরিয়ে দাও।</string>
     <string name="plan_time_budget_title">সময়ের বাজেট</string>
-    <string name="plan_time_budget_note">আজকের টাস্কগুলো একসাথে ৮ ঘণ্টার বেশি হয় না — বাকিগুলো পরে বাকি থাকে।</string>
+    <string name="plan_time_budget_note">এস্টিমেট দেওয়া বাধ্যতামূলক নয়। এস্টিমেট ছাড়া টাস্কও আমার দিনে যোগ হয় — টাইমলাইনে সেটা ব্লক নয়, একটা পয়েন্ট হিসেবে দেখায়।</string>
     <string name="plan_draft_title">খসড়া — ক্রমানুসারে</string>
     <string name="plan_start_note">“আমার দিন শুরু করো” চাপলে এই টাস্কগুলো Today-তে আমার দিনে যাবে।</string>
     <string name="templates_intro">নিয়মিত কাজ একবার সাজিয়ে রাখো, তারপর এক ট্যাপেই আজ বা আগামীকাল যোগ করো।</string>

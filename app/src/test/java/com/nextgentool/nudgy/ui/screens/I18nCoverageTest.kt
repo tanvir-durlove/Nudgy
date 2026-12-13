@@ -84,9 +84,10 @@ class I18nCoverageTest {
         R.string.plan_not_planned,
         R.string.plan_start,
         R.string.plan_time_budget_of_max,
-        R.string.plan_move_up,
-        R.string.plan_move_down,
         R.string.plan_remove_from_draft,
+        R.string.plan_draft_empty,
+        R.string.plan_no_candidates_empty,
+        R.string.plan_add_task_cta,
         // Stats
         R.string.stats_loading,
         R.string.stats_completed_per_day,
