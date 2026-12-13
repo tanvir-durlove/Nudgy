@@ -396,11 +396,12 @@ class CalendarScreenTest {
         composeRule.onNodeWithTag("calendar_week_card").assertDoesNotExist()
         composeRule.onNodeWithTag("calendar_view_week").performClick()
         composeRule.waitForIdle()
-        // Design Batch 5 (D4a): Week ADDS the strip + week card
-        // under the month grid — the grid no longer swaps out.
+        // PO decision 2026-12-13 (overriding the prototype and
+        // Design Batch 5 D4a): Week shows the strip + week card
+        // and hides the month grid.
         composeRule.onNodeWithTag("calendar_week_strip").assertExists()
         composeRule.onNodeWithTag("calendar_week_card").assertExists()
-        composeRule.onNodeWithTag("calendar_month_grid").assertExists()
+        composeRule.onNodeWithTag("calendar_month_grid").assertDoesNotExist()
         composeRule.onNodeWithTag("calendar_view_month").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("calendar_month_grid").assertExists()
@@ -441,11 +442,12 @@ class CalendarScreenTest {
         }
         // The Texts live inside clickable Columns, so read them from
         // the unmerged tree (the TodayScreenS7Test textColor pattern).
-        // Design Batch 5 (D4a): the month grid co-renders the same
-        // dow labels and day numbers in Week mode, so a single-node
-        // lookup is ambiguous — assert EVERY matching node is one
-        // line; the strip's nodes are among them, so a Sunday wrap
-        // still fails here.
+        // The month grid is hidden in Week mode (PO, 2026-12-13),
+        // but a day number can still repeat across the strip and
+        // the day section, so a single-node lookup may be
+        // ambiguous — assert EVERY matching node is one line; the
+        // strip's nodes are among them, so a Sunday wrap still
+        // fails here.
         (dayNames + dayNumbers).forEach { text ->
             val nodes = composeRule.onAllNodesWithText(text, useUnmergedTree = true)
             val count = nodes.fetchSemanticsNodes().size

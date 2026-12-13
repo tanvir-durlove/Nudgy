@@ -821,20 +821,22 @@ fun CalendarScreen(
         // Sprint 7 — month grid card (prototype scr-calendar):
         // Mon–Sun, dots for days with tasks or events. Tapping a
         // day reuses jumpToDay — the day events and the hour grid
-        // follow exactly as from the strip. Design Batch 5 (D4a):
-        // the grid stays visible in Week mode too (the prototype
-        // keeps it and adds the week card below); the strip is
-        // kept as the week navigation under it.
-        MonthGridCard(
-            selectedDayMillis = dayStartMillis,
-            daysWithItems = daysWithItems,
-            onDayClick = { dayStart -> jumpToDay(dayStart, null) }
-        )
+        // follow exactly as from the strip. Month mode only: the
+        // PO overrode the prototype (which kept the grid visible
+        // in Week mode, Design Batch 5 D4a) on 2026-12-13 —
+        // Week shows the strip + week card without the grid.
+        if (viewMode == CalendarViewMode.MONTH) {
+            MonthGridCard(
+                selectedDayMillis = dayStartMillis,
+                daysWithItems = daysWithItems,
+                onDayClick = { dayStart -> jumpToDay(dayStart, null) }
+            )
+        }
 
         // Horizontal Weekly Date Selector (with prev/next week
-        // controls). Week mode only, below the month grid (D4a).
+        // controls). Week mode only, directly under the seg (the
+        // 14dp spacer above the grid slot is the gap).
         if (viewMode == CalendarViewMode.WEEK) {
-            Spacer(modifier = Modifier.height(14.dp))
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
