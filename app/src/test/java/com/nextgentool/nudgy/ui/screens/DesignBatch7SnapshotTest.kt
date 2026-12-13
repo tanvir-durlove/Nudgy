@@ -79,7 +79,8 @@ class DesignBatch7SnapshotTest {
         groupId: String? = null,
         assigneeName: String? = null,
         subtaskDone: Int = 0,
-        subtaskTotal: Int = 0
+        subtaskTotal: Int = 0,
+        attachmentCount: Int = 0
     ) = TaskListItem(
         task = TaskEntity(
             id = id,
@@ -96,7 +97,8 @@ class DesignBatch7SnapshotTest {
             isSample = isSample
         ),
         subtaskDone = subtaskDone,
-        subtaskTotal = subtaskTotal
+        subtaskTotal = subtaskTotal,
+        attachmentCount = attachmentCount
     )
 
     @Composable
@@ -168,7 +170,9 @@ class DesignBatch7SnapshotTest {
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         NudgyTaskRow(
-                            item = item("d", "Book the venue"),
+                            // Paperclip + count meta (attachment fix)
+                            // — golden-pinned here.
+                            item = item("d", "Book the venue", attachmentCount = 2),
                             metaLabel = "Tomorrow, 9:00 AM",
                             onToggle = {},
                             onClick = {},

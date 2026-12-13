@@ -4,12 +4,19 @@
    Shared preferences are excluded: they hold credential material
    (the user's Gemini API key, Firebase auth state) that must never
    leave the device through a backup or transfer.
+   Attachment files (files/attachments/) are excluded from BOTH
+   cloud backup and device transfer: they are local-only by design
+   ("Local only" in the UI, never synced, never in exports). The
+   attachment rows in the database can restore without their files;
+   opening such a row shows a "no longer on this device" message.
 -->
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="."/>
+        <exclude domain="file" path="attachments/"/>
     </cloud-backup>
     <device-transfer>
         <exclude domain="sharedpref" path="."/>
+        <exclude domain="file" path="attachments/"/>
     </device-transfer>
 </data-extraction-rules>

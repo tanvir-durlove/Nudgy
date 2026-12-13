@@ -206,13 +206,19 @@ class TodayViewModel @Inject constructor(
     }
 
     val uiState: StateFlow<TodayUiState> = userFlow.flatMapLatest { user ->
+        // Tasks + attachment counts arrive as one combined flow so
+        // the outer combine stays at five typed flows (the
+        // TasksViewModel two-combine pattern).
         combine(
-            repository.observeAllTasks(user.uid),
+            combine(
+                repository.observeAllTasks(user.uid),
+                repository.observeAttachmentCounts(user.uid)
+            ) { allTasks, attachmentCounts -> allTasks to attachmentCounts },
             calendarRepository.observeEventsForDay(user.uid, System.currentTimeMillis()),
             tabFlow,
             statsRefreshFlow,
             carryBannerDismissedDayFlow
-        ) { allTasks, events, tab, _, dismissedDay ->
+        ) { (allTasks, attachmentCounts), events, tab, _, dismissedDay ->
         val now = System.currentTimeMillis()
         val topLevel = allTasks.filter { it.parentTaskId == null }
         val subtasksByParent = allTasks.filter { it.parentTaskId != null }
@@ -222,7 +228,8 @@ class TodayViewModel @Inject constructor(
             return TaskListItem(
                 task = task,
                 subtaskDone = subs.count { it.isCompleted },
-                subtaskTotal = subs.size
+                subtaskTotal = subs.size,
+                attachmentCount = attachmentCounts[task.id] ?: 0
             )
         }
         val itemsById = topLevel.associate { it.id to toItem(it) }

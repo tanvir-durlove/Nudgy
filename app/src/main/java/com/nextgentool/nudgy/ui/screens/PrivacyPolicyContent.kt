@@ -18,6 +18,12 @@ package com.nextgentool.nudgy.ui.screens
  * `com.nextgen.nudgy` — a typo on the page. The real package is
  * `com.nextgentool.nudgy`, and that is what this copy says.
  *
+ * One addition vs the hosted page (2026-12-13, attachment fix):
+ * section 1 now names task attachments explicitly (local-only,
+ * excluded from export/backup/transfer). The hosted page needs the
+ * same bullet + a date bump to match; until then this copy is one
+ * bullet ahead of it — the bullet states only what the app does.
+ *
  * Shape decision: a versioned Kotlin data file, not strings.xml.
  * The policy is a document with a last-updated date, not UI copy;
  * one file means a future policy update is a single-file diff, and
@@ -56,6 +62,7 @@ val PRIVACY_POLICY_SECTIONS: List<PrivacyPolicySection> = listOf(
         paragraphs = listOf(
             "By default everything stays on your device, in the app's private local database:",
             "• Tasks, reminders, calendar events, focus sessions and chat history you create",
+            "• Files you attach to tasks: stored only in the app's private storage on this device — never synced, never included in data exports, and excluded from Android backup and device transfer",
             "• App settings and preferences",
             "Guest Mode needs no account, and your tasks, reminders and settings stay on your device.",
             "Chat is the exception: messages handled on your device stay on your device, but messages sent to Gemini for a reply are processed in the cloud by Google (see section 5).",

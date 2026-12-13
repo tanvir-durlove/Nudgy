@@ -4,11 +4,13 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
+import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.domain.model.BuiltInTemplates
 import com.nextgentool.nudgy.domain.model.TemplateDraft
+import com.nextgentool.nudgy.settings.SettingsPreferences
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -275,6 +277,91 @@ class TaskRepositoryS14Test {
         db.taskDao().insertTask(groupTask)
         val result = addSmallFile("g1")
         assertTrue(result is TaskRepository.AddAttachmentResult.Rejected)
+    }
+
+    @Test
+    fun `a subtask cannot take attachments, matching the UI gate`() = runTest {
+        val parent = repository.createTask(userId, "Parent")
+        val subtask = repository.createSubtask(parent.id, "Child")
+        val result = addSmallFile(subtask.id)
+        assertTrue(result is TaskRepository.AddAttachmentResult.Rejected)
+        assertEquals(0, repository.observeAttachments(subtask.id).first().size)
+        assertEquals(0, File(context.filesDir, "attachments").listFiles()?.size ?: 0)
+    }
+
+    @Test
+    fun `deleting one attachment removes its file and row, sibling stays`() = runTest {
+        val task = repository.createTask(userId, "Two files")
+        val first = addSmallFile(task.id, "a.txt")
+            as TaskRepository.AddAttachmentResult.Added
+        val second = addSmallFile(task.id, "b.txt")
+            as TaskRepository.AddAttachmentResult.Added
+        repository.deleteAttachment(first.attachment.id)
+        assertFalse(File(first.attachment.localPath).exists())
+        assertTrue(File(second.attachment.localPath).exists())
+        val remaining = repository.observeAttachments(task.id).first()
+        assertEquals(listOf(second.attachment.id), remaining.map { it.id })
+    }
+
+    @Test
+    fun `attachment counts group by task and scope through the task owner`() = runTest {
+        val withFiles = repository.createTask(userId, "With files")
+        val without = repository.createTask(userId, "Without files")
+        addSmallFile(withFiles.id, "a.txt")
+        addSmallFile(withFiles.id, "b.txt")
+        // A row whose own userId is stale (guest→sign-in flip never
+        // reassigns attachment rows) still counts: the query joins
+        // through tasks, whose userId is the live one.
+        db.taskAttachmentDao().insertAttachment(
+            TaskAttachmentEntity(
+                id = "stale-user-row",
+                taskId = withFiles.id,
+                userId = "some-old-guest-id",
+                fileName = "c.txt",
+                mimeType = "text/plain",
+                localPath = "/nonexistent/c.txt",
+                sizeBytes = 5L
+            )
+        )
+        // Another user's task + file never leaks into this map.
+        db.taskDao().insertTask(
+            TaskEntity(id = "other-task", userId = "other-user", title = "Other")
+        )
+        addSmallFile("other-task", "other.txt")
+
+        val counts = repository.observeAttachmentCounts(userId).first()
+        assertEquals(mapOf(withFiles.id to 3), counts)
+        assertFalse(counts.containsKey(without.id))
+    }
+
+    @Test
+    fun `rejection reasons follow the in-app language`() = runTest {
+        val prefs = context.getSharedPreferences(
+            SettingsPreferences.PREFS_NAME, Context.MODE_PRIVATE
+        )
+        prefs.edit()
+            .putString(SettingsPreferences.KEY_LANGUAGE, SettingsPreferences.LANGUAGE_BENGALI)
+            .commit()
+        try {
+            val task = repository.createTask(userId, "বড় ফাইল")
+            val result = repository.addAttachmentFromStream(
+                taskId = task.id,
+                fileName = "big.bin",
+                mimeType = "application/octet-stream",
+                sizeBytes = 26L * 1024L * 1024L,
+                openStream = { smallStream() }
+            )
+            assertTrue(result is TaskRepository.AddAttachmentResult.Rejected)
+            val reason = (result as TaskRepository.AddAttachmentResult.Rejected).reason
+            assertTrue(reason.contains("বড়"))
+        } finally {
+            prefs.edit()
+                .putString(
+                    SettingsPreferences.KEY_LANGUAGE,
+                    SettingsPreferences.LANGUAGE_ENGLISH
+                )
+                .commit()
+        }
     }
 
     // -------------------------------------------------------------- board

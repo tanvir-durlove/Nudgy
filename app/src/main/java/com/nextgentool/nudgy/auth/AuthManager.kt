@@ -780,6 +780,17 @@ class AuthManager(
         } catch (e: Exception) {
             Log.w(TAG, "Audio cache purge error: ${e.message}")
         }
+        try {
+            // Attachment files live in files/attachments/ and their
+            // rows cascade away with the tasks above — without this
+            // the files themselves would stay on the device forever,
+            // unreachable by the app (privacy leak). Account deletion
+            // is the destructive endpoint (sign-out retains tasks and
+            // files by design), so the whole directory goes.
+            java.io.File(context.filesDir, "attachments").deleteRecursively()
+        } catch (e: Exception) {
+            Log.w(TAG, "Attachment purge error: ${e.message}")
+        }
     }
 
     fun clearError() {

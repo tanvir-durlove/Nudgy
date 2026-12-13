@@ -34,10 +34,31 @@ interface SavedViewDao {
     suspend fun deleteSavedViewById(userId: String, id: String)
 }
 
+/** One task's attachment count (task-row paperclip marker). */
+data class AttachmentCount(
+    val taskId: String,
+    val count: Int
+)
+
 @Dao
 interface TaskAttachmentDao {
     @Query("SELECT * FROM task_attachments WHERE taskId = :taskId ORDER BY createdAtEpochMillis ASC")
     fun getAttachmentsForTaskFlow(taskId: String): Flow<List<TaskAttachmentEntity>>
+
+    /**
+     * Attachment counts for every task of [userId] that has files
+     * (tasks with none are absent — callers default to 0). Joins
+     * through `tasks` on purpose: a guest→sign-in flip reassigns
+     * task rows but not `task_attachments.userId`, so scoping by the
+     * attachment row's own userId would go stale; the task's userId
+     * is the live one.
+     */
+    @Query(
+        "SELECT a.taskId AS taskId, COUNT(*) AS count " +
+            "FROM task_attachments a INNER JOIN tasks t ON t.id = a.taskId " +
+            "WHERE t.userId = :userId GROUP BY a.taskId"
+    )
+    fun observeAttachmentCounts(userId: String): Flow<List<AttachmentCount>>
 
     @Query("SELECT * FROM task_attachments WHERE taskId = :taskId ORDER BY createdAtEpochMillis ASC")
     suspend fun getAttachmentsForTaskOnce(taskId: String): List<TaskAttachmentEntity>

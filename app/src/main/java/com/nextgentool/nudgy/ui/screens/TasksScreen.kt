@@ -613,6 +613,7 @@ fun TasksScreen(
 
     // Detail sheet.
     val noAppOpenFileMessage = stringResource(R.string.tasks_no_app_open_file)
+    val attachmentMissingMessage = stringResource(R.string.task_detail_attachment_missing)
     uiState.selectedDetail?.let { detail ->
         // Sprint 1-4 — attachments of the open task (Feature 10).
         val attachments by viewModel.observeAttachments(detail.task.id)
@@ -654,6 +655,12 @@ fun TasksScreen(
                     runCatching { context.startActivity(intent) }.onFailure {
                         viewModel.setAttachmentError(noAppOpenFileMessage)
                     }
+                } else {
+                    // The row outlived its file (backup-restore to a
+                    // new phone restores rows, not files — they are
+                    // excluded from backup/transfer). Say so instead
+                    // of silently doing nothing.
+                    viewModel.setAttachmentError(attachmentMissingMessage)
                 }
             },
             onDeleteAttachment = { viewModel.removeAttachment(it) },

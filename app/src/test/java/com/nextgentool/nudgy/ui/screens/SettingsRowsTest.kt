@@ -508,7 +508,13 @@ class SettingsRowsTest {
         composeRule.onNodeWithTag("settings_export_row").performScrollTo()
         composeRule.onNodeWithText("Export my data").assertIsDisplayed()
         // Design fix 24 (SE-10) — the export/restore subtitles.
-        composeRule.onNodeWithText("Save tasks, schedules and memories as a JSON file").assertExists()
+        // Attachment fix (D1): the export subtitle warns that
+        // attached files are not included (warn-only, no format
+        // change).
+        composeRule.onNodeWithText(
+            "Save tasks, schedules and memories as a JSON file. " +
+                "Attached files are not included."
+        ).assertExists()
         composeRule.onNodeWithText("Merge a Nudgy export file — no duplicates").assertExists()
         composeRule.onNodeWithTag("settings_export_row").performClick()
         composeRule.onNodeWithTag("settings_restore_row").performScrollTo().performClick()

@@ -6,6 +6,7 @@ import android.provider.OpenableColumns
 import androidx.room.withTransaction
 import com.nextgentool.nudgy.ads.CompletionEvent
 import com.nextgentool.nudgy.ads.CompletionListener
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ads.CompletionSource
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.local.NudgyDatabase
@@ -22,6 +23,7 @@ import com.nextgentool.nudgy.domain.model.parseTemplateDrafts
 import com.nextgentool.nudgy.domain.model.toTemplateJson
 import com.nextgentool.nudgy.domain.usecase.Recurrence
 import com.nextgentool.nudgy.reminders.ReminderManager
+import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.widget.WidgetRefresher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
@@ -980,6 +982,23 @@ class TaskRepository @Inject constructor(
     fun observeAttachments(taskId: String): Flow<List<TaskAttachmentEntity>> =
         attachmentDao.getAttachmentsForTaskFlow(taskId)
 
+    /**
+     * Attachment counts by task id for the task-row paperclip marker
+     * (Tasks + Today). Tasks with no files are absent from the map.
+     */
+    fun observeAttachmentCounts(userId: String): Flow<Map<String, Int>> =
+        attachmentDao.observeAttachmentCounts(userId)
+            .map { counts -> counts.associate { it.taskId to it.count } }
+
+    /**
+     * A user-facing string in the app's chosen language. The
+     * repository context is the application context (system locale),
+     * so wrap it the ChatRepository way — rejection reasons must
+     * follow the in-app language, not the phone's.
+     */
+    private fun localizedString(resId: Int, vararg args: Any): String =
+        AppLocale.wrap(context, AppLocale.storedCode(context)).getString(resId, *args)
+
     /** Result of adding a file: the saved row, or a user-facing reason. */
     sealed interface AddAttachmentResult {
         data class Added(val attachment: TaskAttachmentEntity) : AddAttachmentResult
@@ -1004,21 +1023,36 @@ class TaskRepository @Inject constructor(
         openStream: () -> InputStream?
     ): AddAttachmentResult = withContext(Dispatchers.IO) {
         val task = taskDao.getTaskById(taskId)
-            ?: return@withContext AddAttachmentResult.Rejected("Task not found")
+            ?: return@withContext AddAttachmentResult.Rejected(
+                localizedString(R.string.attachment_reject_task_not_found)
+            )
         if (task.groupId != null) {
             return@withContext AddAttachmentResult.Rejected(
-                "Group tasks can't have attachments here"
+                localizedString(R.string.attachment_reject_group)
+            )
+        }
+        // The detail sheet only offers attachments on top-level
+        // personal tasks; enforce the same gate here so no other
+        // caller can create a subtask attachment (parent delete
+        // cleans only the parent's files — a subtask file would
+        // orphan on disk).
+        if (task.parentTaskId != null) {
+            return@withContext AddAttachmentResult.Rejected(
+                localizedString(R.string.attachment_reject_subtask)
             )
         }
         val existing = attachmentDao.getAttachmentsForTaskOnce(taskId)
         if (existing.size >= MAX_ATTACHMENTS_PER_TASK) {
             return@withContext AddAttachmentResult.Rejected(
-                "This task already has $MAX_ATTACHMENTS_PER_TASK attachments"
+                localizedString(
+                    R.string.attachment_reject_limit,
+                    MAX_ATTACHMENTS_PER_TASK
+                )
             )
         }
         if (sizeBytes != null && sizeBytes > MAX_ATTACHMENT_BYTES) {
             return@withContext AddAttachmentResult.Rejected(
-                "File is larger than 25 MB"
+                localizedString(R.string.attachment_reject_too_large)
             )
         }
         val attachmentId = UUID.randomUUID().toString()
@@ -1031,7 +1065,7 @@ class TaskRepository @Inject constructor(
         val dest = File(dir, "${attachmentId}_$safeName")
         val copiedBytes = try {
             val stream = openStream() ?: return@withContext AddAttachmentResult.Rejected(
-                "Couldn't read the file"
+                localizedString(R.string.attachment_reject_unreadable)
             )
             stream.use { input ->
                 dest.outputStream().use { output -> input.copyTo(output) }
@@ -1039,11 +1073,15 @@ class TaskRepository @Inject constructor(
             dest.length()
         } catch (e: Exception) {
             dest.delete()
-            return@withContext AddAttachmentResult.Rejected("Couldn't save the file")
+            return@withContext AddAttachmentResult.Rejected(
+                localizedString(R.string.attachment_reject_save_failed)
+            )
         }
         if (copiedBytes > MAX_ATTACHMENT_BYTES) {
             dest.delete()
-            return@withContext AddAttachmentResult.Rejected("File is larger than 25 MB")
+            return@withContext AddAttachmentResult.Rejected(
+                localizedString(R.string.attachment_reject_too_large)
+            )
         }
         val attachment = TaskAttachmentEntity(
             id = attachmentId,
