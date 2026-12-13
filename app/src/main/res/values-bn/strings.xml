@@ -203,7 +203,7 @@
     <string name="settings_app_lock_off_sub">বন্ধ — যাচাই ছাড়াই ডেটা খোলে</string>
     <string name="settings_app_lock_unavailable">এই ডিভাইসে ফিঙ্গারপ্রিন্ট, মুখ বা PIN সেট করা নেই</string>
     <string name="settings_export_title">আমার ডেটা এক্সপোর্ট করো</string>
-    <string name="settings_export_sub">টাস্ক, শিডিউল আর স্মৃতি JSON ফাইল হিসেবে সেভ করো</string>
+    <string name="settings_export_sub">টাস্ক, শিডিউল আর স্মৃতি JSON ফাইল হিসেবে সেভ করো। সংযুক্ত ফাইলগুলো এতে থাকবে না।</string>
     <string name="settings_restore_title">ফাইল থেকে রিস্টোর করো</string>
     <string name="settings_restore_sub">Nudgy এক্সপোর্ট ফাইল মার্জ করো — ডুপ্লিকেট নয়</string>
     <string name="settings_export_done">এক্সপোর্ট সেভ হয়েছে</string>
@@ -836,6 +836,17 @@
     <string name="task_detail_subtasks_done">%2$d টার মধ্যে %1$d টা সম্পন্ন</string>
     <string name="task_detail_attachment_limits">শুধু এই ডিভাইসে · প্রতিটা সর্বোচ্চ 25 MB · সর্বোচ্চ 10 টা</string>
     <string name="task_detail_attach_file">ফাইল যোগ করো</string>
+    <string name="task_detail_delete_attachment_title">এই ফাইলটা মুছে ফেলবে?</string>
+    <string name="task_detail_delete_attachment_body">%1$s এই ডিভাইস থেকে মুছে যাবে। এটা ফেরানো যাবে না।</string>
+    <string name="task_detail_attachment_missing">এই ফাইলটা আর এই ডিভাইসে নেই</string>
+    <string name="task_row_attachments_cd">%1$d টা সংযুক্ত ফাইল</string>
+    <string name="attachment_reject_task_not_found">টাস্কটা পাওয়া গেল না</string>
+    <string name="attachment_reject_group">গ্রুপ টাস্কে এখানে ফাইল যোগ করা যায় না</string>
+    <string name="attachment_reject_subtask">সাবটাস্কে ফাইল যোগ করা যায় না — মূল টাস্কে যোগ করো</string>
+    <string name="attachment_reject_limit">এই টাস্কে ইতিমধ্যে %1$d টা ফাইল আছে</string>
+    <string name="attachment_reject_too_large">ফাইলটা 25 MB-এর চেয়ে বড়</string>
+    <string name="attachment_reject_unreadable">ফাইলটা পড়তে পারলাম না</string>
+    <string name="attachment_reject_save_failed">ফাইলটা সেভ করতে পারলাম না</string>
     <string name="task_detail_group_readonly">গ্রুপ টাস্ক — শুধু যে বানিয়েছে সেই এডিট করতে পারবে।</string>
     <string name="task_detail_reminder_tap_to_change">বদলাতে ট্যাপ করো · শুধু সময়-ভিত্তিক</string>
     <string name="task_detail_no_date">তারিখ নেই</string>

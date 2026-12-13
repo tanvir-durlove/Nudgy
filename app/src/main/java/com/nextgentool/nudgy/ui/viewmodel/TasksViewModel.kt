@@ -42,7 +42,9 @@ import javax.inject.Inject
 data class TaskListItem(
     val task: TaskEntity,
     val subtaskDone: Int = 0,
-    val subtaskTotal: Int = 0
+    val subtaskTotal: Int = 0,
+    /** Files attached to the task (paperclip marker); 0 = none. */
+    val attachmentCount: Int = 0
 )
 
 /** The open detail sheet's data, derived from the same flows as the list. */
@@ -164,7 +166,8 @@ class TasksViewModel @Inject constructor(
      */
     private data class TasksData(
         val allTasks: List<TaskEntity>,
-        val savedViews: List<SavedViewEntity>
+        val savedViews: List<SavedViewEntity>,
+        val attachmentCounts: Map<String, Int>
     )
 
     private data class TasksUi(
@@ -179,9 +182,10 @@ class TasksViewModel @Inject constructor(
         combine(
             combine(
                 repository.observeAllTasks(user.uid),
-                repository.observeSavedViews(user.uid)
-            ) { allTasks, savedViews ->
-                TasksData(allTasks, savedViews)
+                repository.observeSavedViews(user.uid),
+                repository.observeAttachmentCounts(user.uid)
+            ) { allTasks, savedViews, attachmentCounts ->
+                TasksData(allTasks, savedViews, attachmentCounts)
             },
             combine(
                 filterFlow,
@@ -193,7 +197,7 @@ class TasksViewModel @Inject constructor(
                 TasksUi(filter, activeViewId, selectedTaskId, lastCreatedTaskId, isCreating)
             }
         ) { data, ui ->
-        val (allTasks, savedViews) = data
+        val (allTasks, savedViews, attachmentCounts) = data
         val (filter, activeViewId, selectedTaskId, lastCreatedTaskId, isCreating) = ui
         val topLevel = allTasks.filter { it.parentTaskId == null }
         val subtasksByParent = allTasks.filter { it.parentTaskId != null }
@@ -212,7 +216,8 @@ class TasksViewModel @Inject constructor(
                 TaskListItem(
                     task = task,
                     subtaskDone = subs.count { it.isCompleted },
-                    subtaskTotal = subs.size
+                    subtaskTotal = subs.size,
+                    attachmentCount = attachmentCounts[task.id] ?: 0
                 )
             }
             .sortedWith(

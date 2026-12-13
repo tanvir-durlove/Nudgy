@@ -5,7 +5,13 @@
    (the user's Gemini API key, Firebase auth state) that must never
    ride along in a cloud backup. Tasks/events data is covered by
    Firestore sync for signed-in users.
+   Attachment files (files/attachments/) are excluded too: they are
+   local-only by design ("Local only" in the UI, never synced, never
+   in exports), so they must not ride along in a backup either. The
+   attachment rows in the database can restore without their files;
+   opening such a row shows a "no longer on this device" message.
 -->
 <full-backup-content>
     <exclude domain="sharedpref" path="."/>
+    <exclude domain="file" path="attachments/"/>
 </full-backup-content>

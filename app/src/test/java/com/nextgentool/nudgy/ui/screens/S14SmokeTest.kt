@@ -31,6 +31,7 @@ import com.nextgentool.nudgy.ui.viewmodel.TemplatesViewModel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -260,5 +261,47 @@ class S14SmokeTest {
         composeRule.onNodeWithText("Attachments").assertIsDisplayed()
         composeRule.onNodeWithText("photo.jpg").assertIsDisplayed()
         composeRule.onNodeWithText("Attach a file").assertIsDisplayed()
+    }
+
+    @Test
+    fun `attachment delete asks first - cancel keeps, confirm deletes`() {
+        val task = TaskEntity(id = "t1", userId = "u1", title = "With file")
+        val attachment = TaskAttachmentEntity(
+            id = "a1",
+            taskId = "t1",
+            userId = "u1",
+            fileName = "photo.jpg",
+            mimeType = "image/jpeg",
+            localPath = "/tmp/photo.jpg",
+            sizeBytes = 12_345L
+        )
+        val deleted = mutableListOf<String>()
+        composeRule.setContent {
+            TaskDetailSheet(
+                detail = TaskDetailState(task = task),
+                onUpdateTask = {},
+                onDeleteTask = {},
+                onAddSubtask = { _, _ -> },
+                onToggleSubtask = {},
+                onDeleteSubtask = {},
+                onDismiss = {},
+                attachments = listOf(attachment),
+                onDeleteAttachment = { deleted += it }
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
+        // Trash tap opens the confirm; nothing is deleted yet.
+        composeRule.onNodeWithContentDescription("Delete photo.jpg").performClick()
+        composeRule.onNodeWithText("Delete this file?").assertIsDisplayed()
+        assertTrue(deleted.isEmpty())
+        // Cancel keeps the file and closes the dialog.
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.onNodeWithText("Delete this file?").assertDoesNotExist()
+        assertTrue(deleted.isEmpty())
+        // Trash again, confirm: exactly this attachment is deleted.
+        composeRule.onNodeWithContentDescription("Delete photo.jpg").performClick()
+        composeRule.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("a1"), deleted)
     }
 }

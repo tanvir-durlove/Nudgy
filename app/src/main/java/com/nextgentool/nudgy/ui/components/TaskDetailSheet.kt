@@ -1007,6 +1007,9 @@ private fun AttachmentSection(
     onDelete: (String) -> Unit,
     onClearError: () -> Unit
 ) {
+    // Attachment delete asks first (file loss is irreversible, no
+    // undo); task delete stays immediate by design.
+    var pendingDelete by remember { mutableStateOf<TaskAttachmentEntity?>(null) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
@@ -1091,7 +1094,7 @@ private fun AttachmentSection(
                         )
                     }
                     IconButton(
-                        onClick = { onDelete(attachment.id) },
+                        onClick = { pendingDelete = attachment },
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -1135,6 +1138,37 @@ private fun AttachmentSection(
                 fontWeight = FontWeight.Medium
             )
         }
+    }
+    pendingDelete?.let { attachment ->
+        // Shared dialog shell — ghost Cancel left, destructive
+        // confirm right (GroupsScreen delete-confirm pattern).
+        NudgyDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = stringResource(R.string.task_detail_delete_attachment_title),
+            text = stringResource(
+                R.string.task_detail_delete_attachment_body,
+                attachment.fileName
+            ),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { pendingDelete = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        onDelete(attachment.id)
+                        pendingDelete = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        )
     }
 }
 

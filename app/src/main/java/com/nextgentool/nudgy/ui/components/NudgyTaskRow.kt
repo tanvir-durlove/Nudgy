@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -26,6 +27,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.TextUnit
@@ -246,6 +249,36 @@ fun NudgyTaskRow(
                                         .fillMaxHeight()
                                         .clip(CircleShape)
                                         .background(NudgyPrimary)
+                                )
+                            }
+                        }
+                        if (item.attachmentCount > 0) {
+                            // Paperclip + count: the task has files
+                            // attached (detail sheet). Muted meta
+                            // styling, same line as estimate/subtasks.
+                            val attachmentsCd = stringResource(
+                                R.string.task_row_attachments_cd,
+                                item.attachmentCount
+                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.semantics {
+                                    contentDescription = attachmentsCd
+                                }
+                            ) {
+                                Icon(
+                                    imageVector = NudgyIcons.Paperclip,
+                                    contentDescription = null,
+                                    tint = NudgyMuted,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Spacer(modifier = Modifier.width(3.dp))
+                                Text(
+                                    text = item.attachmentCount.toString(),
+                                    style = MaterialTheme.typography.bodySmall.copy(
+                                        fontSize = metaFontSize
+                                    ),
+                                    color = NudgyMuted
                                 )
                             }
                         }

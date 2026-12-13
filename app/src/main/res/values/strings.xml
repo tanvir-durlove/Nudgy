@@ -204,7 +204,7 @@
     <string name="settings_app_lock_off_sub">Off — your data opens without a check</string>
     <string name="settings_app_lock_unavailable">No fingerprint, face or PIN is set up on this device</string>
     <string name="settings_export_title">Export my data</string>
-    <string name="settings_export_sub">Save tasks, schedules and memories as a JSON file</string>
+    <string name="settings_export_sub">Save tasks, schedules and memories as a JSON file. Attached files are not included.</string>
     <string name="settings_restore_title">Restore from a file</string>
     <string name="settings_restore_sub">Merge a Nudgy export file — no duplicates</string>
     <string name="settings_export_done">Export saved</string>
@@ -787,6 +787,17 @@
     <string name="task_detail_subtasks_done">%1$d of %2$d done</string>
     <string name="task_detail_attachment_limits">Local only · max 25 MB each · up to 10</string>
     <string name="task_detail_attach_file">Attach a file</string>
+    <string name="task_detail_delete_attachment_title">Delete this file?</string>
+    <string name="task_detail_delete_attachment_body">%1$s will be removed from this device. This can\'t be undone.</string>
+    <string name="task_detail_attachment_missing">This file is no longer on this device</string>
+    <string name="task_row_attachments_cd">%1$d attached files</string>
+    <string name="attachment_reject_task_not_found">Task not found</string>
+    <string name="attachment_reject_group">Group tasks can\'t have attachments here</string>
+    <string name="attachment_reject_subtask">Subtasks can\'t have attachments — attach the file to the main task</string>
+    <string name="attachment_reject_limit">This task already has %1$d attachments</string>
+    <string name="attachment_reject_too_large">File is larger than 25 MB</string>
+    <string name="attachment_reject_unreadable">Couldn\'t read the file</string>
+    <string name="attachment_reject_save_failed">Couldn\'t save the file</string>
     <string name="task_detail_group_readonly">Group task — only the creator can edit it.</string>
     <string name="task_detail_reminder_tap_to_change">Tap to change · time-based only</string>
     <string name="task_detail_no_date">No date</string>
