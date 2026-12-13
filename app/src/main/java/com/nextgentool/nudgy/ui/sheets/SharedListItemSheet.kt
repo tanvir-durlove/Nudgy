@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -111,6 +112,11 @@ fun SharedListItemSheet(
         Column(
             modifier = modifier
                 .fillMaxWidth()
+                // Batch 10 X-14: keyboard inset INSIDE the sheet
+                // (ModalBottomSheet is a separate window; the
+                // Groups host column's imePadding cannot reach
+                // here) — mirrors TaskDetailSheet.
+                .imePadding()
                 .verticalScroll(rememberScrollState())
         ) {
             // Header (prototype sheet-listitem): title + meta + close.

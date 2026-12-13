@@ -48,6 +48,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -215,6 +216,10 @@ fun TaskDetailSheet(
                                 value = title,
                                 onValueChange = { if (!isGroup) title = it },
                                 singleLine = true,
+                                // Batch 10 T-2: prototype .field 15.5
+                                // (bare field fell back to bodyLarge 14.5).
+                                textStyle = MaterialTheme.typography.bodyLarge
+                                    .copy(fontSize = 15.5.sp),
                                 readOnly = isGroup,
                                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                 trailingIcon = {
@@ -324,25 +329,37 @@ fun TaskDetailSheet(
                         valueTestTag = "task_detail_due_value"
                     ) {
                         if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE && !isGroup) {
-                            // Batch 9 X-11: soft/small pills instead of
-                            // forced-36dp TextButtons; Clear keeps its
-                            // muted text colour distinction.
-                            NudgyPillButton(
+                            // Batch 10 T-3: plain-text affordances
+                            // (Edit Due kv precedent) — Small pills
+                            // inflated the kv row to ~56dp vs the
+                            // prototype plain kv ~38. Clear keeps
+                            // its muted distinction.
+                            Text(
                                 text = stringResource(R.string.task_detail_change_time),
-                                onClick = { showTimePicker = true },
-                                variant = NudgyPillButtonVariant.Soft,
-                                size = NudgyPillButtonSize.Small
+                                style = MaterialTheme.typography.bodySmall
+                                    .copy(fontWeight = FontWeight.Medium),
+                                color = NudgyAccent,
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        showTimePicker = true
+                                    }
+                                    .padding(start = 12.dp)
                             )
-                            NudgyPillButton(
+                            Text(
                                 text = stringResource(R.string.common_clear),
-                                onClick = {
-                                    onUpdateTask(
-                                        task.copy(dueDateEpochMillis = TaskRepository.NO_DUE_DATE)
-                                    )
-                                },
-                                variant = NudgyPillButtonVariant.Soft,
-                                size = NudgyPillButtonSize.Small,
-                                contentColor = NudgyMuted
+                                style = MaterialTheme.typography.bodySmall
+                                    .copy(fontWeight = FontWeight.Medium),
+                                color = NudgyMuted,
+                                modifier = Modifier
+                                    .clickable(role = Role.Button) {
+                                        onUpdateTask(
+                                            task.copy(
+                                                dueDateEpochMillis =
+                                                    TaskRepository.NO_DUE_DATE
+                                            )
+                                        )
+                                    }
+                                    .padding(start = 12.dp)
                             )
                         }
                     }
@@ -1176,7 +1193,7 @@ private fun ActualTimeSection(
                         R.string.task_detail_actually_took,
                         formatMinutesLocalized(task.actualMinutes)
                     ),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
         }
@@ -1434,7 +1451,7 @@ fun LabelSelectorDialog(
                             } else {
                                 Text(
                                     text = label.name,
-                                    style = MaterialTheme.typography.bodyMedium,
+                                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                     color = NudgyCharcoal,
                                     modifier = Modifier
                                         .weight(1f)
