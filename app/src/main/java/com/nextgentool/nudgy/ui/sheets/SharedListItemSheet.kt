@@ -125,7 +125,7 @@ fun SharedListItemSheet(
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = stringResource(R.string.shared_list_meta_format, listName, groupName),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyMuted
                     )
                 }
@@ -166,7 +166,7 @@ fun SharedListItemSheet(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
                 color = NudgyCharcoal,
-                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
             )
             Text(
                 text = if (item.assigneeUid != null) {
@@ -184,14 +184,14 @@ fun SharedListItemSheet(
                 } else {
                     stringResource(R.string.shared_list_not_assigned)
                 },
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted,
                 modifier = Modifier.padding(bottom = 8.dp)
             )
             if (members == null) {
                 Text(
                     text = stringResource(R.string.shared_list_members_loading),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted
                 )
             } else {
@@ -239,12 +239,12 @@ fun SharedListItemSheet(
                     fontSize = 17.sp, fontWeight = FontWeight.Bold
                 ),
                 color = NudgyCharcoal,
-                modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
+                modifier = Modifier.padding(start = 2.dp, bottom = 10.dp)
             )
             if (comments.isEmpty()) {
                 Text(
                     text = stringResource(R.string.shared_list_no_comments),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp, bottom = 4.dp)
                 )
@@ -369,7 +369,7 @@ fun SharedListItemSheet(
             if (itemActivity.isEmpty()) {
                 Text(
                     text = stringResource(R.string.group_no_activity),
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                     color = NudgyMuted,
                     modifier = Modifier.padding(start = 2.dp)
                 )

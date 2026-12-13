@@ -374,13 +374,14 @@ fun ReminderSheet(
                 closeContentDescription = stringResource(R.string.task_detail_close),
                 closeTestTag = "reminder_sheet_close"
             )
-            Spacer(modifier = Modifier.height(10.dp))
+            // Batch 9 R-1: .small 13, margin 0 0 12 (h3 mb4 above).
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.task_detail_reminder_intro),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
-            Spacer(modifier = Modifier.height(18.dp))
+            Spacer(modifier = Modifier.height(12.dp))
             ReminderSection(
                 task = task,
                 exactAlarmsAllowed = exactAlarmsAllowed,

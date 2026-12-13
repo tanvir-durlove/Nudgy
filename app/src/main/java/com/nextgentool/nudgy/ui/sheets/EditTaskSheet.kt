@@ -14,12 +14,12 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
@@ -57,6 +58,7 @@ import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.components.categoryLabel
 import com.nextgentool.nudgy.ui.components.PrioritySelector
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
+import com.nextgentool.nudgy.ui.theme.NudgyBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
@@ -197,50 +199,47 @@ fun EditTaskSheet(
                     focusedBorderColor = NudgyPrimary,
                     unfocusedBorderColor = NudgyFieldBorder
                 ),
-                maxLines = 4
+                maxLines = 2
             )
 
             Spacer(modifier = Modifier.height(18.dp))
 
-            // Due Date Display & Editor
+            // Due Date Display & Editor — Batch 9 E-3: flat kv
+            // divider row (prototype .kv pad9, 14 sub / 14-500 value)
+            // instead of the boxed row; the whole row stays the tap
+            // target and Change stays as the affordance text.
+            val editDueCd = stringResource(R.string.edit_task_edit_due_cd)
+            HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(NudgyCard)
-                    .border(1.dp, NudgyFieldBorder, RoundedCornerShape(16.dp))
                     .clickable { showM3DatePicker = true }
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                    .semantics { contentDescription = editDueCd }
+                    .padding(vertical = 9.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = NudgyIcons.Clock,
-                        contentDescription = stringResource(R.string.edit_task_edit_due_cd),
-                        tint = NudgyPrimary,
-                        modifier = Modifier.size(22.dp)
-                    )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = stringResource(R.string.edit_task_due_date_time),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = NudgyMuted
-                        )
-                        Text(
-                            text = dateFormatter.format(currentDueDateMillis),
-                            style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                            color = NudgyCharcoal
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.edit_task_due_date_time),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 14.sp),
+                    color = NudgyMuted
+                )
+                Text(
+                    text = dateFormatter.format(currentDueDateMillis),
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontSize = 14.sp, fontWeight = FontWeight.Medium
+                    ),
+                    color = NudgyCharcoal,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
                 Text(
                     text = stringResource(R.string.common_change),
                     style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
                     color = NudgyAccent
                 )
             }
+            HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
 
             if (showM3DatePicker) {
                 val currentCal = Calendar.getInstance().apply { timeInMillis = currentDueDateMillis }
@@ -356,7 +355,7 @@ fun EditTaskSheet(
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(18.dp))
                     .background(NudgyCard)
-                    .border(1.dp, NudgyCardBorder, RoundedCornerShape(18.dp))
+                    .border(1.5.dp, NudgyCardBorder, RoundedCornerShape(18.dp))
                     .padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
@@ -376,13 +375,13 @@ fun EditTaskSheet(
                             imageVector = NudgyIcons.Bell,
                             contentDescription = null,
                             tint = if (reminderSet) NudgyPrimary else NudgyMuted,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                     Column {
                         Text(
                             text = stringResource(R.string.edit_task_notification_reminder),
-                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 14.5.sp),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.5.sp),
                             color = NudgyCharcoal
                         )
                         Text(

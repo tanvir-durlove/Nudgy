@@ -655,18 +655,19 @@ class GroupsScreenTest {
             composeRule.onAllNodesWithText("Ayesha").fetchSemanticsNodes().size
         )
         // user-2 has a blank display name: the sheet falls back to
-        // "Member", never a blank row. "Member" now appears four
+        // "Member", never a blank row. "Member" now appears five
         // times — the detail header's RolePill (Sprint 7), the
         // members-list row's name fallback AND its tiny role
-        // (Batch 3 D23), and the sheet row's name fallback.
+        // (Batch 3 D23), and the sheet row's name fallback AND its
+        // tiny role line (Batch 9 D32).
         assertEquals(
-            4,
+            5,
             composeRule.onAllNodesWithText("Member").fetchSemanticsNodes().size
         )
     }
 
     @Test
-    fun `tapping the count with no completions shows every member as not yet`() {
+    fun `tapping the count with no completions shows no done pills`() {
         render(
             allTasks = listOf(groupTask()),
             completions = emptyMap(),
@@ -677,14 +678,18 @@ class GroupsScreenTest {
         composeRule.onNodeWithText("০/২ করেছে").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Batch 3 (D6): no completions = every memberrow reads
-        // "Not yet" under a 0-of-N count title (the old dialog's
-        // "No one has completed this yet." line is gone).
+        // Batch 9 D32 (D8): no completions = memberrows with role
+        // lines and NO pills (the Not-yet pill is gone) under a
+        // 0-of-N count title.
         composeRule.onNodeWithTag("who_completed_sheet").assertIsDisplayed()
         composeRule.onNodeWithText("Homework — 0 of 2 done").assertIsDisplayed()
         assertEquals(
-            2,
+            0,
             composeRule.onAllNodesWithText("Not yet").fetchSemanticsNodes().size
+        )
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithText("Done").fetchSemanticsNodes().size
         )
         composeRule.onNodeWithText("No one has completed this yet.").assertDoesNotExist()
     }

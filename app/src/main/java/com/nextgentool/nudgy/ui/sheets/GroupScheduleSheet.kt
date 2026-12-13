@@ -47,6 +47,7 @@ import com.nextgentool.nudgy.ui.components.NudgySheet
 import com.nextgentool.nudgy.ui.components.NudgySheetHeader
 import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyFieldBorder
@@ -162,10 +163,10 @@ fun GroupScheduleSheet(
                 onClose = onDismiss,
                 closeContentDescription = stringResource(R.string.common_close)
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = stringResource(R.string.group_schedule_subtitle),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(20.dp))
@@ -240,7 +241,10 @@ fun GroupScheduleSheet(
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
                     text = stringResource(R.string.calendar_type),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.52.sp
+                ),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -308,7 +312,10 @@ fun GroupScheduleSheet(
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = stringResource(R.string.group_schedule_day),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.52.sp
+                ),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -325,9 +332,9 @@ fun GroupScheduleSheet(
                 if (!hasCustomDate) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .border(1.dp, NudgyFieldBorder, CircleShape)
+                            .border(1.dp, NudgyCardBorder, CircleShape)
                             .clickable { showDatePicker() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -406,7 +413,10 @@ fun GroupScheduleSheet(
             Spacer(modifier = Modifier.height(18.dp))
             Text(
                 text = stringResource(R.string.calendar_start_time),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.52.sp
+                ),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))
@@ -423,9 +433,9 @@ fun GroupScheduleSheet(
                 if (!hasCustomTime) {
                     Box(
                         modifier = Modifier
-                            .size(40.dp)
+                            .size(36.dp)
                             .clip(CircleShape)
-                            .border(1.dp, NudgyFieldBorder, CircleShape)
+                            .border(1.dp, NudgyCardBorder, CircleShape)
                             .clickable { showTimePicker() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -506,7 +516,10 @@ fun GroupScheduleSheet(
                 Spacer(modifier = Modifier.height(18.dp))
                 Text(
                     text = stringResource(R.string.calendar_duration),
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.52.sp
+                ),
                 color = NudgyMuted
             )
             Spacer(modifier = Modifier.height(8.dp))

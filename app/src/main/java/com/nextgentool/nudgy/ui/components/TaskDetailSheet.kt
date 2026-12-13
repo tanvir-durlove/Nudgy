@@ -64,6 +64,8 @@ import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyBorder
+import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
+import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyError
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
@@ -242,9 +244,11 @@ fun TaskDetailSheet(
                                     .testTag("task_detail_title")
                             )
                         }
+                        // Batch 9 T-2: h3 mb4 + .small 13 meta.
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = metaText,
-                            fontSize = 13.5.sp,
+                            fontSize = 13.sp,
                             color = NudgyMuted
                         )
                     }
@@ -269,7 +273,7 @@ fun TaskDetailSheet(
                     Text(
                         modifier = Modifier.padding(top = 10.dp),
                         text = stringResource(R.string.task_detail_group_readonly),
-                        style = MaterialTheme.typography.bodyMedium,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                         color = NudgyMuted
                     )
                 }
@@ -399,7 +403,7 @@ fun TaskDetailSheet(
                         if (detail.tags.isEmpty()) {
                             Text(
                                 text = stringResource(R.string.task_detail_no_tags),
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                                 color = NudgyMuted
                             )
                         } else {
@@ -412,12 +416,15 @@ fun TaskDetailSheet(
                                     modifier = Modifier
                                         .clip(CircleShape)
                                         .background(NudgyBackground)
+                                        // Batch 9 T-6: 1dp line border.
+                                        .border(1.dp, NudgyCardBorder, CircleShape)
                                         .padding(horizontal = 8.dp, vertical = 2.dp)
                                 ) {
                                     Text(
                                         text = tag.name,
                                         fontSize = 11.5.sp,
-                                        color = NudgyCharcoal
+                                        fontWeight = FontWeight.Medium,
+                                        color = NudgyMuted
                                     )
                                 }
                             }
@@ -584,7 +591,7 @@ fun TaskDetailSheet(
                                 OutlinedTextField(
                                     value = newSubtaskTitle,
                                     onValueChange = { newSubtaskTitle = it },
-                                    placeholder = { Text(stringResource(R.string.task_detail_add_subtask)) },
+                                    placeholder = { Text(stringResource(R.string.task_detail_add_subtask), color = NudgyDim) },
                                     singleLine = true,
                                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
                                     shape = NudgyTokens.fieldRadius,
@@ -596,6 +603,9 @@ fun TaskDetailSheet(
                                 // instead of the "+" icon button.
                                 // Batch 9 X-11: shared pill, same
                                 // soft/44/15-500 form + testTag.
+                                // Batch 9 T-7: prototype .btn-soft is
+                                // never disabled-grey; empty tap is a
+                                // guarded no-op, colours stay soft.
                                 NudgyPillButton(
                                     text = stringResource(R.string.task_detail_add),
                                     onClick = {
@@ -604,7 +614,6 @@ fun TaskDetailSheet(
                                             newSubtaskTitle = ""
                                         }
                                     },
-                                    enabled = newSubtaskTitle.isNotBlank(),
                                     variant = NudgyPillButtonVariant.Soft,
                                     testTag = "subtask_add_button"
                                 )
@@ -661,7 +670,7 @@ fun TaskDetailSheet(
                     if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
                         Text(
                             text = stringResource(R.string.task_detail_set_due_for_reminder),
-                            style = MaterialTheme.typography.bodyMedium,
+                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                             color = NudgyMuted
                         )
                     } else {
@@ -673,7 +682,7 @@ fun TaskDetailSheet(
                                 .clip(RoundedCornerShape(18.dp))
                                 .background(NudgyCard)
                                 .border(
-                                    BorderStroke(1.dp, NudgyBorder),
+                                    BorderStroke(1.5.dp, NudgyBorder),
                                     RoundedCornerShape(18.dp)
                                 )
                                 .clickable(enabled = !isGroup) { showReminderSheet = true }
@@ -689,7 +698,7 @@ fun TaskDetailSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = reminderSummaryLabel(task),
-                                    fontSize = 15.5.sp,
+                                    fontSize = 15.sp,
                                     fontWeight = FontWeight.Medium,
                                     color = NudgyCharcoal
                                 )
@@ -699,7 +708,7 @@ fun TaskDetailSheet(
                                     } else {
                                         stringResource(R.string.task_detail_reminder_tap_to_change)
                                     },
-                                    fontSize = 13.5.sp,
+                                    fontSize = 12.5.sp,
                                     color = NudgyMuted
                                 )
                             }
@@ -1179,8 +1188,8 @@ private fun AttachmentSection(
         if (error != null) {
             Text(
                 text = error,
-                style = MaterialTheme.typography.bodyMedium,
-                color = NudgyAccent,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
+                color = NudgyError,
                 modifier = Modifier.clickable { onClearError() }
             )
             Spacer(modifier = Modifier.height(10.dp))
@@ -1188,7 +1197,7 @@ private fun AttachmentSection(
         if (attachments.isEmpty()) {
             Text(
                 text = stringResource(R.string.task_detail_no_files),
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 13.sp),
                 color = NudgyMuted
             )
         }
@@ -1199,10 +1208,10 @@ private fun AttachmentSection(
                 HorizontalDivider(color = NudgyBorder, thickness = 1.dp)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(11.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 9.dp)
+                        .padding(vertical = 10.dp)
                 ) {
                     Box(
                         modifier = Modifier
@@ -1213,7 +1222,7 @@ private fun AttachmentSection(
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
-                            modifier = Modifier.size(20.dp),
+                            modifier = Modifier.size(18.dp),
                             imageVector = NudgyIcons.Paperclip,
                             contentDescription = null,
                             tint = NudgyMuted
@@ -1274,7 +1283,7 @@ private fun AttachmentSection(
                 containerColor = NudgyCard,
                 contentColor = NudgyCharcoal
             ),
-            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp),
             modifier = Modifier
                 .heightIn(min = 38.dp)
                 .testTag("attach_file_button")
@@ -1282,7 +1291,7 @@ private fun AttachmentSection(
             Icon(
                 imageVector = NudgyIcons.Paperclip,
                 contentDescription = null,
-                tint = colorResource(R.color.nudgy_teal),
+                tint = NudgyCharcoal,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(modifier = Modifier.width(6.dp))

@@ -311,7 +311,7 @@ fun WidgetScreenContent(
             Column(modifier = Modifier.padding(18.dp)) {
                 Text(
                     text = stringResource(R.string.widget_sizes_title),
-                    fontSize = 15.sp,
+                    fontSize = 15.5.sp,
                     fontWeight = FontWeight.Bold,
                     color = NudgyCharcoal
                 )

@@ -581,7 +581,9 @@ fun GroupsScreen(
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
-                color = NudgyCharcoal
+                color = NudgyCharcoal,
+                // Batch 9 G1: prototype title margin-top 4.
+                modifier = Modifier.padding(top = 4.dp)
             )
             Spacer(modifier = Modifier.height(12.dp))
             Surface(
@@ -645,7 +647,9 @@ fun GroupsScreen(
                 style = MaterialTheme.typography.titleLarge.copy(
                     fontSize = 21.sp, fontWeight = FontWeight.ExtraBold
                 ),
-                color = NudgyCharcoal
+                color = NudgyCharcoal,
+                // Batch 9 G1: prototype title margin-top 4.
+                modifier = Modifier.padding(top = 4.dp)
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
@@ -888,8 +892,10 @@ fun GroupsScreen(
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         stringResource(R.string.group_rejoin_hint),
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.5.sp),
-                        color = NudgyMuted
+                        // Batch 9 G10: .tiny 12, margin 8px 2px 0.
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        color = NudgyMuted,
+                        modifier = Modifier.padding(horizontal = 2.dp)
                     )
                 }
             }
@@ -2602,6 +2608,8 @@ fun GroupsScreen(
             taskTitle = task.title,
             members = memberList,
             completedBy = completion.completedBy.toSet(),
+            creatorUid = activeGroup?.creatorUid,
+            currentUserUid = user.uid,
             onDismiss = { whoCompletedTask = null }
         )
     }
@@ -2993,7 +3001,7 @@ private fun MemberRow(member: GroupMember, isCreator: Boolean, isSelf: Boolean) 
             Text(
                 text = memberDisplayName(member.displayName),
                 style = MaterialTheme.typography.bodyMedium.copy(
-                    fontSize = 15.sp, fontWeight = FontWeight.Medium
+                    fontSize = 16.sp, fontWeight = FontWeight.Medium
                 ),
                 color = NudgyCharcoal
             )
@@ -3109,6 +3117,8 @@ private fun WhoCompletedSheet(
     taskTitle: String,
     members: List<GroupMember>?,
     completedBy: Set<String>,
+    creatorUid: String?,
+    currentUserUid: String,
     onDismiss: () -> Unit
 ) {
     NudgySheet(onDismissRequest = onDismiss) {
@@ -3149,42 +3159,45 @@ private fun WhoCompletedSheet(
                             .padding(vertical = 11.dp)
                     ) {
                         GroupMemberAvatar(member)
-                        Text(
-                            text = memberDisplayName(member.displayName),
-                            style = MaterialTheme.typography.bodyMedium.copy(
-                                fontSize = 15.sp, fontWeight = FontWeight.Medium
-                            ),
-                            color = NudgyCharcoal,
-                            modifier = Modifier.weight(1f)
-                        )
-                        val done = member.uid in completedBy
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(100.dp))
-                                .background(if (done) NudgyTealSoft else NudgyCanvas)
-                                .then(
-                                    if (done) {
-                                        Modifier
-                                    } else {
-                                        Modifier.border(
-                                            BorderStroke(1.dp, NudgyCardBorder),
-                                            RoundedCornerShape(100.dp)
-                                        )
-                                    }
-                                )
-                                .padding(horizontal = 11.dp, vertical = 5.dp)
-                        ) {
+                        // Batch 9 D32 (D8): name 16/500 + tiny role
+                        // line under it (same strings as MemberRow);
+                        // the Not-yet pill is gone — only Done shows.
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = if (done) {
-                                    stringResource(R.string.group_who_done)
-                                } else {
-                                    stringResource(R.string.group_who_not_yet)
-                                },
+                                text = memberDisplayName(member.displayName),
                                 style = MaterialTheme.typography.bodyMedium.copy(
-                                    fontSize = 12.5.sp, fontWeight = FontWeight.Medium
+                                    fontSize = 16.sp, fontWeight = FontWeight.Medium
                                 ),
-                                color = if (done) NudgyTealDark else NudgyMuted
+                                color = NudgyCharcoal
                             )
+                            Text(
+                                text = when {
+                                    member.uid == creatorUid &&
+                                        member.uid == currentUserUid ->
+                                        stringResource(R.string.group_member_role_admin_you)
+                                    member.uid == creatorUid ->
+                                        stringResource(R.string.group_member_role_admin)
+                                    else -> stringResource(R.string.group_role_member)
+                                },
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                                color = NudgyMuted
+                            )
+                        }
+                        if (member.uid in completedBy) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(100.dp))
+                                    .background(NudgyTealSoft)
+                                    .padding(horizontal = 11.dp, vertical = 5.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.group_who_done),
+                                    style = MaterialTheme.typography.bodyMedium.copy(
+                                        fontSize = 12.5.sp, fontWeight = FontWeight.Medium
+                                    ),
+                                    color = NudgyTealDark
+                                )
+                            }
                         }
                     }
                 }
