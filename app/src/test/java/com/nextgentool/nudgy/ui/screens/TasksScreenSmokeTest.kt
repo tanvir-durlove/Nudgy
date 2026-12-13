@@ -380,14 +380,17 @@ class TasksScreenSmokeTest {
     fun `detail sheet Break down button calls onSplitTask with the task id`() {
         var splitId: String? = null
         renderDetailSheet(detailTask()) { splitId = it }
-        // The button lives in the Subtasks section (LazyColumn item 4
-        // for a top-level personal task: header, kv block, Priority,
-        // Actual time, Subtasks) — below the fold, so
-        // its row is not composed until the list is scrolled. Jump by
-        // index (the S14SmokeTest pattern): deterministic, no swipe
-        // physics.
+        // Package A clean: Break down lives under the collapsed
+        // "More" row (LazyColumn item 7 for a top-level personal
+        // task: header, kv block, Subtasks, Notes, Attachments,
+        // Reminder, actions, More) — below the fold, so its row is
+        // not composed until the list is scrolled. Jump by index
+        // (the S14SmokeTest pattern): deterministic, no swipe
+        // physics. Collapsed first: no Break down until More opens.
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
+        composeRule.onNodeWithTag("split_task_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("task_detail_more").performClick()
         composeRule.onNodeWithTag("split_task_button").assertIsDisplayed()
         composeRule.onNodeWithTag("split_task_button").performClick()
         assertEquals("t1", splitId)
@@ -396,9 +399,15 @@ class TasksScreenSmokeTest {
     @Test
     fun `detail sheet of a subtask shows no Break down button`() {
         // One level only: a subtask has no subtask section, so there
-        // is nothing to split it into.
+        // is nothing to split it into. Its More (item 5: header, kv
+        // block, Notes, Reminder, actions, More) expands to Delete
+        // only.
         renderDetailSheet(detailTask(parentTaskId = "parent-1")) {}
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(5)
+        composeRule.onNodeWithTag("task_detail_more").performClick()
         composeRule.onNodeWithTag("split_task_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("task_detail_delete").assertExists()
     }
 
     // ---- Phase 3 (issue 2) — the Task Details sheet, prototype shape ----
@@ -457,6 +466,7 @@ class TasksScreenSmokeTest {
     fun `detail sheet Mark done toggles status and leaves subtasks alone`() {
         val updates = mutableListOf<TaskEntity>()
         var toggles = 0
+        var dismissals = 0
         val sub = TaskEntity(
             id = "s1", userId = "u1", title = "Buy candles", parentTaskId = "t1"
         )
@@ -472,13 +482,13 @@ class TasksScreenSmokeTest {
                 onAddSubtask = { _, _ -> },
                 onToggleSubtask = { toggles++ },
                 onDeleteSubtask = {},
-                onDismiss = {}
+                onDismiss = { dismissals++ }
             )
         }
-        // "Mark done" is item 8 (buttons) — below the fold, so scroll
+        // "Mark done" is item 6 (buttons) — below the fold, so scroll
         // to it first (the below-fold click never lands otherwise).
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
         composeRule.onNodeWithText("Mark done").assertIsDisplayed()
         // Phase 3 (issue 3) — the teal pill's text is white (the
         // labelLarge trap: Button contentColor never reaches Text).
@@ -491,16 +501,22 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithText("Mark done").performClick()
         assertEquals(TaskStatus.DONE, updates.last().status)
         assertEquals(0, toggles)
+        // D6 (Package A clean): Mark done closes the sheet.
+        assertEquals(1, dismissals)
         // Flip the task to DONE through state: the label becomes
         // "Mark not done" and the subtask is still there, unticked.
         composeRule.runOnIdle {
             taskState.value = detailTask().copy(status = TaskStatus.DONE, isCompleted = true)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(2)
         composeRule.onNodeWithText("Buy candles").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
         composeRule.onNodeWithText("Mark not done").assertIsDisplayed()
+        // D6: Mark not done stays open (no second dismissal).
+        composeRule.onNodeWithText("Mark not done").performClick()
+        assertEquals(TaskStatus.TODO, updates.last().status)
+        assertEquals(1, dismissals)
     }
 
     @Test
@@ -517,8 +533,8 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithTag("task_detail_title_field").performTextClearance()
         composeRule.onNodeWithTag("task_detail_title_field")
             .performTextInput("Plan Diwali dinner")
-        // Save changes is item 8 — below the fold, so scroll to it.
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
+        // Save changes is item 6 — below the fold, so scroll to it.
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
         composeRule.onNodeWithTag("save_changes_button").performClick()
         assertEquals("Plan Diwali dinner", updates.last().title)
         assertEquals(true, dismissed)
@@ -528,7 +544,7 @@ class TasksScreenSmokeTest {
     fun `detail sheet reminder summary opens the reminder sheet`() {
         renderDetailSheet(detailTask()) {}
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(5)
         composeRule.onNodeWithTag("reminder_summary_button").assertIsDisplayed()
         composeRule.onNodeWithTag("reminder_summary_button").performClick()
         composeRule.waitForIdle()
@@ -541,9 +557,10 @@ class TasksScreenSmokeTest {
     fun `detail sheet subtask progress bar and empty state render`() {
         renderDetailSheetCapturing(detailTask())
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(2)
         composeRule.onNodeWithTag("subtask_progress_bar").assertExists()
-        composeRule.onNodeWithText("0 of 0 done").assertExists()
+        // D7 empty-state trim: the count hides at zero subtasks.
+        composeRule.onNodeWithText("0 of 0 done").assertDoesNotExist()
         composeRule.onNodeWithText(
             "No subtasks yet — add one below. Subtasks are one level deep."
         ).assertExists()
@@ -567,7 +584,7 @@ class TasksScreenSmokeTest {
         )
         renderDetailSheetCapturing(detailTask(), subtasks = subs)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(2)
         composeRule.onNodeWithText("1 of 2 done").assertExists()
         composeRule.onNodeWithText("Buy candles").assertExists()
         composeRule.onNodeWithText("Send invites").assertExists()
@@ -577,16 +594,17 @@ class TasksScreenSmokeTest {
     fun `detail sheet sections follow the prototype order`() {
         renderDetailSheet(detailTask()) {}
         composeRule.waitForIdle()
-        // 1 kv block, 4 Subtasks, 5 Notes, 6 Attachments, 7 Reminder.
+        // 1 kv block, 2 Subtasks, 3 Notes, 4 Attachments, 5 Reminder
+        // (Package A clean: no Priority / Actual time sections).
         composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(1)
         composeRule.onNodeWithText("Due").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(2)
         composeRule.onNodeWithText("Subtasks").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(5)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(3)
         composeRule.onNodeWithText("Notes").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
         composeRule.onNodeWithText("Attachments").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(5)
         composeRule.onNodeWithText("Reminder").assertIsDisplayed()
     }
 }

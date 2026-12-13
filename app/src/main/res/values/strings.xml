@@ -136,6 +136,7 @@
     <string name="task_detail_subtasks">Subtasks</string>
     <string name="task_row_subtasks">Subtasks %1$d/%2$d</string>
     <string name="task_detail_break_down">Break down</string>
+    <string name="task_detail_more">More</string>
     <string name="task_detail_delete_subtask_cd">Delete subtask</string>
     <string name="task_detail_add_subtask">Add subtask</string>
     <string name="task_detail_notes_hint">Notes for this task…</string>
@@ -143,11 +144,7 @@
     <string name="task_detail_time_based_only">Time-based only</string>
     <string name="task_detail_estimate">Estimate</string>
     <string name="task_detail_custom">Custom</string>
-    <string name="task_detail_actual_time">Actual time</string>
-    <string name="task_detail_actual_time_hint">How long it actually took — enter by hand.</string>
-    <string name="task_detail_actually_took">Actually took %1$s</string>
     <string name="task_detail_attachments">Attachments</string>
-    <string name="task_detail_no_files">No files attached yet</string>
     <string name="task_detail_stored_on_device">%1$s · stored on this device</string>
     <string name="task_detail_open_file_cd">Open %1$s</string>
     <string name="task_detail_delete_item_cd">Delete %1$s</string>

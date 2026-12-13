@@ -247,15 +247,16 @@ class S14SmokeTest {
         // The Attachments section sits mid-sheet in the sheet's
         // LazyColumn — below the fold in the Robolectric viewport, so
         // its rows are not composed until the sheet is scrolled. Jump
-        // by index (item 6 for a top-level personal task: header, kv
-        // block, Priority, Actual time, Subtasks, Notes,
-        // Attachments) — deterministic, no swipe physics: a
+        // by index (item 4 for a top-level personal task: header, kv
+        // block, Subtasks, Notes, Attachments — Package A clean
+        // removed Priority / Actual time) — deterministic, no swipe
+        // physics: a
         // swipe's start position decides what scrolls, and swipeUp
         // spans the target node's bounds, which made swipes miss
         // twice. The whole AttachmentSection is one LazyColumn item,
         // so once its header is composed the file rows are too.
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
         composeRule.onNodeWithText("Attachments").assertIsDisplayed()
         composeRule.onNodeWithText("photo.jpg").assertIsDisplayed()
         composeRule.onNodeWithText("Attach a file").assertIsDisplayed()

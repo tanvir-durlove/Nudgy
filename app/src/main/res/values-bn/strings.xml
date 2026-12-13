@@ -135,6 +135,7 @@
     <string name="task_detail_subtasks">সাবটাস্ক</string>
     <string name="task_row_subtasks">সাবটাস্ক %1$d/%2$d</string>
     <string name="task_detail_break_down">ছোট ভাগে ভাগ করো</string>
+    <string name="task_detail_more">আরও</string>
     <string name="task_detail_delete_subtask_cd">সাবটাস্ক মোছো</string>
     <string name="task_detail_add_subtask">সাবটাস্ক যোগ করো</string>
     <string name="task_detail_notes_hint">এই টাস্কের জন্য নোট…</string>
@@ -142,11 +143,7 @@
     <string name="task_detail_time_based_only">শুধু সময়-ভিত্তিক</string>
     <string name="task_detail_estimate">এস্টিমেট</string>
     <string name="task_detail_custom">কাস্টম</string>
-    <string name="task_detail_actual_time">আসল সময়</string>
-    <string name="task_detail_actual_time_hint">আসলে কতক্ষণ লেগেছে — হাতে লিখে দাও।</string>
-    <string name="task_detail_actually_took">আসলে লেগেছে %1$s</string>
     <string name="task_detail_attachments">সংযুক্ত ফাইল</string>
-    <string name="task_detail_no_files">এখনো কোনো ফাইল যোগ করা হয়নি</string>
     <string name="task_detail_stored_on_device">%1$s · এই ডিভাইসেই রাখা</string>
     <string name="task_detail_open_file_cd">%1$s খোলো</string>
     <string name="task_detail_delete_item_cd">%1$s মোছো</string>
