@@ -314,6 +314,11 @@ fun GroupsScreen(
     // CI opens the sheet through this entry point; the row tap is
     // verified on the device.
     initialSheetSharedListItem: SharedListItemEntity? = null,
+    // Device findings 2026-12-13 (item 2): Groups-tab reselection
+    // counter from the bottom nav — each increment returns to the
+    // groups list (detail/shared-list state lives here, not on
+    // the nav stack, so a nav pop alone cannot reset it).
+    resetSignal: Int = 0,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -500,6 +505,12 @@ fun GroupsScreen(
     // pattern as the create card above).
     var selectedSharedList by remember(selectedGroupId) {
         mutableStateOf(initialSelectedSharedList)
+    }
+    LaunchedEffect(resetSignal) {
+        if (resetSignal > 0) {
+            selectedSharedList = null
+            selectedGroup = null
+        }
     }
     val selectedSharedListId = selectedSharedList?.id
     val sharedListItemsFlow = remember(selectedSharedListId) {

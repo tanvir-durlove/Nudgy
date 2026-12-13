@@ -67,6 +67,7 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.model.SavedViewFilter
+import com.nextgentool.nudgy.ui.components.DeleteErrorToastEffect
 import com.nextgentool.nudgy.ui.components.NudgyChip
 import com.nextgentool.nudgy.ui.components.NudgyDialog
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
@@ -164,6 +165,7 @@ fun TasksScreen(
     onOpenTaskIdConsumed: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    DeleteErrorToastEffect(viewModel.deleteError)
     // Sprint 6-4 (step 2e) — open the deep-linked task's detail
     // sheet on entry. selectTask is a plain StateFlow set (no
     // viewModelScope launch), so calling it here is safe; the sheet

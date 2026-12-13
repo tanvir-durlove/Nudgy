@@ -314,8 +314,15 @@ class CalendarViewModel @Inject constructor(
     }
 
     fun deleteEvent(eventId: String) {
+        // Device findings 2026-12-13 (item 1): never let a delete
+        // exception escape uncaught — surface it like every other
+        // calendar failure.
         viewModelScope.launch {
-            calendarRepository.deleteEvent(eventId, currentUserId)
+            runDeleteSafely(
+                onError = { errorMessage.value = "Could not delete. Please try again." }
+            ) {
+                calendarRepository.deleteEvent(eventId, currentUserId)
+            }
         }
     }
 

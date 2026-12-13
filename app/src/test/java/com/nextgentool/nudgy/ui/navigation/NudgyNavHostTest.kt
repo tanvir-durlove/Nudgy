@@ -119,4 +119,62 @@ class NudgyNavHostTest {
             assertEquals(true, navSelectedRoute(route) != NudgyRoute.Chat)
         }
     }
+
+    /**
+     * Device findings 2026-12-13 (item 2) — Home tap from a route
+     * that reads Today-selected (Plan here; Tasks/Stats/Chat/...
+     * share the mapping) pops back to Today instead of no-oping.
+     */
+    @Test
+    fun `home tap from Plan pops to Today`() {
+        val navController = Mockito.mock(NavController::class.java)
+        Mockito.`when`(navController.popBackStack(NudgyRoute.Today.route, false))
+            .thenReturn(true)
+
+        onTabClick(navController, NudgyRoute.Plan, NudgyRoute.Today)
+
+        Mockito.verify(navController).popBackStack(NudgyRoute.Today.route, false)
+        Mockito.verify(navController, Mockito.never()).navigate(
+            Mockito.anyString(), Mockito.isNull(), Mockito.isNull()
+        )
+    }
+
+    /** Item 2 — Privacy reads Settings-selected; Settings tap pops to it. */
+    @Test
+    fun `settings tap from Privacy pops to Settings`() {
+        val navController = Mockito.mock(NavController::class.java)
+        Mockito.`when`(navController.popBackStack(NudgyRoute.Settings.route, false))
+            .thenReturn(true)
+
+        onTabClick(navController, NudgyRoute.PrivacyPolicy, NudgyRoute.Settings)
+
+        Mockito.verify(navController).popBackStack(NudgyRoute.Settings.route, false)
+    }
+
+    /** Item 2 — Groups reselection resets internal detail, no nav call. */
+    @Test
+    fun `groups tap while in Groups fires the reset signal only`() {
+        val navController = Mockito.mock(NavController::class.java)
+        var resets = 0
+
+        onTabClick(navController, NudgyRoute.Groups, NudgyRoute.Groups) { resets++ }
+
+        assertEquals(1, resets)
+        Mockito.verify(navController, Mockito.never()).popBackStack(
+            Mockito.anyString(), Mockito.anyBoolean()
+        )
+        Mockito.verify(navController, Mockito.never()).navigate(
+            Mockito.anyString(), Mockito.isNull(), Mockito.isNull()
+        )
+    }
+
+    /** Item 2 — already rooted on the tapped tab: complete no-op. */
+    @Test
+    fun `home tap while on Today does nothing`() {
+        val navController = Mockito.mock(NavController::class.java)
+
+        onTabClick(navController, NudgyRoute.Today, NudgyRoute.Today)
+
+        Mockito.verifyNoInteractions(navController)
+    }
 }

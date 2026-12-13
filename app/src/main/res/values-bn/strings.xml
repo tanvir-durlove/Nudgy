@@ -839,6 +839,7 @@
     <string name="task_detail_mark_not_done">অসম্পন্ন করো</string>
     <string name="task_detail_save_changes">পরিবর্তন সংরক্ষণ করো</string>
     <string name="task_detail_delete_task">টাস্ক মুছে ফেলো</string>
+    <string name="delete_failed">মুছতে পারলাম না। আবার চেষ্টা করো।</string>
     <string name="task_detail_status_todo">করতে হবে</string>
     <string name="task_detail_status_in_progress">চলছে</string>
     <string name="task_detail_status_done">সম্পন্ন</string>
