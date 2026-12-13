@@ -32,7 +32,7 @@ import org.robolectric.annotation.Config
 
 /**
  * Sprint 6-4, step 2b — the search ViewModel: the query drives the
- * Room LIKE results (title / description / tag name).
+ * Room LIKE results (title / description).
  *
  * Follows the SettingsViewModelTest pattern: the ViewModel is built
  * inside each test (never in setUp — the init coroutines need the
@@ -104,7 +104,7 @@ class SearchViewModelTest {
 
     private val userId get() = taskRepository.currentUserId()
 
-    /** Same seed as TaskRepositorySearchTest: title, description, tag. */
+    /** Same seed as TaskRepositorySearchTest: title + description. */
     private suspend fun seed() {
         taskRepository.createTask(
             userId = userId,
@@ -121,10 +121,6 @@ class SearchViewModelTest {
             title = "Read book",
             description = "Chapter on gardening"
         )
-        val tag = taskRepository.createTag(userId, "shopping", "#0F766E")
-        val groceries = taskRepository.getAllTasksOnce(userId)
-            .first { it.title == "Buy groceries" }
-        taskRepository.setTaskTags(groceries.id, listOf(tag.id))
     }
 
     @Test
@@ -146,17 +142,17 @@ class SearchViewModelTest {
     }
 
     @Test
-    fun `typing a query surfaces description and tag matches`() = vmTest {
+    fun `typing a query surfaces description matches`() = vmTest {
         seed()
         val viewModel = buildViewModel()
         viewModel.setQuery("garden")
         val described = viewModel.taskResults.first { it.size == 2 }
         assertEquals(listOf("Call mom", "Read book"), described.map { it.title }.sorted())
+        // "shopping" was the old tag name — it matches nothing now.
+        // The previous emission had two rows, so this empty emission
+        // proves the search ran.
         viewModel.setQuery("shopping")
-        val tagged = viewModel.taskResults.first {
-            it.any { task -> task.title == "Buy groceries" }
-        }
-        assertEquals(listOf("Buy groceries"), tagged.map { it.title })
+        assertTrue(viewModel.taskResults.first { it.isEmpty() }.isEmpty())
     }
 
     @Test
@@ -434,19 +430,5 @@ class SearchViewModelTest {
     fun `group meta is empty when there are no groups`() = vmTest {
         val viewModel = buildWiredViewModel()
         assertTrue(viewModel.groupMeta.first { it.isEmpty() }.isEmpty())
-    }
-
-    // ---- Design fix 18: project names (S3) ----
-
-    @Test
-    fun `project names map project ids to names`() = vmTest {
-        val project = taskRepository.createProject(userId, "Home", "#0F766E")
-        taskRepository.createProject(userId, "Study", "#0F766E")
-        val viewModel = buildViewModel()
-        val names = viewModel.projectNames.first { it.containsKey(project.id) }
-        assertEquals("Home", names[project.id])
-        assertTrue(names.containsValue("Study"))
-        // An unknown id is simply absent — never an invented name.
-        assertTrue(!names.containsKey("no-such-project"))
     }
 }

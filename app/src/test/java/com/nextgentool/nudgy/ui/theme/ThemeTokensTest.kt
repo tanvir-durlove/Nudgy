@@ -6,8 +6,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.data.model.Priority
-import com.nextgentool.nudgy.ui.components.TagColorPalette
-import com.nextgentool.nudgy.ui.components.colorFromHex
 import com.nextgentool.nudgy.ui.components.priorityDotColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -141,20 +139,6 @@ class ThemeTokensTest {
         assertEquals(Color(0xFFF97360), priorityDotColor(Priority.HIGH))
         assertEquals(Color(0xFF0F766E), priorityDotColor(Priority.MEDIUM))
         assertEquals(Color(0xFF94A3B8), priorityDotColor(Priority.LOW))
-    }
-
-    @Test
-    fun `tag palette restricted and legacy hex renders teal`() {
-        assertEquals(
-            listOf("#0F766E", "#0B5E57", "#475569", "#94A3B8"),
-            TagColorPalette
-        )
-        assertEquals(Color(0xFF0B5E57), colorFromHex("#0B5E57"))
-        // Legacy rainbow/coral stored values are not rewritten in data,
-        // but render as teal.
-        assertEquals(Color(0xFF0F766E), colorFromHex("#F97360"))
-        assertEquals(Color(0xFF0F766E), colorFromHex("#7C3AED"))
-        assertEquals(Color(0xFF0F766E), colorFromHex("not-a-colour"))
     }
 
     @Test

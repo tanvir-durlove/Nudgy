@@ -32,7 +32,6 @@ class CreateTaskUseCase @Inject constructor(
         priority: Priority = Priority.MEDIUM,
         description: String? = null,
         parentTaskId: String? = null,
-        projectId: String? = null,
         templateId: String? = null,
         estimatedMinutes: Int? = null
     ): TaskEntity? {
@@ -46,7 +45,6 @@ class CreateTaskUseCase @Inject constructor(
             priority = priority,
             category = TaskCategory.WORK,
             parentTaskId = parentTaskId,
-            projectId = projectId,
             templateId = templateId,
             estimatedMinutes = estimatedMinutes
         )

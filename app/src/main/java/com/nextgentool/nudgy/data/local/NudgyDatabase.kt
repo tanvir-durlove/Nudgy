@@ -16,12 +16,10 @@ import com.nextgentool.nudgy.data.local.dao.GroupMemberDao
 import com.nextgentool.nudgy.data.local.dao.HabitDao
 import com.nextgentool.nudgy.data.local.dao.MemoryDao
 import com.nextgentool.nudgy.data.local.dao.PlanDayDao
-import com.nextgentool.nudgy.data.local.dao.ProjectDao
 import com.nextgentool.nudgy.data.local.dao.SavedViewDao
 import com.nextgentool.nudgy.data.local.dao.SharedListCommentDao
 import com.nextgentool.nudgy.data.local.dao.SharedListDao
 import com.nextgentool.nudgy.data.local.dao.SharedListItemDao
-import com.nextgentool.nudgy.data.local.dao.TagDao
 import com.nextgentool.nudgy.data.local.dao.TaskAttachmentDao
 import com.nextgentool.nudgy.data.local.dao.TaskDao
 import com.nextgentool.nudgy.data.local.dao.TaskTemplateDao
@@ -35,15 +33,12 @@ import com.nextgentool.nudgy.data.local.entity.HabitCheckInEntity
 import com.nextgentool.nudgy.data.local.entity.HabitEntity
 import com.nextgentool.nudgy.data.local.entity.NudgyMemoryEntity
 import com.nextgentool.nudgy.data.local.entity.PlanDayEntity
-import com.nextgentool.nudgy.data.local.entity.ProjectEntity
 import com.nextgentool.nudgy.data.local.entity.SavedViewEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListCommentEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListEntity
 import com.nextgentool.nudgy.data.local.entity.SharedListItemEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
-import com.nextgentool.nudgy.data.local.entity.TaskTagCrossRef
 import com.nextgentool.nudgy.data.local.entity.TaskTemplateEntity
 
 val MIGRATION_3_4 = object : Migration(3, 4) {
@@ -446,6 +441,119 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
     }
 }
 
+val MIGRATION_17_18 = object : Migration(17, 18) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Project + Tag full removal (PO decision 2026-12-13, Tier C):
+        // drop task_tags / tags / projects and rebuild `tasks` without
+        // the projectId column. Tasks, subtasks, attachments, saved
+        // views and group rows survive; only the project/tag labels
+        // are gone for good.
+        //
+        // minSdk is 24, so ALTER TABLE ... DROP COLUMN (SQLite 3.35+,
+        // API 34+) must NOT be used — it would pass on Robolectric
+        // (sdk 36) and break on a real older device. The table
+        // rebuild below is the only safe path.
+        //
+        // Sequence matters: Room runs migrations inside a transaction,
+        // where PRAGMA foreign_keys=OFF is a no-op, so the FK cascades
+        // are live throughout. task_attachments FK-references tasks
+        // with ON DELETE CASCADE — DROP TABLE tasks with that FK in
+        // place would implicit-DELETE every task row and cascade-wipe
+        // every attachment row. So the attachment rows are parked in
+        // a backup table and the FK table dropped BEFORE tasks is
+        // touched, then recreated verbatim and refilled.
+        //
+        // Column order, types and DEFAULTs in both CREATE TABLEs must
+        // match the entities exactly (status DEFAULT 'TODO',
+        // boardOrder DEFAULT 0, isSample DEFAULT 0 — the defaults the
+        // earlier migrations wrote) — Room validates the migrated
+        // schema against the entities on open.
+        db.execSQL("DROP TABLE `task_tags`")
+        db.execSQL("DROP TABLE `tags`")
+        db.execSQL("DROP TABLE `projects`")
+        db.execSQL(
+            "CREATE TABLE `task_attachments_backup` AS SELECT * FROM `task_attachments`"
+        )
+        db.execSQL("DROP TABLE `task_attachments`")
+        db.execSQL("""
+            CREATE TABLE `tasks_new` (
+                `id` TEXT NOT NULL,
+                `userId` TEXT NOT NULL,
+                `title` TEXT NOT NULL,
+                `description` TEXT,
+                `dueDateEpochMillis` INTEGER NOT NULL,
+                `priority` TEXT NOT NULL,
+                `category` TEXT NOT NULL,
+                `isCompleted` INTEGER NOT NULL,
+                `completedAtEpochMillis` INTEGER,
+                `reminderSet` INTEGER NOT NULL,
+                `reminderEpochMillis` INTEGER,
+                `recurrenceRule` TEXT,
+                `isSyncedToCloud` INTEGER NOT NULL,
+                `createdAtEpochMillis` INTEGER NOT NULL,
+                `updatedAtEpochMillis` INTEGER NOT NULL,
+                `groupId` TEXT,
+                `status` TEXT NOT NULL DEFAULT 'TODO',
+                `plannedStartEpochMillis` INTEGER,
+                `plannedDate` TEXT,
+                `estimatedMinutes` INTEGER,
+                `actualMinutes` INTEGER,
+                `parentTaskId` TEXT,
+                `carriedOverFromDate` TEXT,
+                `templateId` TEXT,
+                `reminderRepeatMinutes` INTEGER,
+                `boardOrder` INTEGER NOT NULL DEFAULT 0,
+                `assigneeUid` TEXT,
+                `assigneeName` TEXT,
+                `isSample` INTEGER NOT NULL DEFAULT 0,
+                PRIMARY KEY(`id`)
+            )
+        """.trimIndent())
+        db.execSQL("""
+            INSERT INTO `tasks_new` (
+                `id`, `userId`, `title`, `description`, `dueDateEpochMillis`,
+                `priority`, `category`, `isCompleted`, `completedAtEpochMillis`,
+                `reminderSet`, `reminderEpochMillis`, `recurrenceRule`,
+                `isSyncedToCloud`, `createdAtEpochMillis`, `updatedAtEpochMillis`,
+                `groupId`, `status`, `plannedStartEpochMillis`, `plannedDate`,
+                `estimatedMinutes`, `actualMinutes`, `parentTaskId`,
+                `carriedOverFromDate`, `templateId`, `reminderRepeatMinutes`,
+                `boardOrder`, `assigneeUid`, `assigneeName`, `isSample`
+            )
+            SELECT
+                `id`, `userId`, `title`, `description`, `dueDateEpochMillis`,
+                `priority`, `category`, `isCompleted`, `completedAtEpochMillis`,
+                `reminderSet`, `reminderEpochMillis`, `recurrenceRule`,
+                `isSyncedToCloud`, `createdAtEpochMillis`, `updatedAtEpochMillis`,
+                `groupId`, `status`, `plannedStartEpochMillis`, `plannedDate`,
+                `estimatedMinutes`, `actualMinutes`, `parentTaskId`,
+                `carriedOverFromDate`, `templateId`, `reminderRepeatMinutes`,
+                `boardOrder`, `assigneeUid`, `assigneeName`, `isSample`
+            FROM `tasks`
+        """.trimIndent())
+        db.execSQL("DROP TABLE `tasks`")
+        db.execSQL("ALTER TABLE `tasks_new` RENAME TO `tasks`")
+        db.execSQL("""
+            CREATE TABLE `task_attachments` (
+                `id` TEXT NOT NULL,
+                `taskId` TEXT NOT NULL,
+                `userId` TEXT NOT NULL,
+                `fileName` TEXT NOT NULL,
+                `mimeType` TEXT NOT NULL,
+                `localPath` TEXT NOT NULL,
+                `sizeBytes` INTEGER NOT NULL,
+                `createdAtEpochMillis` INTEGER NOT NULL,
+                PRIMARY KEY(`id`),
+                FOREIGN KEY(`taskId`) REFERENCES `tasks`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE
+            )
+        """.trimIndent())
+        db.execSQL(
+            "INSERT INTO `task_attachments` SELECT * FROM `task_attachments_backup`"
+        )
+        db.execSQL("DROP TABLE `task_attachments_backup`")
+    }
+}
+
 @Database(
     entities = [
         TaskEntity::class,
@@ -455,9 +563,6 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
         ChatMessageEntity::class,
         GroupEntity::class,
         GroupMemberEntity::class,
-        TagEntity::class,
-        TaskTagCrossRef::class,
-        ProjectEntity::class,
         SavedViewEntity::class,
         TaskAttachmentEntity::class,
         TaskTemplateEntity::class,
@@ -469,7 +574,7 @@ val MIGRATION_16_17 = object : Migration(16, 17) {
         SharedListCommentEntity::class,
         PlanDayEntity::class
     ],
-    version = 17,
+    version = 18,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -481,8 +586,6 @@ abstract class NudgyDatabase : RoomDatabase() {
     abstract fun chatDao(): ChatDao
     abstract fun groupDao(): GroupDao
     abstract fun groupMemberDao(): GroupMemberDao
-    abstract fun tagDao(): TagDao
-    abstract fun projectDao(): ProjectDao
     abstract fun savedViewDao(): SavedViewDao
     abstract fun taskAttachmentDao(): TaskAttachmentDao
     abstract fun taskTemplateDao(): TaskTemplateDao
@@ -507,7 +610,7 @@ abstract class NudgyDatabase : RoomDatabase() {
                     NudgyDatabase::class.java,
                     "nudgy_local_db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
                     // Public-launch policy (revisited from the pre-launch
                     // note): destructive fallback is RETIRED from v5.
                     // Every distributed install is v4 (1.0.2 was the first

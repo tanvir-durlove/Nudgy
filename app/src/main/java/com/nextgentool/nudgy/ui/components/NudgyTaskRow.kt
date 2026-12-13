@@ -33,7 +33,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
-import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
 import com.nextgentool.nudgy.ui.theme.NudgyCream
@@ -64,8 +63,8 @@ enum class TaskRowContainer {
 enum class TaskRowMetaMode {
     /**
      * Design Batch 7 (D7) full meta: primary label, estimate,
-     * project chip, `#tag` chips, inline cream group chip,
-     * assignee inline, `Subtasks d/n` + 86x5 progress bar —
+     * inline cream group chip, assignee inline,
+     * `Subtasks d/n` + 86x5 progress bar —
      * FlowRow wrap (prototype nowrap-scroll would clip bn).
      */
     Rich,
@@ -104,12 +103,6 @@ enum class TaskRowMetaMode {
  * merged tree, delete is its own TalkBack element, one tap, no
  * confirm). In [TaskRowMetaMode.Simple] the chip keeps its
  * legacy in-body position until part 2 restyles the timeline.
- *
- * Project/tag chips render from [TaskListItem.project]/`tags`.
- * Tasks populates them; the Today VM does not yet, so Today
- * rows show estimate/subtask/group meta only — wiring Today
- * project/tag data is the named D7 follow-up, deliberately not
- * done in this batch.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -190,12 +183,6 @@ fun NudgyTaskRow(
                                 ),
                                 color = NudgyMuted
                             )
-                        }
-                        item.project?.let { project ->
-                            TaskTagChip(text = project.name)
-                        }
-                        item.tags.forEach { tag ->
-                            TaskTagChip(text = "#${tag.name}")
                         }
                         if (task.groupId != null) {
                             // Prototype .tagchip.grp: cream fill,
@@ -398,28 +385,5 @@ fun NudgyTaskRow(
                 }
             }
         }
-    }
-}
-
-/**
- * Prototype `.tagchip`: canvas background, 1px line border,
- * 11.5sp/500 sub text, padding 2x8. Project names render bare,
- * tags with a `#` prefix (caller adds it).
- */
-@Composable
-private fun TaskTagChip(text: String) {
-    Box(
-        modifier = Modifier
-            .clip(CircleShape)
-            .background(NudgyCanvas)
-            .border(1.dp, NudgyCardBorder, CircleShape)
-            .padding(horizontal = 8.dp, vertical = 2.dp)
-    ) {
-        Text(
-            text = text,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.Medium,
-            color = NudgyMuted
-        )
     }
 }

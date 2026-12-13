@@ -19,17 +19,18 @@ import okio.Buffer
  * Schema:
  * ```
  * {
- *   "projectId": "<uuid>" | null,
- *   "tagIds": ["<uuid>", ...],
  *   "priority": "HIGH" | "MEDIUM" | "LOW" | null,
  *   "status": "TODO" | "IN_PROGRESS" | "DONE" | null,
  *   "groupOnly": false,
  *   "text": "<search string>"
  * }
  * ```
- * Text matching (title / description / tag name) is applied by the
- * ViewModel — it owns the tag-name map this class does not have — while
- * [matches] covers the structured dimensions.
+ * Text matching (title / description) is applied by the ViewModel,
+ * while [matches] covers the structured dimensions. Old rows may
+ * still carry "projectId" / "tagIds" keys (removed 2026-12-13 with
+ * the project/tag feature): [fromJson] skips them as unknown keys,
+ * so a view that constrained only on those now applies as an empty
+ * filter — the view itself is left for the user to delete.
  *
  * JSON is written and read by hand with Moshi's streaming API
  * ([JsonWriter]/[JsonReader]) — deliberately NOT with a Moshi adapter.
@@ -49,17 +50,13 @@ import okio.Buffer
  * bytes match; fromJson accepts both omitted keys and explicit nulls.)
  */
 data class SavedViewFilter(
-    val projectId: String? = null,
-    val tagIds: List<String> = emptyList(),
     val priority: Priority? = null,
     val status: TaskStatus? = null,
     val groupOnly: Boolean = false,
     val text: String = ""
 ) {
     /** True when the task passes every structured constraint. */
-    fun matches(task: TaskEntity, taskTagIds: Set<String>): Boolean {
-        if (projectId != null && task.projectId != projectId) return false
-        if (tagIds.isNotEmpty() && !tagIds.all { it in taskTagIds }) return false
+    fun matches(task: TaskEntity): Boolean {
         if (priority != null && task.priority != priority) return false
         if (status != null && task.status != status) return false
         if (groupOnly && task.groupId == null) return false
@@ -68,20 +65,13 @@ data class SavedViewFilter(
 
     /** True when no constraint is set at all (the "All tasks" state). */
     fun isEmpty(): Boolean =
-        projectId == null && tagIds.isEmpty() && priority == null &&
-            status == null && !groupOnly && text.isBlank()
+        priority == null && status == null && !groupOnly && text.isBlank()
 
     /** Manual JSON — same format the Moshi adapter wrote (see class KDoc). */
     fun toJson(): String {
         val buffer = Buffer()
         val writer = JsonWriter.of(buffer)
         writer.beginObject()
-        writer.name("projectId")
-        if (projectId == null) writer.nullValue() else writer.value(projectId)
-        writer.name("tagIds")
-        writer.beginArray()
-        tagIds.forEach { writer.value(it) }
-        writer.endArray()
         writer.name("priority")
         if (priority == null) writer.nullValue() else writer.value(priority.name)
         writer.name("status")
@@ -99,16 +89,14 @@ data class SavedViewFilter(
         fun fromJson(json: String): SavedViewFilter = try {
             val reader = JsonReader.of(Buffer().writeUtf8(json))
             reader.beginObject()
-            var projectId: String? = null
-            var tagIds: List<String> = emptyList()
             var priority: Priority? = null
             var status: TaskStatus? = null
             var groupOnly: Boolean = false
             var text: String = ""
             while (reader.hasNext()) {
                 when (reader.nextName()) {
-                    "projectId" -> projectId = reader.nextNullableString()
-                    "tagIds" -> tagIds = reader.nextStringList()
+                    // "projectId" / "tagIds" from pre-removal rows fall
+                    // into the else branch and are skipped.
                     "priority" -> priority = reader.nextNullableEnum { Priority.valueOf(it) }
                     "status" -> status = reader.nextNullableEnum { TaskStatus.valueOf(it) }
                     "groupOnly" -> groupOnly = reader.nextNullableBoolean() ?: false
@@ -117,7 +105,7 @@ data class SavedViewFilter(
                 }
             }
             reader.endObject()
-            SavedViewFilter(projectId, tagIds, priority, status, groupOnly, text)
+            SavedViewFilter(priority, status, groupOnly, text)
         } catch (e: Exception) {
             SavedViewFilter()
         }
@@ -142,19 +130,6 @@ private fun JsonReader.nextNullableBoolean(): Boolean? =
         null
     } else {
         nextBoolean()
-    }
-
-/** Null JSON value -> empty list; otherwise an array of strings. */
-private fun JsonReader.nextStringList(): List<String> =
-    if (peek() == JsonReader.Token.NULL) {
-        skipValue()
-        emptyList()
-    } else {
-        val list = mutableListOf<String>()
-        beginArray()
-        while (hasNext()) list += nextString()
-        endArray()
-        list
     }
 
 /** Unknown enum name degrades to null for that field only. */

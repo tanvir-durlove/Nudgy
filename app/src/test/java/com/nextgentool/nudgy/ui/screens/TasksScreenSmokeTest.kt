@@ -58,8 +58,8 @@ import org.robolectric.annotation.Config
  * covered by the MainActivityEntryPointTest guard + the device test.
  *
  * Sprint 7 — the screen was rebuilt to the prototype (scr-tasks):
- * "All tasks" backbar, MY FILTERS label, "Project: / Tag: / Status:"
- * chip labels, a two-pill List | Board seg, and the NEW TASK card as
+ * "All tasks" backbar, MY FILTERS label, "Status:" chip labels,
+ * a two-pill List | Board seg, and the NEW TASK card as
  * the LAST list item. The quick-add field is therefore composed only
  * after scrolling — the "list loaded" wait uses the search field
  * ("Search tasks…", top item), never "Add task". Below-fold assertions
@@ -211,8 +211,8 @@ class TasksScreenSmokeTest {
      * layout; production code untouched). The filter chips live in a
      * LazyRow, which composes only what fits its viewport — on the
      * default narrow test surface the late chips ("Status: To do" and
-     * friends, after All + project + tag + 3 priority chips) never
-     * enter the semantics tree. The ReminderChipsTest pattern (step
+     * friends, after All + 3 priority chips) never enter the
+     * semantics tree. The ReminderChipsTest pattern (step
      * 5c): widen the viewport so the whole row composes at once.
      * Used ONLY by the chip-prefix test; every other test keeps the
      * normal-width render.
@@ -251,18 +251,17 @@ class TasksScreenSmokeTest {
     }
 
     @Test
-    fun `filter chips carry Project Tag Status prefixes`() {
-        runBlocking {
-            repository.createProject(userId, "Home", "#0F766E")
-            repository.createTag(userId, "Errands", "#0F766E")
-        }
+    fun `filter chips are All Priority Status Group with no project or tag chips`() {
         // Wide render: "Status: To do" sits late in the filter
         // LazyRow and only composes on a wide viewport (see
         // renderTasksWide).
         renderTasksWide()
-        composeRule.onNodeWithText("Project: Home").assertExists()
-        composeRule.onNodeWithText("Tag: Errands").assertExists()
+        composeRule.onNodeWithText("All").assertExists()
         composeRule.onNodeWithText("Status: To do").assertExists()
+        composeRule.onNodeWithText("Group").assertExists()
+        // Project/tag chips went with that feature (2026-12-13).
+        composeRule.onNodeWithText("Project: Home").assertDoesNotExist()
+        composeRule.onNodeWithText("Tag: Errands").assertDoesNotExist()
     }
 
     @Test
@@ -366,17 +365,8 @@ class TasksScreenSmokeTest {
         composeRule.setContent {
             TaskDetailSheet(
                 detail = TaskDetailState(task = task),
-                allTags = emptyList(),
-                allProjects = emptyList(),
                 onUpdateTask = {},
                 onDeleteTask = {},
-                onSetTags = { _, _ -> },
-                onCreateTag = { _, _ -> },
-                onDeleteTag = {},
-                onRenameTag = { _, _ -> },
-                onCreateProject = { _, _ -> },
-                onDeleteProject = {},
-                onRenameProject = { _, _ -> },
                 onAddSubtask = { _, _ -> },
                 onToggleSubtask = {},
                 onDeleteSubtask = {},
@@ -390,14 +380,14 @@ class TasksScreenSmokeTest {
     fun `detail sheet Break down button calls onSplitTask with the task id`() {
         var splitId: String? = null
         renderDetailSheet(detailTask()) { splitId = it }
-        // The button lives in the Subtasks section (LazyColumn item 6
+        // The button lives in the Subtasks section (LazyColumn item 4
         // for a top-level personal task: header, kv block, Priority,
-        // Project, Tags, Actual time, Subtasks) — below the fold, so
+        // Actual time, Subtasks) — below the fold, so
         // its row is not composed until the list is scrolled. Jump by
         // index (the S14SmokeTest pattern): deterministic, no swipe
         // physics.
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
         composeRule.onNodeWithTag("split_task_button").assertIsDisplayed()
         composeRule.onNodeWithTag("split_task_button").performClick()
         assertEquals("t1", splitId)
@@ -424,17 +414,8 @@ class TasksScreenSmokeTest {
         composeRule.setContent {
             TaskDetailSheet(
                 detail = TaskDetailState(task = task, subtasks = subtasks),
-                allTags = emptyList(),
-                allProjects = emptyList(),
                 onUpdateTask = onUpdateTask,
                 onDeleteTask = onDeleteTask,
-                onSetTags = { _, _ -> },
-                onCreateTag = { _, _ -> },
-                onDeleteTag = {},
-                onRenameTag = { _, _ -> },
-                onCreateProject = { _, _ -> },
-                onDeleteProject = {},
-                onRenameProject = { _, _ -> },
                 onAddSubtask = { _, _ -> },
                 onToggleSubtask = onToggleSubtask,
                 onDeleteSubtask = {},
@@ -449,7 +430,7 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithTag("task_detail_title").assertIsDisplayed()
         composeRule.onNodeWithText("Plan Diwali party").assertIsDisplayed()
         composeRule.onNodeWithTag("task_detail_priority_dot").assertExists()
-        // Medium priority, no project: the meta is just the priority.
+        // Medium priority: the meta is just the priority.
         composeRule.onNodeWithText("Medium priority").assertIsDisplayed()
         composeRule.onNodeWithTag("task_detail_close").assertExists()
         // The old "Task details" header text is gone.
@@ -486,27 +467,18 @@ class TasksScreenSmokeTest {
         composeRule.setContent {
             TaskDetailSheet(
                 detail = TaskDetailState(task = taskState.value, subtasks = listOf(sub)),
-                allTags = emptyList(),
-                allProjects = emptyList(),
                 onUpdateTask = { updates.add(it) },
                 onDeleteTask = {},
-                onSetTags = { _, _ -> },
-                onCreateTag = { _, _ -> },
-                onDeleteTag = {},
-                onRenameTag = { _, _ -> },
-                onCreateProject = { _, _ -> },
-                onDeleteProject = {},
-                onRenameProject = { _, _ -> },
                 onAddSubtask = { _, _ -> },
                 onToggleSubtask = { toggles++ },
                 onDeleteSubtask = {},
                 onDismiss = {}
             )
         }
-        // "Mark done" is item 10 (buttons) — below the fold, so scroll
+        // "Mark done" is item 8 (buttons) — below the fold, so scroll
         // to it first (the below-fold click never lands otherwise).
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(10)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
         composeRule.onNodeWithText("Mark done").assertIsDisplayed()
         // Phase 3 (issue 3) — the teal pill's text is white (the
         // labelLarge trap: Button contentColor never reaches Text).
@@ -525,9 +497,9 @@ class TasksScreenSmokeTest {
             taskState.value = detailTask().copy(status = TaskStatus.DONE, isCompleted = true)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
         composeRule.onNodeWithText("Buy candles").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(10)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
         composeRule.onNodeWithText("Mark not done").assertIsDisplayed()
     }
 
@@ -545,8 +517,8 @@ class TasksScreenSmokeTest {
         composeRule.onNodeWithTag("task_detail_title_field").performTextClearance()
         composeRule.onNodeWithTag("task_detail_title_field")
             .performTextInput("Plan Diwali dinner")
-        // Save changes is item 10 — below the fold, so scroll to it.
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(10)
+        // Save changes is item 8 — below the fold, so scroll to it.
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
         composeRule.onNodeWithTag("save_changes_button").performClick()
         assertEquals("Plan Diwali dinner", updates.last().title)
         assertEquals(true, dismissed)
@@ -556,7 +528,7 @@ class TasksScreenSmokeTest {
     fun `detail sheet reminder summary opens the reminder sheet`() {
         renderDetailSheet(detailTask()) {}
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(9)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
         composeRule.onNodeWithTag("reminder_summary_button").assertIsDisplayed()
         composeRule.onNodeWithTag("reminder_summary_button").performClick()
         composeRule.waitForIdle()
@@ -569,7 +541,7 @@ class TasksScreenSmokeTest {
     fun `detail sheet subtask progress bar and empty state render`() {
         renderDetailSheetCapturing(detailTask())
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
         composeRule.onNodeWithTag("subtask_progress_bar").assertExists()
         composeRule.onNodeWithText("0 of 0 done").assertExists()
         composeRule.onNodeWithText(
@@ -595,7 +567,7 @@ class TasksScreenSmokeTest {
         )
         renderDetailSheetCapturing(detailTask(), subtasks = subs)
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
         composeRule.onNodeWithText("1 of 2 done").assertExists()
         composeRule.onNodeWithText("Buy candles").assertExists()
         composeRule.onNodeWithText("Send invites").assertExists()
@@ -605,16 +577,16 @@ class TasksScreenSmokeTest {
     fun `detail sheet sections follow the prototype order`() {
         renderDetailSheet(detailTask()) {}
         composeRule.waitForIdle()
-        // 1 kv block, 6 Subtasks, 7 Notes, 8 Attachments, 9 Reminder.
+        // 1 kv block, 4 Subtasks, 5 Notes, 6 Attachments, 7 Reminder.
         composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(1)
         composeRule.onNodeWithText("Due").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(4)
         composeRule.onNodeWithText("Subtasks").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(5)
         composeRule.onNodeWithText("Notes").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(8)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(6)
         composeRule.onNodeWithText("Attachments").assertIsDisplayed()
-        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(9)
+        composeRule.onNodeWithTag("task_detail_sheet_list").performScrollToIndex(7)
         composeRule.onNodeWithText("Reminder").assertIsDisplayed()
     }
 }

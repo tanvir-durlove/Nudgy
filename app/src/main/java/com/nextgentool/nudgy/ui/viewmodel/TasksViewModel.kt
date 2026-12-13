@@ -7,11 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
 import com.nextgentool.nudgy.auth.NudgyUser
-import com.nextgentool.nudgy.data.local.entity.ProjectEntity
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
-import com.nextgentool.nudgy.data.local.entity.TaskTagCrossRef
 import com.nextgentool.nudgy.data.local.entity.SavedViewEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
@@ -44,8 +41,6 @@ import javax.inject.Inject
 /** One row in the Tasks list: the task plus everything its row shows. */
 data class TaskListItem(
     val task: TaskEntity,
-    val tags: List<TagEntity> = emptyList(),
-    val project: ProjectEntity? = null,
     val subtaskDone: Int = 0,
     val subtaskTotal: Int = 0
 )
@@ -53,8 +48,7 @@ data class TaskListItem(
 /** The open detail sheet's data, derived from the same flows as the list. */
 data class TaskDetailState(
     val task: TaskEntity,
-    val subtasks: List<TaskEntity> = emptyList(),
-    val tags: List<TagEntity> = emptyList()
+    val subtasks: List<TaskEntity> = emptyList()
 )
 
 data class TasksUiState(
@@ -62,8 +56,6 @@ data class TasksUiState(
     /** Filtered top-level tasks in display order (active first, then done). */
     val items: List<TaskListItem> = emptyList(),
     val totalCount: Int = 0,
-    val tags: List<TagEntity> = emptyList(),
-    val projects: List<ProjectEntity> = emptyList(),
     val savedViews: List<SavedViewEntity> = emptyList(),
     val filter: SavedViewFilter = SavedViewFilter.empty(),
     val activeViewId: String? = null,
@@ -105,9 +97,9 @@ fun isDueToday(dueEpochMillis: Long): Boolean =
 /**
  * Sprint 1-1 — Tasks screen ViewModel (Features 1–2).
  *
- * One combined flow turns the repository's five streams into the whole
+ * One combined flow turns the repository's streams into the whole
  * screen state. Filtering and search run in memory over the loaded list
- * (title / description / tag name): the list is small, the work is
+ * (title / description): the list is small, the work is
  * trivial, and it keeps filter + search in exactly one place — the
  * [SavedViewFilter] — so a saved view captures both.
  *
@@ -163,17 +155,15 @@ class TasksViewModel @Inject constructor(
     private val isCreatingFlow = MutableStateFlow(false)
 
     /**
-     * The 10 streams arrive in two 5-flow combines: a single 10-flow
-     * combine does not resolve under this Kotlin version (the compiler
-     * picks the vararg overload and the lambda parameters lose their
-     * types — CI compileReleaseKotlin, 2026-11-16). Two 5-flow combines
-     * plus one 2-flow combine resolve cleanly.
+     * The streams arrive in two combines (2-flow data + 5-flow UI):
+     * a single many-flow combine does not resolve under this Kotlin
+     * version (the compiler picks the vararg overload and the lambda
+     * parameters lose their types — CI compileReleaseKotlin,
+     * 2026-11-16). Two combines plus one 2-flow combine resolve
+     * cleanly.
      */
     private data class TasksData(
         val allTasks: List<TaskEntity>,
-        val tags: List<TagEntity>,
-        val crossRefs: List<TaskTagCrossRef>,
-        val projects: List<ProjectEntity>,
         val savedViews: List<SavedViewEntity>
     )
 
@@ -189,12 +179,9 @@ class TasksViewModel @Inject constructor(
         combine(
             combine(
                 repository.observeAllTasks(user.uid),
-                repository.observeTags(user.uid),
-                repository.observeAllTaskTags(),
-                repository.observeProjects(user.uid),
                 repository.observeSavedViews(user.uid)
-            ) { allTasks, tags, crossRefs, projects, savedViews ->
-                TasksData(allTasks, tags, crossRefs, projects, savedViews)
+            ) { allTasks, savedViews ->
+                TasksData(allTasks, savedViews)
             },
             combine(
                 filterFlow,
@@ -206,12 +193,8 @@ class TasksViewModel @Inject constructor(
                 TasksUi(filter, activeViewId, selectedTaskId, lastCreatedTaskId, isCreating)
             }
         ) { data, ui ->
-        val (allTasks, tags, crossRefs, projects, savedViews) = data
+        val (allTasks, savedViews) = data
         val (filter, activeViewId, selectedTaskId, lastCreatedTaskId, isCreating) = ui
-        val tagsById = tags.associateBy { it.id }
-        val tagIdsByTask = crossRefs.groupBy({ it.taskId }, { it.tagId })
-            .mapValues { it.value.toSet() }
-        val projectsById = projects.associateBy { it.id }
         val topLevel = allTasks.filter { it.parentTaskId == null }
         val subtasksByParent = allTasks.filter { it.parentTaskId != null }
             .groupBy { it.parentTaskId!! }
@@ -219,19 +202,15 @@ class TasksViewModel @Inject constructor(
         val query = filter.text.trim()
         val items = topLevel
             .filter { task ->
-                val taskTagIds = tagIdsByTask[task.id].orEmpty()
-                if (!filter.matches(task, taskTagIds)) return@filter false
+                if (!filter.matches(task)) return@filter false
                 if (query.isEmpty()) return@filter true
                 if (task.title.contains(query, ignoreCase = true)) return@filter true
-                if (task.description?.contains(query, ignoreCase = true) == true) return@filter true
-                taskTagIds.any { (tagsById[it]?.name ?: "").contains(query, ignoreCase = true) }
+                task.description?.contains(query, ignoreCase = true) == true
             }
             .map { task ->
                 val subs = subtasksByParent[task.id].orEmpty()
                 TaskListItem(
                     task = task,
-                    tags = tagIdsByTask[task.id].orEmpty().mapNotNull { tagsById[it] },
-                    project = task.projectId?.let { projectsById[it] },
                     subtaskDone = subs.count { it.isCompleted },
                     subtaskTotal = subs.size
                 )
@@ -247,8 +226,7 @@ class TasksViewModel @Inject constructor(
             TaskDetailState(
                 task = it,
                 subtasks = subtasksByParent[it.id].orEmpty()
-                    .sortedBy { sub -> sub.createdAtEpochMillis },
-                tags = tagIdsByTask[it.id].orEmpty().mapNotNull { tagId -> tagsById[tagId] }
+                    .sortedBy { sub -> sub.createdAtEpochMillis }
             )
         }
 
@@ -256,8 +234,6 @@ class TasksViewModel @Inject constructor(
             isLoading = false,
             items = items,
             totalCount = topLevel.size,
-            tags = tags,
-            projects = projects,
             savedViews = savedViews,
             filter = filter,
             activeViewId = activeViewId,
@@ -485,38 +461,6 @@ class TasksViewModel @Inject constructor(
 
     fun deleteSubtask(subtaskId: String) {
         launchDelete { repository.deleteSubtask(subtaskId) }
-    }
-
-    // ------------------------------------------------------- tags / projects
-
-    fun createTag(name: String, color: String) {
-        viewModelScope.launch { repository.createTag(currentUserId, name, color) }
-    }
-
-    fun renameTag(tag: TagEntity, name: String) {
-        if (name.isBlank()) return
-        viewModelScope.launch { repository.updateTag(tag.copy(name = name.trim())) }
-    }
-
-    fun deleteTag(tagId: String) {
-        launchDelete { repository.deleteTag(currentUserId, tagId) }
-    }
-
-    fun setTaskTags(taskId: String, tagIds: List<String>) {
-        viewModelScope.launch { repository.setTaskTags(taskId, tagIds) }
-    }
-
-    fun createProject(name: String, color: String) {
-        viewModelScope.launch { repository.createProject(currentUserId, name, color) }
-    }
-
-    fun renameProject(project: ProjectEntity, name: String) {
-        if (name.isBlank()) return
-        viewModelScope.launch { repository.updateProject(project.copy(name = name.trim())) }
-    }
-
-    fun deleteProject(projectId: String) {
-        launchDelete { repository.deleteProject(currentUserId, projectId) }
     }
 
     // ------------------------------------------------------- filter / search

@@ -60,8 +60,6 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nextgentool.nudgy.R
-import com.nextgentool.nudgy.data.local.entity.ProjectEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
@@ -83,7 +81,6 @@ import com.nextgentool.nudgy.ui.components.TaskBoard
 import com.nextgentool.nudgy.ui.components.boardDragAutoScrollHandler
 import com.nextgentool.nudgy.ui.components.TaskDetailSheet
 import com.nextgentool.nudgy.ui.components.TaskViewMode
-import com.nextgentool.nudgy.ui.components.colorFromHex
 import com.nextgentool.nudgy.ui.components.priorityLabel
 import com.nextgentool.nudgy.ui.theme.NudgyAccent
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -108,8 +105,8 @@ import java.util.Locale
  *
  * Top: QuickAddTask (title + Enter creates, no due → "No date") with the
  * inline due/priority row for the just-created task. Below: search
- * (title / description / tag name), saved views, filter chips
- * (project / tag / priority / status / group), then the list — active
+ * (title / description), saved views, filter chips
+ * (all / priority / status / group), then the list — active
  * tasks by due date (no-date last), completed tasks under their own
  * heading. Group rows carry a badge and are read-only (no edit/delete
  * here — Sprint 5); their checkbox still toggles completion locally,
@@ -123,7 +120,7 @@ import java.util.Locale
  * Sprint 7 — rebuilt to the prototype (scr-tasks): backbar ("All
  * tasks" + total count + Templates soft button), search, "MY FILTERS"
  * label before the saved-view chips, filter chips labelled
- * "Project: / Tag: / Status:" + the filters note, a two-pill List |
+ * "Status:" + the filters note, a two-pill List |
  * Board seg with a mode hint, and the NEW TASK card (label + field +
  * Save) as the LAST list item. Design-only: the ViewModel, search,
  * saved views, filter logic, List/Board state, TaskBoard drag, the
@@ -137,7 +134,7 @@ import java.util.Locale
  * at the 18dp inset, 12dp bottom margin), search field spec
  * (placeholder --muted, text 15.5, line->teal border), saved/filter
  * chips on the shared NudgyChip (D6: RadioButton saved views,
- * Checkbox multi-toggle filters, user-colour leading dots kept),
+ * Checkbox multi-toggle filters),
  * note/hint tiny12, seg shadow 4 -> 1, prototype vertical rhythm
  * (search ->12-> saved ->8-> filters ->8-> note ->16-> seg ->8->
  * hint ->14-> rows mb10 ->6-> NEW TASK), NEW TASK label 13/700
@@ -264,7 +261,7 @@ fun TasksScreen(
             // Sprint 7 — the quick-add moved to the BOTTOM of the list
             // (the NEW TASK card, last item): the prototype order is
             // search → filters → seg → list → new task.
-            // Search (title / description / tag name — Tasks only, not global).
+            // Search (title / description — Tasks only, not global).
             item(key = "search") {
                 TasksSearchField(
                     value = uiState.filter.text,
@@ -339,8 +336,6 @@ fun TasksScreen(
                 ) {
                     FilterChipRow(
                         filter = uiState.filter,
-                        tags = uiState.tags,
-                        projects = uiState.projects,
                         onFilterChange = { viewModel.setFilter(it) }
                     )
                     Text(
@@ -624,18 +619,9 @@ fun TasksScreen(
             .collectAsState(initial = emptyList())
         TaskDetailSheet(
             detail = detail,
-            allTags = uiState.tags,
-            allProjects = uiState.projects,
             exactAlarmsAllowed = viewModel.exactAlarmsAllowed,
             onUpdateTask = { viewModel.updateSelectedTask(it) },
             onDeleteTask = { viewModel.deleteTask(it) },
-            onSetTags = { taskId, tagIds -> viewModel.setTaskTags(taskId, tagIds) },
-            onCreateTag = { name, color -> viewModel.createTag(name, color) },
-            onDeleteTag = { viewModel.deleteTag(it) },
-            onRenameTag = { tag, name -> viewModel.renameTag(tag, name) },
-            onCreateProject = { name, color -> viewModel.createProject(name, color) },
-            onDeleteProject = { viewModel.deleteProject(it) },
-            onRenameProject = { project, name -> viewModel.renameProject(project, name) },
             onAddSubtask = { parentId, title -> viewModel.addSubtask(parentId, title) },
             onToggleSubtask = { viewModel.toggleSubtask(it) },
             onDeleteSubtask = { viewModel.deleteSubtask(it) },
@@ -897,16 +883,14 @@ internal fun ViewModeSeg(
  * Design Batch 7 (D6) — the filter chip row on the shared
  * [NudgyChip] spec (prototype .chip: min-height 36, padding 7x13,
  * 13.5/500, selected teal/white, no M3 checkmark). Filters are
- * multi-toggle, so the selected announcement is Role.Checkbox;
- * project/tag chips keep their 8dp user-colour leading dot via
- * the chip's leading-dot slot. Chip order, keys and toggle logic
- * are unchanged. Prototype .chiprow padding 3x2.
+ * multi-toggle, so the selected announcement is Role.Checkbox.
+ * Chip order: All / Priority / Status / Group (the project/tag
+ * chips went with that feature, 2026-12-13). Prototype .chiprow
+ * padding 3x2.
  */
 @Composable
 private fun FilterChipRow(
     filter: SavedViewFilter,
-    tags: List<TagEntity>,
-    projects: List<ProjectEntity>,
     onFilterChange: (SavedViewFilter) -> Unit
 ) {
     LazyRow(
@@ -920,38 +904,6 @@ private fun FilterChipRow(
                 onClick = { onFilterChange(SavedViewFilter.empty()) },
                 role = Role.Checkbox
             )
-        }
-        projects.forEach { project ->
-            item(key = "chip_project_${project.id}") {
-                val selected = filter.projectId == project.id
-                NudgyChip(
-                    label = stringResource(R.string.tasks_filter_project, project.name),
-                    selected = selected,
-                    onClick = {
-                        onFilterChange(
-                            filter.copy(projectId = if (selected) null else project.id)
-                        )
-                    },
-                    role = Role.Checkbox,
-                    leadingDotColor = colorFromHex(project.color)
-                )
-            }
-        }
-        tags.forEach { tag ->
-            item(key = "chip_tag_${tag.id}") {
-                val selected = tag.id in filter.tagIds
-                NudgyChip(
-                    label = stringResource(R.string.tasks_filter_tag, tag.name),
-                    selected = selected,
-                    onClick = {
-                        onFilterChange(
-                            filter.copy(tagIds = if (selected) emptyList() else listOf(tag.id))
-                        )
-                    },
-                    role = Role.Checkbox,
-                    leadingDotColor = colorFromHex(tag.color)
-                )
-            }
         }
         Priority.entries.forEach { priority ->
             item(key = "chip_priority_${priority.name}") {
@@ -1007,8 +959,7 @@ private fun FilterChipRow(
 /**
  * Design Batch 7 — the Tasks list row is the shared
  * [NudgyTaskRow] card (dot -> checkbox -> body, radius 18,
- * padding 14, D7 rich meta with project/tag chips — Tasks
- * populates that data). Row tap opens the detail sheet; the
+ * padding 14, D7 rich meta). Row tap opens the detail sheet; the
  * checkbox toggle and the sample delete stay outside/above that
  * clickable exactly as before. Internal so the Batch 7 specimen
  * renders the real row.

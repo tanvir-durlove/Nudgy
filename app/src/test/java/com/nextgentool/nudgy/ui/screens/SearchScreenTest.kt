@@ -282,119 +282,67 @@ class SearchScreenTest {
         )
     }
 
-    // ---- Design fix 18: task meta "Project:" (S3) ----
+    // ---- Task meta after the project removal (2026-12-13) ----
 
     /**
-     * Design fix 18 (S3) — a due task in a project shows the
-     * prototype's meta verbatim: "Today · 10:30 AM · Project: Home".
-     * The row renders first with the bare due meta; the project name
-     * streams in from the ViewModel (the group-meta waitUntil
-     * pattern), so the assertion waits for the segment.
+     * A due task shows the due meta ("Today · 10:30 AM" shape) and
+     * no "Project:" segment — that segment went with the project
+     * feature.
      */
     @Test
-    fun `task result row shows the project segment with a due date`() {
+    fun `task result row shows the due meta and no project segment`() {
         val task = runBlocking {
-            val project = repository.createProject(
-                repository.currentUserId(),
-                "Home",
-                "#0F766E"
-            )
             repository.createTask(
                 userId = repository.currentUserId(),
                 title = "Buy groceries",
-                description = "Weekly shop at the market",
-                projectId = project.id
+                description = "Weekly shop at the market"
             )
         }
         setSearchContent()
 
         composeRule.onNodeWithTag("search_field").performTextInput("buy")
         waitForRow("search_result_task_${task.id}")
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            nodeText("search_result_task_${task.id}").contains("Project: Home")
-        }
 
-        assertTrue(
-            "task row meta should name the project, was: " +
-                nodeText("search_result_task_${task.id}"),
-            nodeText("search_result_task_${task.id}").contains("Project: Home")
-        )
         assertTrue(
             "task row meta should keep the due shape, was: " +
                 nodeText("search_result_task_${task.id}"),
             nodeText("search_result_task_${task.id}").contains("Today ·")
         )
-    }
-
-    /**
-     * Design fix 18 (S3) — a task with no due date but a project
-     * shows just the "Project: Home" segment (the project wins over
-     * the description fallback).
-     */
-    @Test
-    fun `task result row shows only the project segment without a due date`() {
-        val task = runBlocking {
-            val project = repository.createProject(
-                repository.currentUserId(),
-                "Home",
-                "#0F766E"
-            )
-            repository.createTask(
-                userId = repository.currentUserId(),
-                title = "Buy groceries",
-                description = "Weekly shop at the market",
-                dueEpochMillis = TaskRepository.NO_DUE_DATE,
-                projectId = project.id
-            )
-        }
-        setSearchContent()
-
-        composeRule.onNodeWithTag("search_field").performTextInput("buy")
-        waitForRow("search_result_task_${task.id}")
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            nodeText("search_result_task_${task.id}").contains("Project: Home")
-        }
-
-        assertTrue(
-            "task row meta should be the project segment, was: " +
-                nodeText("search_result_task_${task.id}"),
-            nodeText("search_result_task_${task.id}").contains("Project: Home")
-        )
         assertFalse(
-            "task row meta should not fall back to the description, was: " +
-                nodeText("search_result_task_${task.id}"),
-            nodeText("search_result_task_${task.id}").contains("Weekly shop")
-        )
-    }
-
-    /**
-     * Design fix 18 (S3) — a task whose projectId names no project
-     * shows no "Project:" segment at all (never an invented name).
-     */
-    @Test
-    fun `task result row shows no project segment for an orphaned project id`() {
-        val task = runBlocking {
-            repository.createTask(
-                userId = repository.currentUserId(),
-                title = "Buy groceries",
-                description = "Weekly shop at the market",
-                projectId = "no-such-project"
-            )
-        }
-        setSearchContent()
-
-        composeRule.onNodeWithTag("search_field").performTextInput("buy")
-        waitForRow("search_result_task_${task.id}")
-
-        assertFalse(
-            "orphaned project id should show no Project segment, was: " +
+            "task row meta should show no Project segment, was: " +
                 nodeText("search_result_task_${task.id}"),
             nodeText("search_result_task_${task.id}").contains("Project:")
         )
+    }
+
+    /**
+     * A task with no due date shows the description as its meta
+     * (the fallback the project segment used to win over).
+     */
+    @Test
+    fun `task result row without a due date shows the description meta`() {
+        val task = runBlocking {
+            repository.createTask(
+                userId = repository.currentUserId(),
+                title = "Buy groceries",
+                description = "Weekly shop at the market",
+                dueEpochMillis = TaskRepository.NO_DUE_DATE
+            )
+        }
+        setSearchContent()
+
+        composeRule.onNodeWithTag("search_field").performTextInput("buy")
+        waitForRow("search_result_task_${task.id}")
+
         assertTrue(
-            "task row meta should keep the due shape, was: " +
+            "task row meta should be the description, was: " +
                 nodeText("search_result_task_${task.id}"),
-            nodeText("search_result_task_${task.id}").contains("Today")
+            nodeText("search_result_task_${task.id}").contains("Weekly shop")
+        )
+        assertFalse(
+            "task row meta should show no Project segment, was: " +
+                nodeText("search_result_task_${task.id}"),
+            nodeText("search_result_task_${task.id}").contains("Project:")
         )
     }
 

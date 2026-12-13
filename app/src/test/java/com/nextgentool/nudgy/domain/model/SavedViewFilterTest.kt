@@ -17,7 +17,7 @@ class SavedViewFilterTest {
     @Test
     fun `empty filter serializes exactly like the old Moshi adapter`() {
         assertEquals(
-            """{"tagIds":[],"groupOnly":false,"text":""}""",
+            """{"groupOnly":false,"text":""}""",
             SavedViewFilter().toJson()
         )
     }
@@ -25,8 +25,6 @@ class SavedViewFilterTest {
     @Test
     fun `full filter round-trips`() {
         val original = SavedViewFilter(
-            projectId = "proj-1",
-            tagIds = listOf("tag-a", "tag-b"),
             priority = Priority.HIGH,
             status = TaskStatus.IN_PROGRESS,
             groupOnly = true,
@@ -42,10 +40,13 @@ class SavedViewFilterTest {
     }
 
     @Test
-    fun `fromJson reads the old Moshi format`() {
+    fun `fromJson reads the old Moshi format and ignores removed project tag keys`() {
+        // A pre-removal saved view: projectId / tagIds are unknown
+        // keys now and must be skipped, the rest kept (D6: the view
+        // is left as-is and applies without those constraints).
         val json = """{"projectId":"proj-1","tagIds":["t1"],"priority":"LOW","status":"DONE","groupOnly":true,"text":"x"}"""
         assertEquals(
-            SavedViewFilter("proj-1", listOf("t1"), Priority.LOW, TaskStatus.DONE, true, "x"),
+            SavedViewFilter(Priority.LOW, TaskStatus.DONE, true, "x"),
             SavedViewFilter.fromJson(json)
         )
     }

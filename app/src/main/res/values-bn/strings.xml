@@ -132,11 +132,6 @@
     <string name="task_detail_change_time">সময় বদলাও</string>
     <string name="task_detail_status">স্ট্যাটাস</string>
     <string name="task_detail_priority">অগ্রাধিকার</string>
-    <string name="task_detail_project">প্রজেক্ট</string>
-    <string name="task_detail_no_project">কোনো প্রজেক্ট নেই</string>
-    <string name="task_detail_tags">ট্যাগ</string>
-    <string name="task_detail_no_tags">কোনো ট্যাগ নেই</string>
-    <string name="task_detail_edit_tags">ট্যাগ বদলাও</string>
     <string name="task_detail_subtasks">সাবটাস্ক</string>
     <string name="task_row_subtasks">সাবটাস্ক %1$d/%2$d</string>
     <string name="task_detail_break_down">ছোট ভাগে ভাগ করো</string>
@@ -155,8 +150,6 @@
     <string name="task_detail_stored_on_device">%1$s · এই ডিভাইসেই রাখা</string>
     <string name="task_detail_open_file_cd">%1$s খোলো</string>
     <string name="task_detail_delete_item_cd">%1$s মোছো</string>
-    <string name="task_detail_save_name_cd">নাম সংরক্ষণ করো</string>
-    <string name="task_detail_new_name">নতুন নাম</string>
     <string name="task_detail_reminder_off">বন্ধ</string>
     <string name="task_detail_reminder_before">%1$s আগে</string>
     <string name="task_detail_reminder_at_due">নির্ধারিত সময়ে</string>
@@ -406,8 +399,6 @@
     <!-- Sprint 7 — Tasks rebuilt to the prototype (scr-tasks). -->
     <string name="tasks_my_filters_label">আমার ফিল্টার</string>
     <string name="tasks_filters_note">“আমার ফিল্টার” হলো তোমার সেভ করা ভিউ। ফিল্টারে ট্যাপ করলে তালিকা ছোট হয় — আবার ট্যাপ করলে সাফ হয়ে যায়।</string>
-    <string name="tasks_filter_project">প্রজেক্ট: %1$s</string>
-    <string name="tasks_filter_tag">ট্যাগ: %1$s</string>
     <string name="tasks_filter_status">স্ট্যাটাস: %1$s</string>
     <string name="tasks_view_hint_list">লিস্ট ভিউ — মিলে যাওয়া সব টাস্ক এক তালিকায়।</string>
     <string name="tasks_view_hint_board">বোর্ডে একই টাস্কগুলো স্ট্যাটাস অনুযায়ী সাজানো থাকে — To do, In progress, Done — যাতে এক নজরে দেখা যায় কী বাকি আর কী আটকে আছে।</string>

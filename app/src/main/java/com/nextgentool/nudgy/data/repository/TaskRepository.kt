@@ -9,12 +9,9 @@ import com.nextgentool.nudgy.ads.CompletionListener
 import com.nextgentool.nudgy.ads.CompletionSource
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.local.NudgyDatabase
-import com.nextgentool.nudgy.data.local.entity.ProjectEntity
 import com.nextgentool.nudgy.data.local.entity.SavedViewEntity
-import com.nextgentool.nudgy.data.local.entity.TagEntity
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
-import com.nextgentool.nudgy.data.local.entity.TaskTagCrossRef
 import com.nextgentool.nudgy.data.local.entity.TaskTemplateEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
@@ -92,8 +89,6 @@ class TaskRepository @Inject constructor(
     private val completionListener: CompletionListener = CompletionListener.NoOp
 ) {
     private val taskDao = database.taskDao()
-    private val tagDao = database.tagDao()
-    private val projectDao = database.projectDao()
     private val savedViewDao = database.savedViewDao()
     private val templateDao = database.taskTemplateDao()
     private val attachmentDao = database.taskAttachmentDao()
@@ -128,8 +123,8 @@ class TaskRepository @Inject constructor(
      * reminder side effects — never on a no-op early return, so a
      * missed row or an unchanged status costs no refresh. The
      * refresher never throws (see WidgetRefresher), so a widget
-     * failure can never fail the mutation. Subtask/tag/project/
-     * template mutations need no call here: subtask helpers funnel
+     * failure can never fail the mutation. Subtask/template
+     * mutations need no call here: subtask helpers funnel
      * through toggleTaskCompletion/deleteTask, and the rest touch no
      * task row the widget displays.
      */
@@ -164,8 +159,8 @@ class TaskRepository @Inject constructor(
         taskDao.getTaskByIdFlow(taskId)
 
     /**
-     * Sprint 6-4 (step 2b) — global search over one user's tasks: title,
-     * description ("notes", spec Q5) and tag name, one grouped result.
+     * Sprint 6-4 (step 2b) — global search over one user's tasks: title
+     * and description ("notes", spec Q5), one grouped result.
      * The LIKE pattern is the shared escaped one (see LikePattern.kt),
      * so a typed '%' or '_' matches literally instead of matching
      * everything.
@@ -226,7 +221,6 @@ class TaskRepository @Inject constructor(
         // 2h-before-due lead (ReminderManager.dueReminderTriggerMillis).
         reminderEpochMillis: Long? = null,
         parentTaskId: String? = null,
-        projectId: String? = null,
         templateId: String? = null,
         estimatedMinutes: Int? = null,
         // Sprint 6-3 — an onboarding sample task (feature 40): the
@@ -263,7 +257,6 @@ class TaskRepository @Inject constructor(
             createdAtEpochMillis = System.currentTimeMillis(),
             updatedAtEpochMillis = System.currentTimeMillis(),
             parentTaskId = parentTaskId,
-            projectId = projectId,
             templateId = templateId,
             estimatedMinutes = estimatedMinutes,
             isSample = isSample,
@@ -439,10 +432,10 @@ class TaskRepository @Inject constructor(
     /**
      * Sprint 1-3a — recurrence (Feature 3). Completing a task with a
      * recurrence rule creates its next occurrence: same title, description,
-     * priority, project and estimate; the reminder lead (due − reminder) is
+     * priority and estimate; the reminder lead (due − reminder) is
      * preserved, falling back to the 2h default when the preserved time
      * would already be past. The old occurrence is NOT deleted — history
-     * stays. Subtasks and tags are not carried over (v1 scope). Group
+     * stays. Subtasks are not carried over (v1 scope). Group
      * recurrence is Sprint 5; no-date tasks have no anchor to step from.
      * Completing consumes the current occurrence, so the next one is always
      * a later cycle — even when completed early.
@@ -466,7 +459,6 @@ class TaskRepository @Inject constructor(
             reminderSet = completedTask.reminderSet,
             reminderEpochMillis = if (completedTask.reminderSet) nextReminder else null,
             recurrenceRule = rule,
-            projectId = completedTask.projectId,
             estimatedMinutes = completedTask.estimatedMinutes
         )
     }
@@ -763,8 +755,8 @@ class TaskRepository @Inject constructor(
         reminderManager.cancelReminder(taskId)
         // Group v1: group rows are deleted from the shared group item by the
         // creator (GroupRepository). A member-side delete is local-only.
-        // Either way the row goes; task_tags / attachments rows follow via
-        // the FK cascades — but the FILES live on disk, so they are removed
+        // Either way the row goes; attachment rows follow via the FK
+        // cascade — but the FILES live on disk, so they are removed
         // here first (S1-4, Feature 10: deleting a task deletes its files).
         deleteAttachmentFilesForTask(taskId)
         taskDao.deleteTaskByIdForUser(userId, taskId)
@@ -846,139 +838,6 @@ class TaskRepository @Inject constructor(
 
     suspend fun deleteSubtask(subtaskId: String) {
         deleteTask(subtaskId)
-    }
-
-    // -------------------------------------------------------------------- tags
-
-    fun observeTags(userId: String): Flow<List<TagEntity>> =
-        tagDao.getTagsFlow(userId)
-
-    fun observeTagsForTask(taskId: String): Flow<List<TagEntity>> =
-        tagDao.getTagsForTaskFlow(taskId)
-
-    /** Every task↔tag link — the ViewModel joins tags to tasks in memory. */
-    fun observeAllTaskTags(): Flow<List<com.nextgentool.nudgy.data.local.entity.TaskTagCrossRef>> =
-        tagDao.getAllCrossRefsFlow()
-
-    suspend fun createTag(userId: String, name: String, color: String): TagEntity =
-        withContext(Dispatchers.IO) {
-            val tag = TagEntity(userId = userId, name = name.trim(), color = color)
-            tagDao.insertTag(tag)
-            tag
-        }
-
-    suspend fun updateTag(tag: TagEntity) = withContext(Dispatchers.IO) {
-        tagDao.updateTag(tag)
-    }
-
-    suspend fun deleteTag(userId: String, tagId: String) = withContext(Dispatchers.IO) {
-        // The tag goes; its tasks stay (the task_tags links cascade).
-        tagDao.deleteTagById(userId, tagId)
-    }
-
-    suspend fun setTaskTags(taskId: String, tagIds: List<String>) = withContext(Dispatchers.IO) {
-        tagDao.setTagsForTask(taskId, tagIds)
-    }
-
-    /** Step 2-1 (export) — one-shot read of one user's tags. */
-    suspend fun getTagsOnce(userId: String): List<TagEntity> = withContext(Dispatchers.IO) {
-        tagDao.getTagsOnce(userId)
-    }
-
-    /**
-     * Step 2-1 (export) — the links of the given tasks only. An empty
-     * id list returns empty without running the query (an empty
-     * `IN ()` is invalid SQL).
-     */
-    suspend fun getCrossRefsForTasks(taskIds: List<String>): List<TaskTagCrossRef> =
-        withContext(Dispatchers.IO) {
-            if (taskIds.isEmpty()) emptyList() else tagDao.getCrossRefsForTasks(taskIds)
-        }
-
-    /**
-     * Step 2-1 (restore) — restore tags from an export: id-merge,
-     * [restoreTasks]' rule. A row whose id already exists (under ANY
-     * user — ids are the primary key) is SKIPPED: the local row is
-     * never overwritten. Only missing ids are inserted, so restoring
-     * the same file twice inserts nothing the second time.
-     *
-     * The inserted rows arrive with the caller's userId already
-     * applied (see DataRestorer) — this method does not reassign.
-     * The insert is [TagDao.insertTagIfAbsent] (IGNORE), never
-     * [TagDao.insertTag] (REPLACE): REPLACE on this path would
-     * overwrite another user's tag.
-     */
-    suspend fun restoreTags(tags: List<TagEntity>): RestoreCounts =
-        withContext(Dispatchers.IO) {
-            var inserted = 0
-            var skipped = 0
-            for (tag in tags) {
-                if (tagDao.getTagByIdAnyUser(tag.id) != null) {
-                    skipped++
-                    continue
-                }
-                tagDao.insertTagIfAbsent(tag)
-                inserted++
-            }
-            RestoreCounts(inserted = inserted, skipped = skipped)
-        }
-
-    /**
-     * Step 2-1 (restore) — restore task↔tag links from an export,
-     * AFTER tasks and tags are merged. A link is inserted only when
-     * its task AND its tag both exist in the database — otherwise the
-     * foreign key would crash the restore. A link that already exists
-     * is skipped. Never [TagDao.setTagsForTask] here: it would delete
-     * the task's existing links first.
-     *
-     * Per-user scoping: a link has no userId of its own, so BOTH ends
-     * are checked against the CALLER ([userId]) — the task must be the
-     * caller's ([TaskDao.getTaskByIdForUser]) and the tag must be the
-     * caller's ([TagDao.getTagById]). A link to another user's tag (or
-     * to another user's task) is skipped, never inserted: on a shared
-     * device one user's rows must never leak into another's list.
-     */
-    suspend fun restoreTaskTags(userId: String, crossRefs: List<TaskTagCrossRef>): RestoreCounts =
-        withContext(Dispatchers.IO) {
-            var inserted = 0
-            var skipped = 0
-            for (ref in crossRefs) {
-                if (tagDao.getCrossRef(ref.taskId, ref.tagId) != null) {
-                    skipped++
-                    continue
-                }
-                if (taskDao.getTaskByIdForUser(userId, ref.taskId) == null ||
-                    tagDao.getTagById(userId, ref.tagId) == null
-                ) {
-                    skipped++
-                    continue
-                }
-                tagDao.insertCrossRef(ref)
-                inserted++
-            }
-            RestoreCounts(inserted = inserted, skipped = skipped)
-        }
-
-    // ---------------------------------------------------------------- projects
-
-    fun observeProjects(userId: String): Flow<List<ProjectEntity>> =
-        projectDao.getProjectsFlow(userId)
-
-    suspend fun createProject(userId: String, name: String, color: String): ProjectEntity =
-        withContext(Dispatchers.IO) {
-            val project = ProjectEntity(userId = userId, name = name.trim(), color = color)
-            projectDao.insertProject(project)
-            project
-        }
-
-    suspend fun updateProject(project: ProjectEntity) = withContext(Dispatchers.IO) {
-        projectDao.updateProject(project)
-    }
-
-    suspend fun deleteProject(userId: String, projectId: String) = withContext(Dispatchers.IO) {
-        // The project goes; its tasks move to "no project" — never deleted.
-        taskDao.clearProjectFromTasks(projectId, System.currentTimeMillis())
-        projectDao.deleteProjectById(userId, projectId)
     }
 
     // -------------------------------------------------------------- saved views
