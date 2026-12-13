@@ -12,11 +12,6 @@ on:
         required: false
         type: boolean
         default: true
-      record_paparazzi:
-        description: 'TEMP attachment-fix golden record'
-        required: false
-        type: boolean
-        default: false
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -118,17 +113,6 @@ jobs:
       # Paparazzi (pilot) — screenshot goldens must match; a visual
       # regression fails the build (and skips the release) by design.
       # Re-record goldens with: ./gradlew recordPaparazziDebug --tests "*SnapshotTest"
-      - name: TEMP record Paparazzi goldens
-        if: ${{ always() && inputs.record_paparazzi }}
-        timeout-minutes: 10
-        run: |
-          ./gradlew recordPaparazziDebug --tests "*SnapshotTest" --no-daemon --stacktrace
-      - name: TEMP upload goldens
-        if: ${{ always() && inputs.record_paparazzi }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: paparazzi-goldens
-          path: app/src/test/snapshots/images/*.png
       - name: Verify Paparazzi snapshots
         timeout-minutes: 10
         run: |
