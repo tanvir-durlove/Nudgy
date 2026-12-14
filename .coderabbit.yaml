@@ -1,0 +1,29 @@
+# CodeRabbit configuration for Nudgy.
+# Reviews are advisory only — they never block a merge.
+language: "en-US"
+reviews:
+  profile: "chill"
+  request_changes_workflow: false
+  auto_review:
+    enabled: true
+    drafts: false
+  path_instructions:
+    - path: "app/src/main/**/*.kt"
+      instructions: |
+        Project rules to enforce in review:
+        - Teal #0F766E is the only primary colour. Coral is allowed ONLY in
+          the logo's slanted bar, the high-priority dot, the offline dot,
+          and the calendar event dot. Flag any other coral use.
+        - Design is prototype-verbatim: flag invented colours, geometry, or
+          copy that deviates from the established design system.
+        - Use-case constructor properties must carry the UseCase suffix
+          (e.g. deleteTaskUseCase). A property named the same as a function
+          in the same class causes infinite recursion — flag any collision.
+        - BroadcastReceiver goAsync() result can be null; always use
+          pendingResult?.finish(), never pendingResult.finish().
+        - EN and bn string resource keys must stay symmetric: flag any
+          strings.xml change that adds/removes a key in only one locale.
+        - A Room database version bump requires adding the new migration
+          to every old Migration*Test; flag a bump without that.
+chat:
+  auto_reply: true
