@@ -61,9 +61,14 @@ import org.robolectric.annotation.Config
  * animation keeps the compose test clock busy, so waitForIdle
  * would never see idle (AppNotIdleException) — render() therefore
  * pauses the main clock (autoAdvance = false) before setContent.
- * The tests assert pill/title/body/animation-slot and the flow,
- * never animation pixels; layout/bounds reads do not need the
- * frame clock.
+ * But a paused clock also starves recomposition: a Next click
+ * mutates page state and nothing re-renders until a frame runs
+ * (proven: PR #252 run 49182321796, 8 navigation tests failed,
+ * slide-1-only tests passed). idle() therefore advances exactly
+ * one frame, then waits — one frame recomposes the new slide;
+ * the loop's next frame stays pending and harmless. The tests
+ * assert pill/title/body/animation-slot and the flow, never
+ * animation pixels.
  *
  * Compose 1.7 traps, all proven in this repo: assertTextEquals and
  * the generic assert(matcher) do NOT resolve on this BOM — the page
@@ -83,6 +88,16 @@ class OnboardingScreenTest {
         return node.config[SemanticsProperties.Text].toString()
     }
 
+    /**
+     * One frame + idle: the frame lets a state change (page++,
+     * checkbox) recompose under the paused clock; waitForIdle then
+     * settles everything that is not the infinite animation loop.
+     */
+    private fun idle() {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
     private fun render(isReView: Boolean = false, onFinish: (Boolean) -> Unit = {}) {
         // Pause the frame clock: the slide animation loops forever
         // and would keep waitForIdle from ever seeing idle.
@@ -92,14 +107,14 @@ class OnboardingScreenTest {
                 OnboardingScreen(isReView = isReView, onFinish = onFinish)
             }
         }
-        composeRule.waitForIdle()
+        idle()
     }
 
     /** Walks to the given slide (0-based) from the first render. */
     private fun goToSlide(index: Int) {
         repeat(index) {
             composeRule.onNodeWithTag("onboarding_next").performSemanticsAction(SemanticsActions.OnClick)
-            composeRule.waitForIdle()
+            idle()
         }
     }
 
@@ -117,7 +132,7 @@ class OnboardingScreenTest {
         // Next walks through slides 2–3; Skip stays on every slide.
         for (index in 1..2) {
             composeRule.onNodeWithTag("onboarding_next").performSemanticsAction(SemanticsActions.OnClick)
-            composeRule.waitForIdle()
+            idle()
             assertEquals(true, pageTitle().contains(titles[index]))
             composeRule.onNodeWithTag("onboarding_skip").assertExists()
         }
@@ -172,13 +187,13 @@ class OnboardingScreenTest {
         // Slides 1–2: no sample offer.
         composeRule.onNodeWithTag("onboarding_sample_offer").assertDoesNotExist()
         composeRule.onNodeWithTag("onboarding_next").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        idle()
         composeRule.onNodeWithTag("onboarding_sample_offer").assertDoesNotExist()
         // Last slide: the offer is there, checked by default.
         // It sits below the fold on the small Robolectric window —
         // assert existence only, never performScrollTo.
         composeRule.onNodeWithTag("onboarding_next").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        idle()
         composeRule.onNodeWithTag("onboarding_sample_offer").assertExists()
         composeRule.onNodeWithText("Start with sample tasks").assertExists()
         composeRule.onNodeWithText("3 clearly-marked sample tasks you can delete in one tap.")
@@ -200,7 +215,7 @@ class OnboardingScreenTest {
         render(onFinish = { reported = it })
         goToSlide(2)
         composeRule.onNodeWithTag("onboarding_sample_checkbox").performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.waitForIdle()
+        idle()
         composeRule.onNodeWithTag("onboarding_finish").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(false, reported)
     }
