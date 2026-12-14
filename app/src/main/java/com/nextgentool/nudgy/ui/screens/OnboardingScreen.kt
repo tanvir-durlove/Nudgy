@@ -91,6 +91,13 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 @Composable
 fun OnboardingScreen(
     isReView: Boolean = false,
+    // Loop forever in the app (the last frame is a fade-to-blank
+    // loop point). Tests pass 1: an infinite animation keeps the
+    // compose test clock busy forever, so waitForIdle can never
+    // see idle — and pausing the clock instead starves
+    // recomposition (PR #252 runs 49182321796/49184666636/
+    // 49187137514). Call sites use the default.
+    animationIterations: Int = LottieConstants.IterateForever,
     onFinish: (includeSamples: Boolean) -> Unit
 ) {
     var page by rememberSaveable { mutableStateOf(0) }
@@ -213,7 +220,10 @@ fun OnboardingScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     key(page) {
-                        OnboardingAnimation(animRes = slide.animRes)
+                        OnboardingAnimation(
+                            animRes = slide.animRes,
+                            iterations = animationIterations
+                        )
                     }
                 }
                 // The sample offer lives on the LAST page only, and
@@ -334,7 +344,7 @@ fun OnboardingScreen(
  * of the animation (disclosed in the PR).
  */
 @Composable
-private fun OnboardingAnimation(@RawRes animRes: Int) {
+private fun OnboardingAnimation(@RawRes animRes: Int, iterations: Int) {
     val modifier = Modifier
         .size(220.dp)
         .testTag("onboarding_animation")
@@ -346,7 +356,7 @@ private fun OnboardingAnimation(@RawRes animRes: Int) {
     val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(animRes))
     val progress by animateLottieCompositionAsState(
         composition = composition,
-        iterations = LottieConstants.IterateForever
+        iterations = iterations
     )
     LottieAnimation(
         composition = composition,
