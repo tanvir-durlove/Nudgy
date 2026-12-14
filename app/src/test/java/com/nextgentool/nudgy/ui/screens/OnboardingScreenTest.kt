@@ -64,9 +64,13 @@ import org.robolectric.annotation.Config
  * But a paused clock also starves recomposition: a Next click
  * mutates page state and nothing re-renders until a frame runs
  * (proven: PR #252 run 49182321796, 8 navigation tests failed,
- * slide-1-only tests passed). idle() therefore advances exactly
- * one frame, then waits — one frame recomposes the new slide;
- * the loop's next frame stays pending and harmless. The tests
+ * slide-1-only tests passed). idle() therefore advances the
+ * clock, then waits. One frame was not reliably enough (run
+ * 49184666636: 6 still failed — snapshot-apply/recomposer
+ * invalidation can land after the single frame's callbacks), so
+ * idle() advances a full second of virtual time; the loop just
+ * plays 1s of animation and its next frame stays pending. The
+ * tests
  * assert pill/title/body/animation-slot and the flow, never
  * animation pixels.
  *
@@ -89,12 +93,12 @@ class OnboardingScreenTest {
     }
 
     /**
-     * One frame + idle: the frame lets a state change (page++,
+     * Advance + idle: advancing lets a state change (page++,
      * checkbox) recompose under the paused clock; waitForIdle then
      * settles everything that is not the infinite animation loop.
      */
     private fun idle() {
-        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeBy(1_000)
         composeRule.waitForIdle()
     }
 
