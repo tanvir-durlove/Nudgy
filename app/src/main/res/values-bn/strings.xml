@@ -196,7 +196,6 @@
     <string name="settings_section_weekly_review">সাপ্তাহিক পর্যালোচনা</string>
     <string name="settings_section_onboarding">ট্যুরটি আবার দেখো</string>
     <string name="settings_section_onboarding_sub">প্রথমবারের পরিচয় আবার দেখো</string>
-    <string name="settings_footer">Nudgy · বিজ্ঞাপন নেই, প্রিমিয়াম নেই — শুধু পরিকল্পক।</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->
     <string name="settings_section_app_lock">অ্যাপ লক</string>
     <string name="settings_app_lock_on_sub">লক আছে — ফিঙ্গারপ্রিন্ট, মুখ বা ডিভাইসের PIN</string>

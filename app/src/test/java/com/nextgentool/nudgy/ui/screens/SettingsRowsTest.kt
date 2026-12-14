@@ -564,9 +564,9 @@ class SettingsRowsTest {
     }
 
     /**
-     * Design fix 24 (SE-12 + SE-15) — the tutorial row is
-     * "Replay the tour" (not "Tutorial") and fires, and the footer
-     * sits at the very bottom of the screen. Below-fold: assertExists
+     * Design fix 24 (SE-12) — the tutorial row is
+     * "Replay the tour" (not "Tutorial") and fires; the former
+     * footer is gone (PO order 2026-12-13). Below-fold: assertExists
      * for reads, performSemanticsAction(OnClick) on the merged row
      * node (via its title text) — no performScrollTo() in a new
      * test (hang).
@@ -590,6 +590,8 @@ class SettingsRowsTest {
         composeRule.onNodeWithText("Replay the tour")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, onboardingClicks)
-        composeRule.onNodeWithText("Nudgy · No ads, no premium — just the planner.").assertExists()
+        // Footer removed 2026-12-13 (PO order): the "No ads" claim
+        // would be false once ads ship.
+        composeRule.onNodeWithText("Nudgy · No ads, no premium — just the planner.").assertDoesNotExist()
     }
 }

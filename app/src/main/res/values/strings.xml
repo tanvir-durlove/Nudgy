@@ -197,7 +197,6 @@
     <string name="settings_section_weekly_review">Weekly review</string>
     <string name="settings_section_onboarding">Replay the tour</string>
     <string name="settings_section_onboarding_sub">See the first-run tutorial again</string>
-    <string name="settings_footer">Nudgy · No ads, no premium — just the planner.</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->
     <string name="settings_section_app_lock">App lock</string>
     <string name="settings_app_lock_on_sub">Locked — fingerprint, face or device PIN</string>
