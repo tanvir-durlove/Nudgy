@@ -59,7 +59,7 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
  * Sprint 7 — Privacy layout (prototype scr-privacy): the TopAppBar
  * is gone, replaced by the sprint backbar (back + "Privacy Policy"
  * 21sp/800, testTag privacy_backbar; back behavior unchanged);
- * the header keeps the real "Last updated November 6, 2026" date
+ * the header keeps the real last-updated date
  * from the content file; the intro paragraphs sit in one card and
  * each of the eleven sections sits in its own white card (22dp
  * radius, 18dp padding), heading 17sp/Bold + body text 13sp/

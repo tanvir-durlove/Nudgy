@@ -36,7 +36,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
@@ -469,21 +468,6 @@ fun SettingsShell(
                 fontWeight = FontWeight.Medium
             )
         }
-        // Design fix 24 (SE-15) — the footer (prototype-verbatim
-        // minus "Design prototype": the app is a real product in
-        // closed test, so that phrase would be a lie). Copy
-        // unchanged in Batch 3; geometry tiny 12sp centred mt14.
-        Text(
-            text = stringResource(R.string.settings_footer),
-            fontSize = 12.sp,
-            lineHeight = 16.sp,
-            color = NudgyMuted,
-            textAlign = TextAlign.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(top = 14.dp)
-                .testTag("settings_footer")
-        )
     }
     // Sprint 6-1 — the dialogs (v1 texts verbatim, SettingsDialogs.kt).
     if (showMemoriesDialog) {

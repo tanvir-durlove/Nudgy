@@ -5,7 +5,7 @@ package com.nextgentool.nudgy.ui.screens
  *
  * This is the FULL published policy
  * (https://tanvir-durlove.github.io/nudgy/privacy-policy.html,
- * last updated November 6, 2026), transcribed verbatim — NOT the
+ * last updated December 13, 2026), transcribed verbatim — NOT the
  * prototype's abbreviated summary. The prototype's privacy card
  * omits the ads / analytics / crash-reports sections entirely and
  * invents an "attachments up to 25 MB per file, up to 10 per task"
@@ -18,11 +18,10 @@ package com.nextgentool.nudgy.ui.screens
  * `com.nextgen.nudgy` — a typo on the page. The real package is
  * `com.nextgentool.nudgy`, and that is what this copy says.
  *
- * One addition vs the hosted page (2026-12-13, attachment fix):
- * section 1 now names task attachments explicitly (local-only,
- * excluded from export/backup/transfer). The hosted page needs the
- * same bullet + a date bump to match; until then this copy is one
- * bullet ahead of it — the bullet states only what the app does.
+ * Section 1 names task attachments explicitly (local-only,
+ * excluded from export/backup/transfer) — added in-app in the
+ * 2026-12-13 attachment fix and to the hosted page the same day,
+ * with the last-updated date bumped on both.
  *
  * Shape decision: a versioned Kotlin data file, not strings.xml.
  * The policy is a document with a last-updated date, not UI copy;
@@ -43,7 +42,7 @@ data class PrivacyPolicySection(
 )
 
 /** The "Last updated" date of the published policy this copy tracks. */
-const val PRIVACY_POLICY_LAST_UPDATED = "November 6, 2026"
+const val PRIVACY_POLICY_LAST_UPDATED = "December 13, 2026"
 
 /** Header line: app identity + developer, as on the published page. */
 const val PRIVACY_POLICY_HEADER =
