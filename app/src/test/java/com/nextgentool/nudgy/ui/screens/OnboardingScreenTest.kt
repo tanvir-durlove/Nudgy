@@ -56,6 +56,15 @@ import org.robolectric.annotation.Config
  * passes). The semantics OnClick action invokes the button directly,
  * no coordinates involved (the PrivacyPolicyScreenTest pattern).
  *
+ * Lottie slides (2026-12-13): the story is Say it → Plan → Groups
+ * and each slide loops a Lottie animation forever. An infinite
+ * animation keeps the compose test clock busy, so waitForIdle
+ * would never see idle (AppNotIdleException) — render() therefore
+ * pauses the main clock (autoAdvance = false) before setContent.
+ * The tests assert pill/title/body/animation-slot and the flow,
+ * never animation pixels; layout/bounds reads do not need the
+ * frame clock.
+ *
  * Compose 1.7 traps, all proven in this repo: assertTextEquals and
  * the generic assert(matcher) do NOT resolve on this BOM — the page
  * title is read via fetchSemanticsNode (a member) +
@@ -75,6 +84,9 @@ class OnboardingScreenTest {
     }
 
     private fun render(isReView: Boolean = false, onFinish: (Boolean) -> Unit = {}) {
+        // Pause the frame clock: the slide animation loops forever
+        // and would keep waitForIdle from ever seeing idle.
+        composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
             NudgyTheme {
                 OnboardingScreen(isReView = isReView, onFinish = onFinish)
@@ -95,9 +107,9 @@ class OnboardingScreenTest {
     fun `all three slides render in order with Skip on every slide`() {
         render()
         val titles = listOf(
-            "Start with Today",
-            "Plan in the morning",
-            "Just say it"
+            "Just say it",
+            "Your day, planned",
+            "Plan together"
         )
         // Slide 1 renders first; the Skip ghost is on it.
         assertEquals(true, pageTitle().contains(titles[0]))
@@ -123,41 +135,35 @@ class OnboardingScreenTest {
     }
 
     @Test
-    fun `slide one shows the pill, the sample task rows and the note`() {
+    fun `slide one shows the Chat pill, body and animation slot`() {
         render()
-        composeRule.onNodeWithText("Step 1 of 3 · Today").assertIsDisplayed()
-        composeRule.onNodeWithText("Morning walk").assertExists()
-        composeRule.onNodeWithText("7:00 AM · 30 min").assertExists()
-        composeRule.onNodeWithText("Buy groceries").assertExists()
-        composeRule.onNodeWithText("10:30 AM · 45 min").assertExists()
+        composeRule.onNodeWithText("Step 1 of 3 · Chat").assertIsDisplayed()
         composeRule.onNodeWithText(
-            "Sample tasks are already in the app so you can try everything right away."
+            "Speak or type in English or Bangla. Nudgy turns it into tasks and reminders, and asks before it saves anything."
         ).assertExists()
+        composeRule.onNodeWithTag("onboarding_animation").assertExists()
     }
 
     @Test
-    fun `slide two shows the pill and the carry banner`() {
+    fun `slide two shows the Plan pill, body and animation slot`() {
         render()
         goToSlide(1)
         composeRule.onNodeWithText("Step 2 of 3 · Plan").assertExists()
-        composeRule.onNodeWithText("3 unfinished from yesterday").assertExists()
         composeRule.onNodeWithText(
-            "Choose them in Plan — they are never moved automatically."
+            "See your schedule at a glance, find free slots, and get reminded right on time."
         ).assertExists()
+        composeRule.onNodeWithTag("onboarding_animation").assertExists()
     }
 
     @Test
-    fun `slide three shows the pill and the chat bubbles`() {
+    fun `slide three shows the Groups pill, body and animation slot`() {
         render()
         goToSlide(2)
-        composeRule.onNodeWithText("Step 3 of 3 · Chat").assertExists()
+        composeRule.onNodeWithText("Step 3 of 3 · Groups").assertExists()
         composeRule.onNodeWithText(
-            "কালকে সকাল ৭টায় হাঁটতে যাবো, আর Tasnim-কে ৫টায় ফোন করতে হবে"
+            "Join a class group with a code. When your admin posts a task, it lands in everyone's list."
         ).assertExists()
-        composeRule.onNodeWithText("NUDGY").assertExists()
-        composeRule.onNodeWithText(
-            "Got it — I found 2 tasks. Review them below before I save anything."
-        ).assertExists()
+        composeRule.onNodeWithTag("onboarding_animation").assertExists()
     }
 
     @Test
@@ -243,10 +249,11 @@ class OnboardingScreenTest {
     fun `slide card keeps the prototype minimum height`() {
         render()
         goToSlide(1)
-        // Slide 2 has the shortest content — its card height is set by
-        // the 340dp minimum, not by its content (which measures ~280dp
-        // without it, so this test failed before the fix). assertTrue,
-        // not assertEquals: min-height is a floor, content may be taller.
+        // The card keeps the 340dp floor (OB-2). With the 220dp
+        // animation the content now exceeds the floor on every
+        // slide, so this pins the floor as a lower bound only.
+        // assertTrue, not assertEquals: min-height is a floor,
+        // content may be taller.
         val height = composeRule.onNodeWithTag("onboarding_slide_card")
             .fetchSemanticsNode().boundsInRoot.height
         val minimum = with(composeRule.density) { 340.dp.toPx() }
