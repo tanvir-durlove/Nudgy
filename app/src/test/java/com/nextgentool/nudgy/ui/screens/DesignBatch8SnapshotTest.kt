@@ -30,8 +30,11 @@ import org.junit.Test
 
 /**
  * Design Batch 8a goldens (brief §9): (a) onboarding slide 1 —
- * the real screen at page 0 (hero logo 44x19, rhythm, illustrative
- * checkbox, dots gap 7, PillButton Next/Skip); (b) the shared
+ * the real screen at page 0 (hero logo 44x19, rhythm, dots gap 7,
+ * PillButton Next/Skip). Since the Lottie slides (2026-12-13) the
+ * animation slot renders as a static 220dp box under inspection
+ * mode, so this golden pins the chrome deterministically and
+ * never a frame of the animation; (b) the shared
  * NudgyBackBar plain + with trailing (40dp button at x=10, title
  * headlineLarge, trailing flush at the 18dp inset); (c) the
  * in-app Widget screen with a stateless seed (mock pad 18, logo

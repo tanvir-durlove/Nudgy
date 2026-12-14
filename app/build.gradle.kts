@@ -113,6 +113,7 @@ dependencies {
   implementation(libs.androidx.room.runtime)
   implementation(libs.androidx.work.workmanager.ktx)
   implementation(libs.coil.compose)
+  implementation(libs.lottie.compose)
   implementation(libs.converter.moshi)
   implementation(libs.firebase.ai)
   implementation(libs.firebase.firestore)
