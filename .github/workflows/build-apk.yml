@@ -221,14 +221,21 @@ jobs:
         run: |
           SHORT_SHA="$(echo "${{ github.sha }}" | cut -c1-7)"
           TAG_NAME="ci-${{ github.run_number }}"
-          gh release create "$TAG_NAME" \
-            --target "${{ github.ref_name }}" \
+          if ! gh release create "$TAG_NAME" \
+            --target "${{ github.sha }}" \
             build-artifacts/nudgy-release.apk \
             build-artifacts/nudgy-release.aab \
             build-artifacts/mapping.txt \
             --title "CI build #${{ github.run_number }} – ${{ github.ref_name }} @ $SHORT_SHA" \
             --notes "Automated CI build from push to ${{ github.ref_name }}." \
-            --prerelease
+            --prerelease; then
+            echo "Release $TAG_NAME already exists (re-run) - refreshing assets"
+            gh release upload "$TAG_NAME" \
+              build-artifacts/nudgy-release.apk \
+              build-artifacts/nudgy-release.aab \
+              build-artifacts/mapping.txt \
+              --clobber
+          fi
 
       - name: Publish GitHub Release
         if: ${{ (github.event_name == 'workflow_dispatch' && github.event.inputs.create_release == 'true') || startsWith(github.ref, 'refs/tags/v') }}
