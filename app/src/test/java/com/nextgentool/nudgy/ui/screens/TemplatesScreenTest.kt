@@ -1,7 +1,6 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
-import android.os.Looper
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
@@ -18,6 +17,7 @@ import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.pumpMainLooperUntil
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.repository.TaskRepository
@@ -34,7 +34,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
@@ -141,36 +140,17 @@ class TemplatesScreenTest {
                 TemplatesScreen(onBack = {}, viewModel = freshViewModel)
             }
         }
-        pumpMainLooperUntil {
+        pumpMainLooperUntil(
+            composeRule = composeRule,
+            diagnostic = {
+                "freshViewModel.templates.size=" +
+                    freshViewModel.templates.value.size
+            }
+        ) {
             composeRule.onAllNodesWithText("কাজ")
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("কাজ").assertIsDisplayed()
-    }
-
-    /**
-     * Drive the paused Main looper until [condition] holds (the
-     * PlanScreenTest pattern). The ViewModel's Room Flow resumes on
-     * Dispatchers.Main after its IO hops, and a waitUntil whose
-     * condition never touches the Compose tree does not pump the
-     * looper, so the coroutine stalls until the timeout. Idling
-     * the looper between short sleeps drives it to completion.
-     * (Do NOT add waitForIdle here — run 1191 proved each call
-     * blocks long enough to starve the loop of looper idles and
-     * made the failures worse, 6 -> 9.)
-     */
-    private fun pumpMainLooperUntil(
-        timeoutMillis: Long = 10_000,
-        condition: () -> Boolean
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            Thread.sleep(50)
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(condition())
     }
 
     @Test
@@ -362,7 +342,7 @@ class TemplatesScreenTest {
         // composed at the bottom of the viewport. Pump until the
         // second card's rows are composed — counting right after the
         // scroll races the LazyColumn layout (run 1190: dots < 5).
-        pumpMainLooperUntil {
+        pumpMainLooperUntil(composeRule = composeRule) {
             composeRule.onAllNodesWithTag("template_priority_dot")
                 .fetchSemanticsNodes().size >= 5
         }

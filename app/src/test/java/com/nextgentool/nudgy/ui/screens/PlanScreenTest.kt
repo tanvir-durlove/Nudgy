@@ -1,7 +1,6 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
-import android.os.Looper
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -21,6 +20,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.pumpMainLooperUntil
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.dayLabel
@@ -42,7 +42,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalContext
@@ -188,30 +187,6 @@ class PlanScreenTest {
     }
 
     /**
-     * Pump the (paused, in Robolectric) main looper until [condition]
-     * holds or the timeout hits. viewModelScope work (startMyDay's Room
-     * writes) resumes on Dispatchers.Main after its IO hops — and a
-     * waitUntil whose condition never touches the Compose tree does not
-     * pump the looper, so the coroutine stalls until the timeout (CI
-     * #44183041137: the DB-polling waitUntils timed out while the
-     * tree-polling ones passed). Idling the looper between short sleeps
-     * drives it to completion.
-     */
-    private fun pumpMainLooperUntil(
-        timeoutMillis: Long = 10_000,
-        condition: () -> Boolean
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            Thread.sleep(50)
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(condition())
-    }
-
-    /**
      * Wait until the draft has FULLY settled: the budget line AND the
      * No-est task's row are both present. The budget alone is not
      * enough — No-est carries no estimate, so it contributes 0 to the
@@ -255,7 +230,7 @@ class PlanScreenTest {
         // half-streamed draft can show all four rows with the wrong
         // membership (No-est contributes 0 to the budget, so the budget
         // line cannot prove it is picked).
-        pumpMainLooperUntil {
+        pumpMainLooperUntil(composeRule = composeRule) {
             val state = viewModel.uiState.value
             state.pickedRows.map { it.task.title } ==
                 listOf("Old report", "Dentist", "No-est task") &&
@@ -321,7 +296,7 @@ class PlanScreenTest {
         // Drive the Main looper (Room writes + appliedFlow), then let
         // Compose settle (recomposition + the LaunchedEffect that fires
         // onBackClick) before asserting the navigation happened.
-        pumpMainLooperUntil { viewModel.uiState.value.planApplied }
+        pumpMainLooperUntil(composeRule = composeRule) { viewModel.uiState.value.planApplied }
         composeRule.waitForIdle()
         assertTrue(backCalled)
         val tasks = runBlocking {
@@ -385,7 +360,7 @@ class PlanScreenTest {
         // Wait for the apply to land: the Big project now has a plan.
         // (Pump the main looper explicitly — see pumpMainLooperUntil:
         // a DB-polling waitUntil does not drive viewModelScope work.)
-        pumpMainLooperUntil {
+        pumpMainLooperUntil(composeRule = composeRule) {
             runBlocking {
                 repository.getAllTasksOnce(repository.currentUserId())
                     .first { it.title == "Big project" }.plannedDate != null
@@ -505,7 +480,7 @@ class PlanScreenTest {
         seedPlanData()
         setPlanContent()
         waitForFullDraft()
-        pumpMainLooperUntil { viewModel.uiState.value.pickedRows.size == 3 }
+        pumpMainLooperUntil(composeRule = composeRule) { viewModel.uiState.value.pickedRows.size == 3 }
         val state = viewModel.uiState.value
         val tasks = runBlocking {
             repository.getAllTasksOnce(repository.currentUserId())
@@ -593,7 +568,7 @@ class PlanScreenTest {
             .assertExists()
         composeRule.onNodeWithContentDescription("Remove Old report from draft")
             .performSemanticsAction(SemanticsActions.OnClick)
-        pumpMainLooperUntil {
+        pumpMainLooperUntil(composeRule = composeRule) {
             viewModel.uiState.value.unpickedRows.any { it.task.title == "Old report" }
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
@@ -611,7 +586,7 @@ class PlanScreenTest {
         composeRule.onNodeWithTag("plan_carry_banner").assertDoesNotExist()
         composeRule.onNodeWithContentDescription("Remove No-est task from draft")
             .performSemanticsAction(SemanticsActions.OnClick)
-        pumpMainLooperUntil {
+        pumpMainLooperUntil(composeRule = composeRule) {
             viewModel.uiState.value.unpickedRows.any { it.task.title == "No-est task" }
         }
         expandRemoved()
@@ -663,7 +638,7 @@ class PlanScreenTest {
         listOf("Old report", "Dentist", "No-est task").forEach { title ->
             composeRule.onNodeWithContentDescription("Remove $title from draft")
                 .performSemanticsAction(SemanticsActions.OnClick)
-            pumpMainLooperUntil {
+            pumpMainLooperUntil(composeRule = composeRule) {
                 viewModel.uiState.value.unpickedRows.any { it.task.title == title }
             }
         }
@@ -679,7 +654,7 @@ class PlanScreenTest {
         composeRule.onNodeWithTag("plan_start_button").assertIsEnabled()
         composeRule.onNodeWithTag("plan_start_button")
             .performSemanticsAction(SemanticsActions.OnClick)
-        pumpMainLooperUntil { viewModel.uiState.value.planApplied }
+        pumpMainLooperUntil(composeRule = composeRule) { viewModel.uiState.value.planApplied }
         composeRule.waitForIdle()
         assertTrue(backCalled)
         val tasks = runBlocking {

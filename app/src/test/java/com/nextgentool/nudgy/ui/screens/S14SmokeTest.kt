@@ -1,7 +1,6 @@
 package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
-import android.os.Looper
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -14,6 +13,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.pumpMainLooperUntil
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
@@ -38,7 +38,6 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -107,31 +106,6 @@ class S14SmokeTest {
     }
 
     private val userId get() = repository.currentUserId()
-
-    /**
-     * Drive the paused Main looper until [condition] holds (the
-     * PlanScreenTest pattern). The ViewModel's Room Flow resumes on
-     * Dispatchers.Main after its IO hops, and a waitUntil whose
-     * condition never touches the Compose tree does not pump the
-     * looper, so the coroutine stalls until the timeout. Idling
-     * the looper between short sleeps drives it to completion.
-     * (Do NOT add waitForIdle here — run 1191 proved each call
-     * blocks long enough to starve the loop of looper idles and
-     * made the failures worse, 6 -> 9.)
-     */
-    private fun pumpMainLooperUntil(
-        timeoutMillis: Long = 10_000,
-        condition: () -> Boolean
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            Thread.sleep(50)
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(condition())
-    }
 
     @Test
     fun `Board toggle renders the Kanban with three columns`() {
@@ -203,7 +177,7 @@ class S14SmokeTest {
         // PlanScreenTest's pumpMainLooperUntil — idle the looper
         // between short sleeps until the tree shows the card.
         // Harness sync only.
-        pumpMainLooperUntil {
+        pumpMainLooperUntil(composeRule = composeRule) {
             composeRule.onAllNodesWithText("কাজ")
                 .fetchSemanticsNodes().isNotEmpty()
         }

@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.pumpMainLooperUntil
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.usecase.AddSubtaskUseCase
@@ -12,10 +13,8 @@ import com.nextgentool.nudgy.domain.usecase.DeleteTaskUseCase
 import com.nextgentool.nudgy.domain.usecase.SaveViewUseCase
 import com.nextgentool.nudgy.domain.usecase.ToggleTaskCompletionUseCase
 import com.nextgentool.nudgy.domain.usecase.UpdateTaskUseCase
-import android.os.Looper
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import org.robolectric.Shadows
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -225,17 +224,4 @@ class SampleTaskDeleteTest {
         }
     }
 
-    private fun pumpMainLooperUntil(
-        timeoutMillis: Long = 10_000,
-        condition: () -> Boolean
-    ) {
-        val deadline = System.currentTimeMillis() + timeoutMillis
-        while (System.currentTimeMillis() < deadline) {
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            if (condition()) return
-            Thread.sleep(50)
-        }
-        Shadows.shadowOf(Looper.getMainLooper()).idle()
-        assertTrue(condition())
-    }
 }
