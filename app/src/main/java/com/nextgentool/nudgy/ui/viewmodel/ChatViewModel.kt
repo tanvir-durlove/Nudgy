@@ -560,7 +560,19 @@ class ChatViewModel @Inject constructor(
             generation == accountGeneration && !_isThinking.value
         ) {
             queuedVoiceTranscript = null
-            viewModelScope.launch { sendInternal(queued, isVoice = true) }
+            // The turn that just finished may have published an
+            // Undo the user never got to see: carry it into the
+            // queued voice turn (merged), instead of the new send
+            // silently discarding the recovery handle. The engine
+            // route chosen when the transcript finished is kept
+            // even if the flag flipped while it waited.
+            val preserveUndo = currentUndo()
+            viewModelScope.launch {
+                sendInternal(
+                    queued, isVoice = true,
+                    preserveUndo = preserveUndo, forceEngineV2 = true
+                )
+            }
         }
     }
 
@@ -693,6 +705,18 @@ class ChatViewModel @Inject constructor(
         // a late completion cannot repopulate this cleared state.
         discardCurrentUndo()
         queuedVoiceTranscript = null
+        // An active recording belongs to the previous account: end
+        // it and drop whatever was heard, so its transcript can
+        // never land in the new account's chat (or reach the proxy
+        // under the new account).
+        voiceStartPending = false
+        if (_isBrainDumpActive.value) {
+            voiceInput.stopListening()
+            brainDumpSession.stop()
+            _isBrainDumpActive.value = false
+            _brainDumpTranscript.value = ""
+            brainDumpLanguageCode = "en-US"
+        }
         accountGeneration++
         capSnapshotGeneration++
         busyGeneration = null
@@ -766,14 +790,21 @@ class ChatViewModel @Inject constructor(
      * engine path), carrying [isVoice] so the bubble reads
      * "YOU · VOICE". No separate pending card on the engine path.
      */
-    private fun sendInternal(text: String, isVoice: Boolean) {
+    private fun sendInternal(
+        text: String,
+        isVoice: Boolean,
+        preserveUndo: UndoAction? = null,
+        forceEngineV2: Boolean? = null
+    ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _isThinking.value) return
         // Batch 3 PR-3: the flag is snapshotted once, at send start —
         // a mid-turn Remote Config flip applies from the next message.
         // Account + uid are captured with it: the whole turn is bound
-        // to this account even if it flips mid-flight.
-        val engineV2 = engineV2Snapshot()
+        // to this account even if it flips mid-flight. A queued voice
+        // transcript keeps the route it was accepted under
+        // ([forceEngineV2]) instead of re-reading the flag.
+        val engineV2 = forceEngineV2 ?: engineV2Snapshot()
         val generation = accountGeneration
         val uid = currentUserId
         val isGuest = userFlow.value.isGuest ||
@@ -784,7 +815,7 @@ class ChatViewModel @Inject constructor(
         (_chatTurnState.value as? ChatTurnState.AwaitingPill)?.options
             ?.mapNotNull { it.pill.suggestionKind }?.distinct()
             ?.forEach { chatEngine.noteSuggestionIgnored(it) }
-        discardCurrentUndo()
+        if (preserveUndo == null) discardCurrentUndo()
         lastEngineMessage = trimmed
         _timePickTaskId.value = null
         _chatTurnState.value = if (engineV2) {
@@ -827,8 +858,13 @@ class ChatViewModel @Inject constructor(
                             )
                         }
                         if (generation == accountGeneration) {
-                            postAssistantMessage(guard.replyText, uid = uid)
-                            if (engineV2) _chatTurnState.value = ChatTurnState.Idle
+                            val refusalId =
+                                postAssistantMessage(guard.replyText, uid = uid)
+                            if (engineV2) {
+                                _chatTurnState.value = preserveUndo?.let {
+                                    ChatTurnState.Undoable(refusalId, it)
+                                } ?: ChatTurnState.Idle
+                            }
                         }
                     }
                     ChatGuardrails.GuardResult.Allowed -> {
@@ -854,7 +890,8 @@ class ChatViewModel @Inject constructor(
                             // split/day-plan/prefilter path below is
                             // the flag-off rollback, untouched.
                             handleEngineMessage(
-                                trimmed, historyBefore, uid, generation, isGuest
+                                trimmed, historyBefore, uid, generation,
+                                isGuest, preserveUndo
                             )
                         } else {
                         // Sprint 3-5 — a split command is detected
@@ -895,11 +932,18 @@ class ChatViewModel @Inject constructor(
                 // still answers, instead of leaving a spinner forever.
                 // A stale-account completion posts nothing at all.
                 if (generation == accountGeneration) {
-                    if (engineV2) _chatTurnState.value = ChatTurnState.Idle
-                    runCatching {
+                    val errorId = runCatching {
                         postAssistantMessage(
                             "Something went wrong — please try again.", uid = uid
                         )
+                    }.getOrNull()
+                    if (engineV2) {
+                        _chatTurnState.value =
+                            if (preserveUndo != null && errorId != null) {
+                                ChatTurnState.Undoable(errorId, preserveUndo)
+                            } else {
+                                ChatTurnState.Idle
+                            }
                     }
                 }
             } finally {
@@ -931,7 +975,8 @@ class ChatViewModel @Inject constructor(
         historyBefore: List<Pair<String, Boolean>>,
         uid: String,
         generation: Int,
-        isGuest: Boolean
+        isGuest: Boolean,
+        preserveUndo: UndoAction? = null
     ) {
         val adsEnabled = runCatching { llmConfigProvider.current().adsEnabled }
             .getOrDefault(false)
@@ -955,21 +1000,27 @@ class ChatViewModel @Inject constructor(
         if (planOnly) {
             // Exact PLAN_DAY and proxy PLAN_DAY both land in the
             // existing day-plan flow (apply card = the apply pill).
-            handleAutoScheduleCommand(trimmed, uid)
+            val planReplyId = handleAutoScheduleCommand(trimmed, uid)
             if (generation != accountGeneration) {
                 _pendingPlanDrafts.value = emptyList()
                 _pendingPlanMessageId.value = null
                 return
             }
             val planMessageId = _pendingPlanMessageId.value
-            _chatTurnState.value = if (planMessageId != null) {
-                ChatTurnState.AwaitingPill(planMessageId, emptyList())
-            } else {
-                ChatTurnState.Idle
+            _chatTurnState.value = when {
+                planMessageId != null -> ChatTurnState.AwaitingPill(
+                    planMessageId, emptyList(), undo = preserveUndo
+                )
+                preserveUndo != null -> ChatTurnState.Undoable(
+                    // No plan card was proposed; keep the preserved
+                    // Undo on the plan reply message.
+                    planReplyId, preserveUndo
+                )
+                else -> ChatTurnState.Idle
             }
             return
         }
-        postEngineOutcome(outcome, uid, generation)
+        postEngineOutcome(outcome, uid, generation, preserveUndo)
         if (outcome.planRequested && generation == accountGeneration) {
             handleAutoScheduleCommand(trimmed, uid)
             if (generation != accountGeneration) {
@@ -1576,6 +1627,7 @@ class ChatViewModel @Inject constructor(
                 _isThinking.value = false
                 _thinkingText.value = "Nudgy is thinking..."
                 refreshCapState()
+                flushQueuedVoice(accountGeneration)
             }
         }
     }
@@ -2183,10 +2235,11 @@ class ChatViewModel @Inject constructor(
      * Sprint 3-6 — the auto-schedule command. Nothing is written
      * here — the proposals wait as pending drafts until Confirm-all.
      */
+    /** Returns the id of the assistant message it posted. */
     private suspend fun handleAutoScheduleCommand(
         prompt: String,
         uid: String = currentUserId
-    ) {
+    ): String {
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val now = System.currentTimeMillis()
         val todayStart = startOfDayMillis(now)
@@ -2195,12 +2248,11 @@ class ChatViewModel @Inject constructor(
             .getOrDefault(emptyList())
         val unplaced = DayPlanner.unplacedTasks(allTasks, todayStart, todayEnd)
         if (unplaced.isEmpty()) {
-            postAssistantMessage(
+            return postAssistantMessage(
                 if (isBengali) "আজ সাজানোর মতো কোনো কাজ নেই — সব কাজেরই সময় ঠিক করা আছে, নয়তো আজকের কোনো কাজ নেই।"
                 else "Nothing to schedule — every task already has its time, or there's nothing due today.",
                 uid = uid
             )
-            return
         }
         // Busy timeline for the slot search: already-placed tasks
         // (their planned start + estimate, 30 min default). Timed
@@ -2252,12 +2304,11 @@ class ChatViewModel @Inject constructor(
             }
         }
         if (drafts.isEmpty()) {
-            postAssistantMessage(
+            return postAssistantMessage(
                 if (isBengali) "আজ আর ফাঁকা সময় নেই — ক্যালেন্ডার ভরা। কোনো কাজের জন্য স্লট খুঁজে পাইনি।"
                 else "No free slot today — your calendar is full. I couldn't find a slot for any of the tasks.",
                 uid = uid
             )
-            return
         }
         _pendingDraft.value = null
         _pendingDraftMessageId.value = null
@@ -2271,6 +2322,7 @@ class ChatViewModel @Inject constructor(
             uid = uid
         )
         _pendingPlanMessageId.value = messageId
+        return messageId
     }
 
     private fun focusDraft(

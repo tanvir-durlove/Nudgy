@@ -2,6 +2,8 @@ package com.nextgentool.nudgy.ui.sheets
 
 import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -169,6 +171,9 @@ internal fun QuickChatSheetContent(
         modifier = Modifier
             .fillMaxWidth()
             .imePadding()
+            // A long engine/plan card must not push its own
+            // pill/Undo/apply controls out of reach.
+            .verticalScroll(rememberScrollState())
     ) {
         // Batch 6 I3/I4/I5: title 19/700 (headlineMedium is exact
         // sheet-h3), labelled soft expand pill, 40dp close. The

@@ -1,6 +1,8 @@
 package com.nextgentool.nudgy.ui.components
 
 import android.app.Activity
+import android.content.Context
+import android.content.ContextWrapper
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -66,7 +68,10 @@ fun ChatEngineCard(
                 if (cardLines.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(10.dp))
                 }
-                val pillActivity = LocalContext.current as? Activity
+                // The sheet's context is wrapped — unwrap to the
+                // Activity instead of a direct cast that would
+                // silently null out sign-in/rewarded pills.
+                val pillActivity = LocalContext.current.findActivity()
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -93,4 +98,10 @@ fun ChatEngineCard(
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): Activity? = when (this) {
+    is Activity -> this
+    is ContextWrapper -> baseContext.findActivity()
+    else -> null
 }

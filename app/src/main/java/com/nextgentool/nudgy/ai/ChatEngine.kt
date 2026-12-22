@@ -112,10 +112,15 @@ class ChatEngine(
                 // a dump to the first 10 actions — the app says so
                 // itself instead of trusting the reply to mention
                 // it. Only when the message really split into more
-                // than 10 pieces AND the turn used the full 10, so
-                // an exactly-10 list never gets a false note.
+                // than 10 pieces AND 10 rows were actually created,
+                // so an exactly-10 list, a held duplicate, or a
+                // rolled-back failure never gets a false "first 10
+                // taken" claim.
+                val createdCount =
+                    (outcome.undo?.createdTaskIds?.size ?: 0) +
+                        (outcome.undo?.createdEventIds?.size ?: 0)
                 val cappedNote = if (
-                    response.actions.size >= MAX_ACTIONS_PER_TURN &&
+                    createdCount >= MAX_ACTIONS_PER_TURN &&
                     BrainDumpSplitter.split(message).size > MAX_ACTIONS_PER_TURN
                 ) {
                     text(lang, R.string.chat_engine_braindump_capped)

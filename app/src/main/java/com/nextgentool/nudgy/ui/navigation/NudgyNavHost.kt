@@ -361,6 +361,17 @@ fun NudgyApp(
             val sheetPlanDrafts by chatViewModel.pendingPlanDrafts.collectAsState()
             val sheetPlanMessageId by chatViewModel.pendingPlanMessageId.collectAsState()
             val sheetTimePickTaskId by chatViewModel.timePickTaskId.collectAsState()
+            // Open Task pill tapped in the sheet (any tab): consume
+            // the request here too, not only on the Chat route.
+            val sheetOpenTask by chatViewModel.openTaskRequest.collectAsState()
+            LaunchedEffect(sheetOpenTask) {
+                sheetOpenTask?.let { task ->
+                    searchOpenTaskId = task.id
+                    chatViewModel.clearOpenTaskRequest()
+                    quickChatOpen = false
+                    navigateTo(navController, NudgyRoute.Tasks)
+                }
+            }
             QuickChatSheet(
                 messages = sheetMessages,
                 isThinking = sheetThinking,
