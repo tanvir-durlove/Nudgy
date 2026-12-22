@@ -5,3 +5,21 @@ name = "nudgy-chat-proxy"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 workers_dev = true
+
+# Cap limits live in Worker config (F5): the server is the only counter.
+# CHAT_ENABLED=false is kill-switch layer 1 (spec §3.5).
+[vars]
+FREE_LIMIT = "5"
+REWARDED_MAX = "3"
+NEURON_CEILING = "9500"
+CHAT_ENABLED = "true"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nudgy-chat"
+database_id = "24daccd5-74bf-42e3-bab2-39ef4e73bcae"
+migrations_dir = "migrations"
+
+# Daily retention cleanup (spec §3.1): usage 90d, requests 7d.
+[triggers]
+crons = ["17 3 * * *"]
