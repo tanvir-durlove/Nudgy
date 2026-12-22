@@ -1,20 +1,22 @@
-// Nudgy chat proxy — Batch 2 PR-2: D1 cap + rewarded claim +
-// kill-switch + counter, on top of PR-1 token verification.
-// The model call is PR-3: /v1/chat reserves a turn, then refunds it and
-// answers 501, proving the reserve/refund path without consuming cap.
-// Spec: chat-batch2-proxy-cap-spec.md (§1.1, §1.3 order, §3, §3.5, §4).
+// Nudgy chat proxy — Batch 2 complete: token verification (PR-1),
+// D1 cap + rewarded claim + kill-switch + counter (PR-2), model call
+// with prompt v3 + output validation (PR-3).
+// Spec: chat-batch2-proxy-cap-spec.md (§1, §2, §3, §4, §6).
 
 import { verifyIdToken } from "./auth.js";
 import {
   claimRewarded,
   cleanup,
+  completeTurn,
   configFromEnv,
   getCap,
   killSwitch,
+  recordNeurons,
   refundTurn,
   reserveTurn,
   utcDay,
 } from "./cap.js";
+import { callModel, validateChatRequest } from "./model.js";
 
 const MAX_BODY_BYTES = 16 * 1024; // spec §6
 
@@ -56,6 +58,17 @@ export default {
             : null;
     if (!route) return json(404, { error: "not_found" });
 
+    // Spec §1.3 order for chat: body size + schema first (400/413, cap
+    // untouched), then token verification (401).
+    let chatRequest = null;
+    if (route === "chat") {
+      const { body, error } = await readJsonBody(request);
+      if (error) return error;
+      const validated = validateChatRequest(body);
+      if (!validated.ok) return json(400, { error: "invalid_request" });
+      chatRequest = validated.value;
+    }
+
     const authHeader = request.headers.get("authorization") || "";
     const token = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
     const identity = token ? await verifyIdToken(token) : null;
@@ -70,8 +83,12 @@ export default {
       return json(200, { cap: await getCap(db, identity.uid, day, config) });
     }
 
-    const { body, error } = await readJsonBody(request);
-    if (error) return error;
+    let body = chatRequest;
+    if (route === "claim") {
+      const parsed = await readJsonBody(request);
+      if (parsed.error) return parsed.error;
+      body = parsed.body;
+    }
 
     if (route === "claim") {
       const result = await claimRewarded(
@@ -84,11 +101,8 @@ export default {
         : json(429, { error: result.error, cap: result.cap });
     }
 
-    // route === "chat"
-    const requestId = body?.requestId;
-    if (typeof requestId !== "string" || requestId.length === 0 || requestId.length > 128) {
-      return json(400, { error: "invalid_request" });
-    }
+    // route === "chat" (schema already validated above)
+    const requestId = chatRequest.requestId;
     const blocked = await killSwitch(db, day, config);
     if (blocked) return json(blocked.status, { error: blocked.error });
 
@@ -109,11 +123,23 @@ export default {
       });
     }
 
-    // PR-3 calls the model here. Until then the honest answer is 501
-    // and the reserved turn is refunded — no cap consumed (spec §1.6).
-    await refundTurn(db, requestId);
-    return json(501, {
-      error: "not_implemented",
+    // Model call (PR-3): one retry on the same model (F1). Neurons are
+    // recorded for every attempt so the daily ceiling stays honest,
+    // including failed ones (spec §4).
+    const result = await callModel(env.AI, chatRequest);
+    await recordNeurons(db, day, Math.round(result.neurons));
+    if (!result.ok) {
+      // Turn refunded: a failed call never costs the user quota (§1.6).
+      await refundTurn(db, requestId);
+      const status = result.error === "budget_exhausted" ? 503 : 502;
+      return json(status, {
+        error: result.error,
+        cap: await getCap(db, identity.uid, day, config),
+      });
+    }
+    await completeTurn(db, requestId);
+    return json(200, {
+      ...result.value,
       cap: await getCap(db, identity.uid, day, config),
     });
   },

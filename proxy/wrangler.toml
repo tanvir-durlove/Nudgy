@@ -23,3 +23,7 @@ migrations_dir = "migrations"
 # Daily retention cleanup (spec §3.1): usage 90d, requests 7d.
 [triggers]
 crons = ["17 3 * * *"]
+
+# Workers AI binding (PR-3): model call without any API key/secret.
+[ai]
+binding = "AI"
