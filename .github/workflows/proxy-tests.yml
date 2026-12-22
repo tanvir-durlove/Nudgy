@@ -1,0 +1,32 @@
+name: Proxy Tests
+
+# Chat proxy (proxy/) unit tests. Path-filtered so Android-only changes
+# never trigger it and proxy-only changes still get a fast gate.
+# Public repo: Actions minutes are free; keep runs minimal anyway.
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'proxy/**', '.github/workflows/proxy-tests.yml' ]
+  pull_request:
+    branches: [ main ]
+    paths: [ 'proxy/**', '.github/workflows/proxy-tests.yml' ]
+
+permissions:
+  contents: read
+
+jobs:
+  proxy-tests:
+    name: Proxy unit tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run proxy tests
+        working-directory: proxy
+        run: npm test
