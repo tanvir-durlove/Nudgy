@@ -675,8 +675,12 @@ class ChatViewModelEngineTest {
             // Auto-created (no Confirm card), voice bubble kept.
             assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
             assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
-            val userMessage = viewModel.messages.value.last { it.senderIsUser }
-            assertTrue(userMessage.isVoice)
+            // The Room flow can lag the turn state — wait for the
+            // voice bubble itself instead of reading a stale list.
+            val withVoice = viewModel.messages.first { list ->
+                list.any { it.senderIsUser && it.isVoice }
+            }
+            assertTrue(withVoice.last { it.senderIsUser }.isVoice)
             // cap fetch + one proxy turn for the whole transcript.
             assertEquals(2, transport.calls.size)
             viewModel.onChatUndoTap()
@@ -854,11 +858,13 @@ class ChatViewModelEngineTest {
             assertEquals(10, taskRepository.getAllTasksOnce(uid).size)
             assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
             // B6: no confirm card — first 10 + the app says so itself.
-            val reply = viewModel.messages.value.last { !it.senderIsUser }
-            assertTrue(
-                reply.text.contains("first 10") ||
-                    reply.text.contains("Prothom 10ta")
-            )
+            // (Wait on the flow: it can lag the turn state.)
+            viewModel.messages.first { list ->
+                list.any {
+                    it.text.contains("first 10") ||
+                        it.text.contains("Prothom 10ta")
+                }
+            }
             viewModel.onChatUndoTap()
             viewModel.messages.first { list ->
                 list.any {
