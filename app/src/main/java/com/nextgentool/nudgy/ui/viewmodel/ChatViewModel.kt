@@ -2127,7 +2127,7 @@ class ChatViewModel @Inject constructor(
      */
     private suspend fun handleAutoScheduleCommand(
         prompt: String,
-        uid: String = uid
+        uid: String = currentUserId
     ) {
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val now = System.currentTimeMillis()
