@@ -11,6 +11,7 @@ import com.nextgentool.nudgy.data.repository.FakeGroupRemoteGateway
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.model.TemplateDraft
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -79,11 +80,15 @@ class ChatEngineTest {
             """"actions":$actions,"clarify":$clarify,"suggestions":$suggestions,"cap":$capJson}"""
     )
 
-    private fun engine(transport: FakeTransport) = ChatEngine(
+    private fun engine(
+        transport: FakeTransport,
+        nowProvider: () -> Long = { System.currentTimeMillis() },
+        groupRepo: GroupRepository = groupRepository
+    ) = ChatEngine(
         context = context,
         taskRepository = taskRepository,
         calendarRepository = calendarRepository,
-        groupRepository = groupRepository,
+        groupRepository = groupRepo,
         proxyClient = ProxyChatClient(
             tokenProvider = object : IdTokenProvider {
                 override suspend fun idToken(forceRefresh: Boolean) = "token"
@@ -94,7 +99,8 @@ class ChatEngineTest {
             sleeper = { }
         ),
         connectivity = LlmConnectivity { online },
-        onTurnCompleted = { turnCompletedCalls += it }
+        onTurnCompleted = { turnCompletedCalls += it },
+        nowProvider = nowProvider
     )
 
     private suspend fun ChatEngine.send(
@@ -184,6 +190,9 @@ class ChatEngineTest {
         assertEquals(4, outcome.cap?.remaining)
         // B11: the one-time privacy notice rides the first reply only.
         assertTrue(outcome.replyText.contains("chat service"))
+        assertTrue(outcome.replyText.contains("group"))
+        assertTrue(outcome.replyText.contains("template"))
+        assertTrue(outcome.replyText.contains("history"))
         assertTrue(engine.undo(uid, outcome.undo!!))
         assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
         val second = engine.send("হ্যালো")
@@ -304,6 +313,13 @@ class ChatEngineTest {
         val engine = engine(transport)
         val outcome = engine.send("ওষুধ খেয়েছি")
         assertEquals(2, taskRepository.getAllTasksOnce(uid).size)
+        assertEquals(1, outcome.undo!!.nextOccurrenceIds.size)
+        assertEquals(
+            millis(tomorrow, 8),
+            taskRepository.getTaskById(
+                outcome.undo!!.nextOccurrenceIds.single()
+            )!!.dueDateEpochMillis
+        )
         assertTrue(engine.undo(uid, outcome.undo!!))
         val remaining = taskRepository.getAllTasksOnce(uid)
         assertEquals(1, remaining.size)
@@ -629,5 +645,390 @@ class ChatEngineTest {
         repeat(3) { engine.noteSuggestionIgnored("TIME") }
         assertFalse(engine.suggestionAllowed("TIME"))
         assertTrue(engine.suggestionAllowed("RESCHEDULE"))
+    }
+
+    @Test
+    fun `bulk delete clarify builds confirm pill from context scope`() = runTest {
+        val a = taskRepository.createTask(uid, "এক", dueEpochMillis = millis(today, 10))
+        val b = taskRepository.createTask(uid, "দুই", dueEpochMillis = millis(tomorrow, 11))
+        // The prompted shape: CLARIFY stating the count, never
+        // several CANCEL_TASK actions.
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CLARIFY","title":"সব কাজ"}]""",
+                        clarify = """{"question":"আজ-কালকের ২টা কাজই মুছে দেব?",""" +
+                            """"options":[{"label":"হ্যাঁ, মুছো"},{"label":"না"}]}"""
+                    )
+                )
+            )
+        )
+        val engine = engine(transport)
+        val outcome = engine.send("সব কাজ মুছে দাও")
+        assertEquals(2, taskRepository.getAllTasksOnce(uid).size)
+        val confirm = outcome.pills.single()
+        val context = confirm.context as PillContext.BulkDeleteConfirm
+        assertEquals(setOf(a.id, b.id), context.taskIds.toSet())
+        val done = engine.executePill(uid, confirm.context, "bn", "সব কাজ মুছে দাও")!!
+        assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+        assertTrue(engine.undo(uid, done.undo!!))
+        assertEquals(2, taskRepository.getAllTasksOnce(uid).size)
+    }
+
+    @Test
+    fun `none duplicate offers add anyway and unrelated create executes`() = runTest {
+        val existing = taskRepository.createTask(
+            uid, "মাকে কল", dueEpochMillis = millis(today, 17)
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"NONE","title":"মাকে কল"},""" +
+                            """{"type":"CREATE_TASK","title":"বাজার","date":"$today","time":"18:00"}]""",
+                        suggestions = """[{"kind":"DUPLICATE","label":"তবু যোগ করো"}]"""
+                    )
+                )
+            )
+        )
+        val engine = engine(transport)
+        val outcome = engine.send("মাকে কল আর বাজার")
+        // Unrelated create executed; duplicate not created.
+        val tasks = taskRepository.getAllTasksOnce(uid)
+        assertEquals(2, tasks.size)
+        assertEquals(1, tasks.count { it.title == "মাকে কল" })
+        val pill = outcome.pills.first { it.context is PillContext.DuplicateCreate }
+        val action = (pill.context as PillContext.DuplicateCreate).action
+        // Payload rebuilt from the existing row: same date/time.
+        assertEquals(existing.title, action.title)
+        assertEquals(today.toString(), action.date)
+        assertEquals("17:00", action.time)
+        engine.executePill(uid, pill.context, "bn", "মাকে কল")
+        assertEquals(
+            2,
+            taskRepository.getAllTasksOnce(uid).count { it.title == "মাকে কল" }
+        )
+    }
+
+    @Test
+    fun `duplicate create holds only the matching create`() = runTest {
+        taskRepository.createTask(uid, "মাকে কল", dueEpochMillis = millis(today, 17))
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"বাজার","date":"$today","time":"18:00"},""" +
+                            """{"type":"CREATE_TASK","title":"মাকে কল","date":"$today","time":"17:00"}]""",
+                        suggestions = """[{"kind":"DUPLICATE","label":"তবু যোগ করো"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("বাজার আর মাকে কল")
+        val tasks = taskRepository.getAllTasksOnce(uid)
+        assertEquals(2, tasks.size)
+        assertTrue(tasks.any { it.title == "বাজার" })
+        assertEquals(1, tasks.count { it.title == "মাকে কল" })
+        assertEquals(
+            1, outcome.pills.count { it.context is PillContext.DuplicateCreate }
+        )
+    }
+
+    @Test
+    fun `cancel undo restores attachments and discard deletes files`() = runTest {
+        val task = taskRepository.createTask(uid, "রিপোর্ট", dueEpochMillis = millis(today, 10))
+        val added = taskRepository.addAttachmentFromStream(
+            task.id, "note.txt", "text/plain", 5L
+        ) { "hello".byteInputStream() }
+        val attachment = (added as TaskRepository.AddAttachmentResult.Added).attachment
+        assertTrue(java.io.File(attachment.localPath).exists())
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CANCEL_TASK","title":"রিপোর্ট","targetTaskId":"${task.id}"}]"""
+                    ),
+                    success(
+                        """[{"type":"CANCEL_TASK","title":"রিপোর্ট","targetTaskId":"${task.id}"}]"""
+                    )
+                )
+            )
+        )
+        val engine = engine(transport)
+        val cancelled = engine.send("রিপোর্ট বাতিল করো")
+        assertNull(taskRepository.getTaskById(task.id))
+        // File survives while Undo is offered.
+        assertTrue(java.io.File(attachment.localPath).exists())
+        assertTrue(engine.undo(uid, cancelled.undo!!))
+        assertNotNull(taskRepository.getTaskById(task.id))
+        assertEquals(1, taskRepository.getAttachmentsOnce(task.id).size)
+        assertTrue(java.io.File(attachment.localPath).exists())
+        // Discarding the next Undo deletes the held file for good.
+        val cancelledAgain = engine.send("রিপোর্ট বাতিল করো")
+        engine.discardUndo(cancelledAgain.undo)
+        assertFalse(java.io.File(attachment.localPath).exists())
+    }
+
+    @Test
+    fun `dst transition day boundaries use local dates`() = runTest {
+        val savedZone = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone("America/New_York"))
+        try {
+            val ny = ZoneId.of("America/New_York")
+            fun nyMillis(date: LocalDate, hour: Int, minute: Int = 0): Long =
+                date.atTime(hour, minute).atZone(ny).toInstant().toEpochMilli()
+            val nov1 = LocalDate.of(2026, 11, 1)
+            val nov2 = LocalDate.of(2026, 11, 2)
+            taskRepository.createTask(uid, "আজ রাত", dueEpochMillis = nyMillis(nov1, 23, 30))
+            taskRepository.createTask(uid, "কাল ভোর", dueEpochMillis = nyMillis(nov2, 0, 30))
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"CREATE_TASK","title":"কালকের কাজ","date":"2026-11-02"}]"""
+                        )
+                    )
+                )
+            )
+            val engine = engine(
+                transport, nowProvider = { nyMillis(nov1, 0, 30) }
+            )
+            val tomorrowList = engine.send("কালকের কাজ দেখাও")
+            assertTrue(tomorrowList.cardLines.any { it.contains("কাল ভোর") })
+            assertFalse(tomorrowList.cardLines.any { it.contains("আজ রাত") })
+            engine.send("কাল একটা কাজ")
+            val created = taskRepository.getAllTasksOnce(uid)
+                .first { it.title == "কালকের কাজ" }
+            // 09:00 local on the fall-back day, not 08:00.
+            assertEquals(nyMillis(nov2, 9), created.dueDateEpochMillis)
+            assertEquals(nyMillis(nov2, 9), created.plannedStartEpochMillis)
+        } finally {
+            java.util.TimeZone.setDefault(savedZone)
+        }
+    }
+
+    @Test
+    fun `schedule target is reported as unsupported not missing`() = runTest {
+        val event = calendarRepository.addEvent(
+            uid, "মিটিং", millis(today, 15), millis(today, 16),
+            locationOrLink = null, eventType = "EVENT"
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CANCEL_TASK","title":"মিটিং","targetTaskId":"${event.id}"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("মিটিং বাতিল করো")
+        assertTrue(outcome.cardLines.any { it.contains("schedule") })
+        assertFalse(outcome.cardLines.any { it.contains("পাইনি") })
+        assertEquals(1, calendarRepository.observeAllEvents(uid).first().size)
+    }
+
+    @Test
+    fun `undo restores earliest snapshot after edit then priority`() = runTest {
+        val task = taskRepository.createTask(uid, "রিপোর্ট", dueEpochMillis = millis(today, 10))
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"EDIT_TASK","title":"রিপোর্ট পাঠাও","date":"$today","time":"12:00","targetTaskId":"${task.id}"},""" +
+                            """{"type":"SET_PRIORITY","title":"রিপোর্ট পাঠাও","priority":"HIGH","targetTaskId":"${task.id}"}]"""
+                    )
+                )
+            )
+        )
+        val engine = engine(transport)
+        val outcome = engine.send("রিপোর্ট ১২টায় সরিয়ে জরুরি করো")
+        assertEquals(millis(today, 12), taskRepository.getTaskById(task.id)!!.dueDateEpochMillis)
+        assertEquals(Priority.HIGH, taskRepository.getTaskById(task.id)!!.priority)
+        assertTrue(engine.undo(uid, outcome.undo!!))
+        val restored = taskRepository.getTaskById(task.id)!!
+        assertEquals(millis(today, 10), restored.dueDateEpochMillis)
+        assertEquals(Priority.MEDIUM, restored.priority)
+        assertEquals("রিপোর্ট", restored.title)
+    }
+
+    @Test
+    fun `conflict move existing uses existing duration`() = runTest {
+        val existing = taskRepository.createTask(
+            uid, "লম্বা কাজ", dueEpochMillis = millis(tomorrow, 17),
+            estimatedMinutes = 120
+        )
+        taskRepository.createTask(
+            uid, "সন্ধ্যার কাজ", dueEpochMillis = millis(tomorrow, 19),
+            estimatedMinutes = 30
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"জিম","date":"$tomorrow","time":"17:30","durationMinutes":30}]"""
+                    )
+                )
+            )
+        )
+        val engine = engine(transport)
+        val outcome = engine.send("কাল সাড়ে ৫টায় জিম")
+        val moveOther = outcome.pills.first {
+            it.context is PillContext.ConflictMoveExisting
+        }
+        assertEquals(
+            120,
+            (moveOther.context as PillContext.ConflictMoveExisting).durationMinutes
+        )
+        engine.executePill(uid, moveOther.context, "bn", "কাল সাড়ে ৫টায় জিম")
+        // 120 minutes cannot fit 18:00-19:00; first real slot 19:30.
+        assertEquals(
+            millis(tomorrow, 19, 30),
+            taskRepository.getTaskById(existing.id)!!.dueDateEpochMillis
+        )
+    }
+
+    @Test
+    fun `provider failure move keeps undo and reports pending sync`() = runTest {
+        val event = calendarRepository.addEvent(
+            uid, "মিটিং", millis(tomorrow, 17), millis(tomorrow, 18),
+            locationOrLink = null, eventType = "EVENT"
+        )
+        db.calendarDao().insertEvent(event.copy(googleCalendarEventId = 999L))
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"জিম","date":"$tomorrow","time":"17:30"}]"""
+                    )
+                )
+            )
+        )
+        val engine = engine(transport)
+        val outcome = engine.send("কাল সাড়ে ৫টায় জিম")
+        val moveOther = outcome.pills.first {
+            it.context is PillContext.ConflictMoveExisting
+        }
+        val moved = engine.executePill(uid, moveOther.context, "bn", "কাল সাড়ে ৫টায় জিম")!!
+        assertTrue(moved.replyText.contains("sync"))
+        assertNotNull(moved.undo)
+        val afterMove = calendarRepository.observeAllEvents(uid).first().single()
+        assertEquals(millis(tomorrow, 18), afterMove.startEpochMillis)
+        // Undo restores locally; the provider leg stays remaining.
+        val result = engine.undoDetailed(uid, moved.undo!!)
+        assertFalse(result.success)
+        assertNotNull(result.remaining)
+        val afterUndo = calendarRepository.observeAllEvents(uid).first().single()
+        assertEquals(millis(tomorrow, 17), afterUndo.startEpochMillis)
+    }
+
+    @Test
+    fun `undo does not overwrite a later user edit`() = runTest {
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
+                    )
+                )
+            )
+        )
+        val engine = engine(transport)
+        val outcome = engine.send("কাল মাকে কল")
+        val created = taskRepository.getAllTasksOnce(uid).single()
+        taskRepository.updateTask(created.copy(title = "মাকে ভিডিও কল"))
+        val result = engine.undoDetailed(uid, outcome.undo!!)
+        assertFalse(result.success)
+        assertEquals(
+            listOf(created.id), result.remaining!!.createdTaskIds
+        )
+        assertEquals(
+            "মাকে ভিডিও কল",
+            taskRepository.getTaskById(created.id)!!.title
+        )
+    }
+
+    @Test
+    fun `cancellation rolls back writes already made`() = runTest {
+        db.groupDao().insertGroup(
+            GroupEntity("g-cancel", "আমার গ্রুপ", "CODE9", creatorUid = uid)
+        )
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val gating = object :
+            com.nextgentool.nudgy.data.repository.GroupRemoteGateway
+            by FakeGroupRemoteGateway() {
+            override suspend fun writeGroupItem(
+                groupId: String,
+                itemId: String,
+                fields: Map<String, Any>,
+                merge: Boolean
+            ) {
+                entered.complete(Unit)
+                kotlinx.coroutines.awaitCancellation()
+            }
+        }
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"আগের কাজ","date":"$today","time":"20:00"},""" +
+                            """{"type":"GROUP_ASSIGN","title":"অ্যাসাইনমেন্ট","date":"$tomorrow","groupName":"আমার গ্রুপ"}]"""
+                    )
+                )
+            )
+        )
+        val engine = engine(
+            transport,
+            groupRepo = GroupRepository(context, db, gating)
+        )
+        val job = async {
+            engine.send("কাজ আর গ্রুপে অ্যাসাইনমেন্ট")
+        }
+        entered.await()
+        job.cancel()
+        job.join()
+        assertTrue(job.isCancelled)
+        // The create before the cancelled group write was compensated.
+        assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+    }
+
+    @Test
+    fun `template journal records every inserted row before failure`() = runTest {
+        taskRepository.createTemplate(
+            uid, "রুটিন",
+            listOf(
+                TemplateDraft("এক", 20, subtaskTitles = listOf("উপ")),
+                TemplateDraft("দুই", 30)
+            )
+        )
+        val template = taskRepository.observeTemplates(uid).first().single()
+        val journaled = mutableListOf<String>()
+        var calls = 0
+        try {
+            taskRepository.createTasksFromTemplate(
+                uid, template, millis(tomorrow, 9),
+                onCreated = { task ->
+                    journaled += task.id
+                    calls++
+                    if (calls == 2) throw IllegalStateException("placement failed")
+                }
+            )
+            org.junit.Assert.fail("expected failure")
+        } catch (e: IllegalStateException) {
+            // expected
+        }
+        val inDb = taskRepository.getAllTasksOnce(uid).map { it.id }
+        assertEquals(journaled.toSet(), inDb.toSet())
+        assertEquals(2, inDb.size)
+    }
+
+    @Test
+    fun `banglish guest example is an accepted exact command`() = runTest {
+        val outcome = engine(FakeTransport(ArrayDeque()))
+            .send("kalke ma ke call korte hobe", isGuest = true, appLanguage = "bn")
+        assertTrue(outcome.replyText.contains("আজকের কাজ দেখাও"))
+        assertNotNull(ExactCommandMatcher.match("আজকের কাজ দেখাও"))
+        assertNotNull(ExactCommandMatcher.match("দিন সাজাও"))
     }
 }

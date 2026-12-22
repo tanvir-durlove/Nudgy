@@ -1311,5 +1311,18 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithTag("chat_engine_undo_button").performClick()
         assertEquals(1, undoTaps)
         composeRule.onNodeWithTag("chat_engine_cap_remaining").assertExists()
+        // Engine v2 copy: immediate save + Undo, never the legacy
+        // confirmation-card wording.
+        val context = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        composeRule.onNodeWithText(
+            context.getString(com.nextgentool.nudgy.R.string.chat_intro_v2)
+        ).assertExists()
+        composeRule.onNodeWithText(
+            context.getString(com.nextgentool.nudgy.R.string.chat_footer_note_v2)
+        ).assertExists()
+        composeRule.onNodeWithText(
+            context.getString(com.nextgentool.nudgy.R.string.chat_footer_note)
+        ).assertDoesNotExist()
     }
 }

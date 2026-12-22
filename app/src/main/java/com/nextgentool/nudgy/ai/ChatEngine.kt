@@ -8,15 +8,16 @@ import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.CalendarRepository
+import com.nextgentool.nudgy.data.repository.DeletedTaskSnapshot
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.GroupResult
 import com.nextgentool.nudgy.data.repository.TaskRepository
-import com.nextgentool.nudgy.domain.endOfDayMillis
 import com.nextgentool.nudgy.domain.nextFreeSlot
-import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.settings.AppLocale
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.time.Instant
 import java.time.LocalDate
@@ -103,7 +104,10 @@ class ChatEngine(
             is ProxyChatResult.Success -> {
                 val response = result.response
                 signalTurnCompleted()
-                val outcome = executeResponse(uid, message, response, lang)
+                val outcome = executeResponse(
+                    uid, message, response, lang,
+                    contextTasks = request.todayTasks + request.tomorrowTasks
+                )
                 outcome.copy(
                     replyText = listOfNotNull(notice, outcome.replyText)
                         .joinToString("\n"),
@@ -144,7 +148,10 @@ class ChatEngine(
         daysAhead: Int,
         lang: ChatReplyLanguage
     ): ChatEngineOutcome {
-        val dayStart = startOfDayMillis(nowProvider()) + daysAhead * DAY_MS
+        // Local-date arithmetic, never fixed 24h steps: on a DST
+        // transition day midnight + DAY_MS is 23:00 / 01:00, not the
+        // next midnight.
+        val dayStart = dayStartMillis(today().plusDays(daysAhead.toLong()))
         val lines = dayLines(uid, dayStart)
         val title = text(
             lang,
@@ -159,7 +166,7 @@ class ChatEngine(
 
     /** One day's active tasks + timed schedule as card lines (own DB only). */
     private suspend fun dayLines(uid: String, dayStart: Long): List<String> {
-        val dayEnd = endOfDayMillis(dayStart)
+        val dayEnd = dayEndMillis(dayStart)
         val tasks = runCatching { taskRepository.getAllTasksOnce(uid) }
             .getOrDefault(emptyList())
             .filter {
@@ -206,16 +213,21 @@ class ChatEngine(
         title: String,
         durationMinutes: Int,
         startMillis: Long?,
-        lang: ChatReplyLanguage
+        lang: ChatReplyLanguage,
+        accum: Accum? = null
     ): ChatEngineOutcome {
         val start = startMillis ?: nowProvider()
         val event = calendarRepository.blockFocusTime(
-            uid, start, start + durationMinutes * 60_000L, title
+            uid, start, start + durationMinutes * 60_000L, title,
+            onInserted = { accum?.journalCreatedEvent(it.id) }
         )
         return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_focus_started, durationMinutes),
             cardLines = listOf(cardLine(title, start)),
-            undo = UndoAction(createdEventIds = listOf(event.id))
+            undo = UndoAction(
+                createdEventIds = listOf(event.id),
+                expectedCreatedEvents = listOf(event)
+            )
         )
     }
 
@@ -230,15 +242,16 @@ class ChatEngine(
         appLanguage: String
     ): ProxyChatRequest {
         val now = nowProvider()
-        val todayStart = startOfDayMillis(now)
+        val todayDate = Instant.ofEpochMilli(now).atZone(zoneId()).toLocalDate()
+        val todayStart = dayStartMillis(todayDate)
         val allTasks = runCatching { taskRepository.getAllTasksOnce(uid) }
             .getOrDefault(emptyList())
             .filter { !it.isCompleted && it.groupId == null }
 
         suspend fun dayContext(dayStart: Long): List<ProxyTaskContext> {
-            val dayEnd = endOfDayMillis(dayStart)
+            val dayEnd = dayEndMillis(dayStart)
             val date = LocalDate.ofInstant(
-                Instant.ofEpochMilli(dayStart), ZoneId.systemDefault()
+                Instant.ofEpochMilli(dayStart), zoneId()
             ).toString()
             val tasks = allTasks
                 .filter { it.dueDateEpochMillis in dayStart..dayEnd }
@@ -286,12 +299,12 @@ class ChatEngine(
         return ProxyChatRequest(
             message = message,
             now = OffsetDateTime.ofInstant(
-                Instant.ofEpochMilli(now), ZoneId.systemDefault()
+                Instant.ofEpochMilli(now), zoneId()
             ).format(DateTimeFormatter.ISO_OFFSET_DATE_TIME),
-            timezone = ZoneId.systemDefault().id,
+            timezone = zoneId().id,
             language = if (appLanguage == "bn") "bn" else "en",
             todayTasks = dayContext(todayStart),
-            tomorrowTasks = dayContext(todayStart + DAY_MS),
+            tomorrowTasks = dayContext(dayStartMillis(todayDate.plusDays(1))),
             history = historyBefore.takeLast(4).map { (text, isUser) ->
                 ProxyHistoryEntry(if (isUser) "user" else "assistant", text)
             },
@@ -372,15 +385,29 @@ class ChatEngine(
     // Action execution (§2.5)
     // ------------------------------------------------------------------
 
-    /** Mutable per-turn accumulator; folded into one [UndoAction]. */
+    /**
+     * Mutable per-turn accumulator; folded into one [UndoAction].
+     * Every committed write is journaled the moment it lands (insert
+     * callbacks, snapshots taken before destructive writes), so a
+     * failure or cancellation later in the turn can compensate
+     * exactly what this turn wrote — nothing unrecorded, nothing
+     * inferred. Edited/restore snapshots keep the EARLIEST pre-turn
+     * state per row; expected-* keeps the LATEST state the turn left.
+     */
     private class Accum {
         val createdTaskIds = mutableListOf<String>()
         val createdEventIds = mutableListOf<String>()
         val nextOccurrenceIds = mutableListOf<String>()
-        val restoreTasks = mutableListOf<TaskEntity>()
-        val restoreEvents = mutableListOf<CalendarEventEntity>()
-        val editedTasks = mutableListOf<TaskEntity>()
-        val editedEvents = mutableListOf<CalendarEventEntity>()
+        val restoreTasks = LinkedHashMap<String, TaskEntity>()
+        val restoreAttachments =
+            mutableListOf<com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity>()
+        val restoreEvents = LinkedHashMap<String, CalendarEventEntity>()
+        val editedTasks = LinkedHashMap<String, TaskEntity>()
+        val editedEvents = LinkedHashMap<String, CalendarEventEntity>()
+        val expectedCreatedTasks = LinkedHashMap<String, TaskEntity>()
+        val expectedEditedTasks = LinkedHashMap<String, TaskEntity>()
+        val expectedCreatedEvents = LinkedHashMap<String, CalendarEventEntity>()
+        val expectedEditedEvents = LinkedHashMap<String, CalendarEventEntity>()
         val groupItems = mutableListOf<GroupItemRef>()
         val cardLines = mutableListOf<String>()
         val notes = mutableListOf<String>()
@@ -390,29 +417,103 @@ class ChatEngine(
         var lastCreatedAction: ProxyAction? = null
         var conflictPillsAdded = false
 
+        fun journalCreatedTask(id: String) {
+            if (id !in createdTaskIds) createdTaskIds += id
+        }
+
+        fun journalCreatedEvent(id: String) {
+            if (id !in createdEventIds) createdEventIds += id
+        }
+
+        /** Earliest pre-turn snapshot wins (EDIT then SET_PRIORITY). */
+        fun recordEditedTask(before: TaskEntity) {
+            editedTasks.putIfAbsent(before.id, before)
+        }
+
+        fun recordEditedEvent(before: CalendarEventEntity) {
+            editedEvents.putIfAbsent(before.id, before)
+        }
+
+        fun recordRestore(snapshot: DeletedTaskSnapshot) {
+            restoreTasks.putIfAbsent(snapshot.task.id, snapshot.task)
+            snapshot.attachments.forEach { attachment ->
+                if (restoreAttachments.none { it.id == attachment.id }) {
+                    restoreAttachments += attachment
+                }
+            }
+        }
+
         fun undo(): UndoAction? = UndoAction(
             createdTaskIds = createdTaskIds.toList(),
             createdEventIds = createdEventIds.toList(),
             nextOccurrenceIds = nextOccurrenceIds.toList(),
-            restoreTasks = restoreTasks.toList(),
-            restoreEvents = restoreEvents.toList(),
-            editedTaskSnapshots = editedTasks.toList(),
-            editedEventSnapshots = editedEvents.toList(),
-            groupItems = groupItems.toList()
+            restoreTasks = restoreTasks.values.toList(),
+            restoreAttachments = restoreAttachments.toList(),
+            restoreEvents = restoreEvents.values.toList(),
+            editedTaskSnapshots = editedTasks.values.toList(),
+            editedEventSnapshots = editedEvents.values.toList(),
+            groupItems = groupItems.toList(),
+            expectedCreatedTasks = expectedCreatedTasks.values.toList(),
+            expectedEditedTasks = expectedEditedTasks.values.toList(),
+            expectedCreatedEvents = expectedCreatedEvents.values.toList(),
+            expectedEditedEvents = expectedEditedEvents.values.toList()
         ).takeIf { !it.isEmpty }
+    }
+
+    /** Records the post-write state Undo will be conditioned on. */
+    private suspend fun markExpectedEditedTask(accum: Accum, taskId: String) {
+        runCatching { taskRepository.getTaskById(taskId) }.getOrNull()
+            ?.let { accum.expectedEditedTasks[it.id] = it }
+    }
+
+    private suspend fun markExpectedCreatedTask(accum: Accum, taskId: String) {
+        runCatching { taskRepository.getTaskById(taskId) }.getOrNull()
+            ?.let { accum.expectedCreatedTasks[it.id] = it }
     }
 
     private suspend fun executeResponse(
         uid: String,
         message: String,
         response: ProxyChatResponse,
-        lang: ChatReplyLanguage
+        lang: ChatReplyLanguage,
+        contextTasks: List<ProxyTaskContext> = emptyList()
     ): ChatEngineOutcome {
         val accum = Accum()
         val actions = response.actions
         val cancels = actions.filter { it.type == "CANCEL_TASK" }
         val bulkCancel = cancels.size > 1
-        val duplicateSuggested = response.suggestions.any { it.kind == "DUPLICATE" }
+        // D12 prompted shape: bulk delete arrives as CLARIFY (the
+        // prompt forbids direct execution), so the confirm pill is
+        // built from the requested scope — the context tasks the
+        // model's count referred to — not only from several
+        // CANCEL_TASK actions (the model-disobeyed shape, kept as a
+        // second guard below).
+        val bulkScopeIds = contextTasks
+            .filter { it.kind == "task" }
+            .map { it.id }
+            .distinct()
+        val bulkClarify = !bulkCancel && response.clarify != null &&
+            bulkScopeIds.isNotEmpty() &&
+            isBulkDeleteClarify(message, response.clarify)
+        val duplicateSuggestion = response.suggestions
+            .firstOrNull { it.kind == "DUPLICATE" }
+            ?.takeIf { suggestionAllowed("DUPLICATE") }
+        // Which single CREATE_TASK the DUPLICATE suggestion refers
+        // to: the one whose title matches an existing context task,
+        // else the only create, else the first create. Unrelated
+        // creates in the same response execute normally.
+        val creates = actions.filter { it.type == "CREATE_TASK" }
+        val duplicateCreate = if (duplicateSuggestion == null) {
+            null
+        } else {
+            creates.firstOrNull { create ->
+                contextTasks.any {
+                    it.kind == "task" &&
+                        it.title.equals(create.title, ignoreCase = true)
+                }
+            } ?: creates.singleOrNull() ?: creates.firstOrNull()
+        }
+        var duplicateHandled = false
         try {
             for (action in actions) {
                 when {
@@ -420,22 +521,59 @@ class ChatEngine(
                     // confirm pill — the ids ride in its context.
                     bulkCancel && action.type == "CANCEL_TASK" -> Unit
                     // UC-20: a duplicate the model flagged is not
-                    // created; "add anyway" is the user's call.
-                    duplicateSuggested && action.type == "CREATE_TASK" &&
-                        accum.lastCreatedTask == null -> {
-                        val label = response.suggestions
-                            .firstOrNull { it.kind == "DUPLICATE" }?.label
-                            ?: text(lang, R.string.chat_engine_duplicate_pill)
+                    // created; "add anyway" is the user's call. Only
+                    // the identified create is held.
+                    duplicateSuggestion != null && !duplicateHandled &&
+                        action === duplicateCreate -> {
+                        duplicateHandled = true
                         accum.pills += PillOption(
-                            ChatPill("duplicate", label, "DUPLICATE"),
+                            ChatPill(
+                                "duplicate",
+                                duplicateSuggestion.label,
+                                "DUPLICATE"
+                            ),
                             PillContext.DuplicateCreate(action)
                         )
+                    }
+                    // Prompted duplicate shape: NONE carrying the
+                    // existing task's exact title + DUPLICATE
+                    // suggestion. The add-anyway payload is rebuilt
+                    // from the existing row (same job, same
+                    // date/time) — the NONE action alone has no
+                    // date/time to create from.
+                    duplicateSuggestion != null && !duplicateHandled &&
+                        action.type == "NONE" -> {
+                        val existing = contextTasks.firstOrNull {
+                            it.kind == "task" &&
+                                it.title.equals(action.title, ignoreCase = true)
+                        }?.let { contextTask ->
+                            runCatching {
+                                taskRepository.getTaskById(contextTask.id)
+                            }.getOrNull()
+                        }?.takeIf { it.userId == uid && it.groupId == null }
+                        if (existing != null) {
+                            duplicateHandled = true
+                            accum.pills += PillOption(
+                                ChatPill(
+                                    "duplicate",
+                                    duplicateSuggestion.label,
+                                    "DUPLICATE"
+                                ),
+                                PillContext.DuplicateCreate(
+                                    duplicateActionFrom(existing)
+                                )
+                            )
+                        }
                     }
                     else -> executeAction(uid, action, accum, lang)
                 }
             }
-            if (bulkCancel) {
-                val ids = cancels.mapNotNull { it.targetTaskId }
+            if (bulkCancel || bulkClarify) {
+                val ids = if (bulkCancel) {
+                    cancels.mapNotNull { it.targetTaskId }.distinct()
+                } else {
+                    bulkScopeIds
+                }
                 accum.pills.add(
                     0,
                     PillOption(
@@ -448,17 +586,19 @@ class ChatEngine(
                 )
             }
             // Clarify pills (§2.3): recurring scope is the local
-            // exception; every other option answers via a new turn.
+            // exception; bulk-delete confirm replaces the model's
+            // options (answering them would loop back to CLARIFY);
+            // every other option answers via a new turn.
             response.clarify?.let { clarify ->
                 val target = clarify.targetTaskId?.let {
                     runCatching { taskRepository.getTaskById(it) }.getOrNull()
                 }
-                if (target != null && target.recurrenceRule != null &&
-                    target.userId == uid && target.groupId == null
-                ) {
-                    accum.pills += recurringScopePills(target.id, lang)
-                } else {
-                    clarify.options.take(3).forEachIndexed { index, option ->
+                when {
+                    target != null && target.recurrenceRule != null &&
+                        target.userId == uid && target.groupId == null ->
+                        accum.pills += recurringScopePills(target.id, lang)
+                    bulkClarify -> Unit
+                    else -> clarify.options.take(3).forEachIndexed { index, option ->
                         accum.pills += PillOption(
                             ChatPill("clarify-$index", option.label),
                             PillContext.ClarifyAnswer(option.label)
@@ -468,6 +608,12 @@ class ChatEngine(
             }
             addSuggestionPills(response, accum, lang)
         } catch (e: CancellationException) {
+            // Compensate what this turn already wrote BEFORE the
+            // cancellation propagates — NonCancellable so the
+            // rollback itself cannot be cancelled halfway.
+            withContext(NonCancellable) {
+                accum.undo()?.let { undo(uid, it) }
+            }
             throw e
         } catch (e: Exception) {
             // B3: all-or-nothing as far as the repositories allow.
@@ -490,6 +636,60 @@ class ChatEngine(
             pills = accum.pills.take(3),
             undo = accum.undo(),
             planRequested = accum.planRequested
+        )
+    }
+
+    /**
+     * Is this CLARIFY the prompt's bulk-delete confirmation? The
+     * clarify object carries no machine-readable scope, so the
+     * destructive guard keys on delete-all wording in the user's
+     * message or the model's question. A false positive only offers
+     * an explicit confirm pill (nothing deletes without the tap);
+     * a false negative would loop CLARIFY answers forever.
+     */
+    private fun isBulkDeleteClarify(
+        message: String,
+        clarify: ProxyClarify
+    ): Boolean {
+        fun hasDeleteVerb(text: String): Boolean {
+            val lower = text.lowercase()
+            return listOf("মুছ", "বাতিল", "delete", "remove", "clear", "erase")
+                .any { it in lower }
+        }
+        fun hasAllWord(text: String): Boolean {
+            val lower = text.lowercase()
+            if ("সব" in lower || "সমস্ত" in lower) return true
+            return Regex("""\b(all|every|everything)\b""").containsMatchIn(lower)
+        }
+        if (hasDeleteVerb(message) && hasAllWord(message)) return true
+        val question = clarify.question
+        val statesCount = question.any { it.isDigit() || it in '০'..'৯' }
+        return hasDeleteVerb(question) && (hasAllWord(question) || statesCount)
+    }
+
+    /** Add-anyway payload for a NONE+DUPLICATE: copy the existing row. */
+    private fun duplicateActionFrom(existing: TaskEntity): ProxyAction {
+        val start = existing.plannedStartEpochMillis
+            ?: existing.dueDateEpochMillis
+        val reminderBefore = if (
+            existing.reminderSet && existing.reminderEpochMillis != null &&
+            existing.dueDateEpochMillis != TaskRepository.NO_DUE_DATE
+        ) {
+            ((existing.dueDateEpochMillis - existing.reminderEpochMillis) / 60_000L)
+                .toInt().coerceAtLeast(0)
+        } else {
+            null
+        }
+        return ProxyAction(
+            type = "CREATE_TASK",
+            title = existing.title,
+            date = dateOf(existing.dueDateEpochMillis).toString(),
+            time = timeString(start),
+            durationMinutes = existing.estimatedMinutes,
+            priority = existing.priority.name,
+            category = existing.category.name,
+            recurrence = existing.recurrenceRule,
+            reminderMinutesBefore = reminderBefore
         )
     }
 
@@ -546,17 +746,21 @@ class ChatEngine(
                 val start = actionDateTime(action)
                 val outcome = startFocus(
                     uid, action.title,
-                    action.durationMinutes ?: DEFAULT_FOCUS_MINUTES, start, lang
+                    action.durationMinutes ?: DEFAULT_FOCUS_MINUTES, start, lang,
+                    accum = accum
                 )
-                outcome.undo?.createdEventIds?.let { accum.createdEventIds += it }
+                outcome.undo?.createdEventIds?.forEach { accum.journalCreatedEvent(it) }
+                outcome.undo?.expectedCreatedEvents?.forEach {
+                    accum.expectedCreatedEvents[it.id] = it
+                }
                 accum.cardLines += outcome.cardLines
             }
             "EDIT_TASK", "SET_PRIORITY" -> editTaskAction(uid, action, accum, lang)
             "CANCEL_TASK" -> cancelTaskAction(uid, action, accum, lang)
             "COMPLETE_TASK" -> completeTaskAction(uid, action, accum, lang)
             "QUERY" -> {
-                val date = parseDate(action.date) ?: LocalDate.now()
-                val dayStart = date.atStartOfDay(ZoneId.systemDefault())
+                val date = parseDate(action.date) ?: today()
+                val dayStart = date.atStartOfDay(zoneId())
                     .toInstant().toEpochMilli()
                 val lines = dayLines(uid, dayStart)
                 accum.cardLines += lines.ifEmpty {
@@ -583,7 +787,18 @@ class ChatEngine(
             runCatching { taskRepository.getTaskById(it) }.getOrNull()
         }
         if (task == null || task.userId != uid || task.groupId != null) {
-            accum.notes += text(lang, R.string.chat_engine_target_missing, action.title)
+            // Schedule ids ride the same context as task ids, so the
+            // model can name an event here. That event exists — say
+            // honestly that this action cannot change a schedule,
+            // instead of claiming it was not found.
+            val isSchedule = id != null && runCatching {
+                calendarRepository.observeAllEvents(uid).first()
+            }.getOrDefault(emptyList()).any { it.id == id && it.groupId == null }
+            accum.notes += if (isSchedule) {
+                text(lang, R.string.chat_engine_schedule_target_unsupported, action.title)
+            } else {
+                text(lang, R.string.chat_engine_target_missing, action.title)
+            }
             return null
         }
         return task
@@ -596,7 +811,8 @@ class ChatEngine(
         lang: ChatReplyLanguage
     ): TaskEntity {
         val task = createTaskFromAction(uid, action, accum)
-        accum.createdTaskIds += task.id
+        accum.journalCreatedTask(task.id)
+        markExpectedCreatedTask(accum, task.id)
         accum.lastCreatedTask = task
         accum.lastCreatedAction = action
         accum.cardLines += cardLine(
@@ -607,7 +823,7 @@ class ChatEngine(
         if (action.time != null) {
             val start = task.dueDateEpochMillis
             val duration = action.durationMinutes ?: DEFAULT_TASK_MINUTES
-            val clash = busyIntervals(uid, startOfDayMillis(start), excludeTaskId = task.id)
+            val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeTaskId = task.id)
                 .firstOrNull { it.first < start + duration * 60_000L && it.second > start }
             if (clash != null) {
                 accum.notes += text(
@@ -631,7 +847,10 @@ class ChatEngine(
                                 "CONFLICT"
                             ),
                             PillContext.ConflictMoveExisting(
-                                existing.first, existing.second, duration
+                                existing.first, existing.second,
+                                // The EXISTING item's duration decides
+                                // its slot, not the new task's.
+                                clash.durationMinutes
                             )
                         )
                     }
@@ -653,28 +872,30 @@ class ChatEngine(
         action: ProxyAction,
         accum: Accum? = null
     ): TaskEntity {
-        val date = parseDate(action.date) ?: LocalDate.now()
+        val date = parseDate(action.date) ?: today()
         val time = parseTime(action.time)
         val duration = action.durationMinutes ?: DEFAULT_TASK_MINUTES
         val due: Long
         var plannedStart: Long? = null
         if (time != null) {
-            due = date.atTime(time).atZone(ZoneId.systemDefault())
+            due = date.atTime(time).atZone(zoneId())
                 .toInstant().toEpochMilli()
             plannedStart = due
         } else {
-            due = date.atTime(9, 0).atZone(ZoneId.systemDefault())
+            due = date.atTime(9, 0).atZone(zoneId())
                 .toInstant().toEpochMilli()
-            val dayStart = startOfDayMillis(due)
+            val dayStart = dayStartMillis(date)
             val busy = busyIntervals(uid, dayStart, excludeTaskId = null)
                 .map { it.first to it.second }
-            val candidate = if (date == LocalDate.now()) {
-                maxOf(nowProvider(), dayStart + 9 * 3_600_000L)
+            val nineAm = date.atTime(9, 0).atZone(zoneId())
+                .toInstant().toEpochMilli()
+            val candidate = if (date == today()) {
+                maxOf(nowProvider(), nineAm)
             } else {
-                dayStart + 9 * 3_600_000L
+                nineAm
             }
             plannedStart = nextFreeSlot(
-                candidate, duration, busy, dayStart + DAY_MS
+                candidate, duration, busy, nextDayStartMillis(dayStart)
             )
         }
         val reminderBefore = action.reminderMinutesBefore
@@ -689,6 +910,9 @@ class ChatEngine(
             reminderEpochMillis = reminderBefore?.let { due - it * 60_000L },
             estimatedMinutes = action.durationMinutes
         )
+        // Journal BEFORE placement: if updateTask below fails, the
+        // inserted row is already in the rollback record.
+        accum?.journalCreatedTask(created.id)
         if (plannedStart == null) return created
         val placed = created.copy(
             plannedStartEpochMillis = plannedStart,
@@ -704,9 +928,9 @@ class ChatEngine(
         accum: Accum,
         lang: ChatReplyLanguage
     ) {
-        val date = parseDate(action.date) ?: LocalDate.now()
+        val date = parseDate(action.date) ?: today()
         val time = parseTime(action.time) ?: LocalTime.of(9, 0)
-        val start = date.atTime(time).atZone(ZoneId.systemDefault())
+        val start = date.atTime(time).atZone(zoneId())
             .toInstant().toEpochMilli()
         val duration = action.durationMinutes ?: DEFAULT_SCHEDULE_MINUTES
         val event = calendarRepository.addEvent(
@@ -717,11 +941,13 @@ class ChatEngine(
             // Explicit null: the repository default would stamp
             // "Personal" as a location the user never said.
             locationOrLink = action.location,
-            eventType = "EVENT"
+            eventType = "EVENT",
+            onInserted = { accum.journalCreatedEvent(it.id) }
         )
-        accum.createdEventIds += event.id
+        accum.journalCreatedEvent(event.id)
+        accum.expectedCreatedEvents[event.id] = event
         accum.cardLines += cardLine(event.title, start)
-        val clash = busyIntervals(uid, startOfDayMillis(start), excludeEventId = event.id)
+        val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeEventId = event.id)
             .firstOrNull { it.first < event.endEpochMillis && it.second > start }
         if (clash != null) {
             accum.notes += text(lang, R.string.chat_engine_conflict_note, clash.third)
@@ -745,7 +971,15 @@ class ChatEngine(
                         it.title.equals(action.title, ignoreCase = true)
                 }
         if (parent == null) {
-            accum.notes += text(lang, R.string.chat_engine_target_missing, action.title)
+            val isSchedule = action.targetTaskId != null && runCatching {
+                calendarRepository.observeAllEvents(uid).first()
+            }.getOrDefault(emptyList())
+                .any { it.id == action.targetTaskId && it.groupId == null }
+            accum.notes += if (isSchedule) {
+                text(lang, R.string.chat_engine_schedule_target_unsupported, action.title)
+            } else {
+                text(lang, R.string.chat_engine_target_missing, action.title)
+            }
             return
         }
         accum.cardLines += text(lang, R.string.chat_engine_subtask_note, parent.title)
@@ -762,17 +996,17 @@ class ChatEngine(
         lang: ChatReplyLanguage
     ) {
         val task = targetTask(uid, action, accum, lang) ?: return
-        accum.editedTasks += task
+        accum.recordEditedTask(task)
         val date = parseDate(action.date)
         val time = parseTime(action.time)
         var due = task.dueDateEpochMillis
         if (date != null || time != null) {
             val existing = Instant.ofEpochMilli(
                 if (due == TaskRepository.NO_DUE_DATE) nowProvider() else due
-            ).atZone(ZoneId.systemDefault())
+            ).atZone(zoneId())
             val newDate = date ?: existing.toLocalDate()
             val newTime = time ?: existing.toLocalTime()
-            due = newDate.atTime(newTime).atZone(ZoneId.systemDefault())
+            due = newDate.atTime(newTime).atZone(zoneId())
                 .toInstant().toEpochMilli()
         }
         val edited = task.copy(
@@ -788,7 +1022,7 @@ class ChatEngine(
                 task.plannedStartEpochMillis
             },
             plannedDate = if (date != null || time != null) {
-                Instant.ofEpochMilli(due).atZone(ZoneId.systemDefault())
+                Instant.ofEpochMilli(due).atZone(zoneId())
                     .toLocalDate().toString()
             } else {
                 task.plannedDate
@@ -803,6 +1037,7 @@ class ChatEngine(
             estimatedMinutes = action.durationMinutes ?: task.estimatedMinutes
         )
         taskRepository.updateTask(edited)
+        markExpectedEditedTask(accum, task.id)
         accum.cardLines += cardLine(edited.title, due)
     }
 
@@ -818,8 +1053,28 @@ class ChatEngine(
             accum.pills += recurringScopePills(task.id, lang)
             return
         }
-        accum.restoreTasks += task
-        taskRepository.deleteTask(uid, task.id)
+        // Reversible delete: attachment files survive until Undo is
+        // taken or discarded. The restore snapshot is the EARLIEST
+        // pre-turn state when this turn already edited the task.
+        val snapshot = taskRepository.deleteTaskReversibly(uid, task.id)
+        if (snapshot == null) {
+            accum.notes += text(lang, R.string.chat_engine_target_missing, action.title)
+            return
+        }
+        if (task.id in accum.createdTaskIds) {
+            // Created and cancelled in one turn: net nothing to undo.
+            accum.createdTaskIds.remove(task.id)
+            accum.expectedCreatedTasks.remove(task.id)
+            discardUndo(
+                UndoAction(restoreAttachments = snapshot.attachments)
+            )
+        } else {
+            val earliest = accum.editedTasks.remove(task.id)
+            accum.expectedEditedTasks.remove(task.id)
+            accum.recordRestore(
+                if (earliest != null) snapshot.copy(task = earliest) else snapshot
+            )
+        }
         accum.cardLines += cardLine(task.title, task.dueDateEpochMillis)
     }
 
@@ -834,25 +1089,20 @@ class ChatEngine(
             accum.cardLines += cardLine(task.title, task.dueDateEpochMillis)
             return
         }
-        accum.editedTasks += task
-        // Capture the recurring next occurrence the completion spawns,
-        // so Undo can remove it instead of leaving a duplicate.
-        val beforeIds = if (task.recurrenceRule != null) {
-            runCatching { taskRepository.getAllTasksOnce(uid) }
-                .getOrDefault(emptyList()).map { it.id }.toSet()
-        } else {
-            emptySet()
-        }
-        // status is the truth (updateTask derives isCompleted).
-        taskRepository.updateTask(
+        accum.recordEditedTask(task)
+        // status is the truth (updateTask derives isCompleted). The
+        // repository reports the exact next occurrence it spawned —
+        // Undo compensates that row only, never an id-diff guess
+        // that could claim an independently created task.
+        val spawned = taskRepository.updateTask(
             task.copy(status = TaskStatus.DONE, isCompleted = true)
         )
-        if (task.recurrenceRule != null) {
-            val after = runCatching { taskRepository.getAllTasksOnce(uid) }
-                .getOrDefault(emptyList())
-            accum.nextOccurrenceIds += after
-                .filter { it.id !in beforeIds && it.id != task.id }
-                .map { it.id }
+        markExpectedEditedTask(accum, task.id)
+        if (spawned != null) {
+            if (spawned.id !in accum.nextOccurrenceIds) {
+                accum.nextOccurrenceIds += spawned.id
+            }
+            accum.expectedCreatedTasks[spawned.id] = spawned
         }
         accum.cardLines += cardLine(task.title, task.dueDateEpochMillis)
     }
@@ -880,24 +1130,31 @@ class ChatEngine(
             )
             return
         }
-        val date = parseDate(action.date) ?: LocalDate.now()
-        val due = date.atTime(9, 0).atZone(ZoneId.systemDefault())
+        val date = parseDate(action.date) ?: today()
+        val due = date.atTime(9, 0).atZone(zoneId())
             .toInstant().toEpochMilli()
-        val created = taskRepository.createTasksFromTemplate(uid, template, due)
+        // Journal every inserted row (parents + subtasks) the moment
+        // it lands: a placement failure below rolls back all of it.
+        val created = taskRepository.createTasksFromTemplate(
+            uid, template, due,
+            onCreated = { accum.journalCreatedTask(it.id) }
+        )
         // Spread planned starts into free slots (§2.6) — the template
         // path stamps one shared due time; chat must not stack them.
-        val dayStart = startOfDayMillis(due)
+        val dayStart = dayStartMillis(date)
         for (task in created) {
-            accum.createdTaskIds += task.id
+            accum.journalCreatedTask(task.id)
             val duration = task.estimatedMinutes ?: DEFAULT_TASK_MINUTES
             val busy = busyIntervals(uid, dayStart, excludeTaskId = task.id)
                 .map { it.first to it.second }
-            val candidate = if (date == LocalDate.now()) {
-                maxOf(nowProvider(), dayStart + 9 * 3_600_000L)
+            val nineAm = date.atTime(9, 0).atZone(zoneId())
+                .toInstant().toEpochMilli()
+            val candidate = if (date == today()) {
+                maxOf(nowProvider(), nineAm)
             } else {
-                dayStart + 9 * 3_600_000L
+                nineAm
             }
-            val slot = nextFreeSlot(candidate, duration, busy, dayStart + DAY_MS)
+            val slot = nextFreeSlot(candidate, duration, busy, nextDayStartMillis(dayStart))
             if (slot != null) {
                 taskRepository.updateTask(
                     task.copy(
@@ -910,13 +1167,8 @@ class ChatEngine(
                 accum.cardLines += cardLine(task.title, due)
             }
         }
-        // Subtasks the template created ride the same Undo.
-        val all = runCatching { taskRepository.getAllTasksOnce(uid) }
-            .getOrDefault(emptyList())
-        val parentIds = created.map { it.id }.toSet()
-        accum.createdTaskIds += all
-            .filter { it.parentTaskId in parentIds }
-            .map { it.id }
+        // Expected state for every journaled row (parents + subtasks).
+        accum.createdTaskIds.toList().forEach { markExpectedCreatedTask(accum, it) }
     }
 
     private suspend fun groupAssignAction(
@@ -945,9 +1197,9 @@ class ChatEngine(
             )
             return
         }
-        val date = parseDate(action.date) ?: LocalDate.now()
+        val date = parseDate(action.date) ?: today()
         val time = parseTime(action.time) ?: LocalTime.of(9, 0)
-        val due = date.atTime(time).atZone(ZoneId.systemDefault())
+        val due = date.atTime(time).atZone(zoneId())
             .toInstant().toEpochMilli()
         when (
             val result = repo.createGroupTask(
@@ -979,6 +1231,16 @@ class ChatEngine(
      * ViewModel/screen owns (clarify answer = new send, sign-in,
      * rewarded, open-task, time picker).
      */
+    /** Undo for a single local task edit, conditioned on the state left. */
+    private suspend fun editedTaskUndo(before: TaskEntity): UndoAction {
+        val after = runCatching { taskRepository.getTaskById(before.id) }
+            .getOrNull()
+        return UndoAction(
+            editedTaskSnapshots = listOf(before),
+            expectedEditedTasks = listOfNotNull(after)
+        )
+    }
+
     suspend fun executePill(
         uid: String,
         context: PillContext,
@@ -991,46 +1253,121 @@ class ChatEngine(
                 val action = ProxyAction(
                     type = "CREATE_TASK",
                     title = context.text.trim().take(200),
-                    date = LocalDate.now().toString()
+                    date = today().toString()
                 )
-                val task = createTaskFromAction(uid, action)
-                ChatEngineOutcome(
-                    replyText = text(lang, R.string.chat_engine_kept_as_task),
-                    cardLines = listOf(
-                        cardLine(
-                            task.title,
-                            task.plannedStartEpochMillis ?: task.dueDateEpochMillis
-                        )
-                    ),
-                    undo = UndoAction(createdTaskIds = listOf(task.id))
-                )
+                val accum = Accum()
+                try {
+                    val task = createTaskFromAction(uid, action, accum)
+                    accum.journalCreatedTask(task.id)
+                    markExpectedCreatedTask(accum, task.id)
+                    ChatEngineOutcome(
+                        replyText = text(lang, R.string.chat_engine_kept_as_task),
+                        cardLines = listOf(
+                            cardLine(
+                                task.title,
+                                task.plannedStartEpochMillis ?: task.dueDateEpochMillis
+                            )
+                        ),
+                        undo = accum.undo()
+                    )
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) {
+                        accum.undo()?.let { undo(uid, it) }
+                    }
+                    throw e
+                } catch (e: Exception) {
+                    // Placement failed after insert: roll the row back
+                    // and offer the pill again — never strand it.
+                    accum.undo()?.let { undo(uid, it) }
+                    ChatEngineOutcome(
+                        replyText = text(
+                            lang, R.string.chat_engine_action_failed, action.title
+                        ),
+                        pills = listOf(keepAsTaskPill(lang, context.text))
+                    )
+                }
             }
             is PillContext.DuplicateCreate -> {
                 val accum = Accum()
-                val task = createTaskAction(uid, context.action, accum, lang)
-                ChatEngineOutcome(
-                    replyText = text(lang, R.string.chat_engine_kept_as_task),
-                    cardLines = accum.cardLines + accum.notes,
-                    pills = accum.pills.take(3),
-                    undo = accum.undo() ?: UndoAction(createdTaskIds = listOf(task.id))
-                )
+                try {
+                    val task = createTaskAction(uid, context.action, accum, lang)
+                    ChatEngineOutcome(
+                        replyText = text(lang, R.string.chat_engine_duplicate_added),
+                        cardLines = accum.cardLines + accum.notes,
+                        pills = accum.pills.take(3),
+                        undo = accum.undo()
+                            ?: UndoAction(createdTaskIds = listOf(task.id))
+                    )
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) {
+                        accum.undo()?.let { undo(uid, it) }
+                    }
+                    throw e
+                } catch (e: Exception) {
+                    accum.undo()?.let { undo(uid, it) }
+                    ChatEngineOutcome(
+                        replyText = text(
+                            lang, R.string.chat_engine_action_failed,
+                            context.action.title
+                        ),
+                        pills = listOf(
+                            PillOption(
+                                ChatPill(
+                                    "duplicate",
+                                    text(lang, R.string.chat_engine_duplicate_pill),
+                                    "DUPLICATE"
+                                ),
+                                context
+                            )
+                        )
+                    )
+                }
             }
             is PillContext.BulkDeleteConfirm -> {
-                val snapshots = context.taskIds.mapNotNull { id ->
-                    runCatching { taskRepository.getTaskById(id) }.getOrNull()
-                        ?.takeIf { it.userId == uid && it.groupId == null }
+                // Reversible deletes, journaled one by one: a failure
+                // partway returns an honest partial outcome whose
+                // Undo restores exactly what was deleted (attachments
+                // included) instead of stranding the deleted half.
+                val deleted = mutableListOf<DeletedTaskSnapshot>()
+                try {
+                    for (id in context.taskIds.distinct()) {
+                        val task = runCatching {
+                            taskRepository.getTaskById(id)
+                        }.getOrNull()
+                            ?.takeIf { it.userId == uid && it.groupId == null }
+                            ?: continue
+                        taskRepository.deleteTaskReversibly(uid, task.id)
+                            ?.let { deleted += it }
+                    }
+                    ChatEngineOutcome(
+                        replyText = text(
+                            lang, R.string.chat_engine_bulk_done, deleted.size
+                        ),
+                        cardLines = deleted.map {
+                            cardLine(it.task.title, it.task.dueDateEpochMillis)
+                        },
+                        undo = UndoAction(
+                            restoreTasks = deleted.map { it.task },
+                            restoreAttachments = deleted.flatMap { it.attachments }
+                        ).takeIf { deleted.isNotEmpty() }
+                    )
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) {
+                        taskRepository.restoreDeletedTasks(deleted)
+                    }
+                    throw e
+                } catch (e: Exception) {
+                    ChatEngineOutcome(
+                        replyText = text(lang, R.string.chat_engine_bulk_partial),
+                        cardLines = deleted.map {
+                            cardLine(it.task.title, it.task.dueDateEpochMillis)
+                        },
+                        undo = UndoAction(
+                            restoreTasks = deleted.map { it.task },
+                            restoreAttachments = deleted.flatMap { it.attachments }
+                        ).takeIf { deleted.isNotEmpty() }
+                    )
                 }
-                snapshots.forEach { taskRepository.deleteTask(uid, it.id) }
-                ChatEngineOutcome(
-                    replyText = text(
-                        lang, R.string.chat_engine_bulk_done, snapshots.size
-                    ),
-                    cardLines = snapshots.map {
-                        cardLine(it.title, it.dueDateEpochMillis)
-                    },
-                    undo = UndoAction(restoreTasks = snapshots)
-                        .takeIf { snapshots.isNotEmpty() }
-                )
             }
             is PillContext.RecurringScope -> recurringScopeOutcome(uid, context, lang)
             is PillContext.ConflictMoveCreated ->
@@ -1047,13 +1384,13 @@ class ChatEngine(
                     ?: return ChatEngineOutcome(
                         replyText = text(lang, R.string.chat_engine_move_failed)
                     )
-                val evening = LocalDate.now().atTime(19, 0)
-                    .atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+                val evening = today().atTime(19, 0)
+                    .atZone(zoneId()).toInstant().toEpochMilli()
                 taskRepository.updateTask(
                     task.copy(
                         dueDateEpochMillis = evening,
                         plannedStartEpochMillis = evening,
-                        plannedDate = LocalDate.now().toString()
+                        plannedDate = today().toString()
                     )
                 )
                 ChatEngineOutcome(
@@ -1061,7 +1398,7 @@ class ChatEngine(
                         lang, R.string.chat_engine_moved, timeLabel(evening)
                     ),
                     cardLines = listOf(cardLine(task.title, evening)),
-                    undo = UndoAction(editedTaskSnapshots = listOf(task))
+                    undo = editedTaskUndo(task)
                 )
             }
             PillContext.ShowTemplates -> templatesOutcome(uid, lang)
@@ -1090,8 +1427,8 @@ class ChatEngine(
             } else {
                 task.dueDateEpochMillis
             }
-        ).atZone(ZoneId.systemDefault()).toLocalDate()
-        val due = base.atTime(hour, minute).atZone(ZoneId.systemDefault())
+        ).atZone(zoneId()).toLocalDate()
+        val due = base.atTime(hour, minute).atZone(zoneId())
             .toInstant().toEpochMilli()
         taskRepository.updateTask(
             task.copy(
@@ -1103,7 +1440,7 @@ class ChatEngine(
         return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_time_set, timeLabel(due)),
             cardLines = listOf(cardLine(task.title, due)),
-            undo = UndoAction(editedTaskSnapshots = listOf(task))
+            undo = editedTaskUndo(task)
         )
     }
 
@@ -1119,31 +1456,36 @@ class ChatEngine(
                 replyText = text(lang, R.string.chat_engine_move_failed)
             )
         return if (context.cancelAll) {
-            taskRepository.deleteTask(uid, task.id)
+            val snapshot = taskRepository.deleteTaskReversibly(uid, task.id)
+                ?: return ChatEngineOutcome(
+                    replyText = text(lang, R.string.chat_engine_move_failed)
+                )
             ChatEngineOutcome(
                 replyText = text(lang, R.string.chat_engine_recurring_all_done),
                 cardLines = listOf(cardLine(task.title, task.dueDateEpochMillis)),
-                undo = UndoAction(restoreTasks = listOf(task))
+                undo = UndoAction(
+                    restoreTasks = listOf(snapshot.task),
+                    restoreAttachments = snapshot.attachments
+                )
             )
         } else {
             // Only this occurrence: completing it spawns the next one
             // (the series survives). Undo restores this row and
-            // removes the spawned occurrence.
-            val beforeIds = runCatching { taskRepository.getAllTasksOnce(uid) }
-                .getOrDefault(emptyList()).map { it.id }.toSet()
-            taskRepository.updateTask(
+            // removes the exact spawned occurrence the repository
+            // reports — never an id-diff guess.
+            val spawned = taskRepository.updateTask(
                 task.copy(status = TaskStatus.DONE, isCompleted = true)
             )
-            val spawned = runCatching { taskRepository.getAllTasksOnce(uid) }
-                .getOrDefault(emptyList())
-                .filter { it.id !in beforeIds && it.id != task.id }
-                .map { it.id }
+            val after = runCatching { taskRepository.getTaskById(task.id) }
+                .getOrNull()
             ChatEngineOutcome(
                 replyText = text(lang, R.string.chat_engine_recurring_today_done),
                 cardLines = listOf(cardLine(task.title, task.dueDateEpochMillis)),
                 undo = UndoAction(
                     editedTaskSnapshots = listOf(task),
-                    nextOccurrenceIds = spawned
+                    nextOccurrenceIds = listOfNotNull(spawned?.id),
+                    expectedEditedTasks = listOfNotNull(after),
+                    expectedCreatedTasks = listOfNotNull(spawned)
                 )
             )
         }
@@ -1160,12 +1502,14 @@ class ChatEngine(
             ?: return ChatEngineOutcome(
                 replyText = text(lang, R.string.chat_engine_move_failed)
             )
-        val dayStart = startOfDayMillis(task.dueDateEpochMillis)
+        val dayStart = dayStartMillis(dateOf(task.dueDateEpochMillis))
         val busy = busyIntervals(uid, dayStart, excludeTaskId = task.id)
             .map { it.first to it.second }
         // Next free slot at/after where the task already sits.
         val candidate = maxOf(nowProvider(), task.dueDateEpochMillis)
-        val slot = nextFreeSlot(candidate, durationMinutes, busy, dayStart + DAY_MS)
+        // The moved task's own duration decides the slot.
+        val duration = task.estimatedMinutes ?: durationMinutes
+        val slot = nextFreeSlot(candidate, duration, busy, nextDayStartMillis(dayStart))
             ?: return ChatEngineOutcome(
                 replyText = text(lang, R.string.chat_engine_move_failed)
             )
@@ -1174,13 +1518,13 @@ class ChatEngine(
                 dueDateEpochMillis = slot,
                 plannedStartEpochMillis = slot,
                 plannedDate = Instant.ofEpochMilli(slot)
-                    .atZone(ZoneId.systemDefault()).toLocalDate().toString()
+                    .atZone(zoneId()).toLocalDate().toString()
             )
         )
         return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_moved, timeLabel(slot)),
             cardLines = listOf(cardLine(task.title, slot)),
-            undo = UndoAction(editedTaskSnapshots = listOf(task))
+            undo = editedTaskUndo(task)
         )
     }
 
@@ -1198,11 +1542,11 @@ class ChatEngine(
             )
         val duration = ((event.endEpochMillis - event.startEpochMillis) / 60_000L)
             .toInt().coerceAtLeast(1)
-        val dayStart = startOfDayMillis(event.startEpochMillis)
+        val dayStart = dayStartMillis(dateOf(event.startEpochMillis))
         val busy = busyIntervals(uid, dayStart, excludeEventId = event.id)
             .map { it.first to it.second }
         val slot = nextFreeSlot(
-            maxOf(nowProvider(), event.startEpochMillis), duration, busy, dayStart + DAY_MS
+            maxOf(nowProvider(), event.startEpochMillis), duration, busy, nextDayStartMillis(dayStart)
         ) ?: return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_move_failed)
         )
@@ -1215,15 +1559,25 @@ class ChatEngine(
             locationOrLink = event.locationOrLink,
             eventType = event.eventType
         )
-        if (!moved) {
-            return ChatEngineOutcome(
-                replyText = text(lang, R.string.chat_engine_move_failed)
-            )
-        }
+        // updateEvent writes locally first: false means the move
+        // stands on this device and the Google update is queued as
+        // pending. Report that honestly and KEEP the Undo snapshot —
+        // discarding it would strand a moved event with no way back.
+        val movedEvent = event.copy(
+            startEpochMillis = slot,
+            endEpochMillis = slot + duration * 60_000L
+        )
         return ChatEngineOutcome(
-            replyText = text(lang, R.string.chat_engine_moved, timeLabel(slot)),
+            replyText = if (moved) {
+                text(lang, R.string.chat_engine_moved, timeLabel(slot))
+            } else {
+                text(lang, R.string.chat_engine_move_pending_sync, timeLabel(slot))
+            },
             cardLines = listOf(cardLine(event.title, slot)),
-            undo = UndoAction(editedEventSnapshots = listOf(event))
+            undo = UndoAction(
+                editedEventSnapshots = listOf(event),
+                expectedEditedEvents = listOf(movedEvent)
+            )
         )
     }
 
@@ -1232,40 +1586,213 @@ class ChatEngine(
     // ------------------------------------------------------------------
 
     /** Reverses one turn. True only when every piece went back. */
-    suspend fun undo(uid: String, undo: UndoAction): Boolean {
-        var allOk = true
-        for (id in undo.createdTaskIds + undo.nextOccurrenceIds) {
-            allOk = runCatching { taskRepository.deleteTask(uid, id) }
-                .isSuccess && allOk
+    suspend fun undo(uid: String, undo: UndoAction): Boolean =
+        undoDetailed(uid, undo).success
+
+    /**
+     * Reverses one turn piece by piece and reports what remains.
+     * A piece is NOT reversed when the row no longer matches the
+     * state this turn left behind (the user edited/completed it
+     * elsewhere, or added an attachment/subtask to a created task):
+     * an old Undo must never silently overwrite a later decision.
+     * Unreversed pieces ride [UndoResult.remaining] so the caller
+     * keeps offering Undo for exactly those.
+     */
+    suspend fun undoDetailed(uid: String, undo: UndoAction): UndoResult {
+        val remainingCreatedTasks = mutableListOf<String>()
+        val remainingCreatedEvents = mutableListOf<String>()
+        val remainingNextOccurrences = mutableListOf<String>()
+        val remainingRestoreTasks = mutableListOf<TaskEntity>()
+        val remainingRestoreAttachments =
+            mutableListOf<com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity>()
+        val remainingRestoreEvents = mutableListOf<CalendarEventEntity>()
+        val remainingEditedTasks = mutableListOf<TaskEntity>()
+        val remainingEditedEvents = mutableListOf<CalendarEventEntity>()
+        val remainingGroupItems = mutableListOf<GroupItemRef>()
+
+        val expectedCreatedTasks = undo.expectedCreatedTasks.associateBy { it.id }
+        val expectedEditedTasks = undo.expectedEditedTasks.associateBy { it.id }
+        val expectedCreatedEvents = undo.expectedCreatedEvents.associateBy { it.id }
+        val expectedEditedEvents = undo.expectedEditedEvents.associateBy { it.id }
+
+        // Created tasks + spawned occurrences: delete only rows this
+        // turn left untouched since.
+        val subtaskParentIds = if (
+            undo.createdTaskIds.isEmpty() && undo.nextOccurrenceIds.isEmpty()
+        ) {
+            emptySet()
+        } else {
+            runCatching { taskRepository.getAllTasksOnce(uid) }
+                .getOrDefault(emptyList())
+                .mapNotNull { it.parentTaskId }
+                .toSet()
         }
-        for (id in undo.createdEventIds) {
-            allOk = runCatching { calendarRepository.deleteEvent(id, uid) }
-                .isSuccess && allOk
+        suspend fun deleteCreatedTask(id: String): Boolean {
+            val current = runCatching { taskRepository.getTaskById(id) }
+                .getOrNull() ?: return true // already gone: piece done
+            if (current.userId != uid) return false
+            val expected = expectedCreatedTasks[id]
+            if (expected != null && !taskMatches(current, expected)) return false
+            val attachments = runCatching {
+                taskRepository.getAttachmentsOnce(id)
+            }.getOrDefault(emptyList())
+            if (attachments.isNotEmpty()) return false
+            if (id in subtaskParentIds) return false
+            val deleted = runCatching { taskRepository.deleteTask(uid, id) }
+                .isSuccess
+            return deleted && runCatching { taskRepository.getTaskById(id) }
+                .getOrNull() == null
         }
-        if (undo.restoreTasks.isNotEmpty()) {
-            allOk = runCatching { taskRepository.restoreTasks(undo.restoreTasks) }
-                .isSuccess && allOk
+        for (id in undo.createdTaskIds.distinct()) {
+            if (!deleteCreatedTask(id)) remainingCreatedTasks += id
         }
-        if (undo.restoreEvents.isNotEmpty()) {
-            // Local restore only — a cancelled event's cloud copy is
-            // tombstoned on delete and does not come back (known gap,
-            // CalendarRepository.restoreEvents contract).
-            allOk = runCatching { calendarRepository.restoreEvents(undo.restoreEvents) }
-                .isSuccess && allOk
+        for (id in undo.nextOccurrenceIds.distinct()) {
+            if (id in undo.createdTaskIds) continue
+            if (!deleteCreatedTask(id)) remainingNextOccurrences += id
         }
-        for (snapshot in undo.editedTaskSnapshots) {
-            // Only restore rows that still exist; a row deleted since
-            // (by the user) must not be resurrected by an old Undo.
-            val exists = runCatching {
-                taskRepository.getTaskById(snapshot.id)
-            }.getOrNull() != null
-            if (exists) {
-                allOk = runCatching { taskRepository.updateTask(snapshot) }
-                    .isSuccess && allOk
+
+        // Created events: provider delete failure is a remaining
+        // piece, never reported as full success.
+        val currentEvents = runCatching {
+            calendarRepository.observeAllEvents(uid).first()
+        }.getOrDefault(emptyList()).associateBy { it.id }
+        for (id in undo.createdEventIds.distinct()) {
+            val current = currentEvents[id]
+            if (current == null) continue
+            if (current.userId != uid) {
+                remainingCreatedEvents += id
+                continue
+            }
+            val expected = expectedCreatedEvents[id]
+            if (expected != null && !eventMatches(current, expected)) {
+                remainingCreatedEvents += id
+                continue
+            }
+            val ok = runCatching { calendarRepository.deleteEvent(id, uid) }
+                .getOrDefault(false)
+            if (!ok) remainingCreatedEvents += id
+        }
+
+        // Cancelled tasks: restore task + attachments together. A
+        // row recreated under the same id with different content is
+        // a later decision — do not overwrite it or attach files to it.
+        val restoreById = LinkedHashMap<String, TaskEntity>()
+        undo.restoreTasks.forEach { restoreById.putIfAbsent(it.id, it) }
+        val attachmentsByTask = undo.restoreAttachments.groupBy { it.taskId }
+        val restorable = mutableListOf<DeletedTaskSnapshot>()
+        for ((id, snapshotTask) in restoreById) {
+            if (snapshotTask.userId != uid) {
+                remainingRestoreTasks += snapshotTask
+                remainingRestoreAttachments += attachmentsByTask[id].orEmpty()
+                continue
+            }
+            val existing = runCatching { taskRepository.getTaskById(id) }
+                .getOrNull()
+            if (existing != null && !taskMatches(existing, snapshotTask)) {
+                remainingRestoreTasks += snapshotTask
+                remainingRestoreAttachments += attachmentsByTask[id].orEmpty()
+            } else {
+                restorable += DeletedTaskSnapshot(
+                    snapshotTask, attachmentsByTask[id].orEmpty()
+                )
             }
         }
-        for (snapshot in undo.editedEventSnapshots) {
-            allOk = runCatching {
+        if (restorable.isNotEmpty()) {
+            runCatching { taskRepository.restoreDeletedTasks(restorable) }
+            for (snapshot in restorable) {
+                val restoredTask = runCatching {
+                    taskRepository.getTaskById(snapshot.task.id)
+                }.getOrNull()
+                val restoredAttachmentIds = runCatching {
+                    taskRepository.getAttachmentsOnce(snapshot.task.id)
+                }.getOrDefault(emptyList()).map { it.id }.toSet()
+                val missingAttachments = snapshot.attachments
+                    .filter { it.id !in restoredAttachmentIds }
+                if (restoredTask == null) {
+                    remainingRestoreTasks += snapshot.task
+                    remainingRestoreAttachments += snapshot.attachments
+                } else if (missingAttachments.isNotEmpty()) {
+                    remainingRestoreTasks += snapshot.task
+                    remainingRestoreAttachments += missingAttachments
+                }
+            }
+        }
+        // Attachments whose task is not in the restore list cannot
+        // be re-linked (FK): remaining, files kept for discard.
+        undo.restoreAttachments
+            .filter { it.taskId !in restoreById }
+            .forEach { remainingRestoreAttachments += it }
+
+        // Cancelled events (local restore; cloud tombstone gap is
+        // documented on CalendarRepository.restoreEvents).
+        val restoreEventsById = LinkedHashMap<String, CalendarEventEntity>()
+        undo.restoreEvents.forEach { restoreEventsById.putIfAbsent(it.id, it) }
+        if (restoreEventsById.isNotEmpty()) {
+            runCatching {
+                calendarRepository.restoreEvents(restoreEventsById.values.toList())
+            }
+            val after = runCatching {
+                calendarRepository.observeAllEvents(uid).first()
+            }.getOrDefault(emptyList()).map { it.id }.toSet()
+            restoreEventsById.values
+                .filter { it.id !in after }
+                .forEach { remainingRestoreEvents += it }
+        }
+
+        // Edited tasks: earliest snapshot per row; skip pieces the
+        // created/restore handling already settled.
+        val editedById = LinkedHashMap<String, TaskEntity>()
+        undo.editedTaskSnapshots.forEach { editedById.putIfAbsent(it.id, it) }
+        for ((id, snapshot) in editedById) {
+            if (id in undo.createdTaskIds || id in restoreById) continue
+            val current = runCatching { taskRepository.getTaskById(id) }
+                .getOrNull() ?: continue // deleted since: user's call, moot
+            if (current.userId != uid) {
+                remainingEditedTasks += snapshot
+                continue
+            }
+            if (taskMatches(current, snapshot)) continue
+            val expected = expectedEditedTasks[id]
+            if (expected != null && !taskMatches(current, expected)) {
+                remainingEditedTasks += snapshot
+                continue
+            }
+            val spawned = runCatching { taskRepository.updateTask(snapshot) }
+                .getOrNull()
+            // A spawn created by the Undo write itself is an artifact,
+            // not user work: remove it so the net state is the snapshot.
+            if (spawned != null) {
+                runCatching { taskRepository.deleteTask(uid, spawned.id) }
+            }
+            val after = runCatching { taskRepository.getTaskById(id) }
+                .getOrNull()
+            if (after == null || !taskMatches(after, snapshot)) {
+                remainingEditedTasks += snapshot
+            }
+        }
+
+        // Edited events: provider failure keeps the piece remaining.
+        val editedEventsById = LinkedHashMap<String, CalendarEventEntity>()
+        undo.editedEventSnapshots.forEach {
+            editedEventsById.putIfAbsent(it.id, it)
+        }
+        val eventsNow = runCatching {
+            calendarRepository.observeAllEvents(uid).first()
+        }.getOrDefault(emptyList()).associateBy { it.id }
+        for ((id, snapshot) in editedEventsById) {
+            if (id in undo.createdEventIds) continue
+            val current = eventsNow[id] ?: continue
+            if (current.userId != uid) {
+                remainingEditedEvents += snapshot
+                continue
+            }
+            if (eventMatches(current, snapshot)) continue
+            val expected = expectedEditedEvents[id]
+            if (expected != null && !eventMatches(current, expected)) {
+                remainingEditedEvents += snapshot
+                continue
+            }
+            val ok = runCatching {
                 calendarRepository.updateEvent(
                     userId = uid,
                     eventId = snapshot.id,
@@ -1275,20 +1802,87 @@ class ChatEngine(
                     locationOrLink = snapshot.locationOrLink,
                     eventType = snapshot.eventType
                 )
-            }.getOrDefault(false) && allOk
+            }.getOrDefault(false)
+            if (!ok) remainingEditedEvents += snapshot
         }
-        for (item in undo.groupItems) {
+
+        for (item in undo.groupItems.distinct()) {
             val repo = groupRepository
-            allOk = if (repo == null) {
-                false
-            } else {
-                runCatching {
-                    repo.deleteGroupItem(item.groupId, uid, item.itemId, item.isTask)
-                }.getOrNull() is GroupResult.Ok && allOk
-            }
+            val ok = repo != null && runCatching {
+                repo.deleteGroupItem(item.groupId, uid, item.itemId, item.isTask)
+            }.getOrNull() is GroupResult.Ok
+            if (!ok) remainingGroupItems += item
         }
-        return allOk
+
+        val remaining = UndoAction(
+            createdTaskIds = remainingCreatedTasks,
+            createdEventIds = remainingCreatedEvents,
+            nextOccurrenceIds = remainingNextOccurrences,
+            restoreTasks = remainingRestoreTasks,
+            restoreAttachments = remainingRestoreAttachments.distinctBy { it.id },
+            restoreEvents = remainingRestoreEvents,
+            editedTaskSnapshots = remainingEditedTasks,
+            editedEventSnapshots = remainingEditedEvents,
+            groupItems = remainingGroupItems,
+            expectedCreatedTasks = undo.expectedCreatedTasks.filter {
+                it.id in remainingCreatedTasks || it.id in remainingNextOccurrences
+            },
+            expectedEditedTasks = undo.expectedEditedTasks.filter {
+                it.id in remainingEditedTasks.map { task -> task.id }
+            },
+            expectedCreatedEvents = undo.expectedCreatedEvents.filter {
+                it.id in remainingCreatedEvents
+            },
+            expectedEditedEvents = undo.expectedEditedEvents.filter {
+                it.id in remainingEditedEvents.map { event -> event.id }
+            }
+        )
+        return UndoResult(
+            success = remaining.isEmpty &&
+                remaining.restoreAttachments.isEmpty(),
+            remaining = remaining.takeIf {
+                !it.isEmpty || it.restoreAttachments.isNotEmpty()
+            }
+        )
     }
+
+    /**
+     * The Undo is being discarded (next message, account flip, flag
+     * off): permanently delete the attachment files a reversible
+     * delete was holding. Rows are already gone; without this the
+     * files would orphan on disk.
+     */
+    suspend fun discardUndo(undo: UndoAction?) {
+        if (undo == null || undo.restoreAttachments.isEmpty()) return
+        runCatching { taskRepository.deleteAttachmentFiles(undo.restoreAttachments) }
+    }
+
+    /** User-visible task state equality (sync/board bookkeeping ignored). */
+    private fun taskMatches(a: TaskEntity, b: TaskEntity): Boolean =
+        a.userId == b.userId && a.title == b.title &&
+            a.description == b.description &&
+            a.dueDateEpochMillis == b.dueDateEpochMillis &&
+            a.priority == b.priority && a.category == b.category &&
+            a.status == b.status && a.isCompleted == b.isCompleted &&
+            a.reminderSet == b.reminderSet &&
+            a.reminderEpochMillis == b.reminderEpochMillis &&
+            a.recurrenceRule == b.recurrenceRule &&
+            a.parentTaskId == b.parentTaskId && a.groupId == b.groupId &&
+            a.templateId == b.templateId &&
+            a.estimatedMinutes == b.estimatedMinutes &&
+            a.plannedStartEpochMillis == b.plannedStartEpochMillis &&
+            a.plannedDate == b.plannedDate && a.isSample == b.isSample
+
+    private fun eventMatches(
+        a: CalendarEventEntity,
+        b: CalendarEventEntity
+    ): Boolean =
+        a.userId == b.userId && a.title == b.title &&
+            a.startEpochMillis == b.startEpochMillis &&
+            a.endEpochMillis == b.endEpochMillis &&
+            a.locationOrLink == b.locationOrLink &&
+            a.eventType == b.eventType && a.groupId == b.groupId &&
+            a.isAllDay == b.isAllDay
 
     // ------------------------------------------------------------------
     // Busy timeline + parsing helpers
@@ -1299,7 +1893,9 @@ class ChatEngine(
         val second: Long,
         val third: String,
         /** (id, isEvent) of the busy item, for the conflict pill. */
-        val fourth: Pair<String, Boolean>?
+        val fourth: Pair<String, Boolean>?,
+        /** The busy item's own duration, for moving IT to a slot. */
+        val durationMinutes: Int
     )
 
     /**
@@ -1312,13 +1908,18 @@ class ChatEngine(
         excludeTaskId: String? = null,
         excludeEventId: String? = null
     ): List<Busy> {
-        val dayEnd = endOfDayMillis(dayStart)
+        val dayEnd = dayEndMillis(dayStart)
         val events = runCatching {
             calendarRepository.observeEventsForDay(uid, dayStart).first()
         }.getOrDefault(emptyList())
             .filter { !it.isAllDay && it.groupId == null && it.id != excludeEventId }
             .map {
-                Busy(it.startEpochMillis, it.endEpochMillis, it.title, it.id to true)
+                Busy(
+                    it.startEpochMillis, it.endEpochMillis, it.title,
+                    it.id to true,
+                    ((it.endEpochMillis - it.startEpochMillis) / 60_000L)
+                        .toInt().coerceAtLeast(1)
+                )
             }
         val tasks = runCatching { taskRepository.getAllTasksOnce(uid) }
             .getOrDefault(emptyList())
@@ -1334,15 +1935,38 @@ class ChatEngine(
                     }
                     ?: return@mapNotNull null
                 val duration = task.estimatedMinutes ?: DEFAULT_TASK_MINUTES
-                Busy(start, start + duration * 60_000L, task.title, task.id to false)
+                Busy(
+                    start, start + duration * 60_000L, task.title,
+                    task.id to false, duration
+                )
             }
         return (events + tasks).sortedBy { it.first }
     }
 
+    // Local-date helpers: DST-safe day boundaries. A fixed 24h step
+    // from midnight lands at 23:00/01:00 on transition days, so every
+    // day boundary in this engine goes through LocalDate.plusDays.
+    private fun zoneId(): ZoneId = ZoneId.systemDefault()
+
+    private fun today(): LocalDate =
+        Instant.ofEpochMilli(nowProvider()).atZone(zoneId()).toLocalDate()
+
+    private fun dateOf(millis: Long): LocalDate =
+        Instant.ofEpochMilli(millis).atZone(zoneId()).toLocalDate()
+
+    private fun dayStartMillis(date: LocalDate): Long =
+        date.atStartOfDay(zoneId()).toInstant().toEpochMilli()
+
+    private fun nextDayStartMillis(dayStart: Long): Long =
+        dayStartMillis(dateOf(dayStart).plusDays(1))
+
+    private fun dayEndMillis(dayStart: Long): Long =
+        nextDayStartMillis(dayStart) - 1
+
     private fun actionDateTime(action: ProxyAction): Long? {
         val date = parseDate(action.date) ?: return null
         val time = parseTime(action.time) ?: LocalTime.of(9, 0)
-        return date.atTime(time).atZone(ZoneId.systemDefault())
+        return date.atTime(time).atZone(zoneId())
             .toInstant().toEpochMilli()
     }
 
@@ -1367,7 +1991,7 @@ class ChatEngine(
         }
 
     private fun timeString(millis: Long): String =
-        Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault())
+        Instant.ofEpochMilli(millis).atZone(zoneId())
             .toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))
 
     private fun timeLabel(millis: Long): String =
@@ -1406,9 +2030,9 @@ class ChatEngine(
     private fun banglish(resId: Int, args: Array<out Any>): String {
         val template = when (resId) {
             R.string.chat_engine_privacy_notice ->
-                "Ekta kotha: tomar message bujhte message-er lekha ar aj-kalker kajer naam chat service-e jay. Ar kichu app theke ber hoy na."
+                "Ekta kotha: tomar message bujhte chat service-e jay message-er lekha, aj-kalker kaj ar schedule-er naam o shomoy, recent chat history, tomar group-er naam o role, ar template-er naam."
             R.string.chat_engine_guest ->
-                "Amar sathe chat korte sign in koro — guest hishebeo “ajker kaj dekhao”-er moto nirdishto command cholbe."
+                "Amar sathe chat korte sign in koro — guest hishebeo “আজকের কাজ দেখাও”-er moto nirdishto command cholbe."
             R.string.chat_engine_sign_in_pill -> "Sign in koro"
             R.string.chat_engine_offline -> "Internet nei — eta task hishebe rakhbo?"
             R.string.chat_engine_keep_as_task_pill -> "Task hishebe rakho"
@@ -1417,7 +2041,7 @@ class ChatEngine(
             R.string.chat_engine_sign_in_again -> "Sign-in abar lagbe."
             R.string.chat_engine_answer_lost -> "Uttorta pouchayni — abar pathao."
             R.string.chat_engine_cap_done ->
-                "Ajker free chat shesh. “Ajker kaj dekhao” ar “din sajao”-er moto nirdishto command ekhono cholbe."
+                "Ajker free chat shesh. “আজকের কাজ দেখাও” ar “দিন সাজাও”-er moto nirdishto command ekhono cholbe."
             R.string.chat_engine_rate_limited ->
                 "Eksathe onek message — ektu opekkha kore abar chesta koro."
             R.string.chat_engine_model_failed ->
@@ -1471,6 +2095,15 @@ class ChatEngine(
             R.string.chat_engine_partial_note -> "Kichuta kora jayni: %1\$s"
             R.string.chat_engine_target_missing -> "“%1\$s” paini, tai baad diyechi."
             R.string.chat_engine_action_failed -> "“%1\$s” kora jayni."
+            R.string.chat_engine_schedule_target_unsupported ->
+                "“%1\$s” ekta schedule — chat theke schedule bodlate pari na ekhono, tai baad diyechi."
+            R.string.chat_engine_move_pending_sync ->
+                "Ei device-e %1\$s-e shoriyechi — Google Calendar sync ekhono baki."
+            R.string.chat_engine_claim_unknown ->
+                "Bonus uttorta ekhono nishchit korte parini — ektu pore baki shongkhata dekhe nao."
+            R.string.chat_engine_duplicate_added -> "Tobu arekta jog korechi."
+            R.string.chat_engine_bulk_partial ->
+                "Kichu kaj mocha jayni — kajgulo ekbar dekhe nao. Jegulo mucheche, Undo diye ferot ana jabe."
             R.string.chat_rewarded_watch -> "+1 uttorer jonno biggapon dekho"
             else -> AppLocale.wrap(context, "en").getString(resId, *args)
         }
@@ -1492,9 +2125,9 @@ class ChatEngine(
     }
 
     private fun signalTurnCompleted() {
-        val today = LocalDate.now().toString()
-        val firstToday = prefs.getString(KEY_LAST_PROXY_TURN_DATE, null) != today
-        prefs.edit().putString(KEY_LAST_PROXY_TURN_DATE, today).apply()
+        val todayKey = today().toString()
+        val firstToday = prefs.getString(KEY_LAST_PROXY_TURN_DATE, null) != todayKey
+        prefs.edit().putString(KEY_LAST_PROXY_TURN_DATE, todayKey).apply()
         runCatching { onTurnCompleted(firstToday) }
     }
 

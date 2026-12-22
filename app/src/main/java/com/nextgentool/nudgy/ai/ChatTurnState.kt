@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ai
 
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
+import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 
 /**
@@ -94,25 +95,109 @@ data class GroupItemRef(val groupId: String, val itemId: String, val isTask: Boo
  * deleted, edited/completed rows return to their snapshot, cancelled
  * rows are restored from their snapshot. Snapshots live in memory
  * only. [nextOccurrenceIds] are recurring occurrences spawned by a
- * completion in this turn — Undo deletes them too, so undoing a
+ * completion in this turn — the exact rows the repository reported,
+ * never inferred by diffing ids. Undo deletes them too, so undoing a
  * completion does not leave a duplicate next occurrence behind.
+ *
+ * [restoreAttachments] are the attachment rows of cancelled tasks;
+ * their files stay on disk while this Undo is offered, so Undo
+ * restores task + attachments together (discarding the Undo deletes
+ * the files — see ChatEngine.discardUndo).
+ *
+ * The expected-* lists are the state this turn LEFT BEHIND. Undo is
+ * conditioned on the row still matching it: a later user edit (or an
+ * attachment/subtask added to a created task) is never silently
+ * overwritten by an old Undo — that piece stays in the remaining
+ * Undo and the failure is reported honestly.
  */
 data class UndoAction(
     val createdTaskIds: List<String> = emptyList(),
     val createdEventIds: List<String> = emptyList(),
     val nextOccurrenceIds: List<String> = emptyList(),
     val restoreTasks: List<TaskEntity> = emptyList(),
+    val restoreAttachments: List<TaskAttachmentEntity> = emptyList(),
     val restoreEvents: List<CalendarEventEntity> = emptyList(),
     val editedTaskSnapshots: List<TaskEntity> = emptyList(),
     val editedEventSnapshots: List<CalendarEventEntity> = emptyList(),
-    val groupItems: List<GroupItemRef> = emptyList()
+    val groupItems: List<GroupItemRef> = emptyList(),
+    val expectedCreatedTasks: List<TaskEntity> = emptyList(),
+    val expectedEditedTasks: List<TaskEntity> = emptyList(),
+    val expectedCreatedEvents: List<CalendarEventEntity> = emptyList(),
+    val expectedEditedEvents: List<CalendarEventEntity> = emptyList()
 ) {
     val isEmpty: Boolean
         get() = createdTaskIds.isEmpty() && createdEventIds.isEmpty() &&
             nextOccurrenceIds.isEmpty() && restoreTasks.isEmpty() &&
             restoreEvents.isEmpty() && editedTaskSnapshots.isEmpty() &&
             editedEventSnapshots.isEmpty() && groupItems.isEmpty()
+
+    /**
+     * Folds a follow-up local edit (suggestion pill, time pick) into
+     * the originating turn's Undo, so one Undo still reverses the
+     * whole turn plus the pill edit. Earliest pre-turn snapshot wins
+     * per task/event; the latest expected state wins.
+     */
+    fun mergedWith(other: UndoAction?): UndoAction {
+        if (other == null || other.isEmpty) return this
+        if (isEmpty) return other
+        fun <T> earliestFirst(a: List<T>, b: List<T>, id: (T) -> String): List<T> {
+            val seen = mutableSetOf<String>()
+            return (a + b).filter { seen.add(id(it)) }
+        }
+        fun <T> latestLast(a: List<T>, b: List<T>, id: (T) -> String): List<T> {
+            val byId = LinkedHashMap<String, T>()
+            (a + b).forEach { byId[id(it)] = it }
+            return byId.values.toList()
+        }
+        // A task this turn edited and the pill then deleted: the
+        // restore snapshot must be the pre-turn state, not the
+        // post-edit row the pill captured, and the edit piece is
+        // subsumed by the restore.
+        val editedById = editedTaskSnapshots.associateBy { it.id }
+        val restoredIds = other.restoreTasks.map { it.id }.toSet()
+        val mergedRestoreTasks = earliestFirst(
+            restoreTasks,
+            other.restoreTasks.map { editedById[it.id] ?: it }
+        ) { it.id }
+        return UndoAction(
+            createdTaskIds = (createdTaskIds + other.createdTaskIds).distinct(),
+            createdEventIds = (createdEventIds + other.createdEventIds).distinct(),
+            nextOccurrenceIds = (nextOccurrenceIds + other.nextOccurrenceIds).distinct(),
+            restoreTasks = mergedRestoreTasks,
+            restoreAttachments = earliestFirst(
+                restoreAttachments, other.restoreAttachments
+            ) { it.id },
+            restoreEvents = earliestFirst(restoreEvents, other.restoreEvents) { it.id },
+            editedTaskSnapshots = earliestFirst(
+                editedTaskSnapshots, other.editedTaskSnapshots
+            ) { it.id }.filter { it.id !in restoredIds },
+            editedEventSnapshots = earliestFirst(
+                editedEventSnapshots, other.editedEventSnapshots
+            ) { it.id },
+            groupItems = (groupItems + other.groupItems).distinct(),
+            expectedCreatedTasks = latestLast(
+                expectedCreatedTasks, other.expectedCreatedTasks
+            ) { it.id },
+            expectedEditedTasks = latestLast(
+                expectedEditedTasks, other.expectedEditedTasks
+            ) { it.id }.filter { it.id !in restoredIds },
+            expectedCreatedEvents = latestLast(
+                expectedCreatedEvents, other.expectedCreatedEvents
+            ) { it.id },
+            expectedEditedEvents = latestLast(
+                expectedEditedEvents, other.expectedEditedEvents
+            ) { it.id }
+        )
+    }
 }
+
+/**
+ * Result of an Undo attempt: [remaining] holds the pieces that could
+ * NOT be reversed (later user edit, provider failure, missing
+ * attachment file), so the caller keeps offering Undo for exactly
+ * those instead of dropping the only recovery handle.
+ */
+data class UndoResult(val success: Boolean, val remaining: UndoAction?)
 
 /** Reply language for app-side messages (spec §3.3, B8). */
 enum class ChatReplyLanguage { BN, EN, BANGLISH }

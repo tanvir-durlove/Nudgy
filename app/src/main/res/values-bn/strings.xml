@@ -53,8 +53,10 @@
     <string name="chat_rewarded_retry">বিজ্ঞাপন লোড হয়নি — আবার চেষ্টা করতে চাপো</string>
     <string name="chat_rewarded_loading">বিজ্ঞাপন লোড হচ্ছে…</string>
     <string name="chat_footer_note">সহকারী নিজে কিছু সংরক্ষণ করে না — প্রতিটি টাস্ক আগে নিশ্চিতকরণ কার্ড হিসেবে দেখায়।</string>
+    <string name="chat_intro_v2">যা দরকার বলো বা লেখো — ইংরেজি বা বাংলায়। নির্দিষ্ট command এই ডিভাইসেই অফলাইনে চলে; বাকি অনুরোধ chat service-এ যায়, সঙ্গে সঙ্গে সংরক্ষণ হয়, আর Undo করা যায়।</string>
+    <string name="chat_footer_note_v2">Task সঙ্গে সঙ্গে সংরক্ষণ হয় — ফেরত নিতে উত্তরের Undo চাপো।</string>
     <!-- Batch 3 PR-3 — chat engine v2 (router/state machine). -->
-    <string name="chat_engine_privacy_notice">একটা কথা: তোমার বার্তা বুঝতে বার্তার লেখা আর আজ-কালকের কাজের নাম chat service-এ যায়। আর কিছু app থেকে বের হয় না।</string>
+    <string name="chat_engine_privacy_notice">একটা কথা: তোমার বার্তা বুঝতে chat service-এ যায় বার্তার লেখা, আজ-কালকের কাজ ও schedule-এর নাম আর সময়, সাম্প্রতিক chat history, তোমার group-এর নাম ও role, আর template-এর নাম।</string>
     <string name="chat_engine_guest">আমার সঙ্গে chat করতে sign in করো — guest হিসেবেও “আজকের কাজ দেখাও”-এর মতো নির্দিষ্ট command চলবে।</string>
     <string name="chat_engine_sign_in_pill">Sign in করো</string>
     <string name="chat_engine_offline">Internet নেই — এটা task হিসেবে রাখব?</string>
@@ -105,6 +107,11 @@
     <string name="chat_engine_partial_note">কিছুটা করা যায়নি: %1$s</string>
     <string name="chat_engine_target_missing">“%1$s” পাইনি, তাই বাদ দিয়েছি।</string>
     <string name="chat_engine_action_failed">“%1$s” করা যায়নি।</string>
+    <string name="chat_engine_schedule_target_unsupported">“%1$s” একটা schedule — chat থেকে schedule বদলাতে পারি না এখনো, তাই বাদ দিয়েছি।</string>
+    <string name="chat_engine_move_pending_sync">এই ডিভাইসে %1$s-এ সরিয়েছি — Google Calendar sync এখনো বাকি।</string>
+    <string name="chat_engine_claim_unknown">Bonus উত্তরটা এখনো নিশ্চিত করতে পারিনি — একটু পরে বাকি সংখ্যাটা দেখে নাও।</string>
+    <string name="chat_engine_duplicate_added">তবু আরেকটা যোগ করেছি।</string>
+    <string name="chat_engine_bulk_partial">কিছু কাজ মোছা যায়নি — কাজগুলো একবার দেখে নাও। যেগুলো মুছেছে, Undo দিয়ে ফেরত আনা যাবে।</string>
     <string name="chat_edit_draft">খসড়া বদলাও</string>
     <string name="common_title">শিরোনাম</string>
     <string name="chat_welcome">হাই! আজ কী করতে সাহায্য করব?</string>

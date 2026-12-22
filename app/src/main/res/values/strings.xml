@@ -54,8 +54,10 @@
     <string name="chat_rewarded_retry">Ad didn\'t load — tap to retry</string>
     <string name="chat_rewarded_loading">Loading ad…</string>
     <string name="chat_footer_note">The assistant never saves directly — every task appears as a confirmation card first.</string>
+    <string name="chat_intro_v2">Say or type what you need — in English or বাংলা. Exact commands work offline on this device; other requests go to the chat service, are saved right away, and can be undone.</string>
+    <string name="chat_footer_note_v2">Tasks are saved right away — tap Undo on the reply to take it back.</string>
     <!-- Batch 3 PR-3 — chat engine v2 (router/state machine). -->
-    <string name="chat_engine_privacy_notice">One note: to understand your message, its text and today\'s and tomorrow\'s task titles are sent to the chat service. Nothing else leaves the app.</string>
+    <string name="chat_engine_privacy_notice">One note: to understand your message, the chat service receives its text, today\'s and tomorrow\'s task and schedule titles with their times, recent chat history, your group names and roles, and your template names.</string>
     <string name="chat_engine_guest">Sign in to chat with me — exact commands like “show today\'s tasks” still work as a guest.</string>
     <string name="chat_engine_sign_in_pill">Sign in</string>
     <string name="chat_engine_offline">No internet — shall I keep this as a task?</string>
@@ -106,6 +108,11 @@
     <string name="chat_engine_partial_note">Some of it couldn\'t be done: %1$s</string>
     <string name="chat_engine_target_missing">“%1$s” wasn\'t found, so I skipped it.</string>
     <string name="chat_engine_action_failed">“%1$s” couldn\'t be done.</string>
+    <string name="chat_engine_schedule_target_unsupported">“%1$s” is a schedule — I can\'t change schedules from chat yet, so I skipped it.</string>
+    <string name="chat_engine_move_pending_sync">Moved to %1$s on this device — Google Calendar sync is still pending.</string>
+    <string name="chat_engine_claim_unknown">I couldn\'t confirm the bonus answer yet — check the remaining count in a moment.</string>
+    <string name="chat_engine_duplicate_added">Added another copy anyway.</string>
+    <string name="chat_engine_bulk_partial">Some tasks couldn\'t be deleted — please check your tasks. Undo can bring back the ones that were deleted.</string>
     <string name="chat_edit_draft">Edit draft</string>
     <string name="common_title">Title</string>
     <string name="chat_welcome">Hi! What can I help you get done today?</string>

@@ -381,7 +381,10 @@ fun ChatScreen(
             // approved deviation D9 — with reverseLayout an in-list
             // intro lands at the far end.
             Text(
-                text = stringResource(R.string.chat_intro),
+                text = stringResource(
+                    if (chatEngineV2) R.string.chat_intro_v2
+                    else R.string.chat_intro
+                ),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 13.sp, lineHeight = 19.5.sp
                 ),
@@ -1411,7 +1414,10 @@ fun ChatScreen(
             // 12sp, margin 8 2 0, input/footer stay pinned
             // (approved structure, IME-proven).
             Text(
-                text = stringResource(R.string.chat_footer_note),
+                text = stringResource(
+                    if (chatEngineV2) R.string.chat_footer_note_v2
+                    else R.string.chat_footer_note
+                ),
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontSize = 12.sp, lineHeight = 16.sp
                 ),

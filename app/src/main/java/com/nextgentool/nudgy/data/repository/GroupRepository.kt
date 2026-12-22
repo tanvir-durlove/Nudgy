@@ -23,6 +23,7 @@ import com.nextgentool.nudgy.work.GroupPollWorker
 import com.google.firebase.firestore.FieldValue
 import java.security.SecureRandom
 import java.util.UUID
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -449,6 +450,8 @@ class GroupRepository(
         if (reminderSet) payload["reminderEpochMillis"] = ReminderManager.dueReminderTriggerMillis(null, dueDateEpochMillis)
         try {
             writeGroupItem(groupId, itemId, payload)
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "createGroupTask failed: ${e.message}")
             return@withContext GroupResult.Err(GroupError.POST_TASK_FAILED)
@@ -629,6 +632,8 @@ class GroupRepository(
             else calendarDao.getEventById(itemId)?.title
             try {
                 remote.deleteGroupItem(groupId, itemId)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 Log.w(TAG, "deleteGroupItem failed: ${e.message}")
                 return@withContext GroupResult.Err(GroupError.DELETE_ITEM_FAILED)

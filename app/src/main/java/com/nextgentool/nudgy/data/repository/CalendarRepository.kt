@@ -849,7 +849,11 @@ class CalendarRepository(
         startEpochMillis: Long,
         endEpochMillis: Long,
         locationOrLink: String? = "Personal",
-        eventType: String = "EVENT"
+        eventType: String = "EVENT",
+        // Journal hook: called the moment the row is inserted, so a
+        // caller offering rollback knows the committed row even if
+        // a later step in its turn fails.
+        onInserted: (CalendarEventEntity) -> Unit = {}
     ): CalendarEventEntity = withContext(Dispatchers.IO) {
         // Sprint 2-1 (§7): the local id is minted BEFORE the export so
         // the Google description can carry the [nudgy:<id>] marker. If
@@ -878,6 +882,7 @@ class CalendarRepository(
             isFromGoogleCalendar = googleEventId != null
         )
         calendarDao.insertEvent(event)
+        onInserted(event)
         syncEventToFirestore(userId, event)
         event
     }
@@ -1040,7 +1045,15 @@ class CalendarRepository(
         }
     }
 
-    suspend fun deleteEvent(eventId: String, userId: String? = null) = withContext(Dispatchers.IO) {
+    /**
+     * Returns true when the event is gone locally AND from Google
+     * Calendar (or was never linked). False means the local row is
+     * deleted but the provider delete failed — the Google event may
+     * be re-imported by the next sync, so callers offering Undo must
+     * not report full success.
+     */
+    suspend fun deleteEvent(eventId: String, userId: String? = null): Boolean =
+        withContext(Dispatchers.IO) {
         val target = calendarDao.getEventById(eventId)
         // Group v1: group schedules are deleted from the shared group item by
         // the creator (GroupRepository). A member-side delete is local-only —
@@ -1048,13 +1061,15 @@ class CalendarRepository(
         if (target?.groupId != null) {
             val effectiveUserId = userId ?: target.userId
             calendarDao.deleteEventByIdForUser(effectiveUserId, eventId)
-            return@withContext
+            return@withContext true
         }
+        var providerOk = true
         target?.googleCalendarEventId?.let { gId ->
             // C14: check the provider delete's return value — 0 rows means
             // the Google event was NOT removed, and the next Google sync
             // would re-import it and undo this delete.
             if (!deleteGoogleEventById(gId)) {
+                providerOk = false
                 Log.w(TAG, "deleteEvent: Google Calendar event $gId was not removed; it may be re-imported by the next Google sync")
             }
         }
@@ -1067,13 +1082,15 @@ class CalendarRepository(
         } else {
             calendarDao.deleteEventById(eventId)
         }
+        providerOk
     }
 
     suspend fun blockFocusTime(
         userId: String,
         startEpochMillis: Long,
         endEpochMillis: Long,
-        title: String = "Deep work session"
+        title: String = "Deep work session",
+        onInserted: (CalendarEventEntity) -> Unit = {}
     ): CalendarEventEntity = withContext(Dispatchers.IO) {
         // Sprint 2-1 (§7): the local id is minted BEFORE the export so
         // the Google description can carry the [nudgy:<id>] marker.
@@ -1099,6 +1116,7 @@ class CalendarRepository(
             isFromGoogleCalendar = googleEventId != null
         )
         calendarDao.insertEvent(event)
+        onInserted(event)
         syncEventToFirestore(userId, event)
         event
     }

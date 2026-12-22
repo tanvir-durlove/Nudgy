@@ -45,6 +45,19 @@ data class DailyTaskStats(
 )
 
 /**
+ * A task deleted reversibly (chat engine Undo): the task row plus its
+ * attachment rows. The attachment FILES stay on disk until the Undo
+ * is either taken ([TaskRepository.restoreDeletedTasks] re-links
+ * them) or discarded ([TaskRepository.deleteAttachmentFiles]).
+ * Subtask rows are not part of the snapshot: deleting a parent never
+ * deleted them, so restoring the parent re-attaches them as-is.
+ */
+data class DeletedTaskSnapshot(
+    val task: TaskEntity,
+    val attachments: List<TaskAttachmentEntity> = emptyList()
+)
+
+/**
  * Sprint 1-1 — rewritten Tasks data layer (spec §3, §6 Features 1–2).
  *
  * Room is the single source of truth: the UI only ever sees Flows from
@@ -339,10 +352,17 @@ class TaskRepository @Inject constructor(
             RestoreCounts(inserted = inserted, skipped = skipped)
         }
 
+    /**
+     * Returns the recurring next occurrence this update spawned by
+     * completing the task, or null. Callers that offer Undo must
+     * compensate exactly that row — never infer it by diffing task
+     * ids around the call (an independent create in between would be
+     * misclassified as the spawn).
+     */
     suspend fun updateTask(
         task: TaskEntity,
         source: CompletionSource = CompletionSource.UI_LIST
-    ) = withContext(Dispatchers.IO) {
+    ): TaskEntity? = withContext(Dispatchers.IO) {
         // Group v1: group rows are edited through GroupRepository (cloud
         // write to the shared group item). This path is a defensive
         // local-only update — it must NOT dirty-mark the row.
@@ -424,11 +444,13 @@ class TaskRepository @Inject constructor(
         }
         // Completing through an edit (not just the checkbox / Board drag)
         // also advances a recurrence — but only on a real transition.
+        var spawned: TaskEntity? = null
         if (resolvedIsCompleted && existing?.isCompleted == false) {
-            maybeCreateNextOccurrence(resolved)
+            spawned = maybeCreateNextOccurrence(resolved)
             emitCompletion(resolved, source)
         }
         notifyTasksChanged()
+        spawned
     }
 
     /**
@@ -442,16 +464,16 @@ class TaskRepository @Inject constructor(
      * Completing consumes the current occurrence, so the next one is always
      * a later cycle — even when completed early.
      */
-    private suspend fun maybeCreateNextOccurrence(completedTask: TaskEntity) {
-        val rule = completedTask.recurrenceRule ?: return
-        if (completedTask.parentTaskId != null) return
-        if (completedTask.groupId != null) return
-        if (completedTask.dueDateEpochMillis == NO_DUE_DATE) return
-        val nextDue = Recurrence.nextOccurrence(rule, completedTask.dueDateEpochMillis) ?: return
+    private suspend fun maybeCreateNextOccurrence(completedTask: TaskEntity): TaskEntity? {
+        val rule = completedTask.recurrenceRule ?: return null
+        if (completedTask.parentTaskId != null) return null
+        if (completedTask.groupId != null) return null
+        if (completedTask.dueDateEpochMillis == NO_DUE_DATE) return null
+        val nextDue = Recurrence.nextOccurrence(rule, completedTask.dueDateEpochMillis) ?: return null
         val lead = completedTask.reminderEpochMillis?.let { completedTask.dueDateEpochMillis - it }
             ?: ReminderManager.REMINDER_LEAD_MILLIS
         val nextReminder = (nextDue - lead).takeIf { it > System.currentTimeMillis() }
-        createTask(
+        return createTask(
             userId = completedTask.userId,
             title = completedTask.title,
             description = completedTask.description,
@@ -469,16 +491,17 @@ class TaskRepository @Inject constructor(
     fun canScheduleExactAlarms(): Boolean = reminderManager.canScheduleExactAlarms()
 
     /** Flip completion — and the status with it (DONE ⇔ isCompleted). */
+    /** Returns the spawned next occurrence when this flip completed a recurring task. */
     suspend fun toggleTaskCompletion(
         task: TaskEntity,
         source: CompletionSource = CompletionSource.UI_LIST
-    ) = withContext(Dispatchers.IO) {
+    ): TaskEntity? = withContext(Dispatchers.IO) {
         // The flip decision follows the PASSED entity, as before:
         // ReminderReceiver deliberately passes a copy with
         // isCompleted = false to force completion.
         val newCompleted = !task.isCompleted
         val newStatus = if (newCompleted) TaskStatus.DONE else TaskStatus.TODO
-        val fresh = taskDao.getTaskById(task.id) ?: return@withContext
+        val fresh = taskDao.getTaskById(task.id) ?: return@withContext null
         if (fresh.parentTaskId != null) {
             // Subtasks toggle in place — they have no Board column.
             val completedAt = if (newCompleted) System.currentTimeMillis() else null
@@ -519,9 +542,10 @@ class TaskRepository @Inject constructor(
                 topLevel = allTopLevel
             )
         }
+        var spawned: TaskEntity? = null
         if (newCompleted) {
             reminderManager.cancelReminder(task.id)
-            maybeCreateNextOccurrence(task)
+            spawned = maybeCreateNextOccurrence(task)
             // Transition only: the fresh row decides, not the passed
             // entity — the receiver's forced copy and stale-UI re-taps
             // on an already-done row emit nothing.
@@ -533,6 +557,7 @@ class TaskRepository @Inject constructor(
             }
         }
         notifyTasksChanged()
+        spawned
     }
 
     /** Set the Board/status column directly (S1-4 drag); completion follows. */
@@ -765,6 +790,74 @@ class TaskRepository @Inject constructor(
         notifyTasksChanged()
     }
 
+    /**
+     * Deletes a task reversibly for chat Undo: attachment ROWS go
+     * with the task row, but attachment FILES stay on disk and ride
+     * the returned snapshot. Null when the row is missing or belongs
+     * to another user (nothing deleted then).
+     */
+    suspend fun deleteTaskReversibly(
+        userId: String,
+        taskId: String
+    ): DeletedTaskSnapshot? = withContext(Dispatchers.IO) {
+        val task = taskDao.getTaskById(taskId)
+            ?.takeIf { it.userId == userId } ?: return@withContext null
+        val attachments = attachmentDao.getAttachmentsForTaskOnce(taskId)
+        reminderManager.cancelReminder(taskId)
+        // Rows go atomically: a failure between the attachment rows
+        // and the task row must not strand a task without its
+        // attachment records (files are kept either way).
+        database.withTransaction {
+            attachmentDao.deleteAttachmentsForTask(taskId)
+            taskDao.deleteTaskByIdForUser(userId, taskId)
+        }
+        notifyTasksChanged()
+        DeletedTaskSnapshot(task, attachments)
+    }
+
+    /**
+     * Restores [deleteTaskReversibly] snapshots: task rows via the
+     * id-merge [restoreTasks], then attachment rows whose files are
+     * still on disk. True only when every task and attachment came
+     * back — a missing file is reported, never silently dropped.
+     */
+    suspend fun restoreDeletedTasks(snapshots: List<DeletedTaskSnapshot>): Boolean {
+        if (snapshots.isEmpty()) return true
+        restoreTasks(snapshots.map { it.task })
+        var allOk = true
+        withContext(Dispatchers.IO) {
+            for (snapshot in snapshots) {
+                if (taskDao.getTaskById(snapshot.task.id) == null) {
+                    allOk = false
+                    continue
+                }
+                for (attachment in snapshot.attachments) {
+                    if (File(attachment.localPath).exists()) {
+                        attachmentDao.insertAttachment(attachment)
+                    } else {
+                        allOk = false
+                    }
+                }
+            }
+        }
+        if (snapshots.any { it.attachments.isNotEmpty() }) notifyTasksChanged()
+        return allOk
+    }
+
+    /**
+     * Permanently deletes attachment files whose Undo was discarded
+     * (next message, account flip). The rows are already gone; this
+     * is the file half of the reversible delete.
+     */
+    suspend fun deleteAttachmentFiles(attachments: List<TaskAttachmentEntity>) =
+        withContext(Dispatchers.IO) {
+            attachments.forEach { File(it.localPath).delete() }
+        }
+
+    /** Attachment rows of a task, one-shot (Undo later-edit guard). */
+    suspend fun getAttachmentsOnce(taskId: String): List<TaskAttachmentEntity> =
+        withContext(Dispatchers.IO) { attachmentDao.getAttachmentsForTaskOnce(taskId) }
+
     suspend fun deleteTask(taskId: String) = withContext(Dispatchers.IO) {
         reminderManager.cancelReminder(taskId)
         val task = taskDao.getTaskById(taskId)
@@ -957,7 +1050,11 @@ class TaskRepository @Inject constructor(
     suspend fun createTasksFromTemplate(
         userId: String,
         template: TaskTemplate,
-        dueEpochMillis: Long
+        dueEpochMillis: Long,
+        // Journal hook: called with each row (parents AND subtasks)
+        // the moment it is inserted, so a caller offering rollback
+        // knows every committed row even if a later draft fails.
+        onCreated: (TaskEntity) -> Unit = {}
     ): List<TaskEntity> = withContext(Dispatchers.IO) {
         val created = mutableListOf<TaskEntity>()
         template.drafts.forEach { draft ->
@@ -969,8 +1066,9 @@ class TaskRepository @Inject constructor(
                 templateId = template.id,
                 estimatedMinutes = draft.estimatedMinutes
             )
+            onCreated(task)
             draft.subtaskTitles.forEach { subtaskTitle ->
-                createSubtask(task.id, subtaskTitle)
+                onCreated(createSubtask(task.id, subtaskTitle))
             }
             created += task
         }
