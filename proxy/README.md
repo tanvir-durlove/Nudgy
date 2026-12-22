@@ -20,6 +20,18 @@ Spec: `chat-batch2-proxy-cap-spec.md` (goal hidden_files).
   (invented targetTaskId = invalid) + one same-model retry (F1),
   refund on failure, template reply when only the reply is bad (D6).
 
+PR #261 CodeRabbit fixes (same PR): streamed 16KiB body limit enforced
+during read; reservation-token-bound settlement (concurrent retries on
+a refunded id: one wins, loser 409); neuron estimate pre-charged
+atomically against the 9,500 ceiling at reserve and settled to actual
+(failed settle leaves the estimate counted — overcount, never under);
+crash-safe refund (refunding state + refund_applied) with stale
+reservation sweep; kill-switch re-check before the model retry;
+task kind/recurrenceRule pass through to context (eval shape, prompt
+unchanged) so recurring-cancel scope clarification can fire.
+Migration `0002_reservation_safety.sql` must be applied to D1 before
+deploying this code.
+
 The context shape sent to the model replicates the eval runner exactly;
 changing prompt or context shape means a new eval (spec §1.4).
 

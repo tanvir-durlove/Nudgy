@@ -249,3 +249,38 @@ test("callModel: timeout counts as failure with retry", async () => {
   assert.equal(result.error, "model_failed");
   assert.equal(ai.calls.length, 2);
 });
+
+test("recurrence reaches context (eval shape), prompt unchanged", () => {
+  const withRec = {
+    ...baseRequest,
+    todayTasks: [{
+      id: "t1", title: "Gym", date: "2026-12-21", time: "06:00",
+      kind: "task", recurrenceRule: "WEEKLY:MON,WED,FRI",
+    }],
+  };
+  const v = validateChatRequest(withRec);
+  assert.equal(v.ok, true);
+  const context = JSON.parse(
+    buildMessages(v.value)[1].content.slice(9).split("\n\nUser message:\n")[0]);
+  assert.deepEqual(context.tasks, withRec.todayTasks);
+  // Bad recurrence / kind rejected; absent stays absent (shape stable).
+  assert.equal(validateChatRequest({
+    ...withRec,
+    todayTasks: [{ ...withRec.todayTasks[0], recurrenceRule: "SOMETIMES" }],
+  }).ok, false);
+  assert.equal(validateChatRequest({
+    ...withRec, todayTasks: [{ ...withRec.todayTasks[0], kind: "other" }],
+  }).ok, false);
+  const plain = JSON.parse(buildMessages(req)[1].content
+    .slice(9).split("\n\nUser message:\n")[0]);
+  assert.deepEqual(plain.tasks, baseRequest.todayTasks);
+});
+
+test("callModel: beforeRetry=false stops second spend (kill-switch)", async () => {
+  const ai = fakeAi(() => ({ response: "garbage", usage: { neurons: 30 } }));
+  const result = await callModel(ai, req, { beforeRetry: async () => false });
+  assert.equal(result.ok, false);
+  assert.equal(result.error, "budget_exhausted");
+  assert.equal(ai.calls.length, 1);
+  assert.equal(result.neurons, 30);
+});

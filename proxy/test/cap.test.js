@@ -11,16 +11,19 @@ import {
   configFromEnv,
   getCap,
   killSwitch,
-  recordNeurons,
   refundTurn,
+  settleNeurons,
+  sweepStaleReservations,
   reserveTurn,
   utcDay,
 } from "../src/cap.js";
 
-const MIGRATION = readFileSync(
-  new URL("../migrations/0001_init.sql", import.meta.url),
-  "utf8",
-);
+const MIGRATION =
+  readFileSync(new URL("../migrations/0001_init.sql", import.meta.url), "utf8") +
+  readFileSync(
+    new URL("../migrations/0002_reservation_safety.sql", import.meta.url),
+    "utf8",
+  );
 
 function makeDb() {
   const sqlite = new DatabaseSync(":memory:");
@@ -28,6 +31,7 @@ function makeDb() {
   const wrap = (sql, params = []) => ({
     bind: (...values) => wrap(sql, values),
     first: async () => sqlite.prepare(sql).get(...params) ?? null,
+    all: async () => ({ results: sqlite.prepare(sql).all(...params) }),
     run: async () => {
       sqlite.prepare(sql).run(...params);
       return { success: true };
@@ -136,7 +140,9 @@ test("rewarded claim: +1 each, max 3, 60s gap", async () => {
 test("day boundary: new UTC day resets cap and claims", async () => {
   const db = makeDb();
   for (let i = 0; i < 5; i++) {
-    await reserveTurn(db, { uid: "u1", day: DAY, requestId: rid(), nowMs: T0 }, config);
+    const id = rid();
+    const r = await reserveTurn(db, { uid: "u1", day: DAY, requestId: id, nowMs: T0 }, config);
+    await completeTurn(db, id, r.reservationToken);
   }
   const nextDay = "2026-12-22";
   const r = await reserveTurn(db, { uid: "u1", day: nextDay, requestId: rid(), nowMs: T0 + 86_400_000 }, config);
@@ -150,9 +156,11 @@ test("kill-switch: manual off and neuron ceiling", async () => {
   assert.equal(await killSwitch(db, DAY, config), null);
   const off = configFromEnv({ CHAT_ENABLED: "false" });
   assert.deepEqual(await killSwitch(db, DAY, off), { status: 503, error: "chat_unavailable" });
-  await recordNeurons(db, DAY, 9499);
+  db._sqlite.prepare(
+    "INSERT INTO daily_totals (day, neurons) VALUES (?, 9499)").run(DAY);
   assert.equal(await killSwitch(db, DAY, config), null);
-  await recordNeurons(db, DAY, 1); // reaches 9,500 ceiling (F9)
+  db._sqlite.prepare(
+    "UPDATE daily_totals SET neurons = 9500 WHERE day = ?").run(DAY);
   assert.deepEqual(await killSwitch(db, DAY, config), { status: 503, error: "budget_exhausted" });
   // Next day is a fresh budget.
   assert.equal(await killSwitch(db, "2026-12-22", config), null);
@@ -192,4 +200,109 @@ test("config from env overrides, garbage falls back", () => {
   assert.equal(c.freeLimit, 7);
   assert.equal(c.neuronCeiling, 9500);
   assert.equal(c.chatEnabled, true);
+});
+
+// --- PR #261 CodeRabbit fixes ---
+
+test("race: concurrent retries on refunded id — one wins, loser duplicate", async () => {
+  const db = makeDb();
+  const id = rid();
+  const first = await reserveTurn(db, { uid: "u1", day: DAY, requestId: id, nowMs: T0 }, config);
+  await refundTurn(db, id, first.reservationToken);
+  const [a, b] = await Promise.all([
+    reserveTurn(db, { uid: "u1", day: DAY, requestId: id, nowMs: T0 }, config),
+    reserveTurn(db, { uid: "u1", day: DAY, requestId: id, nowMs: T0 }, config),
+  ]);
+  const winners = [a, b].filter((r) => r.ok);
+  const losers = [a, b].filter((r) => !r.ok);
+  assert.equal(winners.length, 1);
+  assert.equal(losers[0].error, "duplicate_request");
+  assert.equal((await getCap(db, "u1", DAY, config)).used, 1); // one charge
+  // Loser's (absent) token cannot settle the winner's reservation.
+  assert.equal(await completeTurn(db, id, "not-the-token"), false);
+  assert.equal(await refundTurn(db, id, "not-the-token"), false);
+  assert.equal(await completeTurn(db, id, winners[0].reservationToken), true);
+});
+
+test("neuron pre-charge: ceiling enforced atomically at reserve, settle adjusts", async () => {
+  const db = makeDb();
+  const tight = { ...config, neuronCeiling: 100 }; // estimate is 60
+  const r1 = await reserveTurn(db, { uid: "u1", day: DAY, requestId: rid(), nowMs: T0 }, tight);
+  assert.equal(r1.ok, true);
+  let totals = db._sqlite.prepare("SELECT neurons FROM daily_totals WHERE day = ?").get(DAY);
+  assert.equal(totals.neurons, 60); // in-flight work already counted
+  // Second concurrent admission would break the ceiling: refused,
+  // cap not cut, claim released (same id can retry later).
+  const id2 = rid();
+  const r2 = await reserveTurn(db, { uid: "u2", day: DAY, requestId: id2, nowMs: T0 }, tight);
+  assert.equal(r2.ok, false);
+  assert.equal(r2.error, "budget_exhausted");
+  assert.equal((await getCap(db, "u2", DAY, tight)).used, 0);
+  // Settle first to actual 25: headroom returns, retry admitted.
+  assert.equal(await settleNeurons(db, {
+    day: DAY, requestId: db._sqlite.prepare(
+      "SELECT request_id FROM processed_requests WHERE reservation_token = ?")
+      .get(r1.reservationToken).request_id,
+    reservationToken: r1.reservationToken, actual: 25, estimate: 60,
+  }), true);
+  totals = db._sqlite.prepare("SELECT neurons FROM daily_totals WHERE day = ?").get(DAY);
+  assert.equal(totals.neurons, 25);
+  const r3 = await reserveTurn(db, { uid: "u2", day: DAY, requestId: id2, nowMs: T0 }, tight);
+  assert.equal(r3.ok, true);
+  // Wrong token cannot settle.
+  assert.equal(await settleNeurons(db, {
+    day: DAY, requestId: id2, reservationToken: "nope", actual: 1, estimate: 60,
+  }), false);
+});
+
+test("cap_exceeded releases the neuron pre-charge", async () => {
+  const db = makeDb();
+  for (let i = 0; i < 5; i++) {
+    await reserveTurn(db, { uid: "u1", day: DAY, requestId: rid(), nowMs: T0 }, config);
+  }
+  const sixth = await reserveTurn(db, { uid: "u1", day: DAY, requestId: rid(), nowMs: T0 }, config);
+  assert.equal(sixth.error, "cap_exceeded");
+  const totals = db._sqlite.prepare("SELECT neurons, turns FROM daily_totals WHERE day = ?").get(DAY);
+  assert.equal(totals.neurons, 5 * 60);
+  assert.equal(totals.turns, 5);
+});
+
+test("stale reservation swept on next reserve; turn returned exactly once", async () => {
+  const db = makeDb();
+  const id = rid();
+  await reserveTurn(db, { uid: "u1", day: DAY, requestId: id, nowMs: T0 }, config);
+  assert.equal((await getCap(db, "u1", DAY, config)).used, 1);
+  // 61s later (model max 30s): stranded reservation refunded by sweep.
+  const next = await reserveTurn(
+    db, { uid: "u1", day: DAY, requestId: rid(), nowMs: T0 + 61_000 }, config);
+  assert.equal(next.ok, true);
+  assert.equal((await getCap(db, "u1", DAY, config)).used, 1);
+  const row = db._sqlite.prepare(
+    "SELECT state FROM processed_requests WHERE request_id = ?").get(id);
+  assert.equal(row.state, "refunded");
+  // Sweep again: no double refund.
+  assert.equal(await sweepStaleReservations(db, T0 + 3_600_000, { uid: "u1" }), 1);
+  assert.equal((await getCap(db, "u1", DAY, config)).used, 0);
+});
+
+test("refund recovery: crashed mid-refund finishes exactly once", async () => {
+  const db = makeDb();
+  const id = rid();
+  const r = await reserveTurn(db, { uid: "u1", day: DAY, requestId: id, nowMs: T0 }, config);
+  // Simulate crash after claiming refunding, before decrement.
+  db._sqlite.prepare(
+    "UPDATE processed_requests SET state = 'refunding' WHERE request_id = ?").run(id);
+  assert.equal(await refundTurn(db, id, r.reservationToken), true);
+  assert.equal((await getCap(db, "u1", DAY, config)).used, 0);
+  // Simulate crash after decrement batch, before final state.
+  const id2 = rid();
+  const r2 = await reserveTurn(db, { uid: "u1", day: DAY, requestId: id2, nowMs: T0 }, config);
+  assert.equal((await getCap(db, "u1", DAY, config)).used, 1);
+  db._sqlite.prepare(
+    "UPDATE processed_requests SET state = 'refunding', refund_applied = 1 " +
+    "WHERE request_id = ?").run(id2);
+  db._sqlite.prepare(
+    "UPDATE daily_usage SET turns_used = 0 WHERE uid = 'u1' AND day = ?").run(DAY);
+  assert.equal(await refundTurn(db, id2, r2.reservationToken), true);
+  assert.equal((await getCap(db, "u1", DAY, config)).used, 0); // not -1/double
 });

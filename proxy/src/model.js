@@ -36,7 +36,13 @@ const REQUEST_FIELDS = new Set([
   "message", "now", "timezone", "language", "todayTasks",
   "tomorrowTasks", "history", "appVersion", "requestId",
 ]);
-const TASK_FIELDS = new Set(["id", "title", "date", "time"]);
+const TASK_FIELDS = new Set(["id", "title", "date", "time", "kind", "recurrenceRule"]);
+// Prompt v3 recurrence vocabulary (also the eval context shape: eval
+// tasks carried kind + recurrenceRule, and the prompt's cancel rule
+// keys on "context shows recurrence" — stripping them would silently
+// bypass the scope clarification).
+const RECURRENCE_RE =
+  /^(DAILY|WEEKLY:(MON|TUE|WED|THU|FRI|SAT|SUN)(,(MON|TUE|WED|THU|FRI|SAT|SUN))*|MONTHLY:([1-9]|[12]\d|3[01])|EVERY_N_DAYS:[1-9]\d*)$/;
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -104,6 +110,15 @@ export function validateChatRequest(body) {
     if (!isRealDate(task.date)) return { ok: false };
     if (task.time !== null && task.time !== undefined &&
         (typeof task.time !== "string" || !TIME_RE.test(task.time))) {
+      return { ok: false };
+    }
+    if (task.kind !== null && task.kind !== undefined &&
+        task.kind !== "task" && task.kind !== "schedule") {
+      return { ok: false };
+    }
+    if (task.recurrenceRule !== null && task.recurrenceRule !== undefined &&
+        (typeof task.recurrenceRule !== "string" ||
+         !RECURRENCE_RE.test(task.recurrenceRule))) {
       return { ok: false };
     }
   }
@@ -176,8 +191,13 @@ export function buildMessages(req) {
   const context = {
     now: `${local.date}T${local.time}`,
     timezone: req.timezone,
+    // kind/recurrenceRule pass through only when present, matching the
+    // eval context shape (prompt unchanged; cancel-scope clarification
+    // depends on the model seeing recurrence).
     tasks: [...req.todayTasks, ...req.tomorrowTasks].map((t) => ({
       id: t.id, title: t.title, date: t.date, time: t.time ?? null,
+      ...(t.kind ? { kind: t.kind } : {}),
+      ...(t.recurrenceRule ? { recurrenceRule: t.recurrenceRule } : {}),
     })),
     history: req.history,
     weekday: local.weekday,
@@ -371,7 +391,9 @@ async function attemptOnce(ai, messages, timeoutMs) {
  *  { ok: false, error: "model_failed", neurons, estimated }
  * neurons accumulate across attempts so the daily counter stays honest.
  */
-export async function callModel(ai, req, { timeoutMs = MODEL_TIMEOUT_MS } = {}) {
+export async function callModel(
+  ai, req, { timeoutMs = MODEL_TIMEOUT_MS, beforeRetry = null } = {},
+) {
   const messages = buildMessages(req);
   const knownTaskIds = new Set(
     [...req.todayTasks, ...req.tomorrowTasks].map((t) => t.id),
@@ -388,6 +410,10 @@ export async function callModel(ai, req, { timeoutMs = MODEL_TIMEOUT_MS } = {}) 
   };
 
   for (let attempt = 0; attempt < 2; attempt++) {
+    if (attempt === 1 && beforeRetry && !(await beforeRetry())) {
+      // Kill-switch tripped between attempts: no second spend.
+      return { ok: false, error: "budget_exhausted", neurons, estimated };
+    }
     let outcome;
     try {
       outcome = await attemptOnce(ai, messages, timeoutMs);
