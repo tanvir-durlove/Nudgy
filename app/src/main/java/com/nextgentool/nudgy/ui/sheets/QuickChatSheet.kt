@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.sheets
 
+import android.app.Activity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -8,6 +9,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -17,6 +19,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -24,13 +28,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ai.ChatDraft
+import com.nextgentool.nudgy.ai.ChatTurnState
+import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ui.components.ChatEngineCard
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonSize
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.screens.ChatBubble
+import com.nextgentool.nudgy.ui.screens.ChatConfirmCardShell
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import com.nextgentool.nudgy.ui.theme.NudgyInk
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
@@ -45,9 +55,10 @@ import com.nextgentool.nudgy.ui.viewmodel.ChatVoiceLanguage
  * re-entering the sheet.
  *
  * The sheet never saves anything itself: it only forwards to the
- * shared send pipeline (guardrails → prefilter → local fallback).
- * Action cards (task / event / focus) live in the full chat only —
- * here the recent messages are plain text bubbles.
+ * shared send pipeline. Since Batch 3 PR-4 the engine turn's card
+ * (pills/Undo) and the day-plan apply card render here too, so a
+ * voice turn started in the sheet can be answered in the sheet;
+ * older action cards still live in the full chat only.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,6 +76,20 @@ fun QuickChatSheet(
     // as the full chat, so the toggle never disagrees).
     voiceLanguage: ChatVoiceLanguage = ChatVoiceLanguage.ENGLISH,
     onToggleVoiceLanguage: () -> Unit = {},
+    // Batch 3 PR-4 — the engine turn's card (pills/Undo) and the
+    // day-plan apply card render in the sheet too: a voice turn
+    // started here must be answerable here, not only after expanding
+    // to the full chat. Defaults keep old callers unchanged.
+    chatTurnState: ChatTurnState = ChatTurnState.Idle,
+    onChatPillTap: (PillOption, Activity?) -> Unit = { _, _ -> },
+    onChatUndoTap: () -> Unit = {},
+    pendingPlanDrafts: List<ChatDraft> = emptyList(),
+    pendingPlanMessageId: String? = null,
+    onConfirmPlan: () -> Unit = {},
+    onDiscardPlan: () -> Unit = {},
+    timePickTaskId: String? = null,
+    onEngineTimePicked: (Int, Int) -> Unit = { _, _ -> },
+    onEngineTimePickDismissed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     // Design Fix Batch 4 (D6): shared sheet chrome — handle, scrim,
@@ -88,7 +113,17 @@ fun QuickChatSheet(
             onStartVoice = onStartVoice,
             onStopVoice = onStopVoice,
             voiceLanguage = voiceLanguage,
-            onToggleVoiceLanguage = onToggleVoiceLanguage
+            onToggleVoiceLanguage = onToggleVoiceLanguage,
+            chatTurnState = chatTurnState,
+            onChatPillTap = onChatPillTap,
+            onChatUndoTap = onChatUndoTap,
+            pendingPlanDrafts = pendingPlanDrafts,
+            pendingPlanMessageId = pendingPlanMessageId,
+            onConfirmPlan = onConfirmPlan,
+            onDiscardPlan = onDiscardPlan,
+            timePickTaskId = timePickTaskId,
+            onEngineTimePicked = onEngineTimePicked,
+            onEngineTimePickDismissed = onEngineTimePickDismissed
         )
     }
 }
@@ -108,7 +143,21 @@ internal fun QuickChatSheetContent(
     onStartVoice: () -> Unit,
     onStopVoice: () -> Unit,
     voiceLanguage: ChatVoiceLanguage = ChatVoiceLanguage.ENGLISH,
-    onToggleVoiceLanguage: () -> Unit = {}
+    onToggleVoiceLanguage: () -> Unit = {},
+    // Batch 3 PR-4 — the engine turn's card (pills/Undo) and the
+    // day-plan apply card render in the sheet too: a voice turn
+    // started here must be answerable here, not only after expanding
+    // to the full chat. Defaults keep old callers unchanged.
+    chatTurnState: ChatTurnState = ChatTurnState.Idle,
+    onChatPillTap: (PillOption, Activity?) -> Unit = { _, _ -> },
+    onChatUndoTap: () -> Unit = {},
+    pendingPlanDrafts: List<ChatDraft> = emptyList(),
+    pendingPlanMessageId: String? = null,
+    onConfirmPlan: () -> Unit = {},
+    onDiscardPlan: () -> Unit = {},
+    timePickTaskId: String? = null,
+    onEngineTimePicked: (Int, Int) -> Unit = { _, _ -> },
+    onEngineTimePickDismissed: () -> Unit = {},
 ) {
     // Batch 6 I2: explicit rhythm — header → 4 → subtitle → 12 →
     // thread → 16 → input bar (prototype h3 margin-b 4 + subtitle
@@ -214,6 +263,106 @@ internal fun QuickChatSheetContent(
                     }
                 }
             }
+        }
+        // Batch 3 PR-4 — engine card + plan apply card for the
+        // latest turn, when that turn's message is among the recent
+        // bubbles shown. Same components/pattern as the full chat.
+        val recentIds = messages.takeLast(RECENT_MESSAGE_COUNT).map { it.id }
+        val engineCardLines: List<String>
+        val enginePills: List<PillOption>
+        val engineHasUndo: Boolean
+        when (val turnState = chatTurnState) {
+            is ChatTurnState.AwaitingPill -> {
+                val mine = turnState.messageId in recentIds
+                engineCardLines = if (mine) turnState.cardLines else emptyList()
+                enginePills = if (mine) turnState.options else emptyList()
+                engineHasUndo = mine && turnState.undo != null
+            }
+            is ChatTurnState.Undoable -> {
+                val mine = turnState.messageId in recentIds
+                engineCardLines = if (mine) turnState.cardLines else emptyList()
+                enginePills = emptyList()
+                engineHasUndo = mine
+            }
+            else -> {
+                engineCardLines = emptyList()
+                enginePills = emptyList()
+                engineHasUndo = false
+            }
+        }
+        if (engineCardLines.isNotEmpty() || enginePills.isNotEmpty() ||
+            engineHasUndo
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+            ChatEngineCard(
+                cardLines = engineCardLines,
+                pills = enginePills,
+                hasUndo = engineHasUndo,
+                isThinking = isThinking,
+                onPillTap = onChatPillTap,
+                onUndoTap = onChatUndoTap
+            )
+        }
+        if (pendingPlanDrafts.isNotEmpty() &&
+            pendingPlanMessageId in recentIds
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val timeFormat = java.text.SimpleDateFormat(
+                "h:mm a", java.util.Locale.getDefault()
+            )
+            ChatConfirmCardShell(
+                title = stringResource(R.string.chat_day_plan_title) +
+                    " — " + pluralStringResource(
+                        R.plurals.chat_focus_block_count,
+                        pendingPlanDrafts.size,
+                        pendingPlanDrafts.size
+                    ),
+                modifier = Modifier.testTag("quick_chat_plan_card")
+            ) {
+                pendingPlanDrafts.forEach { item ->
+                    val planEnd = item.endEpochMillis
+                        ?: (item.startEpochMillis +
+                            item.focusDurationMinutes * 60 * 1000L)
+                    Text(
+                        text = "${item.title} — " +
+                            "${timeFormat.format(item.startEpochMillis)} – " +
+                            timeFormat.format(planEnd),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NudgyInk,
+                        modifier = Modifier.padding(vertical = 3.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NudgyPillButton(
+                        text = stringResource(R.string.chat_save_all),
+                        onClick = onConfirmPlan,
+                        size = NudgyPillButtonSize.Small,
+                        testTag = "quick_chat_plan_confirm_button"
+                    )
+                    NudgyPillButton(
+                        text = stringResource(R.string.chat_discard),
+                        onClick = onDiscardPlan,
+                        variant = NudgyPillButtonVariant.Ghost,
+                        size = NudgyPillButtonSize.Small,
+                        testTag = "quick_chat_plan_discard_button"
+                    )
+                }
+            }
+        }
+        // TIME pill (B5) picker — same dialog as the full chat, so a
+        // time pill tapped in the sheet never dead-ends.
+        if (timePickTaskId != null) {
+            NudgyTimePickerDialog(
+                initialHour = 19,
+                initialMinute = 0,
+                onTimeSelected = { hour, minute ->
+                    onEngineTimePicked(hour, minute)
+                },
+                onDismiss = onEngineTimePickDismissed
+            )
         }
         Spacer(modifier = Modifier.height(16.dp))
 

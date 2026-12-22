@@ -62,6 +62,7 @@ class ChatViewModelEngineTest {
 
     private class FakeVoiceInput : VoiceInput {
         override val isListening = MutableStateFlow(false)
+        private var onResult: ((String) -> Unit)? = null
         override fun checkLanguageSupported(
             languageCode: String,
             onResult: (Boolean?) -> Unit
@@ -72,11 +73,17 @@ class ChatViewModelEngineTest {
             onResult: (String) -> Unit,
             onError: (VoiceInputError) -> Unit
         ) {
+            this.onResult = onResult
             isListening.value = true
         }
 
         override fun stopListening() {
             isListening.value = false
+        }
+
+        fun deliver(text: String) {
+            isListening.value = false
+            onResult?.invoke(text)
         }
     }
 
@@ -132,6 +139,8 @@ class ChatViewModelEngineTest {
     private lateinit var taskRepository: TaskRepository
     private var engineV2 = false
     private var adsEnabled = false
+    private var online = true
+    private var fakeVoice = FakeVoiceInput()
 
     private val uid = "vm-engine-user"
     private val capJson =
@@ -152,6 +161,8 @@ class ChatViewModelEngineTest {
         taskRepository = TaskRepository(context, db)
         engineV2 = false
         adsEnabled = false
+        online = true
+        fakeVoice = FakeVoiceInput()
     }
 
     @After
@@ -191,7 +202,7 @@ class ChatViewModelEngineTest {
             ),
             taskRepository,
             calendarRepository,
-            FakeVoiceInput(),
+            fakeVoice,
             object : ReplySoundPlayer {
                 override fun playReplySound() = Unit
             },
@@ -202,7 +213,7 @@ class ChatViewModelEngineTest {
                 serverCounter = LlmServerCounter { _, _, _, _ ->
                     LlmUsageCounter.CounterResult.ALLOWED
                 },
-                connectivity = LlmConnectivity { true }
+                connectivity = LlmConnectivity { online }
             ),
             memoryRepository,
             context,
@@ -221,7 +232,7 @@ class ChatViewModelEngineTest {
                 sleeper = { }
             ),
             null,
-            LlmConnectivity { true }
+            LlmConnectivity { online }
         ).also { viewModelStore.put("chat", it) }
     }
 
@@ -627,6 +638,387 @@ class ChatViewModelEngineTest {
             }
             assertTrue(messages.none { it.text.contains("যায়নি") })
             assertEquals(1, viewModel.serverCapState.value?.rewardedGranted)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    // --------------------------------------------------------------
+    // Batch 3 PR-4 — voice / brain-dump / plan / priority on the
+    // ONE router; flag off keeps the old dump card exactly.
+    // --------------------------------------------------------------
+
+    @Test
+    fun `flag on voice transcript goes through router not dump card`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            val tomorrow = LocalDate.now().plusDays(1)
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
+                        success(
+                            """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
+                        )
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.startVoice("bn-BD")
+            fakeVoice.deliver("কাল সকাল ৯টায় মাকে কল")
+            viewModel.stopVoice()
+            viewModel.chatTurnState.first {
+                it is ChatTurnState.AwaitingPill || it is ChatTurnState.Undoable
+            }
+            // Auto-created (no Confirm card), voice bubble kept.
+            assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+            val userMessage = viewModel.messages.value.last { it.senderIsUser }
+            assertTrue(userMessage.isVoice)
+            // cap fetch + one proxy turn for the whole transcript.
+            assertEquals(2, transport.calls.size)
+            viewModel.onChatUndoTap()
+            viewModel.messages.first { list ->
+                list.any { it.text.contains("ফেরত") }
+            }
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `flag off voice keeps old brain dump card with zero proxy calls`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = false
+            val transport = FakeTransport(ArrayDeque())
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.startVoice()
+            fakeVoice.deliver("buy milk")
+            fakeVoice.deliver("call tasnim at 5pm")
+            viewModel.stopVoice()
+            viewModel.messages.first { list ->
+                list.any { !it.senderIsUser && it.text.contains("heard", true) }
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            // Old behaviour pinned: preview card, nothing created yet.
+            assertEquals(2, viewModel.pendingBrainDumpDrafts.value.size)
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+            assertEquals(0, transport.calls.size)
+            assertEquals(ChatTurnState.Idle, viewModel.chatTurnState.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `guest voice stops at sign in pill and never calls proxy`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            context.getSharedPreferences("nudgy_auth_prefs", Context.MODE_PRIVATE)
+                .edit().putString("active_user_id", "guest_user_local").apply()
+            val transport = FakeTransport(ArrayDeque())
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.startVoice("bn-BD")
+            fakeVoice.deliver("কাল মাকে কল করতে হবে")
+            viewModel.stopVoice()
+            val state = viewModel.chatTurnState.first {
+                it is ChatTurnState.AwaitingPill
+            } as ChatTurnState.AwaitingPill
+            assertTrue(
+                state.options.any { it.context is PillContext.SignIn }
+            )
+            assertEquals(0, transport.calls.size)
+            assertEquals(
+                0, taskRepository.getAllTasksOnce("guest_user_local").size
+            )
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `offline voice offers keep as task without proxy chat call`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            online = false
+            val transport = FakeTransport(
+                ArrayDeque(listOf(ProxyHttpResponse(200, """{"cap":$capJson}""")))
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.startVoice("bn-BD")
+            fakeVoice.deliver("বাজারে যেতে হবে")
+            viewModel.stopVoice()
+            val state = viewModel.chatTurnState.first {
+                it is ChatTurnState.AwaitingPill
+            } as ChatTurnState.AwaitingPill
+            val keep = state.options.first {
+                it.context is PillContext.KeepAsTask
+            }
+            // Only the init cap fetch; the voice turn never left.
+            assertTrue(transport.calls.none { it.contains("/v1/chat") })
+            viewModel.onChatPillTap(keep)
+            // Wait for the receipt message, not the pre-tap pill state.
+            viewModel.messages.first { list ->
+                list.any {
+                    it.text.contains("রেখেছি") || it.text.contains("rekhechi") ||
+                        it.text.contains("Kept")
+                }
+            }
+            assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `brain dump ten or fewer auto creates with one undo for all`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            val tomorrow = LocalDate.now().plusDays(1)
+            val actions = (1..3).joinToString(",") { i ->
+                """{"type":"CREATE_TASK","title":"কাজ $i","date":"$tomorrow","time":"0$i:00"}"""
+            }
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
+                        success("[$actions]")
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.startVoice("bn-BD")
+            fakeVoice.deliver("কাজ এক")
+            fakeVoice.deliver("কাজ দুই")
+            fakeVoice.deliver("কাজ তিন")
+            viewModel.stopVoice()
+            viewModel.chatTurnState.first {
+                it is ChatTurnState.AwaitingPill || it is ChatTurnState.Undoable
+            }
+            assertEquals(3, taskRepository.getAllTasksOnce(uid).size)
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+            // ONE Undo reverses the whole dump (D11).
+            viewModel.onChatUndoTap()
+            viewModel.messages.first { list ->
+                list.any { it.text.contains("ফেরত") }
+            }
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `brain dump over ten keeps first ten and says so`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            val tomorrow = LocalDate.now().plusDays(1)
+            val actions = (1..10).joinToString(",") { i ->
+                val hour = i.toString().padStart(2, '0')
+                """{"type":"CREATE_TASK","title":"Task $i","date":"$tomorrow","time":"$hour:00"}"""
+            }
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
+                        ProxyHttpResponse(
+                            200,
+                            """{"promptVersion":"v3","language":"en","reply":"Done.",""" +
+                                """"actions":[$actions],"clarify":null,""" +
+                                """"suggestions":[],"cap":$capJson}"""
+                        )
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            // 12 spoken items; the proxy contract returns the first 10.
+            viewModel.startVoice()
+            for (i in 1..12) fakeVoice.deliver("task number $i")
+            viewModel.stopVoice()
+            viewModel.chatTurnState.first {
+                it is ChatTurnState.AwaitingPill || it is ChatTurnState.Undoable
+            }
+            assertEquals(10, taskRepository.getAllTasksOnce(uid).size)
+            assertTrue(viewModel.pendingBrainDumpDrafts.value.isEmpty())
+            // B6: no confirm card — first 10 + the app says so itself.
+            val reply = viewModel.messages.value.last { !it.senderIsUser }
+            assertTrue(
+                reply.text.contains("first 10") ||
+                    reply.text.contains("Prothom 10ta")
+            )
+            viewModel.onChatUndoTap()
+            viewModel.messages.first { list ->
+                list.any {
+                    it.text.contains("Undone") || it.text.contains("ফেরত") ||
+                        it.text.contains("Ferot")
+                }
+            }
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `voice plan my day applies through state machine with undo`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            val transport = FakeTransport(
+                ArrayDeque(listOf(ProxyHttpResponse(200, """{"cap":$capJson}""")))
+            )
+            taskRepository.createTask(
+                uid, "রিপোর্ট", dueEpochMillis = TaskRepository.NO_DUE_DATE
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            // Exact command by voice: local, no proxy turn.
+            viewModel.startVoice("bn-BD")
+            fakeVoice.deliver("দিন সাজাও")
+            viewModel.stopVoice()
+            val messages = viewModel.messages.first { list ->
+                list.size >= 3
+            }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            assertTrue(transport.calls.none { it.contains("/v1/chat") })
+            if (viewModel.pendingPlanDrafts.value.isEmpty()) {
+                // After ~22:50 no 45-min block ends tonight: honest
+                // no-slot reply, state back to Idle (existing
+                // late-night pattern from the plan tests).
+                assertEquals(ChatTurnState.Idle, viewModel.chatTurnState.value)
+                assertTrue(messages.last().text.isNotBlank())
+            } else {
+                val state = viewModel.chatTurnState.value
+                assertTrue(state is ChatTurnState.AwaitingPill)
+                assertEquals(
+                    viewModel.pendingPlanMessageId.value,
+                    (state as ChatTurnState.AwaitingPill).messageId
+                )
+                viewModel.confirmPlan()
+                val undoable = viewModel.chatTurnState.first {
+                    it is ChatTurnState.Undoable
+                } as ChatTurnState.Undoable
+                assertTrue(undoable.undo.createdEventIds.isNotEmpty())
+                val calendarRepository = CalendarRepository(context, db)
+                assertEquals(
+                    1,
+                    calendarRepository
+                        .observeEventsForDay(uid, System.currentTimeMillis())
+                        .first().size
+                )
+                viewModel.onChatUndoTap()
+                viewModel.messages.first { list ->
+                    list.any { it.text.contains("ফেরত") }
+                }
+                assertEquals(
+                    0,
+                    calendarRepository
+                        .observeEventsForDay(uid, System.currentTimeMillis())
+                        .first().size
+                )
+            }
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `discarding plan card clears the turn state`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            val transport = FakeTransport(
+                ArrayDeque(listOf(ProxyHttpResponse(200, """{"cap":$capJson}""")))
+            )
+            taskRepository.createTask(
+                uid, "রিপোর্ট", dueEpochMillis = TaskRepository.NO_DUE_DATE
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.sendMessage("দিন সাজাও")
+            viewModel.messages.first { it.size >= 3 }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            if (viewModel.pendingPlanDrafts.value.isNotEmpty()) {
+                assertTrue(
+                    viewModel.chatTurnState.value is ChatTurnState.AwaitingPill
+                )
+                viewModel.discardPlan()
+                assertTrue(viewModel.pendingPlanDrafts.value.isEmpty())
+                assertEquals(ChatTurnState.Idle, viewModel.chatTurnState.value)
+            } else {
+                // Late night: no card was proposed, nothing to discard.
+                assertEquals(ChatTurnState.Idle, viewModel.chatTurnState.value)
+            }
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `priority order goes to proxy as set priority with undo`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            val today = System.currentTimeMillis()
+            val first = taskRepository.createTask(uid, "রিপোর্ট", dueEpochMillis = today)
+            val second = taskRepository.createTask(uid, "ইমেইল", dueEpochMillis = today)
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
+                        success(
+                            """[{"type":"SET_PRIORITY","title":"রিপোর্ট","priority":"HIGH","targetTaskId":"${first.id}"},""" +
+                                """{"type":"SET_PRIORITY","title":"ইমেইল","priority":"LOW","targetTaskId":"${second.id}"}]"""
+                        )
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            // Not an exact command: the old local priority flow must
+            // not run on the engine path — the proxy orders it.
+            viewModel.sendMessage("কোনটা আগে করব সাজিয়ে দাও")
+            viewModel.chatTurnState.first {
+                it is ChatTurnState.AwaitingPill || it is ChatTurnState.Undoable
+            }
+            assertTrue(viewModel.pendingPriorityOrder.value == null)
+            val tasks = taskRepository.getAllTasksOnce(uid)
+                .associateBy { it.title }
+            assertEquals(
+                com.nextgentool.nudgy.data.model.Priority.HIGH,
+                tasks.getValue("রিপোর্ট").priority
+            )
+            assertEquals(
+                com.nextgentool.nudgy.data.model.Priority.LOW,
+                tasks.getValue("ইমেইল").priority
+            )
+            viewModel.onChatUndoTap()
+            viewModel.messages.first { list ->
+                list.any { it.text.contains("ফেরত") }
+            }
+            val restored = taskRepository.getAllTasksOnce(uid)
+                .associateBy { it.title }
+            assertEquals(
+                com.nextgentool.nudgy.data.model.Priority.MEDIUM,
+                restored.getValue("রিপোর্ট").priority
+            )
+            assertEquals(
+                com.nextgentool.nudgy.data.model.Priority.MEDIUM,
+                restored.getValue("ইমেইল").priority
+            )
         } finally {
             resetMainAfterDrain()
         }

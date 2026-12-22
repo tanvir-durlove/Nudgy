@@ -10,13 +10,21 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.lifecycle.ViewModelStore
 import androidx.compose.ui.test.performTextInput
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.ai.ChatDraft
+import com.nextgentool.nudgy.ai.ChatPill
+import com.nextgentool.nudgy.ai.ChatTurnState
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
+import com.nextgentool.nudgy.ai.DraftKind
+import com.nextgentool.nudgy.ai.PillContext
+import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.ai.GeminiClient
 import com.nextgentool.nudgy.ai.LlmConfig
 import com.nextgentool.nudgy.ai.LlmConfigProvider
@@ -296,5 +304,85 @@ class QuickChatSheetTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle { showSheet = true }
         composeRule.onNodeWithText("call tasnim at 5pm").assertExists()
+    }
+
+    // Batch 3 PR-4 — a voice turn started in the sheet is answered
+    // in the sheet: the engine card's pills and Undo render here.
+    @Test
+    fun `sheet shows engine pills and undo for the latest turn`() {
+        var pillTaps = 0
+        var undoTaps = 0
+        val option = PillOption(
+            ChatPill("keep", "Keep as task"),
+            PillContext.KeepAsTask("বাজারে যেতে হবে")
+        )
+        composeRule.setContent {
+            QuickChatSheetContent(
+                messages = listOf(
+                    ChatMessage(id = "u1", senderIsUser = true, text = "voice words"),
+                    ChatMessage(id = "a1", senderIsUser = false, text = "No internet")
+                ),
+                isThinking = false,
+                isListening = false,
+                onSendMessage = {},
+                onExpandToFullChat = {},
+                onDismiss = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                chatTurnState = ChatTurnState.AwaitingPill(
+                    messageId = "a1",
+                    options = listOf(option),
+                    cardLines = listOf("• বাজারে যাওয়া"),
+                    undo = UndoAction(createdTaskIds = listOf("t1"))
+                ),
+                onChatPillTap = { _, _ -> pillTaps++ },
+                onChatUndoTap = { undoTaps++ }
+            )
+        }
+        composeRule.onNodeWithTag("chat_engine_card").assertExists()
+        composeRule.onNodeWithText("Keep as task").performClick()
+        composeRule.onNodeWithTag("chat_engine_undo_button").performClick()
+        assertEquals(1, pillTaps)
+        assertEquals(1, undoTaps)
+    }
+
+    @Test
+    fun `sheet shows plan apply card with save all and discard`() {
+        var confirmTaps = 0
+        var discardTaps = 0
+        val start = System.currentTimeMillis() + 60 * 60 * 1000L
+        composeRule.setContent {
+            QuickChatSheetContent(
+                messages = listOf(
+                    ChatMessage(id = "u1", senderIsUser = true, text = "দিন সাজাও"),
+                    ChatMessage(id = "a1", senderIsUser = false, text = "Day plan")
+                ),
+                isThinking = false,
+                isListening = false,
+                onSendMessage = {},
+                onExpandToFullChat = {},
+                onDismiss = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                pendingPlanDrafts = listOf(
+                    ChatDraft(
+                        kind = DraftKind.FOCUS_EVENT,
+                        title = "রিপোর্ট",
+                        startEpochMillis = start,
+                        endEpochMillis = start + 45 * 60 * 1000L
+                    )
+                ),
+                pendingPlanMessageId = "a1",
+                onConfirmPlan = { confirmTaps++ },
+                onDiscardPlan = { discardTaps++ }
+            )
+        }
+        composeRule.onNodeWithTag("quick_chat_plan_card").assertExists()
+        composeRule.onNodeWithTag("quick_chat_plan_confirm_button")
+            .performClick()
+        composeRule.onNodeWithTag("quick_chat_plan_discard_button")
+            .performClick()
+        assertEquals(1, confirmTaps)
+        assertEquals(1, discardTaps)
     }
 }

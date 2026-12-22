@@ -354,6 +354,13 @@ fun NudgyApp(
             // Sprint 3-7 — the EN/বাংলা voice toggle, shared with the
             // full chat through the same ViewModel.
             val sheetVoiceLanguage by chatViewModel.voiceLanguage.collectAsState()
+            // Batch 3 PR-4 — engine card (pills/Undo), plan apply
+            // card and TIME picker in the sheet, same ViewModel state
+            // as the full chat.
+            val sheetTurnState by chatViewModel.chatTurnState.collectAsState()
+            val sheetPlanDrafts by chatViewModel.pendingPlanDrafts.collectAsState()
+            val sheetPlanMessageId by chatViewModel.pendingPlanMessageId.collectAsState()
+            val sheetTimePickTaskId by chatViewModel.timePickTaskId.collectAsState()
             QuickChatSheet(
                 messages = sheetMessages,
                 isThinking = sheetThinking,
@@ -367,7 +374,23 @@ fun NudgyApp(
                 onStartVoice = { chatViewModel.startVoice(sheetVoiceLanguage.code) },
                 onStopVoice = { chatViewModel.stopVoice() },
                 voiceLanguage = sheetVoiceLanguage,
-                onToggleVoiceLanguage = { chatViewModel.toggleVoiceLanguage() }
+                onToggleVoiceLanguage = { chatViewModel.toggleVoiceLanguage() },
+                chatTurnState = sheetTurnState,
+                onChatPillTap = { option, pillActivity ->
+                    chatViewModel.onChatPillTap(option, pillActivity)
+                },
+                onChatUndoTap = { chatViewModel.onChatUndoTap() },
+                pendingPlanDrafts = sheetPlanDrafts,
+                pendingPlanMessageId = sheetPlanMessageId,
+                onConfirmPlan = { chatViewModel.confirmPlan() },
+                onDiscardPlan = { chatViewModel.discardPlan() },
+                timePickTaskId = sheetTimePickTaskId,
+                onEngineTimePicked = { hour, minute ->
+                    chatViewModel.onEngineTimePicked(hour, minute)
+                },
+                onEngineTimePickDismissed = {
+                    chatViewModel.onEngineTimePickDismissed()
+                }
             )
         }
         // Sprint 6-3 — the tutorial re-view, full-screen over the

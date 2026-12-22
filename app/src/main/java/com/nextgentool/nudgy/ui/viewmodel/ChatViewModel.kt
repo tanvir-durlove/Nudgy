@@ -536,6 +536,31 @@ class ChatViewModel @Inject constructor(
         if (busyGeneration == generation) {
             busyGeneration = null
             _isThinking.value = false
+            flushQueuedVoice(generation)
+        }
+    }
+
+    /**
+     * Batch 3 PR-4 — one voice transcript waiting for the busy guard
+     * (engine path only; the flag-off dump keeps its old concurrent
+     * behaviour). A second finished dump replaces the first — the
+     * newest words win, like a re-send. Cleared on account flip.
+     */
+    private var queuedVoiceTranscript: String? = null
+    private var queuedVoiceGeneration: Int = -1
+
+    /**
+     * Batch 3 PR-4: a voice transcript that finished while a turn
+     * was running was queued, never dropped — send it now that the
+     * busy guard is free (same account only).
+     */
+    private fun flushQueuedVoice(generation: Int) {
+        val queued = queuedVoiceTranscript ?: return
+        if (queuedVoiceGeneration == generation &&
+            generation == accountGeneration && !_isThinking.value
+        ) {
+            queuedVoiceTranscript = null
+            viewModelScope.launch { sendInternal(queued, isVoice = true) }
         }
     }
 
@@ -667,6 +692,7 @@ class ChatViewModel @Inject constructor(
         // bump also invalidates every in-flight engine operation, so
         // a late completion cannot repopulate this cleared state.
         discardCurrentUndo()
+        queuedVoiceTranscript = null
         accountGeneration++
         capSnapshotGeneration++
         busyGeneration = null
@@ -732,7 +758,15 @@ class ChatViewModel @Inject constructor(
      * is the guard underneath it. A second prompt must never start a
      * second handleUserChat run (duplicate tasks / double-spent turns).
      */
-    fun sendMessage(text: String) {
+    fun sendMessage(text: String) = sendInternal(text, isVoice = false)
+
+    /**
+     * Batch 3 PR-4 — voice transcripts enter through this same send
+     * pipeline (guardrail → exact → guest → offline → proxy on the
+     * engine path), carrying [isVoice] so the bubble reads
+     * "YOU · VOICE". No separate pending card on the engine path.
+     */
+    private fun sendInternal(text: String, isVoice: Boolean) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _isThinking.value) return
         // Batch 3 PR-3: the flag is snapshotted once, at send start —
@@ -787,7 +821,10 @@ class ChatViewModel @Inject constructor(
                         // nothing — the user's message stays out of
                         // history, as before.
                         if (guard.selfHarm) {
-                            addMessage(senderIsUser = true, text = trimmed, uid = uid)
+                            addMessage(
+                                senderIsUser = true, text = trimmed,
+                                isVoice = isVoice, uid = uid
+                            )
                         }
                         if (generation == accountGeneration) {
                             postAssistantMessage(guard.replyText, uid = uid)
@@ -807,7 +844,10 @@ class ChatViewModel @Inject constructor(
                             .filter { !(it.senderIsUser && ChatGuardrails.isSelfHarm(it.text)) }
                             .takeLast(6)
                             .map { it.text to it.senderIsUser }
-                        addMessage(senderIsUser = true, text = trimmed, uid = uid)
+                        addMessage(
+                            senderIsUser = true, text = trimmed,
+                            isVoice = isVoice, uid = uid
+                        )
                         if (engineV2) {
                             // Batch 3 PR-3 router: exact → guest →
                             // offline → proxy, inside the engine. The
@@ -882,9 +922,8 @@ class ChatViewModel @Inject constructor(
     // ------------------------------------------------------------------
     // Batch 3 PR-3 — engine-v2 turn handling. The engine executes;
     // this ViewModel posts the reply and folds the outcome into the
-    // ONE turn state. QuickChatSheet sends through the same path —
-    // execution happens, but pill/Undo UI lives only on ChatScreen
-    // this PR (flagged in the PR report).
+    // ONE turn state. QuickChatSheet sends through the same path and
+    // renders the same engine card (pills/Undo/plan) since PR-4.
     // ------------------------------------------------------------------
 
     private suspend fun handleEngineMessage(
@@ -1824,7 +1863,23 @@ class ChatViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch { processBrainDump(transcript, isBengali) }
+        // Batch 3 PR-4: the flag is snapshotted when the transcript
+        // is ready to send (the voice turn's send moment). Flag on —
+        // the transcript goes through the ONE router exactly like a
+        // typed message (exact command, guest, offline, proxy;
+        // brain-dump ≤10 auto-creates with one Undo, >10 is cut to
+        // the first 10 with a note — spec §2.5/B6, no pending card).
+        // Flag off — the old split-and-preview dump, untouched.
+        if (engineV2Snapshot()) {
+            if (_isThinking.value) {
+                queuedVoiceTranscript = transcript
+                queuedVoiceGeneration = accountGeneration
+            } else {
+                sendInternal(transcript, isVoice = true)
+            }
+        } else {
+            viewModelScope.launch { processBrainDump(transcript, isBengali) }
+        }
     }
 
     /**
@@ -1940,6 +1995,9 @@ class ChatViewModel @Inject constructor(
             _isThinking.value = false
             _thinkingText.value = "Nudgy is thinking..."
             refreshCapState()
+            // A voice transcript queued during this dump (flag
+            // flipped on mid-dump) still gets its turn.
+            flushQueuedVoice(accountGeneration)
         }
     }
 
@@ -2358,14 +2416,37 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
+     * Batch 3 PR-4 — the plan card lives inside the ONE turn state
+     * (AwaitingPill on the plan message, PR-3): when the card goes
+     * away without applying, the state must not keep pointing at a
+     * dead card. Flag-off the state is already Idle, so this is a
+     * no-op there.
+     */
+    private fun clearPlanTurnState(planMessageId: String?) {
+        val state = _chatTurnState.value
+        if (state is ChatTurnState.AwaitingPill &&
+            state.messageId == planMessageId && state.options.isEmpty()
+        ) {
+            // A preserved Undo from the originating turn (proxy
+            // PLAN_DAY after creations) stays undoable on the same
+            // message instead of being dropped with the card.
+            _chatTurnState.value = state.undo?.let {
+                ChatTurnState.Undoable(state.messageId, it, state.cardLines)
+            } ?: ChatTurnState.Idle
+        }
+    }
+
+    /**
      * Sprint 3-6 — Discard on the day-plan preview card: nothing
      * is created. A discard with no pending plan is a no-op.
      */
     fun discardPlan() {
         val drafts = _pendingPlanDrafts.value
         if (drafts.isEmpty()) return
+        val planMessageId = _pendingPlanMessageId.value
         _pendingPlanDrafts.value = emptyList()
         _pendingPlanMessageId.value = null
+        clearPlanTurnState(planMessageId)
         viewModelScope.launch {
             postAssistantMessage(
                 if (drafts.first().isBengali) "ঠিক আছে, কিছু বসাইনি — প্ল্যানটা বাতিল করেছি।"
@@ -2386,7 +2467,9 @@ class ChatViewModel @Inject constructor(
         val remaining = drafts.toMutableList().also { it.removeAt(index) }
         _pendingPlanDrafts.value = remaining
         if (remaining.isEmpty()) {
+            val planMessageId = _pendingPlanMessageId.value
             _pendingPlanMessageId.value = null
+            clearPlanTurnState(planMessageId)
             viewModelScope.launch {
                 postAssistantMessage(
                     if (drafts.first().isBengali) "ঠিক আছে, কিছু বসাইনি — প্ল্যানটা বাতিল করেছি।"
