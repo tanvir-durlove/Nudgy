@@ -1,0 +1,7 @@
+# Nudgy chat proxy (Batch 2). No secrets in this Worker: Firebase token
+# verification uses Google's public keys; the model call (PR-3) will use
+# the Workers AI binding, not an API key. Nothing secret belongs here.
+name = "nudgy-chat-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
