@@ -98,6 +98,7 @@ class ChatViewModelEngineTest {
         val calls = mutableListOf<String>()
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         var gateOnCall: Int = -1
+        var gateOnUrlContains: String? = null
         var entered: kotlinx.coroutines.CompletableDeferred<Unit>? = null
         var throwOnCall: Int = -1
         override suspend fun execute(
@@ -108,15 +109,20 @@ class ChatViewModelEngineTest {
         ): ProxyHttpResponse {
             val index = calls.size
             calls.add("$method $url")
-            if (index == gateOnCall) {
+            // Consume this call's outcome BEFORE gating, so a gated
+            // call cannot steal a later call's response.
+            val outcome = outcomes.removeFirst()
+            if (index == throwOnCall) {
+                throw java.io.IOException("lost answer")
+            }
+            val urlGate = gateOnUrlContains
+            if (index == gateOnCall ||
+                (urlGate != null && url.contains(urlGate))
+            ) {
                 entered?.complete(Unit)
                 gate?.await()
             }
-            if (index == throwOnCall) {
-                outcomes.removeFirst()
-                throw java.io.IOException("lost answer")
-            }
-            return outcomes.removeFirst()
+            return outcome
         }
     }
 
@@ -533,6 +539,7 @@ class ChatViewModelEngineTest {
                 ArrayDeque(
                     listOf(
                         ProxyHttpResponse(200, """{"cap":$capJson}"""),
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
                         success(
                             """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
                         ),
@@ -541,7 +548,7 @@ class ChatViewModelEngineTest {
                 )
             )
             transport.gate = gate
-            transport.gateOnCall = 1
+            transport.gateOnUrlContains = "/v1/chat"
             transport.entered = entered
             val authFlow = MutableStateFlow<com.nextgentool.nudgy.auth.NudgyUser?>(
                 com.nextgentool.nudgy.auth.NudgyUser(uid, "A", "a@example.com")
@@ -564,9 +571,10 @@ class ChatViewModelEngineTest {
             entered.await()
             authFlow.value =
                 com.nextgentool.nudgy.auth.NudgyUser("other-user", "B", "b@example.com")
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            testScheduler.advanceUntilIdle()
             gate.complete(Unit)
             Thread.sleep(500)
+            testScheduler.advanceUntilIdle()
             Shadows.shadowOf(Looper.getMainLooper()).idle()
             // B sees neither A's reply nor A's Undo state.
             assertEquals(ChatTurnState.Idle, viewModel.chatTurnState.value)

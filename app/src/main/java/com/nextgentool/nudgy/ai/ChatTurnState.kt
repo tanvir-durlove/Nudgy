@@ -175,8 +175,13 @@ data class UndoAction(
                 editedEventSnapshots, other.editedEventSnapshots
             ) { it.id },
             groupItems = (groupItems + other.groupItems).distinct(),
+            // A pill edit of a just-created task updates the state
+            // Undo expects that created row to be in.
             expectedCreatedTasks = latestLast(
-                expectedCreatedTasks, other.expectedCreatedTasks
+                expectedCreatedTasks,
+                other.expectedEditedTasks.filter {
+                    it.id in createdTaskIds || it.id in other.createdTaskIds
+                } + other.expectedCreatedTasks
             ) { it.id },
             expectedEditedTasks = latestLast(
                 expectedEditedTasks, other.expectedEditedTasks

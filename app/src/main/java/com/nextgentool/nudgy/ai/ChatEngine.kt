@@ -1617,16 +1617,20 @@ class ChatEngine(
 
         // Created tasks + spawned occurrences: delete only rows this
         // turn left untouched since.
-        val subtaskParentIds = if (
-            undo.createdTaskIds.isEmpty() && undo.nextOccurrenceIds.isEmpty()
-        ) {
-            emptySet()
+        val deleteTaskIds = (undo.createdTaskIds + undo.nextOccurrenceIds).toSet()
+        val allCurrentTasks = if (deleteTaskIds.isEmpty()) {
+            emptyList()
         } else {
             runCatching { taskRepository.getAllTasksOnce(uid) }
                 .getOrDefault(emptyList())
-                .mapNotNull { it.parentTaskId }
-                .toSet()
         }
+        // Subtasks this same Undo deletes do not block their parent;
+        // a subtask added later by the user does.
+        val subtaskParentIds = allCurrentTasks
+            .filter { it.id !in deleteTaskIds }
+            .mapNotNull { it.parentTaskId }
+            .toSet()
+        val currentById = allCurrentTasks.associateBy { it.id }
         suspend fun deleteCreatedTask(id: String): Boolean {
             val current = runCatching { taskRepository.getTaskById(id) }
                 .getOrNull() ?: return true // already gone: piece done
@@ -1643,7 +1647,11 @@ class ChatEngine(
             return deleted && runCatching { taskRepository.getTaskById(id) }
                 .getOrNull() == null
         }
-        for (id in undo.createdTaskIds.distinct()) {
+        // Children before parents, so a template's subtasks go
+        // before the parent they would otherwise block.
+        val createdOrder = undo.createdTaskIds.distinct()
+            .sortedBy { if (currentById[it]?.parentTaskId != null) 0 else 1 }
+        for (id in createdOrder) {
             if (!deleteCreatedTask(id)) remainingCreatedTasks += id
         }
         for (id in undo.nextOccurrenceIds.distinct()) {
