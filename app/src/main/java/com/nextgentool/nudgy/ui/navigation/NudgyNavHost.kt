@@ -262,6 +262,12 @@ fun NudgyApp(
         // above (the Activity is the ViewModelStoreOwner at this root).
         val chatViewModel: ChatViewModel = hiltViewModel()
         var quickChatOpen by rememberSaveable { mutableStateOf(false) }
+        // Batch 3 PR-4 — hoisted from NudgyNavHost so the Quick
+        // Chat sheet host (here) and the destinations (there) share
+        // the one open-task deep-link state.
+        val searchOpenTaskIdState =
+            rememberSaveable { mutableStateOf<String?>(null) }
+        var searchOpenTaskId by searchOpenTaskIdState
         // Device findings 2026-12-13 (item 2): tapping the Groups
         // tab while already in Groups resets its internal detail
         // (selectedGroup / selectedSharedList live in GroupsScreen,
@@ -331,7 +337,8 @@ fun NudgyApp(
                 // Sprint 6-3 — the Settings row opens the tutorial
                 // re-view (no sample offer, no re-seed).
                 onShowOnboardingClick = { showOnboarding = true },
-                groupsResetSignal = groupsResetSignal
+                groupsResetSignal = groupsResetSignal,
+                searchOpenTaskIdState = searchOpenTaskIdState
                 )
                 // Batch 8a (D7): 21dp above the custom nav puts the
                 // toast ~104dp from the screen bottom (proto P:231;
@@ -476,7 +483,11 @@ fun NudgyNavHost(
     onShowOnboardingClick: () -> Unit = {},
     // Device findings 2026-12-13 (item 2): Groups-tab reselection
     // counter, forwarded to GroupsScreen (see NudgyApp).
-    groupsResetSignal: Int = 0
+    groupsResetSignal: Int = 0,
+    // Batch 3 PR-4 — open-task deep-link state, owned by NudgyApp
+    // (the Quick Chat sheet host sets it too).
+    searchOpenTaskIdState: androidx.compose.runtime.MutableState<String?> =
+        androidx.compose.runtime.mutableStateOf(null)
 ) {
     // Sprint 6-4 (step 2c) — a search tap on a group opens that
     // group's detail: the same openGroupId mechanism as the
@@ -488,7 +499,7 @@ fun NudgyNavHost(
     // task's detail sheet: the same state pattern as the group
     // deep-link above. The Tasks destination selects the task and
     // consumes the id (below); the NavHost never clears it itself.
-    var searchOpenTaskId by rememberSaveable { mutableStateOf<String?>(null) }
+    var searchOpenTaskId by searchOpenTaskIdState
     // Sprint 6-4 (step 2f) — a search tap on a schedule opens that
     // event's edit dialog: the same state pattern as the task
     // deep-link above. The id alone is not enough — the Calendar
