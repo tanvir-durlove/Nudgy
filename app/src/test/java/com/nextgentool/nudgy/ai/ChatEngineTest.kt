@@ -132,7 +132,7 @@ class ChatEngineTest {
 
     @Test
     fun `exact command answers locally with zero proxy calls`() = runTest {
-        taskRepository.createTask(uid, "মাকে কল", millis(today, 17))
+        taskRepository.createTask(uid, "মাকে কল", dueEpochMillis = millis(today, 17))
         val transport = FakeTransport(ArrayDeque())
         val outcome = engine(transport).send("আজকের কাজ দেখাও")
         assertEquals(0, transport.calls.size)
@@ -239,14 +239,14 @@ class ChatEngineTest {
         assertEquals("FOCUS_TIME", events.single().eventType)
         assertTrue(engine.undo(uid, focus.undo!!))
 
-        taskRepository.createTask(uid, "আজকের কাজ", millis(today, 10))
+        taskRepository.createTask(uid, "আজকের কাজ", dueEpochMillis = millis(today, 10))
         val query = engine.send("আজ কী আছে বলো তো")
         assertTrue(query.cardLines.any { it.contains("আজকের কাজ") })
     }
 
     @Test
     fun `edit priority complete cancel each undo back`() = runTest {
-        val task = taskRepository.createTask(uid, "রিপোর্ট", millis(today, 10))
+        val task = taskRepository.createTask(uid, "রিপোর্ট", dueEpochMillis = millis(today, 10))
         val transport = FakeTransport(
             ArrayDeque(
                 listOf(
@@ -290,7 +290,7 @@ class ChatEngineTest {
     @Test
     fun `completing recurring spawns next and undo removes it`() = runTest {
         val task = taskRepository.createTask(
-            uid, "ওষুধ", millis(today, 8), recurrenceRule = "DAILY"
+            uid, "ওষুধ", dueEpochMillis = millis(today, 8), recurrenceRule = "DAILY"
         )
         val transport = FakeTransport(
             ArrayDeque(
@@ -313,7 +313,7 @@ class ChatEngineTest {
     @Test
     fun `recurring cancel asks scope and both scopes undo`() = runTest {
         val task = taskRepository.createTask(
-            uid, "ওষুধ", millis(today, 8), recurrenceRule = "DAILY"
+            uid, "ওষুধ", dueEpochMillis = millis(today, 8), recurrenceRule = "DAILY"
         )
         val transport = FakeTransport(
             ArrayDeque(
@@ -346,8 +346,8 @@ class ChatEngineTest {
 
     @Test
     fun `bulk cancel waits for confirm then undo restores all`() = runTest {
-        val a = taskRepository.createTask(uid, "এক", millis(today, 10))
-        val b = taskRepository.createTask(uid, "দুই", millis(today, 11))
+        val a = taskRepository.createTask(uid, "এক", dueEpochMillis = millis(today, 10))
+        val b = taskRepository.createTask(uid, "দুই", dueEpochMillis = millis(today, 11))
         val transport = FakeTransport(
             ArrayDeque(
                 listOf(
@@ -392,7 +392,7 @@ class ChatEngineTest {
 
     @Test
     fun `duplicate suggestion creates nothing until add anyway`() = runTest {
-        taskRepository.createTask(uid, "মাকে কল", millis(today, 17))
+        taskRepository.createTask(uid, "মাকে কল", dueEpochMillis = millis(today, 17))
         val transport = FakeTransport(
             ArrayDeque(
                 listOf(
@@ -473,7 +473,7 @@ class ChatEngineTest {
 
     @Test
     fun `subtask action shows parent card and creates nothing`() = runTest {
-        val parent = taskRepository.createTask(uid, "বড় কাজ", millis(today, 10))
+        val parent = taskRepository.createTask(uid, "বড় কাজ", dueEpochMillis = millis(today, 10))
         val transport = FakeTransport(
             ArrayDeque(
                 listOf(
@@ -592,7 +592,7 @@ class ChatEngineTest {
 
     @Test
     fun `mixed turn executes each action with one undo`() = runTest {
-        val seeded = taskRepository.createTask(uid, "আছে", millis(today, 10))
+        val seeded = taskRepository.createTask(uid, "আছে", dueEpochMillis = millis(today, 10))
         val transport = FakeTransport(
             ArrayDeque(
                 listOf(
