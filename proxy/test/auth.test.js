@@ -114,3 +114,69 @@ test("garbage input is rejected, never throws", async () => {
   assert.equal(await verifyIdToken("", opts()), null);
   assert.equal(await verifyIdToken(null, opts()), null);
 });
+
+// --- CodeRabbit PR #259 findings, fixed in PR-2 ---
+
+test("unknown kid does not refetch JWKS inside the cooldown (Major)", async () => {
+  let fetches = 0;
+  const countingFetch = async (...args) => {
+    fetches++;
+    return jwksFetch(...args);
+  };
+  const forged = await makeToken(validClaims(), { kid: "forged-kid" });
+  const o = { fetchFn: countingFetch, nowSeconds: NOW };
+  assert.equal(await verifyIdToken(forged, o), null);
+  assert.equal(fetches, 1); // first lookup loads the cache
+  assert.equal(await verifyIdToken(forged, o), null);
+  assert.equal(await verifyIdToken(forged, o), null);
+  assert.equal(fetches, 1); // forged kids cannot burn quota
+  // A valid token still verifies from the fresh cache, no download.
+  const valid = await makeToken(validClaims());
+  assert.deepEqual(await verifyIdToken(valid, o), { uid: "user-123" });
+  assert.equal(fetches, 1);
+  // After the cooldown a refetch is allowed again (key rotation pickup).
+  const later = { fetchFn: countingFetch, nowSeconds: NOW + 61 };
+  assert.equal(await verifyIdToken(forged, later), null);
+  assert.equal(fetches, 2);
+});
+
+test("cache refresh swaps atomically; valid token works mid-refresh (Minor)", async () => {
+  const valid = await makeToken(validClaims());
+  assert.deepEqual(await verifyIdToken(valid, opts()), { uid: "user-123" });
+  // Refresh triggered by an unknown kid after cooldown, with a slow fetch.
+  let releaseFetch;
+  const slowFetch = () =>
+    new Promise((resolve) => {
+      releaseFetch = () => resolve(jwksFetch());
+    });
+  const forged = await makeToken(validClaims(), { kid: "rotated-kid" });
+  const refreshing = verifyIdToken(forged, {
+    fetchFn: slowFetch,
+    nowSeconds: NOW + 61,
+  });
+  // While the refresh is in flight the old keys must still serve.
+  assert.deepEqual(
+    await verifyIdToken(valid, { fetchFn: slowFetch, nowSeconds: NOW + 61 }),
+    { uid: "user-123" },
+  );
+  releaseFetch();
+  assert.equal(await refreshing, null); // rotated-kid not in JWKS
+});
+
+test("expiry is judged after key fetch, not at entry (Minor)", async () => {
+  // Token expires 30s after NOW; the JWKS fetch "takes" until NOW+120,
+  // past exp + 60s skew. Judged at entry it would pass; judged after
+  // verify it must be rejected.
+  let clock = NOW;
+  const slowFetch = async (...args) => {
+    clock = NOW + 120;
+    return jwksFetch(...args);
+  };
+  const token = await makeToken(validClaims({ exp: NOW + 30 }));
+  const result = await verifyIdToken(token, {
+    fetchFn: slowFetch,
+    nowSeconds: () => clock,
+    nowMs: NOW * 1000,
+  });
+  assert.equal(result, null);
+});
