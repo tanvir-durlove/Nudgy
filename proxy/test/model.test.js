@@ -99,6 +99,77 @@ test("context replicates the eval shape with proxy-built date table", () => {
   assert.deepEqual(context.tasks, baseRequest.todayTasks);
 });
 
+test("groups/templates pass through in eval context shape (Batch 3 PR-1)", () => {
+  const groups = [
+    { name: "DIU CSE Batch", role: "admin" },
+    { name: "Family", role: "member" },
+  ];
+  const templates = ["সকালের রুটিন", "Morning routine", "পড়াশোনা"];
+  const v = validateChatRequest({ ...baseRequest, groups, templates });
+  assert.equal(v.ok, true);
+  const user = buildMessages(v.value)[1].content;
+  const context = JSON.parse(
+    user.slice("Context:\n".length).split("\n\nUser message:\n")[0],
+  );
+  assert.deepEqual(context.groups, groups);
+  assert.deepEqual(context.templates, templates);
+  // Eval position: after history, before weekday.
+  assert.deepEqual(Object.keys(context), [
+    "now", "timezone", "tasks", "history", "groups", "templates",
+    "weekday", "upcoming_days",
+  ]);
+});
+
+test("absent or empty groups/templates keep the old context shape", () => {
+  for (const extra of [{}, { groups: [], templates: [] }]) {
+    const v = validateChatRequest({ ...baseRequest, ...extra });
+    assert.equal(v.ok, true);
+    assert.deepEqual(v.value.groups, []);
+    assert.deepEqual(v.value.templates, []);
+    const context = JSON.parse(
+      buildMessages(v.value)[1].content
+        .slice("Context:\n".length).split("\n\nUser message:\n")[0],
+    );
+    assert.equal("groups" in context, false);
+    assert.equal("templates" in context, false);
+    assert.deepEqual(Object.keys(context), [
+      "now", "timezone", "tasks", "history", "weekday", "upcoming_days",
+    ]);
+  }
+});
+
+test("groups/templates schema rejects bad shapes and overflow", () => {
+  const bad = [
+    { groups: "DIU" },
+    { groups: [{ name: "DIU", role: "owner" }] },
+    { groups: [{ name: "DIU" }] },
+    { groups: [{ name: "", role: "admin" }] },
+    { groups: [{ name: "x".repeat(81), role: "admin" }] },
+    { groups: [{ name: "DIU", role: "admin", id: "g1" }] },
+    { groups: Array(11).fill({ name: "G", role: "member" }) },
+    { groups: [null] },
+    { templates: "Morning routine" },
+    { templates: [""] },
+    { templates: ["x".repeat(81)] },
+    { templates: [{ name: "Morning routine" }] },
+    { templates: Array(21).fill("T") },
+    { group: [] }, // unknown field still 400
+    { template: [] },
+  ];
+  for (const extra of bad) {
+    assert.equal(
+      validateChatRequest({ ...baseRequest, ...extra }).ok, false,
+      JSON.stringify(extra).slice(0, 80),
+    );
+  }
+  // Boundary values pass.
+  assert.equal(validateChatRequest({
+    ...baseRequest,
+    groups: Array(10).fill({ name: "x".repeat(80), role: "admin" }),
+    templates: Array(20).fill("x".repeat(80)),
+  }).ok, true);
+});
+
 test("date table uses the request timezone, not UTC", () => {
   // 2026-12-21T02:00Z is still 2026-12-20 evening in Los Angeles.
   const req = validateChatRequest({

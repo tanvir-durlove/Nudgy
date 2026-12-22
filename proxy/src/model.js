@@ -34,8 +34,10 @@ const ACTION_FIELDS = new Set([
 ]);
 const REQUEST_FIELDS = new Set([
   "message", "now", "timezone", "language", "todayTasks",
-  "tomorrowTasks", "history", "appVersion", "requestId",
+  "tomorrowTasks", "history", "groups", "templates", "appVersion",
+  "requestId",
 ]);
+const GROUP_FIELDS = new Set(["name", "role"]);
 const TASK_FIELDS = new Set(["id", "title", "date", "time", "kind", "recurrenceRule"]);
 // Prompt v3 recurrence vocabulary (also the eval context shape: eval
 // tasks carried kind + recurrenceRule, and the prompt's cancel rule
@@ -80,7 +82,7 @@ export function validateChatRequest(body) {
   const {
     message, now, timezone, language = "bn",
     todayTasks = [], tomorrowTasks = [], history = [],
-    appVersion = null, requestId,
+    groups = [], templates = [], appVersion = null, requestId,
   } = body;
 
   if (typeof message !== "string" || message.trim().length === 0 ||
@@ -122,6 +124,28 @@ export function validateChatRequest(body) {
       return { ok: false };
     }
   }
+  // Optional groups/templates (Batch 3 PR-1, spec §6.2): the prompt
+  // already expects them in context (eval UC-22/23 shape) — pass them
+  // through validated, never let the model guess group/template names.
+  if (!Array.isArray(groups) || groups.length > 10) return { ok: false };
+  for (const group of groups) {
+    if (!isPlainObject(group)) return { ok: false };
+    for (const key of Object.keys(group)) {
+      if (!GROUP_FIELDS.has(key)) return { ok: false };
+    }
+    if (typeof group.name !== "string" || group.name.trim().length === 0 ||
+        group.name.length > 80) return { ok: false };
+    if (group.role !== "admin" && group.role !== "member") {
+      return { ok: false };
+    }
+  }
+  if (!Array.isArray(templates) || templates.length > 20) {
+    return { ok: false };
+  }
+  for (const name of templates) {
+    if (typeof name !== "string" || name.trim().length === 0 ||
+        name.length > 80) return { ok: false };
+  }
   if (!Array.isArray(history) || history.length > 4) return { ok: false };
   for (const entry of history) {
     if (!isPlainObject(entry)) return { ok: false };
@@ -136,7 +160,7 @@ export function validateChatRequest(body) {
     ok: true,
     value: {
       message, now, timezone, language, todayTasks, tomorrowTasks,
-      history, appVersion, requestId,
+      history, groups, templates, appVersion, requestId,
     },
   };
 }
@@ -200,6 +224,13 @@ export function buildMessages(req) {
       ...(t.recurrenceRule ? { recurrenceRule: t.recurrenceRule } : {}),
     })),
     history: req.history,
+    // groups/templates only when present, in the eval context position
+    // (after history, before weekday) and shape — absent/empty keeps
+    // the pre-PR-1 context byte-for-byte.
+    ...(req.groups?.length
+      ? { groups: req.groups.map((g) => ({ name: g.name, role: g.role })) }
+      : {}),
+    ...(req.templates?.length ? { templates: [...req.templates] } : {}),
     weekday: local.weekday,
     upcoming_days: upcomingDays,
   };
