@@ -1082,9 +1082,12 @@ class ChatViewModelEngineTest {
             val tomorrow = LocalDate.now().plusDays(1)
             val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
             val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            // Two init cap fetches (auth collector + init), the
+            // gated chat turn, then B's cap fetch after the flip.
             val transport = FakeTransport(
                 ArrayDeque(
                     listOf(
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
                         ProxyHttpResponse(200, """{"cap":$capJson}"""),
                         success(
                             """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
