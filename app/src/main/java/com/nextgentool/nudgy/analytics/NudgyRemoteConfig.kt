@@ -27,6 +27,13 @@ data class RemoteConfigValues(
     // user with a BYOK key still gets LLM; everyone else gets the
     // local fallback and spends no turn.
     val llmCentralEnabled: Boolean = false,
+    // Batch 3 — chat engine v2 (proxy router) gate. Default OFF:
+    // off = today's prefilter/preview-card path exactly, on = the
+    // new router (PR-3). Flipping it is the rollout decision
+    // (Batch 5, after the v4 pill re-test + privacy live), never a
+    // code change alone. Turning it back off IS the preview-card
+    // rollback (D1/D14) — there is no third path.
+    val chatEngineV2: Boolean = false,
     val promoCardEnabled: Boolean = true,
     val promoHeadline: String = "Invite friends to Nudgy",
     val promoSubtitle: String = "Share daily rhythms & achieve streaks together.",
@@ -74,6 +81,7 @@ class NudgyRemoteConfig {
                     KEY_CHAT_FREE_TURNS_PER_DAY to 5L,
                     KEY_AD_REWARDED_MAX_TURNS_PER_DAY to 3L,
                     KEY_LLM_CENTRAL_ENABLED to false,
+                    KEY_CHAT_ENGINE_V2 to false,
                     KEY_PROMO_CARD_ENABLED to true,
                     KEY_PROMO_HEADLINE to "Invite friends to Nudgy",
                     KEY_PROMO_SUBTITLE to "Share daily rhythms & achieve streaks together.",
@@ -96,6 +104,7 @@ class NudgyRemoteConfig {
                             chatFreeTurnsPerDay = rc.getLong(KEY_CHAT_FREE_TURNS_PER_DAY).takeIf { it > 0 } ?: 5L,
                             adRewardedMaxTurnsPerDay = rc.getLong(KEY_AD_REWARDED_MAX_TURNS_PER_DAY).takeIf { it > 0 } ?: 3L,
                             llmCentralEnabled = rc.getBoolean(KEY_LLM_CENTRAL_ENABLED),
+                            chatEngineV2 = rc.getBoolean(KEY_CHAT_ENGINE_V2),
                             promoCardEnabled = rc.getBoolean(KEY_PROMO_CARD_ENABLED),
                             promoHeadline = rc.getString(KEY_PROMO_HEADLINE).ifEmpty { "Invite friends to Nudgy" },
                             promoSubtitle = rc.getString(KEY_PROMO_SUBTITLE).ifEmpty { "Share daily rhythms & achieve streaks together." },
@@ -127,6 +136,8 @@ class NudgyRemoteConfig {
         // Sprint 3-3 — central activation gate (Q1 = (a)). Default
         // false; see RemoteConfigValues.llmCentralEnabled.
         const val KEY_LLM_CENTRAL_ENABLED = "llm_central_enabled"
+        // Batch 3 — proxy chat router gate, default false (above).
+        const val KEY_CHAT_ENGINE_V2 = "chat_engine_v2"
         const val KEY_PROMO_CARD_ENABLED = "promo_card_enabled"
         const val KEY_PROMO_HEADLINE = "promo_card_headline"
         const val KEY_PROMO_SUBTITLE = "promo_card_subtitle"

@@ -4,6 +4,9 @@ import android.content.Context
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
 import com.nextgentool.nudgy.auth.RealGroupAuth
+import com.nextgentool.nudgy.ai.FirebaseIdTokenProvider
+import com.nextgentool.nudgy.ai.IdTokenProvider
+import com.nextgentool.nudgy.ai.ProxyChatClient
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import dagger.Module
 import dagger.Provides
@@ -45,4 +48,20 @@ object AuthModule {
     @Singleton
     fun provideGroupAuth(authManager: AuthManager): GroupAuth =
         RealGroupAuth(authManager)
+
+    // Batch 3 PR-2 — chat proxy client + its ID-token seam. Nothing
+    // calls these yet (the router lands in PR-3 behind the
+    // chat_engine_v2 flag, default off); binding them now proves the
+    // wiring compiles and keeps PR-3 to router work only.
+    @Provides
+    @Singleton
+    fun provideIdTokenProvider(): IdTokenProvider =
+        FirebaseIdTokenProvider()
+
+    @Provides
+    @Singleton
+    fun provideProxyChatClient(
+        idTokenProvider: IdTokenProvider
+    ): ProxyChatClient =
+        ProxyChatClient(idTokenProvider)
 }
