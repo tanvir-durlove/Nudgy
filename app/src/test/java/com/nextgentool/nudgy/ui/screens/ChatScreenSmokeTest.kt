@@ -25,6 +25,12 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.ads.ChatCapState
 import com.nextgentool.nudgy.ai.ChatDraft
+import com.nextgentool.nudgy.ai.ChatPill
+import com.nextgentool.nudgy.ai.ChatTurnState
+import com.nextgentool.nudgy.ai.PillContext
+import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.ProxyCap
+import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.DraftKind
 import com.nextgentool.nudgy.ai.GeminiClient
@@ -1259,5 +1265,64 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithText("Call Tasnim").assertExists()
         composeRule.onNodeWithText("Call Rahul").assertExists()
         composeRule.onNodeWithText("Split — 3 tasks").assertExists()
+    }
+
+    // Batch 3 PR-3 — engine card: card lines, pill and Undo render on
+    // the attached message; server cap indicator shows remaining.
+    @Test
+    fun `engine pill undo card and server cap render`() {
+        val messages = listOf(
+            ChatMessage(id = "a1", senderIsUser = false, text = "Done.")
+        )
+        var pillTaps = 0
+        var undoTaps = 0
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            ChatScreen(
+                user = chatUser,
+                messages = messages,
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                chatTurnState = ChatTurnState.AwaitingPill(
+                    messageId = "a1",
+                    options = listOf(
+                        PillOption(
+                            ChatPill("keep", "Keep as task"),
+                            PillContext.KeepAsTask("x")
+                        )
+                    ),
+                    cardLines = listOf("• Call mom — tomorrow"),
+                    undo = UndoAction(createdTaskIds = listOf("t1"))
+                ),
+                serverCapState = ProxyCap(1, 5, 0, 4, true),
+                chatEngineV2 = true,
+                onChatPillTap = { _, _ -> pillTaps++ },
+                onChatUndoTap = { undoTaps++ }
+            )
+        }
+        composeRule.onNodeWithTag("chat_engine_card").assertExists()
+        composeRule.onNodeWithText("• Call mom — tomorrow").assertExists()
+        composeRule.onNodeWithText("Keep as task").performClick()
+        assertEquals(1, pillTaps)
+        composeRule.onNodeWithTag("chat_engine_undo_button").performClick()
+        assertEquals(1, undoTaps)
+        composeRule.onNodeWithTag("chat_engine_cap_remaining").assertExists()
+        // Engine v2 copy: immediate save + Undo, never the legacy
+        // confirmation-card wording.
+        val context = androidx.test.core.app.ApplicationProvider
+            .getApplicationContext<android.content.Context>()
+        composeRule.onNodeWithText(
+            context.getString(com.nextgentool.nudgy.R.string.chat_intro_v2)
+        ).assertExists()
+        composeRule.onNodeWithText(
+            context.getString(com.nextgentool.nudgy.R.string.chat_footer_note_v2)
+        ).assertExists()
+        composeRule.onNodeWithText(
+            context.getString(com.nextgentool.nudgy.R.string.chat_footer_note)
+        ).assertDoesNotExist()
     }
 }

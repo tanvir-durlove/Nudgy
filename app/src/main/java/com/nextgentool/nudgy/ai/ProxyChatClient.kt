@@ -148,7 +148,11 @@ enum class ProxyErrorKind {
     /** No answer after the one same-requestId retry. */
     NETWORK,
     /** 200 (or unexpected status) that failed second-layer validation. */
-    INVALID_RESPONSE
+    INVALID_RESPONSE,
+    /** 429 rewarded_limit — today's rewarded grants are used up. */
+    REWARDED_LIMIT,
+    /** 429 rewarded_too_soon — inside the claim gap (60s). */
+    REWARDED_TOO_SOON
 }
 
 sealed interface ProxyChatResult {
@@ -158,7 +162,7 @@ sealed interface ProxyChatResult {
 
 sealed interface ProxyCapResult {
     data class Success(val cap: ProxyCap) : ProxyCapResult
-    data class Failure(val kind: ProxyErrorKind) : ProxyCapResult
+    data class Failure(val kind: ProxyErrorKind, val cap: ProxyCap? = null) : ProxyCapResult
 }
 
 // ---- Transport seam (fake HTTP in unit tests) ----
@@ -256,6 +260,44 @@ class ProxyChatClient(
         }
     }
 
+    /**
+     * POST /v1/rewarded/claim — one rewarded grant after a completed
+     * ad (spec §4.3). Empty body, token only. NO network/rate-limit
+     * retry: a second claim could grant a second turn, and a lost
+     * answer is reconciled through [fetchCap] instead. The 401
+     * force-refresh still applies — that request never reached the
+     * claim logic. 429 maps to its own kinds ([ProxyErrorKind
+     * .REWARDED_LIMIT] / [ProxyErrorKind.REWARDED_TOO_SOON]) with the
+     * cap snapshot attached.
+     */
+    suspend fun claimRewarded(): ProxyCapResult {
+        return when (
+            val outcome = executeWithRetries(
+                "POST", "$baseUrl/v1/rewarded/claim", "{}",
+                retryNetwork = false, retryRateLimit = false
+            )
+        ) {
+            is CallOutcome.Answered -> {
+                val response = outcome.response
+                val cap = parseCap(response.body)
+                when {
+                    response.status == 200 && cap != null ->
+                        ProxyCapResult.Success(cap)
+                    response.status == 429 -> ProxyCapResult.Failure(
+                        when (errorCode(response.body)) {
+                            "rewarded_limit" -> ProxyErrorKind.REWARDED_LIMIT
+                            "rewarded_too_soon" -> ProxyErrorKind.REWARDED_TOO_SOON
+                            else -> ProxyErrorKind.RATE_LIMITED
+                        },
+                        cap = cap
+                    )
+                    else -> ProxyCapResult.Failure(mapErrorKind(response), cap = cap)
+                }
+            }
+            is CallOutcome.Failed -> ProxyCapResult.Failure(outcome.kind)
+        }
+    }
+
     // ---- retry engine ----
 
     private sealed interface CallOutcome {
@@ -272,7 +314,9 @@ class ProxyChatClient(
     private suspend fun executeWithRetries(
         method: String,
         url: String,
-        jsonBody: String?
+        jsonBody: String?,
+        retryNetwork: Boolean = true,
+        retryRateLimit: Boolean = true
     ): CallOutcome {
         var token = tokenProvider.idToken(forceRefresh = false)
             ?: return CallOutcome.Failed(ProxyErrorKind.NO_TOKEN)
@@ -285,7 +329,9 @@ class ProxyChatClient(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: IOException) {
-                if (networkRetried) return CallOutcome.Failed(ProxyErrorKind.NETWORK)
+                if (!retryNetwork || networkRetried) {
+                    return CallOutcome.Failed(ProxyErrorKind.NETWORK)
+                }
                 networkRetried = true
                 continue
             }
@@ -295,7 +341,7 @@ class ProxyChatClient(
                     token = tokenProvider.idToken(forceRefresh = true)
                         ?: return CallOutcome.Failed(ProxyErrorKind.UNAUTHORIZED)
                 }
-                response.status == 429 &&
+                response.status == 429 && retryRateLimit &&
                     errorCode(response.body) != "cap_exceeded" &&
                     !rateLimitRetried -> {
                     rateLimitRetried = true
