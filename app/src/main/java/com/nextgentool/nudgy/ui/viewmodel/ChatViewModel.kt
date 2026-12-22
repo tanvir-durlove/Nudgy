@@ -9,7 +9,19 @@ import com.nextgentool.nudgy.ads.ChatTurnCap
 import com.nextgentool.nudgy.ads.RewardedAdGateway
 import com.nextgentool.nudgy.ai.BrainDumpSession
 import com.nextgentool.nudgy.ai.BrainDumpSplitter
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ai.ChatDraft
+import com.nextgentool.nudgy.ai.ChatEngine
+import com.nextgentool.nudgy.ai.ChatEngineOutcome
+import com.nextgentool.nudgy.ai.ChatTurnState
+import com.nextgentool.nudgy.ai.LlmConnectivity
+import com.nextgentool.nudgy.ai.PillContext
+import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.ProxyCap
+import com.nextgentool.nudgy.ai.ProxyCapResult
+import com.nextgentool.nudgy.ai.ProxyChatClient
+import com.nextgentool.nudgy.ai.ProxyErrorKind
+import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.ChatGuardrails
 import com.nextgentool.nudgy.ai.DayPlanCommand
@@ -33,8 +45,10 @@ import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.ChatRepository
+import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.MemoryRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.domain.endOfDayMillis
 import com.nextgentool.nudgy.domain.startOfDayMillis
@@ -248,7 +262,14 @@ class ChatViewModel @Inject constructor(
     // with a default on purpose (the groupAuth precedent): Hilt
     // always injects the real store in production; call sites that
     // don't pass one keep the old always-show Tip behaviour.
-    private val settingsPreferences: SettingsPreferences? = null
+    private val settingsPreferences: SettingsPreferences? = null,
+    // Batch 3 PR-3 — chat engine v2 seams. Nullable with defaults
+    // (the groupAuth precedent): Hilt injects the real proxy client /
+    // group repository / connectivity in production; older call sites
+    // (flag off) never touch them.
+    private val proxyChatClient: ProxyChatClient? = null,
+    private val groupRepository: GroupRepository? = null,
+    private val llmConnectivity: LlmConnectivity? = null
 ) : ViewModel() {
 
     /**
@@ -454,6 +475,52 @@ class ChatViewModel @Inject constructor(
     private val _adsEnabled = MutableStateFlow(false)
     val adsEnabled: StateFlow<Boolean> = _adsEnabled.asStateFlow()
 
+    // Batch 3 PR-3 — the ONE turn state machine (spec §2) for the
+    // engine-v2 path. Idle on the old path.
+    private val _chatTurnState = MutableStateFlow<ChatTurnState>(ChatTurnState.Idle)
+    val chatTurnState: StateFlow<ChatTurnState> = _chatTurnState.asStateFlow()
+
+    // Batch 3 PR-3 — server cap snapshot (ProxyCap straight from the
+    // proxy, §4.1). Null until the first fetch/response; the local
+    // ChatCapState above is only for the flag-off path.
+    private val _serverCapState = MutableStateFlow<ProxyCap?>(null)
+    val serverCapState: StateFlow<ProxyCap?> = _serverCapState.asStateFlow()
+
+    private val _chatEngineV2 = MutableStateFlow(false)
+    val chatEngineV2: StateFlow<Boolean> = _chatEngineV2.asStateFlow()
+
+    /** TIME pill (B5): task awaiting the screen's time picker. */
+    private val _timePickTaskId = MutableStateFlow<String?>(null)
+    val timePickTaskId: StateFlow<String?> = _timePickTaskId.asStateFlow()
+
+    /** CREATE_SUBTASK pill (B9): parent task the NavHost should open. */
+    private val _openTaskRequest = MutableStateFlow<TaskEntity?>(null)
+    val openTaskRequest: StateFlow<TaskEntity?> = _openTaskRequest.asStateFlow()
+
+    /** Last engine-path user text — pill/Undo replies mirror its language. */
+    private var lastEngineMessage: String = ""
+
+    private val chatEngine: ChatEngine by lazy {
+        ChatEngine(
+            context = context,
+            taskRepository = taskRepository,
+            calendarRepository = calendarRepository,
+            groupRepository = groupRepository,
+            proxyClient = proxyChatClient,
+            connectivity = llmConnectivity,
+            // §4.3 hook: signalled per successful proxy turn; the
+            // interstitial batch subscribes later. No ad here.
+            onTurnCompleted = { /* no-op until the ads batch */ }
+        )
+    }
+
+    private fun engineV2Snapshot(): Boolean =
+        runCatching { llmConfigProvider.current().chatEngineV2 }
+            .getOrDefault(false)
+
+    private fun appLanguage(): String =
+        settingsPreferences?.language?.value ?: AppLocale.storedCode(context)
+
     /** The brain-dump session state machine (pure, no Android). One
      *  instance per ViewModel; [BrainDumpSession.start] resets it. */
     private val brainDumpSession = BrainDumpSession()
@@ -496,6 +563,9 @@ class ChatViewModel @Inject constructor(
                     // flatMapLatest on its own.
                     resetPendingChatState()
                     userFlow.value = newUser
+                    // Engine path: the new user's server cap (a guest
+                    // flip fetches nothing).
+                    refreshCapState()
                     runCatching {
                         chatRepository.checkAndSeedWelcomeMessage(newUser.uid, "")
                     }
@@ -537,17 +607,45 @@ class ChatViewModel @Inject constructor(
         _pendingPriorityOrder.value = null
         _pendingPriorityIsBengali.value = false
         _pendingPriorityMessageId.value = null
+        // Batch 3 PR-3: pills/Undo and the previous user's server cap
+        // must not survive an account flip either.
+        _chatTurnState.value = ChatTurnState.Idle
+        _serverCapState.value = null
+        _timePickTaskId.value = null
+        _openTaskRequest.value = null
     }
 
     /** Sprint 3-4 — re-reads the cap counters (Remote Config limits).
      *  Cheap (SharedPreferences); called after every send and after a
      *  rewarded grant, so the offer never shows stale counts. */
-    fun refreshCapState() {
+    fun refreshCapState() = refreshCapState(fetchServerCap = true)
+
+    /**
+     * Batch 3 PR-3 — flag on: the server snapshot is the only cap
+     * truth (§4.1); the local ChatTurnCap is never read or written on
+     * this path, and no fetch happens for a guest. Flag off: the
+     * local snapshot exactly as before, zero proxy calls.
+     * [fetchServerCap] is false after a send — the turn's own cap
+     * snapshot already updated the state.
+     */
+    private fun refreshCapState(fetchServerCap: Boolean) {
         val config = runCatching { llmConfigProvider.current() }.getOrNull() ?: return
         _adsEnabled.value = config.adsEnabled
-        _chatCapState.value = ChatTurnCap.snapshot(
-            context, config.freeTurnsPerDay, config.maxRewardedTurnsPerDay
-        )
+        _chatEngineV2.value = config.chatEngineV2
+        if (config.chatEngineV2) {
+            _chatCapState.value = null
+            val guest = userFlow.value.isGuest ||
+                currentUserId == AuthManager.GUEST_USER_ID
+            if (fetchServerCap && !guest && proxyChatClient != null) {
+                viewModelScope.launch {
+                    chatEngine.fetchServerCap()?.let { _serverCapState.value = it }
+                }
+            }
+        } else {
+            _chatCapState.value = ChatTurnCap.snapshot(
+                context, config.freeTurnsPerDay, config.maxRewardedTurnsPerDay
+            )
+        }
     }
 
     /**
@@ -562,6 +660,19 @@ class ChatViewModel @Inject constructor(
     fun sendMessage(text: String) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _isThinking.value) return
+        // Batch 3 PR-3: the flag is snapshotted once, at send start —
+        // a mid-turn Remote Config flip applies from the next message.
+        val engineV2 = engineV2Snapshot()
+        if (engineV2) {
+            // B4: suggestion pills the user just walked past count as
+            // ignored; then pills/Undo clear and Thinking sets
+            // synchronously, before any async work.
+            (_chatTurnState.value as? ChatTurnState.AwaitingPill)?.options
+                ?.mapNotNull { it.pill.suggestionKind }?.distinct()
+                ?.forEach { chatEngine.noteSuggestionIgnored(it) }
+            lastEngineMessage = trimmed
+            _chatTurnState.value = ChatTurnState.Thinking
+        }
         // S3-2: a new message abandons any pending draft.
         _pendingDraft.value = null
         _pendingDraftMessageId.value = null
@@ -591,6 +702,7 @@ class ChatViewModel @Inject constructor(
                             addMessage(senderIsUser = true, text = trimmed)
                         }
                         postAssistantMessage(guard.replyText)
+                        if (engineV2) _chatTurnState.value = ChatTurnState.Idle
                     }
                     ChatGuardrails.GuardResult.Allowed -> {
                         // The history BEFORE this message: the LLM must
@@ -606,6 +718,13 @@ class ChatViewModel @Inject constructor(
                             .takeLast(6)
                             .map { it.text to it.senderIsUser }
                         addMessage(senderIsUser = true, text = trimmed)
+                        if (engineV2) {
+                            // Batch 3 PR-3 router: exact → guest →
+                            // offline → proxy, inside the engine. The
+                            // split/day-plan/prefilter path below is
+                            // the flag-off rollback, untouched.
+                            handleEngineMessage(trimmed, historyBefore)
+                        } else {
                         // Sprint 3-5 — a split command is detected
                         // locally and never reaches the prefilter (it
                         // has no split branch): the target task is
@@ -636,11 +755,13 @@ class ChatViewModel @Inject constructor(
                                 null -> handlePrefilterMessage(trimmed, historyBefore)
                             }
                         }
+                        }
                     }
                 }
             } catch (e: Exception) {
                 // §4.7 — the chat never dies on a send: a failed send
                 // still answers, instead of leaving a spinner forever.
+                if (engineV2) _chatTurnState.value = ChatTurnState.Idle
                 runCatching { postAssistantMessage("Something went wrong — please try again.") }
             } finally {
                 _isThinking.value = false
@@ -649,8 +770,179 @@ class ChatViewModel @Inject constructor(
                 _thinkingText.value = "Nudgy is thinking..."
                 // S3-4 — an LLM turn may have been spent: the cap
                 // snapshot (and the rewarded offer) must not go stale.
-                refreshCapState()
+                // Engine path: the response cap already landed; no
+                // extra fetch (and flag-off makes zero proxy calls).
+                refreshCapState(fetchServerCap = false)
             }
+        }
+    }
+
+
+    // ------------------------------------------------------------------
+    // Batch 3 PR-3 — engine-v2 turn handling. The engine executes;
+    // this ViewModel posts the reply and folds the outcome into the
+    // ONE turn state. QuickChatSheet sends through the same path —
+    // execution happens, but pill/Undo UI lives only on ChatScreen
+    // this PR (flagged in the PR report).
+    // ------------------------------------------------------------------
+
+    private suspend fun handleEngineMessage(
+        trimmed: String,
+        historyBefore: List<Pair<String, Boolean>>
+    ) {
+        val adsEnabled = runCatching { llmConfigProvider.current().adsEnabled }
+            .getOrDefault(false)
+        val outcome = chatEngine.handle(
+            uid = currentUserId,
+            isGuest = userFlow.value.isGuest ||
+                currentUserId == AuthManager.GUEST_USER_ID,
+            message = trimmed,
+            historyBefore = historyBefore,
+            appLanguage = appLanguage(),
+            adsEnabled = adsEnabled
+        )
+        outcome.cap?.let { _serverCapState.value = it }
+        val planOnly = outcome.planRequested && outcome.undo == null &&
+            outcome.cardLines.isEmpty() && outcome.pills.isEmpty()
+        if (planOnly) {
+            // Exact PLAN_DAY and proxy PLAN_DAY both land in the
+            // existing day-plan flow (apply card = the apply pill).
+            handleAutoScheduleCommand(trimmed)
+            val planMessageId = _pendingPlanMessageId.value
+            _chatTurnState.value = if (planMessageId != null) {
+                ChatTurnState.AwaitingPill(planMessageId, emptyList())
+            } else {
+                ChatTurnState.Idle
+            }
+            return
+        }
+        postEngineOutcome(outcome)
+        if (outcome.planRequested) {
+            handleAutoScheduleCommand(trimmed)
+        }
+    }
+
+    /** Posts an engine outcome and sets the turn state from it. */
+    private suspend fun postEngineOutcome(outcome: ChatEngineOutcome) {
+        val messageId = postAssistantMessage(outcome.replyText)
+        _chatTurnState.value = when {
+            outcome.pills.isNotEmpty() || outcome.cardLines.isNotEmpty() ->
+                ChatTurnState.AwaitingPill(
+                    messageId = messageId,
+                    options = outcome.pills,
+                    cardLines = outcome.cardLines,
+                    undo = outcome.undo
+                )
+            outcome.undo != null ->
+                ChatTurnState.Undoable(messageId, outcome.undo, outcome.cardLines)
+            else -> ChatTurnState.Idle
+        }
+    }
+
+    /**
+     * A pill tap on ChatScreen. Clarify answers go back as a new
+     * message (a real proxy turn, §2.3 A); sign-in/rewarded/open-task/
+     * time-picker are screen-owned; the rest execute locally in the
+     * engine with no cap cost.
+     */
+    fun onChatPillTap(option: PillOption, activity: Activity? = null) {
+        when (val pillContext = option.context) {
+            is PillContext.ClarifyAnswer -> {
+                _chatTurnState.value = ChatTurnState.Idle
+                sendMessage(pillContext.label)
+            }
+            PillContext.SignIn -> {
+                activity?.let { groupAuth?.signIn(it, viewModelScope) }
+            }
+            PillContext.Rewarded -> {
+                activity?.let { watchRewardedAd(it) }
+            }
+            is PillContext.OpenTask -> {
+                viewModelScope.launch {
+                    _openTaskRequest.value =
+                        runCatching { taskRepository.getTaskById(pillContext.taskId) }
+                            .getOrNull()
+                }
+            }
+            is PillContext.PickTime -> {
+                _timePickTaskId.value = pillContext.taskId
+            }
+            else -> {
+                _chatTurnState.value = ChatTurnState.Thinking
+                viewModelScope.launch {
+                    try {
+                        val outcome = chatEngine.executePill(
+                            uid = currentUserId,
+                            context = pillContext,
+                            appLanguage = appLanguage(),
+                            messageForLanguage = lastEngineMessage
+                        )
+                        if (outcome != null) {
+                            postEngineOutcome(outcome)
+                        } else {
+                            _chatTurnState.value = ChatTurnState.Idle
+                        }
+                    } catch (e: Exception) {
+                        _chatTurnState.value = ChatTurnState.Idle
+                        runCatching {
+                            postAssistantMessage("Something went wrong — please try again.")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** TIME pill picker result (B5): deterministic local edit. */
+    fun onEngineTimePicked(hour: Int, minute: Int) {
+        val taskId = _timePickTaskId.value ?: return
+        _timePickTaskId.value = null
+        _chatTurnState.value = ChatTurnState.Thinking
+        viewModelScope.launch {
+            try {
+                val outcome = chatEngine.applyPickedTime(
+                    uid = currentUserId,
+                    taskId = taskId,
+                    hour = hour,
+                    minute = minute,
+                    appLanguage = appLanguage(),
+                    messageForLanguage = lastEngineMessage
+                )
+                postEngineOutcome(outcome)
+            } catch (e: Exception) {
+                _chatTurnState.value = ChatTurnState.Idle
+            }
+        }
+    }
+
+    fun onEngineTimePickDismissed() {
+        _timePickTaskId.value = null
+    }
+
+    fun clearOpenTaskRequest() {
+        _openTaskRequest.value = null
+    }
+
+    /** Undo tap: reverses the whole turn, locally, no cap (§2.1). */
+    fun onChatUndoTap() {
+        val undo = when (val state = _chatTurnState.value) {
+            is ChatTurnState.Undoable -> state.undo
+            is ChatTurnState.AwaitingPill -> state.undo
+            else -> null
+        } ?: return
+        // Cleared synchronously: a double tap cannot undo twice.
+        _chatTurnState.value = ChatTurnState.Idle
+        viewModelScope.launch {
+            val ok = runCatching { chatEngine.undo(currentUserId, undo) }
+                .getOrDefault(false)
+            val lang = chatEngine.detectLanguage(lastEngineMessage, appLanguage())
+            postAssistantMessage(
+                chatEngine.text(
+                    lang,
+                    if (ok) R.string.chat_engine_undone
+                    else R.string.chat_engine_undo_failed
+                )
+            )
         }
     }
 
@@ -1793,11 +2085,15 @@ class ChatViewModel @Inject constructor(
             var created = 0
             var failed = 0
             val createdLines = mutableListOf<String>()
+            // Batch 3 PR-3 plan undo (§2.5): the created focus-event
+            // ids are captured so the receipt can offer Undo.
+            val createdEventIds = mutableListOf<String>()
             val timeFormat = java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault())
             for (draft in drafts) {
                 val result = runCatching { preFilter.confirmDraft(currentUserId, draft) }.getOrNull()
                 if (result is PreFilterResult.Handled) {
                     created++
+                    result.createdEvent?.id?.let { createdEventIds += it }
                     val end = draft.endEpochMillis
                         ?: (draft.startEpochMillis + draft.focusDurationMinutes * 60 * 1000L)
                     createdLines += "${draft.title} (${timeFormat.format(java.util.Date(draft.startEpochMillis))} – ${timeFormat.format(java.util.Date(end))})"
@@ -1820,7 +2116,14 @@ class ChatViewModel @Inject constructor(
                     else "$failed couldn't be scheduled — please try again."
                 )
             }
-            postAssistantMessage(summary.toString().trimEnd())
+            val receiptId = postAssistantMessage(summary.toString().trimEnd())
+            if (engineV2Snapshot() && createdEventIds.isNotEmpty()) {
+                _chatTurnState.value = ChatTurnState.Undoable(
+                    messageId = receiptId,
+                    undo = UndoAction(createdEventIds = createdEventIds.toList()),
+                    cardLines = createdLines.toList()
+                )
+            }
         }
     }
 
@@ -2042,10 +2345,47 @@ class ChatViewModel @Inject constructor(
         if (!config.adsEnabled) return
         rewardedAdGateway.show(activity) {
             val config = runCatching { llmConfigProvider.current() }.getOrNull() ?: return@show
-            ChatTurnCap.grantRewardedTurn(
-                context, config.freeTurnsPerDay, config.maxRewardedTurnsPerDay
-            )
-            refreshCapState()
+            if (config.chatEngineV2) {
+                // §4.3: the grant is the server claim, never a local
+                // grant. A lost answer reconciles through /v1/cap.
+                viewModelScope.launch {
+                    val lang = chatEngine.detectLanguage(
+                        lastEngineMessage, appLanguage()
+                    )
+                    when (val result = chatEngine.claimRewarded()) {
+                        is ProxyCapResult.Success -> {
+                            _serverCapState.value = result.cap
+                            postAssistantMessage(
+                                chatEngine.text(lang, R.string.chat_engine_claim_done)
+                            )
+                        }
+                        is ProxyCapResult.Failure -> {
+                            result.cap?.let { _serverCapState.value = it }
+                            if (result.kind == ProxyErrorKind.NETWORK) {
+                                chatEngine.fetchServerCap()?.let {
+                                    _serverCapState.value = it
+                                }
+                            }
+                            val res = when (result.kind) {
+                                ProxyErrorKind.REWARDED_LIMIT ->
+                                    R.string.chat_engine_claim_limit
+                                ProxyErrorKind.REWARDED_TOO_SOON ->
+                                    R.string.chat_engine_claim_too_soon
+                                else -> R.string.chat_engine_claim_failed
+                            }
+                            postAssistantMessage(chatEngine.text(lang, res))
+                        }
+                        null -> postAssistantMessage(
+                            chatEngine.text(lang, R.string.chat_engine_claim_failed)
+                        )
+                    }
+                }
+            } else {
+                ChatTurnCap.grantRewardedTurn(
+                    context, config.freeTurnsPerDay, config.maxRewardedTurnsPerDay
+                )
+                refreshCapState()
+            }
         }
     }
 

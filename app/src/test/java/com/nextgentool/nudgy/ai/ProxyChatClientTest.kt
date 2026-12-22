@@ -465,6 +465,59 @@ class ProxyChatClientTest {
         assertEquals(ProxyErrorKind.INVALID_RESPONSE, bad.kind)
     }
 
+    // ---- rewarded claim (Batch 3 PR-3, §4.3) ----
+
+    @Test
+    fun `claim posts empty body and returns the cap`() = runTest {
+        val transport = FakeTransport(
+            ArrayDeque(listOf(ProxyHttpResponse(200, "{\"cap\":$capJson}")))
+        )
+        val result = client(transport).claimRewarded() as ProxyCapResult.Success
+        assertEquals(4, result.cap.remaining)
+        val call = transport.calls.single()
+        assertEquals("POST", call.method)
+        assertEquals("https://proxy.example/v1/rewarded/claim", call.url)
+        assertEquals("{}", call.body)
+    }
+
+    @Test
+    fun `claim 429 maps to its own kinds with cap and never retries`() = runTest {
+        val limitTransport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    ProxyHttpResponse(
+                        429, "{\"error\":\"rewarded_limit\",\"cap\":$capJson}"
+                    )
+                )
+            )
+        )
+        val limit = client(limitTransport).claimRewarded() as ProxyCapResult.Failure
+        assertEquals(ProxyErrorKind.REWARDED_LIMIT, limit.kind)
+        assertEquals(4, limit.cap?.remaining)
+        assertEquals(1, limitTransport.calls.size)
+
+        val soonTransport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    ProxyHttpResponse(
+                        429, "{\"error\":\"rewarded_too_soon\",\"cap\":$capJson}"
+                    )
+                )
+            )
+        )
+        val soon = client(soonTransport).claimRewarded() as ProxyCapResult.Failure
+        assertEquals(ProxyErrorKind.REWARDED_TOO_SOON, soon.kind)
+        assertEquals(1, soonTransport.calls.size)
+    }
+
+    @Test
+    fun `claim network error is not retried`() = runTest {
+        val transport = FakeTransport(ArrayDeque(listOf(IOException("down"))))
+        val result = client(transport).claimRewarded() as ProxyCapResult.Failure
+        assertEquals(ProxyErrorKind.NETWORK, result.kind)
+        assertEquals(1, transport.calls.size)
+    }
+
     // ---- flag default ----
 
     @Test

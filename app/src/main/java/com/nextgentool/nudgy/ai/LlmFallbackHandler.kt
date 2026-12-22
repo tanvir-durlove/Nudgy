@@ -61,7 +61,10 @@ data class LlmConfig(
     val modelVersion: String,
     // Ads placement (D1): the rewarded offer exists only while
     // ads_enabled is on. Default false — ads OFF until launch.
-    val adsEnabled: Boolean = false
+    val adsEnabled: Boolean = false,
+    // Batch 3 — chat_engine_v2: on = proxy router (PR-3), off =
+    // today's prefilter/preview-card path exactly (D14 rollback).
+    val chatEngineV2: Boolean = false
 )
 
 fun interface LlmConfigProvider {
@@ -94,7 +97,8 @@ class RemoteConfigLlmConfigProvider(
             modelVersion = v.geminiModelVersion,
             // Debug builds force ads ON with test ids (D6);
             // identity in release.
-            adsEnabled = AdsDebugOverride.apply(v).adsEnabled
+            adsEnabled = AdsDebugOverride.apply(v).adsEnabled,
+            chatEngineV2 = v.chatEngineV2
         )
     }
 }

@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.screens
 
+import android.app.Activity
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -71,6 +72,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ai.ChatDraft
+import com.nextgentool.nudgy.ai.ChatTurnState
+import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.ProxyCap
 import com.nextgentool.nudgy.ai.DraftKind
 import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.domain.formatReminderLead
@@ -242,6 +246,17 @@ fun ChatScreen(
     // as before.
     hasSeenChatTip: Boolean = false,
     onChatTipShown: () -> Unit = {},
+    // Batch 3 PR-3 — engine-v2 turn state: pill/Undo card on the
+    // latest assistant message, server cap indicator, TIME-pill
+    // picker. All defaulted: the old path renders exactly as before.
+    chatTurnState: ChatTurnState = ChatTurnState.Idle,
+    serverCapState: ProxyCap? = null,
+    chatEngineV2: Boolean = false,
+    onChatPillTap: (PillOption, Activity?) -> Unit = { _, _ -> },
+    onChatUndoTap: () -> Unit = {},
+    timePickTaskId: String? = null,
+    onEngineTimePicked: (Int, Int) -> Unit = { _, _ -> },
+    onEngineTimePickDismissed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
@@ -320,7 +335,9 @@ fun ChatScreen(
     // scrollToItem(0) above pins the viewport to the newest message
     // (the pending card), which is what the user must act on.
     val hasPendingCard = pendingDraft != null || pendingBrainDumpDrafts.isNotEmpty() ||
-        pendingPlanDrafts.isNotEmpty() || pendingPriorityMessageId != null
+        pendingPlanDrafts.isNotEmpty() || pendingPriorityMessageId != null ||
+        chatTurnState is ChatTurnState.AwaitingPill ||
+        chatTurnState is ChatTurnState.Undoable
     val showChatTip = !hasSeenChatTip && !hasPendingCard
     var chatTipWasShown by remember { mutableStateOf(false) }
     LaunchedEffect(showChatTip) {
@@ -1068,6 +1085,92 @@ fun ChatScreen(
                                         }
                                     }
 
+                                    // Batch 3 PR-3 — engine card: what
+                                    // the turn did (cardLines), its
+                                    // pills (max 3, chip pattern reuse)
+                                    // and Undo. Only on the message the
+                                    // turn state is attached to.
+                                    val engineCardLines: List<String>
+                                    val enginePills: List<PillOption>
+                                    val engineHasUndo: Boolean
+                                    when (val turnState = chatTurnState) {
+                                        is ChatTurnState.AwaitingPill -> {
+                                            val mine = turnState.messageId == message.id
+                                            engineCardLines = if (mine) turnState.cardLines else emptyList()
+                                            enginePills = if (mine) turnState.options else emptyList()
+                                            engineHasUndo = mine && turnState.undo != null
+                                        }
+                                        is ChatTurnState.Undoable -> {
+                                            val mine = turnState.messageId == message.id
+                                            engineCardLines = if (mine) turnState.cardLines else emptyList()
+                                            enginePills = emptyList()
+                                            engineHasUndo = mine
+                                        }
+                                        else -> {
+                                            engineCardLines = emptyList()
+                                            enginePills = emptyList()
+                                            engineHasUndo = false
+                                        }
+                                    }
+                                    if (engineCardLines.isNotEmpty() ||
+                                        enginePills.isNotEmpty() || engineHasUndo
+                                    ) {
+                                        Spacer(modifier = Modifier.height(10.dp))
+                                        Surface(
+                                            modifier = Modifier.fillMaxWidth()
+                                                .testTag("chat_engine_card"),
+                                            shape = RoundedCornerShape(18.dp),
+                                            color = Color.White,
+                                            border = androidx.compose.foundation.BorderStroke(
+                                                1.dp, NudgyCardBorder
+                                            )
+                                        ) {
+                                            Column(modifier = Modifier.padding(14.dp)) {
+                                                engineCardLines.forEach { line ->
+                                                    Text(
+                                                        text = line,
+                                                        style = MaterialTheme.typography.bodyMedium,
+                                                        color = ink
+                                                    )
+                                                }
+                                                if (enginePills.isNotEmpty() || engineHasUndo) {
+                                                    if (engineCardLines.isNotEmpty()) {
+                                                        Spacer(modifier = Modifier.height(10.dp))
+                                                    }
+                                                    val pillActivity =
+                                                        LocalContext.current as? Activity
+                                                    FlowRow(
+                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                                                    ) {
+                                                        enginePills.forEach { option ->
+                                                            NudgyChip(
+                                                                label = option.pill.label,
+                                                                selected = false,
+                                                                enabled = !isThinking,
+                                                                action = true,
+                                                                onClick = {
+                                                                    onChatPillTap(option, pillActivity)
+                                                                }
+                                                            )
+                                                        }
+                                                        if (engineHasUndo) {
+                                                            NudgyPillButton(
+                                                                text = stringResource(
+                                                                    R.string.chat_engine_undo
+                                                                ),
+                                                                onClick = onChatUndoTap,
+                                                                variant = NudgyPillButtonVariant.Ghost,
+                                                                size = NudgyPillButtonSize.Small,
+                                                                testTag = "chat_engine_undo_button"
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
                                     // Batch 6 A6: card-bearing items get +2
                                     // at their visual bottom (confirm-card
                                     // margin 12 vs bubble 10).
@@ -1258,6 +1361,37 @@ fun ChatScreen(
                 }
             }
 
+            // Batch 3 PR-3 — server cap indicator (§4.2): quiet while
+            // turns remain; at zero the rewarded entry appears (only
+            // while ads are on and a grant is still possible).
+            if (chatEngineV2 && serverCapState != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.chat_engine_remaining, serverCapState.remaining
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        color = muted,
+                        modifier = Modifier.testTag("chat_engine_cap_remaining")
+                    )
+                    if (serverCapState.remaining <= 0 && adsEnabled &&
+                        serverCapState.rewardedAvailable
+                    ) {
+                        NudgyPillButton(
+                            text = stringResource(R.string.chat_rewarded_watch),
+                            onClick = onWatchRewardedAd,
+                            enabled = rewardedAdReady || rewardedLoadError != null,
+                            size = NudgyPillButtonSize.Small,
+                            testTag = "chat_engine_rewarded_button"
+                        )
+                    }
+                }
+            }
+
             // Input Bar — the shared ChatInputBar (the same bar the
             // Quick Chat sheet uses). The floating push-to-talk button
             // is gone (S3-1 restyle): the mic in the bar is the one
@@ -1283,6 +1417,17 @@ fun ChatScreen(
                 ),
                 color = muted,
                 modifier = Modifier.padding(start = 2.dp, end = 2.dp, top = 8.dp)
+            )
+        }
+
+        // Batch 3 PR-3 — TIME suggestion pill (B5): the picker, never
+        // a parsed label. Initial time is the evening default.
+        if (timePickTaskId != null) {
+            NudgyTimePickerDialog(
+                initialHour = 19,
+                initialMinute = 0,
+                onTimeSelected = { hour, minute -> onEngineTimePicked(hour, minute) },
+                onDismiss = onEngineTimePickDismissed
             )
         }
 

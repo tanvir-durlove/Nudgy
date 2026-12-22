@@ -769,6 +769,21 @@ fun NudgyNavHost(
             val pendingPlanMessageId by viewModel.pendingPlanMessageId.collectAsState()
             val pendingPriorityMessageId by viewModel.pendingPriorityMessageId.collectAsState()
             val chatCapState by viewModel.chatCapState.collectAsState()
+            // Batch 3 PR-3 — engine-v2 turn state + server cap.
+            val chatTurnState by viewModel.chatTurnState.collectAsState()
+            val serverCapState by viewModel.serverCapState.collectAsState()
+            val chatEngineV2 by viewModel.chatEngineV2.collectAsState()
+            val timePickTaskId by viewModel.timePickTaskId.collectAsState()
+            val openTaskRequest by viewModel.openTaskRequest.collectAsState()
+            // CREATE_SUBTASK parent-open pill (B9): same deep-link
+            // pattern as Search/Matrix above.
+            LaunchedEffect(openTaskRequest) {
+                openTaskRequest?.let { task ->
+                    searchOpenTaskId = task.id
+                    viewModel.clearOpenTaskRequest()
+                    navController.navigate(NudgyRoute.Tasks.route)
+                }
+            }
             val adsEnabled by viewModel.adsEnabled.collectAsState()
             val rewardedAdReady by viewModel.rewardedAdReady.collectAsState()
             val rewardedLoadError by viewModel.rewardedLoadError.collectAsState()
@@ -831,7 +846,23 @@ fun NudgyNavHost(
                 onRetryRewardedAd = { viewModel.retryRewardedAd() },
                 // Sprint 7 — the backbar goes to the Today tab
                 // (prototype scr-chat: back → Today).
-                onNavigateBack = { navigateTo(navController, NudgyRoute.Today) }
+                onNavigateBack = { navigateTo(navController, NudgyRoute.Today) },
+                chatTurnState = chatTurnState,
+                serverCapState = serverCapState,
+                chatEngineV2 = chatEngineV2,
+                onChatPillTap = { option, pillActivity ->
+                    viewModel.onChatPillTap(option, pillActivity)
+                },
+                onChatUndoTap = { viewModel.onChatUndoTap() },
+                timePickTaskId = timePickTaskId,
+                onEngineTimePicked = { hour, minute ->
+                    viewModel.onEngineTimePicked(hour, minute)
+                },
+                onEngineTimePickDismissed = { viewModel.onEngineTimePickDismissed() },
+                onTaskClick = { task ->
+                    searchOpenTaskId = task.id
+                    navController.navigate(NudgyRoute.Tasks.route)
+                }
             )
         }
         composable(
