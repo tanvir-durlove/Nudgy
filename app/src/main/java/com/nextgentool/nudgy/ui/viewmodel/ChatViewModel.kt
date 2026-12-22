@@ -374,8 +374,16 @@ class ChatViewModel @Inject constructor(
      * is still wanted — a Stop tap in between ([stopVoice]) clears
      * the flag, so a late answer cannot open a session the user
      * already cancelled.
+     *
+     * The Boolean alone cannot tell two starts apart: Stop (or an
+     * account reset) followed by a fresh start re-arms it, and the
+     * OLD check's late answer would consume the new start and open
+     * in the old language. [voiceStartRequestId] is the identity —
+     * every accepted start captures a fresh id, Stop/reset bump it,
+     * and a callback whose id no longer matches returns untouched.
      */
     private var voiceStartPending = false
+    private var voiceStartRequestId = 0
 
     /** Sprint 3-4 — true while a brain-dump session is open. The mic
      *  button shows Stop while this is true even between utterances
@@ -710,6 +718,7 @@ class ChatViewModel @Inject constructor(
         // never land in the new account's chat (or reach the proxy
         // under the new account).
         voiceStartPending = false
+        voiceStartRequestId++
         if (_isBrainDumpActive.value) {
             voiceInput.stopListening()
             brainDumpSession.stop()
@@ -860,10 +869,17 @@ class ChatViewModel @Inject constructor(
                         if (generation == accountGeneration) {
                             val refusalId =
                                 postAssistantMessage(guard.replyText, uid = uid)
-                            if (engineV2) {
+                            // Re-check AFTER the post: the account can
+                            // flip while the refusal reply is being
+                            // saved, and the preserved Undo belongs
+                            // to the previous account — it must not
+                            // publish into the new account's state.
+                            if (engineV2 && generation == accountGeneration) {
                                 _chatTurnState.value = preserveUndo?.let {
                                     ChatTurnState.Undoable(refusalId, it)
                                 } ?: ChatTurnState.Idle
+                            } else if (generation != accountGeneration) {
+                                chatEngine.discardUndo(preserveUndo)
                             }
                         }
                     }
@@ -937,13 +953,18 @@ class ChatViewModel @Inject constructor(
                             "Something went wrong — please try again.", uid = uid
                         )
                     }.getOrNull()
-                    if (engineV2) {
+                    // Same re-check as the refusal branch: the
+                    // account may have flipped while the error
+                    // reply was being saved.
+                    if (engineV2 && generation == accountGeneration) {
                         _chatTurnState.value =
                             if (preserveUndo != null && errorId != null) {
                                 ChatTurnState.Undoable(errorId, preserveUndo)
                             } else {
                                 ChatTurnState.Idle
                             }
+                    } else if (generation != accountGeneration) {
+                        chatEngine.discardUndo(preserveUndo)
                     }
                 }
             } finally {
@@ -1796,8 +1817,14 @@ class ChatViewModel @Inject constructor(
     fun startVoice(languageCode: String = "en-US") {
         if (_isBrainDumpActive.value || voiceStartPending) return
         voiceStartPending = true
+        val requestId = ++voiceStartRequestId
         voiceInput.checkLanguageSupported(languageCode) { supported ->
-            if (!voiceStartPending) return@checkLanguageSupported
+            // A Stop/reset/newer start since this check began makes
+            // this answer stale — it must not consume the newer
+            // start's pending flag or open in the old language.
+            if (requestId != voiceStartRequestId || !voiceStartPending) {
+                return@checkLanguageSupported
+            }
             voiceStartPending = false
             if (_isBrainDumpActive.value) return@checkLanguageSupported
             val effectiveCode =
@@ -1878,8 +1905,11 @@ class ChatViewModel @Inject constructor(
     fun stopVoice() {
         // A10 — a Stop tap also cancels a voice start still waiting
         // on the language check, so its late answer cannot open a
-        // session after the user already stopped.
+        // session after the user already stopped. Bumping the
+        // request id invalidates that check even if a new start
+        // re-arms the pending flag before the old answer lands.
         voiceStartPending = false
+        voiceStartRequestId++
         if (!_isBrainDumpActive.value) {
             voiceInput.stopListening()
             return

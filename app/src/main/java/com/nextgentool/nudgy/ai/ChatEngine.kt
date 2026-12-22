@@ -118,7 +118,11 @@ class ChatEngine(
                 // taken" claim.
                 val createdCount =
                     (outcome.undo?.createdTaskIds?.size ?: 0) +
-                        (outcome.undo?.createdEventIds?.size ?: 0)
+                        (outcome.undo?.createdEventIds?.size ?: 0) +
+                        // Successful GROUP_ASSIGN creations live in
+                        // groupItems, not createdTaskIds — a dump of
+                        // 10 group tasks is still a capped dump.
+                        (outcome.undo?.groupItems?.size ?: 0)
                 val cappedNote = if (
                     createdCount >= MAX_ACTIONS_PER_TURN &&
                     BrainDumpSplitter.split(message).size > MAX_ACTIONS_PER_TURN

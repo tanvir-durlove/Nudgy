@@ -63,10 +63,20 @@ class ChatViewModelEngineTest {
     private class FakeVoiceInput : VoiceInput {
         override val isListening = MutableStateFlow(false)
         private var onResult: ((String) -> Unit)? = null
+        /** When true, language checks are held for the test to release. */
+        var holdLanguageChecks = false
+        val heldChecks = mutableListOf<Pair<String, (Boolean?) -> Unit>>()
+        val startedLanguages = mutableListOf<String>()
         override fun checkLanguageSupported(
             languageCode: String,
             onResult: (Boolean?) -> Unit
-        ) = onResult(true)
+        ) {
+            if (holdLanguageChecks) {
+                heldChecks += languageCode to onResult
+            } else {
+                onResult(true)
+            }
+        }
 
         override fun startListening(
             languageCode: String,
@@ -74,6 +84,7 @@ class ChatViewModelEngineTest {
             onError: (VoiceInputError) -> Unit
         ) {
             this.onResult = onResult
+            startedLanguages += languageCode
             isListening.value = true
         }
 
@@ -181,7 +192,10 @@ class ChatViewModelEngineTest {
     private fun newViewModel(
         transport: FakeTransport,
         groupAuth: com.nextgentool.nudgy.auth.GroupAuth? = null,
-        rewarded: FakeRewarded = FakeRewarded()
+        rewarded: FakeRewarded = FakeRewarded(),
+        replySound: ReplySoundPlayer = object : ReplySoundPlayer {
+            override fun playReplySound() = Unit
+        }
     ): ChatViewModel {
         val configProvider = LlmConfigProvider {
             LlmConfig(
@@ -203,9 +217,7 @@ class ChatViewModelEngineTest {
             taskRepository,
             calendarRepository,
             fakeVoice,
-            object : ReplySoundPlayer {
-                override fun playReplySound() = Unit
-            },
+            replySound,
             LlmFallbackHandler(
                 geminiClient = GeminiClient(context),
                 context = context,
@@ -1025,6 +1037,131 @@ class ChatViewModelEngineTest {
                 com.nextgentool.nudgy.data.model.Priority.MEDIUM,
                 restored.getValue("ইমেইল").priority
             )
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `stale voice start callback cannot consume newer start`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            fakeVoice.holdLanguageChecks = true
+            val transport = FakeTransport(
+                ArrayDeque(listOf(ProxyHttpResponse(200, """{"cap":$capJson}""")))
+            )
+            val viewModel = newViewModel(transport)
+            viewModel.messages.first { it.isNotEmpty() }
+            // Bengali start, Stop before its check answers, then an
+            // English start re-arms the pending flag.
+            viewModel.startVoice("bn-BD")
+            viewModel.stopVoice()
+            viewModel.startVoice("en-US")
+            assertEquals(2, fakeVoice.heldChecks.size)
+            // The stale Bengali answer lands first: it must not open
+            // a session or consume the English start.
+            fakeVoice.heldChecks[0].second(true)
+            assertTrue(!viewModel.isBrainDumpActive.value)
+            assertTrue(fakeVoice.startedLanguages.isEmpty())
+            // Only the English request opens, in English.
+            fakeVoice.heldChecks[1].second(true)
+            assertTrue(viewModel.isBrainDumpActive.value)
+            assertEquals(listOf("en-US"), fakeVoice.startedLanguages)
+            viewModel.stopVoice()
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `queued voice refusal does not publish undo after account flip`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            engineV2 = true
+            val tomorrow = LocalDate.now().plusDays(1)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
+                        success(
+                            """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
+                        ),
+                        ProxyHttpResponse(200, """{"cap":$capJson}""")
+                    )
+                )
+            )
+            transport.gate = gate
+            transport.gateOnUrlContains = "/v1/chat"
+            transport.entered = entered
+            val authFlow = MutableStateFlow<com.nextgentool.nudgy.auth.NudgyUser?>(
+                com.nextgentool.nudgy.auth.NudgyUser(uid, "A", "a@example.com")
+            )
+            val fakeAuth = object : com.nextgentool.nudgy.auth.GroupAuth {
+                override val userState = authFlow
+                override fun signIn(
+                    activity: Activity,
+                    scope: kotlinx.coroutines.CoroutineScope,
+                    onSuccess: () -> Unit,
+                    onError: (String) -> Unit
+                ) = Unit
+                override fun attemptSilentSignIn(
+                    scope: kotlinx.coroutines.CoroutineScope
+                ) = Unit
+            }
+            // The reply sound fires inside postAssistantMessage,
+            // after the row is saved and before it returns. Flipping
+            // the account on the refusal's sound (the second reply)
+            // lands the flip exactly while the refusal publish is
+            // in flight — the window the finding describes.
+            var replySounds = 0
+            val flippingSound = object : ReplySoundPlayer {
+                override fun playReplySound() {
+                    replySounds++
+                    if (replySounds == 2) {
+                        authFlow.value = com.nextgentool.nudgy.auth.NudgyUser(
+                            "other-user", "B", "b@example.com"
+                        )
+                        testScheduler.advanceUntilIdle()
+                    }
+                }
+            }
+            val viewModel = newViewModel(
+                transport, groupAuth = fakeAuth, replySound = flippingSound
+            )
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.sendMessage("কাল মাকে কল")
+            entered.await()
+            // Voice refusal finishes while the typed turn runs: queued.
+            viewModel.startVoice("en-US")
+            fakeVoice.deliver("how to steal")
+            viewModel.stopVoice()
+            gate.complete(Unit)
+            repeat(50) {
+                testScheduler.advanceUntilIdle()
+                Shadows.shadowOf(Looper.getMainLooper()).idle()
+                if (authFlow.value?.uid == "other-user" &&
+                    viewModel.chatTurnState.value == ChatTurnState.Idle
+                ) return@repeat
+                Thread.sleep(100)
+            }
+            testScheduler.advanceUntilIdle()
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
+            // The flip really happened during the refusal publish…
+            assertEquals(2, replySounds)
+            assertEquals("other-user", authFlow.value?.uid)
+            // …and A's preserved Undo never published into B's state.
+            assertEquals(ChatTurnState.Idle, viewModel.chatTurnState.value)
+            assertTrue(
+                viewModel.messages.value.none {
+                    it.text.contains("can't help")
+                }
+            )
+            // The typed turn's work stays under A.
+            assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
+            assertEquals(0, taskRepository.getAllTasksOnce("other-user").size)
         } finally {
             resetMainAfterDrain()
         }

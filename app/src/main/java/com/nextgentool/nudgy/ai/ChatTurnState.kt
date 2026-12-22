@@ -159,7 +159,7 @@ data class UndoAction(
             restoreTasks,
             other.restoreTasks.map { editedById[it.id] ?: it }
         ) { it.id }
-        return UndoAction(
+        val merged = UndoAction(
             createdTaskIds = (createdTaskIds + other.createdTaskIds).distinct(),
             createdEventIds = (createdEventIds + other.createdEventIds).distinct(),
             nextOccurrenceIds = (nextOccurrenceIds + other.nextOccurrenceIds).distinct(),
@@ -192,6 +192,35 @@ data class UndoAction(
             expectedEditedEvents = latestLast(
                 expectedEditedEvents, other.expectedEditedEvents
             ) { it.id }
+        )
+        // Create-then-delete inside one combined Undo scope (a
+        // queued voice "delete X" landing on the task the typed
+        // turn just created): the pair cancels out. Keeping both
+        // records would make Undo resurrect a task that did not
+        // exist before either turn. Ordinary deletions of
+        // pre-existing tasks keep their restore record untouched.
+        val createThenDeleted = merged.createdTaskIds.toSet() intersect
+            merged.restoreTasks.map { it.id }.toSet()
+        if (createThenDeleted.isEmpty()) return merged
+        return merged.copy(
+            createdTaskIds = merged.createdTaskIds.filter {
+                it !in createThenDeleted
+            },
+            restoreTasks = merged.restoreTasks.filter {
+                it.id !in createThenDeleted
+            },
+            restoreAttachments = merged.restoreAttachments.filter {
+                it.taskId !in createThenDeleted
+            },
+            editedTaskSnapshots = merged.editedTaskSnapshots.filter {
+                it.id !in createThenDeleted
+            },
+            expectedCreatedTasks = merged.expectedCreatedTasks.filter {
+                it.id !in createThenDeleted
+            },
+            expectedEditedTasks = merged.expectedEditedTasks.filter {
+                it.id !in createThenDeleted
+            }
         )
     }
 }
