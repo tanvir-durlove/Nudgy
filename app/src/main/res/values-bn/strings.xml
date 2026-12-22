@@ -75,6 +75,7 @@
     <string name="chat_engine_claim_failed">Bonus উত্তরটা যোগ করা যায়নি — একটু পরে আবার দেখো।</string>
     <string name="chat_engine_claim_done">আরেকটা উত্তর যোগ হয়েছে।</string>
     <string name="chat_engine_undo">Undo</string>
+    <string name="chat_engine_braindump_capped">প্রথম ১০টা কাজ নিয়েছি — বাকিগুলো আরেকবারে বলো।</string>
     <string name="chat_engine_undone">ফেরত নেওয়া হয়েছে।</string>
     <string name="chat_engine_undo_failed">সবটা ফেরত নেওয়া যায়নি — কাজগুলো একবার দেখে নাও।</string>
     <string name="chat_engine_remaining">আজ chat-এর আর %1$dটা উত্তর বাকি</string>

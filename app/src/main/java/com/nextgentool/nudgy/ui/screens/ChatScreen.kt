@@ -98,6 +98,7 @@ import com.nextgentool.nudgy.auth.NudgyUser
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
+import com.nextgentool.nudgy.ui.components.ChatEngineCard
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealDark
@@ -1119,59 +1120,14 @@ fun ChatScreen(
                                         enginePills.isNotEmpty() || engineHasUndo
                                     ) {
                                         Spacer(modifier = Modifier.height(10.dp))
-                                        Surface(
-                                            modifier = Modifier.fillMaxWidth()
-                                                .testTag("chat_engine_card"),
-                                            shape = RoundedCornerShape(18.dp),
-                                            color = Color.White,
-                                            border = androidx.compose.foundation.BorderStroke(
-                                                1.dp, NudgyCardBorder
-                                            )
-                                        ) {
-                                            Column(modifier = Modifier.padding(14.dp)) {
-                                                engineCardLines.forEach { line ->
-                                                    Text(
-                                                        text = line,
-                                                        style = MaterialTheme.typography.bodyMedium,
-                                                        color = ink
-                                                    )
-                                                }
-                                                if (enginePills.isNotEmpty() || engineHasUndo) {
-                                                    if (engineCardLines.isNotEmpty()) {
-                                                        Spacer(modifier = Modifier.height(10.dp))
-                                                    }
-                                                    val pillActivity =
-                                                        LocalContext.current as? Activity
-                                                    FlowRow(
-                                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                                                    ) {
-                                                        enginePills.forEach { option ->
-                                                            NudgyChip(
-                                                                label = option.pill.label,
-                                                                selected = false,
-                                                                enabled = !isThinking,
-                                                                action = true,
-                                                                onClick = {
-                                                                    onChatPillTap(option, pillActivity)
-                                                                }
-                                                            )
-                                                        }
-                                                        if (engineHasUndo) {
-                                                            NudgyPillButton(
-                                                                text = stringResource(
-                                                                    R.string.chat_engine_undo
-                                                                ),
-                                                                onClick = onChatUndoTap,
-                                                                variant = NudgyPillButtonVariant.Ghost,
-                                                                size = NudgyPillButtonSize.Small,
-                                                                testTag = "chat_engine_undo_button"
-                                                            )
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                                        ChatEngineCard(
+                                            cardLines = engineCardLines,
+                                            pills = enginePills,
+                                            hasUndo = engineHasUndo,
+                                            isThinking = isThinking,
+                                            onPillTap = onChatPillTap,
+                                            onUndoTap = onChatUndoTap
+                                        )
                                     }
 
                                     // Batch 6 A6: card-bearing items get +2

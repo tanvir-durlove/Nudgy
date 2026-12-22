@@ -76,6 +76,7 @@
     <string name="chat_engine_claim_failed">The bonus answer couldn\'t be added — check again in a moment.</string>
     <string name="chat_engine_claim_done">One more answer added.</string>
     <string name="chat_engine_undo">Undo</string>
+    <string name="chat_engine_braindump_capped">I took the first 10 — say the rest in another message.</string>
     <string name="chat_engine_undone">Undone.</string>
     <string name="chat_engine_undo_failed">Couldn\'t undo everything — please check your tasks.</string>
     <string name="chat_engine_remaining">%1$d chat answers left today</string>

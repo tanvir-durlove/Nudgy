@@ -374,8 +374,16 @@ class ChatViewModel @Inject constructor(
      * is still wanted — a Stop tap in between ([stopVoice]) clears
      * the flag, so a late answer cannot open a session the user
      * already cancelled.
+     *
+     * The Boolean alone cannot tell two starts apart: Stop (or an
+     * account reset) followed by a fresh start re-arms it, and the
+     * OLD check's late answer would consume the new start and open
+     * in the old language. [voiceStartRequestId] is the identity —
+     * every accepted start captures a fresh id, Stop/reset bump it,
+     * and a callback whose id no longer matches returns untouched.
      */
     private var voiceStartPending = false
+    private var voiceStartRequestId = 0
 
     /** Sprint 3-4 — true while a brain-dump session is open. The mic
      *  button shows Stop while this is true even between utterances
@@ -536,6 +544,43 @@ class ChatViewModel @Inject constructor(
         if (busyGeneration == generation) {
             busyGeneration = null
             _isThinking.value = false
+            flushQueuedVoice(generation)
+        }
+    }
+
+    /**
+     * Batch 3 PR-4 — one voice transcript waiting for the busy guard
+     * (engine path only; the flag-off dump keeps its old concurrent
+     * behaviour). A second finished dump replaces the first — the
+     * newest words win, like a re-send. Cleared on account flip.
+     */
+    private var queuedVoiceTranscript: String? = null
+    private var queuedVoiceGeneration: Int = -1
+
+    /**
+     * Batch 3 PR-4: a voice transcript that finished while a turn
+     * was running was queued, never dropped — send it now that the
+     * busy guard is free (same account only).
+     */
+    private fun flushQueuedVoice(generation: Int) {
+        val queued = queuedVoiceTranscript ?: return
+        if (queuedVoiceGeneration == generation &&
+            generation == accountGeneration && !_isThinking.value
+        ) {
+            queuedVoiceTranscript = null
+            // The turn that just finished may have published an
+            // Undo the user never got to see: carry it into the
+            // queued voice turn (merged), instead of the new send
+            // silently discarding the recovery handle. The engine
+            // route chosen when the transcript finished is kept
+            // even if the flag flipped while it waited.
+            val preserveUndo = currentUndo()
+            viewModelScope.launch {
+                sendInternal(
+                    queued, isVoice = true,
+                    preserveUndo = preserveUndo, forceEngineV2 = true
+                )
+            }
         }
     }
 
@@ -667,6 +712,20 @@ class ChatViewModel @Inject constructor(
         // bump also invalidates every in-flight engine operation, so
         // a late completion cannot repopulate this cleared state.
         discardCurrentUndo()
+        queuedVoiceTranscript = null
+        // An active recording belongs to the previous account: end
+        // it and drop whatever was heard, so its transcript can
+        // never land in the new account's chat (or reach the proxy
+        // under the new account).
+        voiceStartPending = false
+        voiceStartRequestId++
+        if (_isBrainDumpActive.value) {
+            voiceInput.stopListening()
+            brainDumpSession.stop()
+            _isBrainDumpActive.value = false
+            _brainDumpTranscript.value = ""
+            brainDumpLanguageCode = "en-US"
+        }
         accountGeneration++
         capSnapshotGeneration++
         busyGeneration = null
@@ -732,14 +791,29 @@ class ChatViewModel @Inject constructor(
      * is the guard underneath it. A second prompt must never start a
      * second handleUserChat run (duplicate tasks / double-spent turns).
      */
-    fun sendMessage(text: String) {
+    fun sendMessage(text: String) = sendInternal(text, isVoice = false)
+
+    /**
+     * Batch 3 PR-4 — voice transcripts enter through this same send
+     * pipeline (guardrail → exact → guest → offline → proxy on the
+     * engine path), carrying [isVoice] so the bubble reads
+     * "YOU · VOICE". No separate pending card on the engine path.
+     */
+    private fun sendInternal(
+        text: String,
+        isVoice: Boolean,
+        preserveUndo: UndoAction? = null,
+        forceEngineV2: Boolean? = null
+    ) {
         val trimmed = text.trim()
         if (trimmed.isEmpty() || _isThinking.value) return
         // Batch 3 PR-3: the flag is snapshotted once, at send start —
         // a mid-turn Remote Config flip applies from the next message.
         // Account + uid are captured with it: the whole turn is bound
-        // to this account even if it flips mid-flight.
-        val engineV2 = engineV2Snapshot()
+        // to this account even if it flips mid-flight. A queued voice
+        // transcript keeps the route it was accepted under
+        // ([forceEngineV2]) instead of re-reading the flag.
+        val engineV2 = forceEngineV2 ?: engineV2Snapshot()
         val generation = accountGeneration
         val uid = currentUserId
         val isGuest = userFlow.value.isGuest ||
@@ -750,7 +824,7 @@ class ChatViewModel @Inject constructor(
         (_chatTurnState.value as? ChatTurnState.AwaitingPill)?.options
             ?.mapNotNull { it.pill.suggestionKind }?.distinct()
             ?.forEach { chatEngine.noteSuggestionIgnored(it) }
-        discardCurrentUndo()
+        if (preserveUndo == null) discardCurrentUndo()
         lastEngineMessage = trimmed
         _timePickTaskId.value = null
         _chatTurnState.value = if (engineV2) {
@@ -787,11 +861,26 @@ class ChatViewModel @Inject constructor(
                         // nothing — the user's message stays out of
                         // history, as before.
                         if (guard.selfHarm) {
-                            addMessage(senderIsUser = true, text = trimmed, uid = uid)
+                            addMessage(
+                                senderIsUser = true, text = trimmed,
+                                isVoice = isVoice, uid = uid
+                            )
                         }
                         if (generation == accountGeneration) {
-                            postAssistantMessage(guard.replyText, uid = uid)
-                            if (engineV2) _chatTurnState.value = ChatTurnState.Idle
+                            val refusalId =
+                                postAssistantMessage(guard.replyText, uid = uid)
+                            // Re-check AFTER the post: the account can
+                            // flip while the refusal reply is being
+                            // saved, and the preserved Undo belongs
+                            // to the previous account — it must not
+                            // publish into the new account's state.
+                            if (engineV2 && generation == accountGeneration) {
+                                _chatTurnState.value = preserveUndo?.let {
+                                    ChatTurnState.Undoable(refusalId, it)
+                                } ?: ChatTurnState.Idle
+                            } else if (generation != accountGeneration) {
+                                chatEngine.discardUndo(preserveUndo)
+                            }
                         }
                     }
                     ChatGuardrails.GuardResult.Allowed -> {
@@ -807,14 +896,18 @@ class ChatViewModel @Inject constructor(
                             .filter { !(it.senderIsUser && ChatGuardrails.isSelfHarm(it.text)) }
                             .takeLast(6)
                             .map { it.text to it.senderIsUser }
-                        addMessage(senderIsUser = true, text = trimmed, uid = uid)
+                        addMessage(
+                            senderIsUser = true, text = trimmed,
+                            isVoice = isVoice, uid = uid
+                        )
                         if (engineV2) {
                             // Batch 3 PR-3 router: exact → guest →
                             // offline → proxy, inside the engine. The
                             // split/day-plan/prefilter path below is
                             // the flag-off rollback, untouched.
                             handleEngineMessage(
-                                trimmed, historyBefore, uid, generation, isGuest
+                                trimmed, historyBefore, uid, generation,
+                                isGuest, preserveUndo
                             )
                         } else {
                         // Sprint 3-5 — a split command is detected
@@ -855,11 +948,23 @@ class ChatViewModel @Inject constructor(
                 // still answers, instead of leaving a spinner forever.
                 // A stale-account completion posts nothing at all.
                 if (generation == accountGeneration) {
-                    if (engineV2) _chatTurnState.value = ChatTurnState.Idle
-                    runCatching {
+                    val errorId = runCatching {
                         postAssistantMessage(
                             "Something went wrong — please try again.", uid = uid
                         )
+                    }.getOrNull()
+                    // Same re-check as the refusal branch: the
+                    // account may have flipped while the error
+                    // reply was being saved.
+                    if (engineV2 && generation == accountGeneration) {
+                        _chatTurnState.value =
+                            if (preserveUndo != null && errorId != null) {
+                                ChatTurnState.Undoable(errorId, preserveUndo)
+                            } else {
+                                ChatTurnState.Idle
+                            }
+                    } else if (generation != accountGeneration) {
+                        chatEngine.discardUndo(preserveUndo)
                     }
                 }
             } finally {
@@ -882,9 +987,8 @@ class ChatViewModel @Inject constructor(
     // ------------------------------------------------------------------
     // Batch 3 PR-3 — engine-v2 turn handling. The engine executes;
     // this ViewModel posts the reply and folds the outcome into the
-    // ONE turn state. QuickChatSheet sends through the same path —
-    // execution happens, but pill/Undo UI lives only on ChatScreen
-    // this PR (flagged in the PR report).
+    // ONE turn state. QuickChatSheet sends through the same path and
+    // renders the same engine card (pills/Undo/plan) since PR-4.
     // ------------------------------------------------------------------
 
     private suspend fun handleEngineMessage(
@@ -892,7 +996,8 @@ class ChatViewModel @Inject constructor(
         historyBefore: List<Pair<String, Boolean>>,
         uid: String,
         generation: Int,
-        isGuest: Boolean
+        isGuest: Boolean,
+        preserveUndo: UndoAction? = null
     ) {
         val adsEnabled = runCatching { llmConfigProvider.current().adsEnabled }
             .getOrDefault(false)
@@ -916,21 +1021,27 @@ class ChatViewModel @Inject constructor(
         if (planOnly) {
             // Exact PLAN_DAY and proxy PLAN_DAY both land in the
             // existing day-plan flow (apply card = the apply pill).
-            handleAutoScheduleCommand(trimmed, uid)
+            val planReplyId = handleAutoScheduleCommand(trimmed, uid)
             if (generation != accountGeneration) {
                 _pendingPlanDrafts.value = emptyList()
                 _pendingPlanMessageId.value = null
                 return
             }
             val planMessageId = _pendingPlanMessageId.value
-            _chatTurnState.value = if (planMessageId != null) {
-                ChatTurnState.AwaitingPill(planMessageId, emptyList())
-            } else {
-                ChatTurnState.Idle
+            _chatTurnState.value = when {
+                planMessageId != null -> ChatTurnState.AwaitingPill(
+                    planMessageId, emptyList(), undo = preserveUndo
+                )
+                preserveUndo != null -> ChatTurnState.Undoable(
+                    // No plan card was proposed; keep the preserved
+                    // Undo on the plan reply message.
+                    planReplyId, preserveUndo
+                )
+                else -> ChatTurnState.Idle
             }
             return
         }
-        postEngineOutcome(outcome, uid, generation)
+        postEngineOutcome(outcome, uid, generation, preserveUndo)
         if (outcome.planRequested && generation == accountGeneration) {
             handleAutoScheduleCommand(trimmed, uid)
             if (generation != accountGeneration) {
@@ -1537,6 +1648,7 @@ class ChatViewModel @Inject constructor(
                 _isThinking.value = false
                 _thinkingText.value = "Nudgy is thinking..."
                 refreshCapState()
+                flushQueuedVoice(accountGeneration)
             }
         }
     }
@@ -1705,8 +1817,14 @@ class ChatViewModel @Inject constructor(
     fun startVoice(languageCode: String = "en-US") {
         if (_isBrainDumpActive.value || voiceStartPending) return
         voiceStartPending = true
+        val requestId = ++voiceStartRequestId
         voiceInput.checkLanguageSupported(languageCode) { supported ->
-            if (!voiceStartPending) return@checkLanguageSupported
+            // A Stop/reset/newer start since this check began makes
+            // this answer stale — it must not consume the newer
+            // start's pending flag or open in the old language.
+            if (requestId != voiceStartRequestId || !voiceStartPending) {
+                return@checkLanguageSupported
+            }
             voiceStartPending = false
             if (_isBrainDumpActive.value) return@checkLanguageSupported
             val effectiveCode =
@@ -1787,8 +1905,11 @@ class ChatViewModel @Inject constructor(
     fun stopVoice() {
         // A10 — a Stop tap also cancels a voice start still waiting
         // on the language check, so its late answer cannot open a
-        // session after the user already stopped.
+        // session after the user already stopped. Bumping the
+        // request id invalidates that check even if a new start
+        // re-arms the pending flag before the old answer lands.
         voiceStartPending = false
+        voiceStartRequestId++
         if (!_isBrainDumpActive.value) {
             voiceInput.stopListening()
             return
@@ -1824,7 +1945,23 @@ class ChatViewModel @Inject constructor(
             }
             return
         }
-        viewModelScope.launch { processBrainDump(transcript, isBengali) }
+        // Batch 3 PR-4: the flag is snapshotted when the transcript
+        // is ready to send (the voice turn's send moment). Flag on —
+        // the transcript goes through the ONE router exactly like a
+        // typed message (exact command, guest, offline, proxy;
+        // brain-dump ≤10 auto-creates with one Undo, >10 is cut to
+        // the first 10 with a note — spec §2.5/B6, no pending card).
+        // Flag off — the old split-and-preview dump, untouched.
+        if (engineV2Snapshot()) {
+            if (_isThinking.value) {
+                queuedVoiceTranscript = transcript
+                queuedVoiceGeneration = accountGeneration
+            } else {
+                sendInternal(transcript, isVoice = true)
+            }
+        } else {
+            viewModelScope.launch { processBrainDump(transcript, isBengali) }
+        }
     }
 
     /**
@@ -1940,6 +2077,9 @@ class ChatViewModel @Inject constructor(
             _isThinking.value = false
             _thinkingText.value = "Nudgy is thinking..."
             refreshCapState()
+            // A voice transcript queued during this dump (flag
+            // flipped on mid-dump) still gets its turn.
+            flushQueuedVoice(accountGeneration)
         }
     }
 
@@ -2125,10 +2265,11 @@ class ChatViewModel @Inject constructor(
      * Sprint 3-6 — the auto-schedule command. Nothing is written
      * here — the proposals wait as pending drafts until Confirm-all.
      */
+    /** Returns the id of the assistant message it posted. */
     private suspend fun handleAutoScheduleCommand(
         prompt: String,
         uid: String = currentUserId
-    ) {
+    ): String {
         val isBengali = prompt.any { it in '\u0980'..'\u09FF' }
         val now = System.currentTimeMillis()
         val todayStart = startOfDayMillis(now)
@@ -2137,12 +2278,11 @@ class ChatViewModel @Inject constructor(
             .getOrDefault(emptyList())
         val unplaced = DayPlanner.unplacedTasks(allTasks, todayStart, todayEnd)
         if (unplaced.isEmpty()) {
-            postAssistantMessage(
+            return postAssistantMessage(
                 if (isBengali) "আজ সাজানোর মতো কোনো কাজ নেই — সব কাজেরই সময় ঠিক করা আছে, নয়তো আজকের কোনো কাজ নেই।"
                 else "Nothing to schedule — every task already has its time, or there's nothing due today.",
                 uid = uid
             )
-            return
         }
         // Busy timeline for the slot search: already-placed tasks
         // (their planned start + estimate, 30 min default). Timed
@@ -2194,12 +2334,11 @@ class ChatViewModel @Inject constructor(
             }
         }
         if (drafts.isEmpty()) {
-            postAssistantMessage(
+            return postAssistantMessage(
                 if (isBengali) "আজ আর ফাঁকা সময় নেই — ক্যালেন্ডার ভরা। কোনো কাজের জন্য স্লট খুঁজে পাইনি।"
                 else "No free slot today — your calendar is full. I couldn't find a slot for any of the tasks.",
                 uid = uid
             )
-            return
         }
         _pendingDraft.value = null
         _pendingDraftMessageId.value = null
@@ -2213,6 +2352,7 @@ class ChatViewModel @Inject constructor(
             uid = uid
         )
         _pendingPlanMessageId.value = messageId
+        return messageId
     }
 
     private fun focusDraft(
@@ -2358,14 +2498,37 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
+     * Batch 3 PR-4 — the plan card lives inside the ONE turn state
+     * (AwaitingPill on the plan message, PR-3): when the card goes
+     * away without applying, the state must not keep pointing at a
+     * dead card. Flag-off the state is already Idle, so this is a
+     * no-op there.
+     */
+    private fun clearPlanTurnState(planMessageId: String?) {
+        val state = _chatTurnState.value
+        if (state is ChatTurnState.AwaitingPill &&
+            state.messageId == planMessageId && state.options.isEmpty()
+        ) {
+            // A preserved Undo from the originating turn (proxy
+            // PLAN_DAY after creations) stays undoable on the same
+            // message instead of being dropped with the card.
+            _chatTurnState.value = state.undo?.let {
+                ChatTurnState.Undoable(state.messageId, it, state.cardLines)
+            } ?: ChatTurnState.Idle
+        }
+    }
+
+    /**
      * Sprint 3-6 — Discard on the day-plan preview card: nothing
      * is created. A discard with no pending plan is a no-op.
      */
     fun discardPlan() {
         val drafts = _pendingPlanDrafts.value
         if (drafts.isEmpty()) return
+        val planMessageId = _pendingPlanMessageId.value
         _pendingPlanDrafts.value = emptyList()
         _pendingPlanMessageId.value = null
+        clearPlanTurnState(planMessageId)
         viewModelScope.launch {
             postAssistantMessage(
                 if (drafts.first().isBengali) "ঠিক আছে, কিছু বসাইনি — প্ল্যানটা বাতিল করেছি।"
@@ -2386,7 +2549,9 @@ class ChatViewModel @Inject constructor(
         val remaining = drafts.toMutableList().also { it.removeAt(index) }
         _pendingPlanDrafts.value = remaining
         if (remaining.isEmpty()) {
+            val planMessageId = _pendingPlanMessageId.value
             _pendingPlanMessageId.value = null
+            clearPlanTurnState(planMessageId)
             viewModelScope.launch {
                 postAssistantMessage(
                     if (drafts.first().isBengali) "ঠিক আছে, কিছু বসাইনি — প্ল্যানটা বাতিল করেছি।"

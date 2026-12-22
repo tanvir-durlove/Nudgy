@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
+import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.FakeGroupRemoteGateway
@@ -569,6 +570,45 @@ class ChatEngineTest {
         assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
         assertTrue(engine.undo(uid, admin.undo!!))
         assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+    }
+
+    @Test
+    fun `brain dump capped note counts group creations`() = runTest {
+        db.groupDao().insertGroup(
+            GroupEntity("g2", "আমার গ্রুপ", "CODE2", creatorUid = uid)
+        )
+        val actions = (1..10).joinToString(",") { i ->
+            """{"type":"GROUP_ASSIGN","title":"কাজ $i","date":"$tomorrow","groupName":"আমার গ্রুপ"}"""
+        }
+        val transport = FakeTransport(
+            ArrayDeque(listOf(success("[$actions]")))
+        )
+        // 12 spoken pieces, proxy returns the first 10 as group tasks.
+        val message = (1..12).joinToString(". ") { "কাজ নম্বর $it" }
+        val outcome = engine(transport).send(message)
+        assertEquals(10, outcome.undo!!.groupItems.size)
+        // Group creations count toward the cap: the app still says
+        // the rest was left for another message.
+        assertTrue(outcome.replyText.contains("প্রথম ১০টা"))
+    }
+
+    @Test
+    fun `merged undo cancels create then delete pair only`() {
+        val created = TaskEntity(id = "x", userId = uid, title = "X")
+        val preExisting = TaskEntity(id = "y", userId = uid, title = "Y")
+        val firstTurn = UndoAction(
+            createdTaskIds = listOf("x"),
+            expectedCreatedTasks = listOf(created)
+        )
+        val queuedTurn = UndoAction(
+            restoreTasks = listOf(created, preExisting)
+        )
+        val merged = firstTurn.mergedWith(queuedTurn)
+        // X did not exist before either turn: Undo must leave it
+        // absent, not resurrect it from the restore record.
+        assertTrue(merged.createdTaskIds.isEmpty())
+        assertEquals(listOf("y"), merged.restoreTasks.map { it.id })
+        assertTrue(merged.expectedCreatedTasks.isEmpty())
     }
 
     @Test

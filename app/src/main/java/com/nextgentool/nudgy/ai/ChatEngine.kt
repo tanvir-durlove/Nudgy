@@ -108,8 +108,31 @@ class ChatEngine(
                     uid, message, response, lang,
                     contextTasks = request.todayTasks + request.tomorrowTasks
                 )
+                // Brain-dump cap (D11/B6, spec §2.5): the proxy cuts
+                // a dump to the first 10 actions — the app says so
+                // itself instead of trusting the reply to mention
+                // it. Only when the message really split into more
+                // than 10 pieces AND 10 rows were actually created,
+                // so an exactly-10 list, a held duplicate, or a
+                // rolled-back failure never gets a false "first 10
+                // taken" claim.
+                val createdCount =
+                    (outcome.undo?.createdTaskIds?.size ?: 0) +
+                        (outcome.undo?.createdEventIds?.size ?: 0) +
+                        // Successful GROUP_ASSIGN creations live in
+                        // groupItems, not createdTaskIds — a dump of
+                        // 10 group tasks is still a capped dump.
+                        (outcome.undo?.groupItems?.size ?: 0)
+                val cappedNote = if (
+                    createdCount >= MAX_ACTIONS_PER_TURN &&
+                    BrainDumpSplitter.split(message).size > MAX_ACTIONS_PER_TURN
+                ) {
+                    text(lang, R.string.chat_engine_braindump_capped)
+                } else {
+                    null
+                }
                 outcome.copy(
-                    replyText = listOfNotNull(notice, outcome.replyText)
+                    replyText = listOfNotNull(notice, outcome.replyText, cappedNote)
                         .joinToString("\n"),
                     cap = response.cap,
                     proxyTurnCompleted = true
@@ -2112,6 +2135,8 @@ class ChatEngine(
             R.string.chat_engine_duplicate_added -> "Tobu arekta jog korechi."
             R.string.chat_engine_bulk_partial ->
                 "Kichu kaj mocha jayni — kajgulo ekbar dekhe nao. Jegulo mucheche, Undo diye ferot ana jabe."
+            R.string.chat_engine_braindump_capped ->
+                "Prothom 10ta kaj niyechi — baki gulo arekbare bolo."
             R.string.chat_rewarded_watch -> "+1 uttorer jonno biggapon dekho"
             else -> AppLocale.wrap(context, "en").getString(resId, *args)
         }
@@ -2170,5 +2195,6 @@ class ChatEngine(
         private const val DEFAULT_TASK_MINUTES = 30
         private const val DEFAULT_SCHEDULE_MINUTES = 45
         private const val DEFAULT_FOCUS_MINUTES = 45
+        private const val MAX_ACTIONS_PER_TURN = 10
     }
 }
