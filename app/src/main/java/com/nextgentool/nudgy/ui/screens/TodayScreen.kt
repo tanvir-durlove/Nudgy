@@ -125,8 +125,9 @@ import kotlinx.coroutines.launch
  * - My Day (Q3) is Plan-picked tasks ONLY, the top section of the Today
  *   tab. A task the user did not pick never lands here. Sprint 7
  *   Q3(a) removed the List / Board / Matrix switcher: Board lives on
- *   the Tasks screen, Matrix gets its own screen later in the sprint
- *   — so My Day is a plain list here, no view-mode state at all.
+ *   the Tasks screen — so My Day is a plain list here, no view-mode
+ *   state at all. (The Matrix screen itself was removed in the
+ *   2026-12 simplification, S4.)
  * - Timeline is the day's full schedule: every today-due task (picked
  *   or not) + today's calendar events, time-ordered, with a teal
  *   now-line. A task created after Plan — or left out of it — stays
@@ -134,10 +135,8 @@ import kotlinx.coroutines.launch
  *   Unpicked today-due tasks are ALSO listed in Upcoming under "Today".
  * - The screen SCROLLS (S1-1 UI-FIX). Pills are single-line and scroll
  *   horizontally, never wrapping.
- * - "More in Nudgy" (S7-2b, prototype scr-today): Focus / Habits /
- *   Priority matrix tiles below the This-week card. Focus + Matrix
- *   navigate to their screens (Matrix access RETURNS here — the
- *   screen existed since PR #140 with no button reaching it);
+ * - "More in Nudgy" (S7-2b, prototype scr-today): Focus / Habits
+ *   tiles below the This-week card. Focus navigates to its screen;
  *   Habits scrolls Today to the Habits section below. The Widget
  *   tile and the Share-preview button are NOT here (disclosed
  *   deviations, decided by Tanvir 2026-11-27 on the PM's
@@ -160,10 +159,6 @@ fun TodayScreen(
     // Sprint 4-1: entry point to the Focus timer (Q10=(a)). Defaults
     // to no-op so older call sites keep compiling.
     onFocusClick: () -> Unit = {},
-    // Sprint 7-2b: entry point to the Priority matrix screen
-    // (prototype "More in Nudgy" tile). Defaults to no-op so older
-    // call sites keep compiling.
-    onMatrixClick: () -> Unit = {},
     // Design fix 2 — entry point to the Statistics screen
     // (prototype: the progress ring opens Statistics, JS
     // index.html:1729; "See full statistics" data-goto="stats").
@@ -498,8 +493,7 @@ fun TodayScreen(
         if (uiState.tab == TodayTab.TODAY) {
             // My Day — Plan-picked tasks only (Q3), top section, as a
             // prototype seccard. Sprint 7 Q3(a): no List / Board /
-            // Matrix switcher — Board lives on the Tasks screen,
-            // Matrix gets its own screen later in the sprint. The
+            // Matrix switcher — Board lives on the Tasks screen. The
             // rows are flat (dividers, no per-row card).
             SectionCard(modifier = Modifier.testTag("my_day_section")) {
                 SectionHead(
@@ -775,10 +769,10 @@ fun TodayScreen(
                 }
             }
             // Sprint 7-2b — "More in Nudgy" (prototype scr-today):
-            // three tiles in the prototype's 2-column statgrid below
-            // the This-week card. Focus + Matrix navigate to their
-            // screens; Habits scrolls this page to the Habits
-            // section (its offset is measured at the section below).
+            // two tiles in the prototype's 2-column statgrid below
+            // the This-week card. Focus navigates to its screen;
+            // Habits scrolls this page to the Habits section (its
+            // offset is measured at the section below).
             // The Widget tile and the Share-preview button are NOT
             // here — decided by Tanvir 2026-11-27 (no destination
             // exists for either; see the file KDoc).
@@ -826,17 +820,6 @@ fun TodayScreen(
                             },
                             modifier = Modifier.weight(1f)
                         )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MoreTile(
-                            icon = NudgyIcons.Grid,
-                            title = stringResource(R.string.matrix_title),
-                            subtitle = stringResource(R.string.today_more_matrix_subtitle),
-                            testTag = "more_tile_matrix",
-                            onClick = onMatrixClick,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
                     }
                 }
             }

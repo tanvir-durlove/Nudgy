@@ -404,7 +404,6 @@
     <string name="today_more_focus_timer">ফোকাস টাইমার</string>
     <string name="today_more_focus_subtitle">২৫ মিনিটের পোমোডোরো</string>
     <string name="today_more_habits_subtitle">টিকে থাকা স্ট্রিক</string>
-    <string name="today_more_matrix_subtitle">জরুরি বনাম গুরুত্বপূর্ণ</string>
     <string name="today_donut_of_my_day">আজকের দিনের</string>
     <string name="today_timeline_no_estimate">এস্টিমেট নেই — ব্লক নয়, টাইমলাইনে একটি পয়েন্ট</string>
     <string name="today_weekly_review_intro">এই সপ্তাহে কী শেষ হয়েছে, কী মিস হয়েছে, কী পিছিয়েছে।</string>
@@ -483,12 +482,6 @@
     <string name="widget_tap_behaviour">ট্যাপ করলে যা হয়</string>
     <string name="widget_tap_behaviour_desc">এজেন্ডা Today খোলে; + Chat খোলে</string>
 
-    <!-- Matrix quad headers (design fix 8) -->
-    <string name="matrix_quadrant_q1">জরুরি + গুরুত্বপূর্ণ</string>
-    <string name="matrix_quadrant_q2">গুরুত্বপূর্ণ, জরুরি নয়</string>
-    <string name="matrix_quadrant_q3">জরুরি, গুরুত্বপূর্ণ নয়</string>
-    <string name="matrix_quadrant_q4">কোনোটিই নয়</string>
-    <string name="matrix_neither_note">বাদ দেওয়া বা অন্য কাউকে দেওয়ার ভালো প্রার্থী।</string>
 
     <!-- Stats statboxes (design fix 9) -->
     <string name="stats_completed_this_week">এই সপ্তাহে সম্পন্ন</string>
@@ -529,7 +522,7 @@
     <string name="templates_use_due">তারিখ: %1$s</string>
     <string name="templates_use_add">টাস্ক যোগ করো</string>
 
-    <!-- i18n PR-1: six small screens + shared helpers (Focus / Habits / Matrix / Plan / Stats / Templates). -->
+    <!-- i18n PR-1: six small screens + shared helpers (Focus / Habits / Plan / Stats / Templates). -->
     <!-- Shared labels -->
     <string name="common_back">পেছনে</string>
     <string name="common_cancel">বাতিল</string>
@@ -594,9 +587,6 @@
     <string name="habit_week_today">আজ</string>
     <string name="habit_week_not_done">হয়নি</string>
 
-    <!-- Matrix -->
-    <string name="matrix_title">অগ্রাধিকার ম্যাট্রিক্স</string>
-    <string name="matrix_intro">একই টাস্কগুলোর আইজেনহাওয়ার ভিউ — নতুন করে কিছু রাখতে হয় না। একটা টাস্কে ট্যাপ করলে সেটা খোলে।</string>
 
     <!-- Plan -->
     <string name="plan_title">আমার দিন সাজাও</string>

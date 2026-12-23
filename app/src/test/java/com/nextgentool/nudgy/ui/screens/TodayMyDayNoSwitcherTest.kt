@@ -40,16 +40,15 @@ import org.robolectric.annotation.Config
 
 /**
  * Sprint 7-2a — My Day has NO List / Board / Matrix switcher on Today
- * (spec Q3(a)): Board lives on the Tasks screen, Matrix gets its own
- * screen later in the sprint. Renders Today with MANUALLY-constructed
+ * (spec Q3(a)): Board lives on the Tasks screen. Renders Today with MANUALLY-constructed
  * ViewModels (real in-memory Room repository, no Hilt), copying the
  * HabitsInTodayTest setup: a Plan-picked task renders as a plain list
  * row, and no view-mode chip or matrix exists anywhere on the screen.
  *
  * This file was MatrixInTodayTest (Sprint 4-3: the Matrix as the third
- * My Day view). The Matrix component itself is untouched — only its
- * entry point on Today is removed; EisenhowerMatrixTest still covers
- * the component, and its own screen lands later in Sprint 7.
+ * My Day view). The Matrix screen itself was removed in the 2026-12
+ * simplification (S4); these assertions pin that no matrix entry point
+ * or quadrant rendering returns to Today.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])

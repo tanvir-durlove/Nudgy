@@ -120,7 +120,7 @@ private val WidgetCanvas = Color(0xFFF4F6F5)
 
 /**
  * Sprint 7 — the agenda-row pdot color (prototype .pdot): HIGH coral
- * / MEDIUM teal / LOW muted — the same Eisenhower/Board mapping the
+ * / MEDIUM teal / LOW muted — the same Board mapping the
  * Search rows use. Plain (no Glance rendering), so it is unit-testable.
  */
 fun widgetPriorityDotColor(priority: Priority): Color = when (priority) {
