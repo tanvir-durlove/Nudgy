@@ -565,6 +565,21 @@ fun NudgyNavHost(
         composable(NudgyRoute.Focus.route) {
             FocusScreen(onBackClick = { navController.popBackStack() })
         }
+        // Simplification S4 — the Matrix screen is removed, but its
+        // route string stays ONE release as a restore shim: a saved
+        // back stack from the previous build can still carry a
+        // "matrix" entry (Matrix open, process death, in-place
+        // update), and Navigation throws when a restored destination
+        // is missing from the graph. No entry point navigates here;
+        // the shim just pops back to where the user was. Delete this
+        // block in the release after next.
+        composable("matrix") {
+            LaunchedEffect(Unit) {
+                if (!navController.popBackStack()) {
+                    navController.navigate(NudgyRoute.Today.route)
+                }
+            }
+        }
         // Sprint 4-4 — Weekly review. NOT a bottom destination either:
         // the same screen from the Today progress ring and from
         // Settings (spec §7, Q9=(a)).
