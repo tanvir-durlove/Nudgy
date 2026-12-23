@@ -2646,8 +2646,8 @@ class ChatViewModel @Inject constructor(
                 val conflictingTitle = conflicts[task.id]
                 if (conflictingTitle != null) {
                     append(
-                        if (isBengali) " · \"$conflictingTitle\"-এর সঙ্গে ধাক্কা খায়"
-                        else " · conflicts with '$conflictingTitle'"
+                        if (isBengali) " · ওই সময়ে \"$conflictingTitle\"ও আছে"
+                        else " · '$conflictingTitle' is at the same time"
                     )
                 }
             }

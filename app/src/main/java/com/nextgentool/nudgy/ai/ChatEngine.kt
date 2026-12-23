@@ -439,6 +439,9 @@ class ChatEngine(
         var lastCreatedTask: TaskEntity? = null
         var lastCreatedAction: ProxyAction? = null
         var conflictPillsAdded = false
+        // Device test 2026-12-22: the same clash was reported twice
+        // in one turn. One note per (new item, existing item) pair.
+        val reportedConflicts = mutableSetOf<String>()
 
         fun journalCreatedTask(id: String) {
             if (id !in createdTaskIds) createdTaskIds += id
@@ -652,7 +655,7 @@ class ChatEngine(
             )
         }
         val reply = response.clarify?.question ?: response.reply
-        val cardLines = accum.cardLines + accum.notes
+        val cardLines = accum.cardLines + accum.notes.distinct()
         return ChatEngineOutcome(
             replyText = reply,
             cardLines = cardLines,
@@ -739,6 +742,17 @@ class ChatEngine(
         val created = accum.lastCreatedTask ?: return
         for (suggestion in response.suggestions) {
             if (!suggestionAllowed(suggestion.kind)) continue
+            if (suggestion.label.isBlank()) continue
+            // Device test 2026-12-22: a "সকাল ৯টা?" pill appeared on
+            // a task already placed at 09:00. The prompt says TIME
+            // only when no time was given, but the model still emits
+            // it when it filled a vague daypart (সকাল → 09:00)
+            // itself. The app knows the created action carried a
+            // time — a time-picker pill then asks a settled
+            // question, so it is dropped here, prompt or no prompt.
+            if (suggestion.kind == "TIME" &&
+                accum.lastCreatedAction?.time != null
+            ) continue
             when (suggestion.kind) {
                 "TIME" -> accum.pills += PillOption(
                     ChatPill("suggest-time", suggestion.label, "TIME"),
@@ -827,6 +841,28 @@ class ChatEngine(
         return task
     }
 
+    /**
+     * Conflict note (device test 2026-12-22): both jobs named with
+     * their times, in plain words — the old note named only the
+     * existing job, so the user could not tell WHICH new job clashed,
+     * and two creates clashing with the same existing job produced
+     * the identical note twice. Deduped per pair within the turn.
+     */
+    private fun addConflictNote(
+        accum: Accum,
+        lang: ChatReplyLanguage,
+        newTitle: String,
+        newStart: Long,
+        clash: Busy
+    ) {
+        val key = "$newTitle|$newStart|${clash.third}|${clash.first}"
+        if (!accum.reportedConflicts.add(key)) return
+        accum.notes += text(
+            lang, R.string.chat_engine_conflict_note,
+            newTitle, timeLabel(newStart), clash.third, timeLabel(clash.first)
+        )
+    }
+
     private suspend fun createTaskAction(
         uid: String,
         action: ProxyAction,
@@ -849,9 +885,7 @@ class ChatEngine(
             val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeTaskId = task.id)
                 .firstOrNull { it.first < start + duration * 60_000L && it.second > start }
             if (clash != null) {
-                accum.notes += text(
-                    lang, R.string.chat_engine_conflict_note, clash.third
-                )
+                addConflictNote(accum, lang, task.title, start, clash)
                 if (!accum.conflictPillsAdded) {
                     accum.conflictPillsAdded = true
                     accum.pills += PillOption(
@@ -889,6 +923,19 @@ class ChatEngine(
      * (spread across a multi-create turn via the busy timeline, which
      * already includes this turn's earlier creations). No slot → no
      * planned start; creation is never blocked.
+     *
+     * Same-turn spread (device test 2026-12-22): "আগামীকাল সকালে
+     * মাকে, রাহুলকে আর তাসনিমকে আলাদা আলাদা ফোন" landed all three
+     * at 09:00, because the prompt fills a vague daypart (সকাল) as
+     * 09:00 and a stated time was always honoured exactly. The app
+     * cannot tell a model-filled daypart from an explicit "সকাল
+     * ৯টায়", so the boundary is WHO it clashes with: a clash only
+     * with tasks created earlier in THIS turn spreads to the next
+     * free slot (separate jobs in one breath are sequential work,
+     * and the card shows each real time); a clash with anything
+     * that existed before the turn keeps the stated time exactly
+     * (D7 — created anyway, conflict note + move pills). Schedules
+     * never spread: a meeting time is fixed by other people.
      */
     private suspend fun createTaskFromAction(
         uid: String,
@@ -898,12 +945,33 @@ class ChatEngine(
         val date = parseDate(action.date) ?: today()
         val time = parseTime(action.time)
         val duration = action.durationMinutes ?: DEFAULT_TASK_MINUTES
-        val due: Long
+        var due: Long
         var plannedStart: Long? = null
         if (time != null) {
             due = date.atTime(time).atZone(zoneId())
                 .toInstant().toEpochMilli()
             plannedStart = due
+            val sameTurnIds = accum?.createdTaskIds.orEmpty()
+            if (sameTurnIds.isNotEmpty()) {
+                val dayStart = dayStartMillis(date)
+                val busy = busyIntervals(uid, dayStart, excludeTaskId = null)
+                val end = due + duration * 60_000L
+                val clashes = busy.filter { it.first < end && it.second > due }
+                val onlySameTurn = clashes.isNotEmpty() && clashes.all {
+                    it.fourth?.second == false && it.fourth?.first in sameTurnIds
+                }
+                if (onlySameTurn) {
+                    val slot = nextFreeSlot(
+                        due, duration,
+                        busy.map { it.first to it.second },
+                        nextDayStartMillis(dayStart)
+                    )
+                    if (slot != null && slot != due) {
+                        due = slot
+                        plannedStart = slot
+                    }
+                }
+            }
         } else {
             due = date.atTime(9, 0).atZone(zoneId())
                 .toInstant().toEpochMilli()
@@ -973,7 +1041,7 @@ class ChatEngine(
         val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeEventId = event.id)
             .firstOrNull { it.first < event.endEpochMillis && it.second > start }
         if (clash != null) {
-            accum.notes += text(lang, R.string.chat_engine_conflict_note, clash.third)
+            addConflictNote(accum, lang, event.title, start, clash)
         }
     }
 
@@ -1316,7 +1384,7 @@ class ChatEngine(
                     val task = createTaskAction(uid, context.action, accum, lang)
                     ChatEngineOutcome(
                         replyText = text(lang, R.string.chat_engine_duplicate_added),
-                        cardLines = accum.cardLines + accum.notes,
+                        cardLines = accum.cardLines + accum.notes.distinct(),
                         pills = accum.pills.take(3),
                         undo = accum.undo()
                             ?: UndoAction(createdTaskIds = listOf(task.id))
@@ -2109,7 +2177,7 @@ class ChatEngine(
             R.string.chat_engine_conflict_move_pill -> "Porer faka slot-e shorao"
             R.string.chat_engine_conflict_move_other_pill -> "Ager ta shorao"
             R.string.chat_engine_conflict_note ->
-                "Kheyal koro: oi shomoye “%1\$s”-er sathe dhakka lagche."
+                "Kheyal koro: “%1\$s” %2\$s-e boshiyechi, kintu oi shomoye “%3\$s”o (%4\$s) ache."
             R.string.chat_engine_moved -> "%1\$s-e shoriyechi."
             R.string.chat_engine_move_failed -> "Aj ar faka slot nei."
             R.string.chat_engine_time_set -> "Shomoy %1\$s boshiyechi."

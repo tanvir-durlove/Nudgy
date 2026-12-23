@@ -95,7 +95,7 @@
     <string name="chat_engine_duplicate_pill">Add anyway</string>
     <string name="chat_engine_conflict_move_pill">Move to next free slot</string>
     <string name="chat_engine_conflict_move_other_pill">Move the other one</string>
-    <string name="chat_engine_conflict_note">Heads up: that time clashes with “%1$s”.</string>
+    <string name="chat_engine_conflict_note">Heads up: I placed “%1$s” at %2$s, but “%3$s” is also at %4$s.</string>
     <string name="chat_engine_moved">Moved to %1$s.</string>
     <string name="chat_engine_move_failed">No free slot left today.</string>
     <string name="chat_engine_time_set">Time set to %1$s.</string>

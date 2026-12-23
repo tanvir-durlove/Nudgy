@@ -2295,12 +2295,14 @@ class ChatViewModelTest {
                 viewModel.pendingPriorityOrder.value
             )
             // The command is Bengali, so the reply is Bengali: the
-            // conflict reason is worded "…-এর সঙ্গে ধাক্কা খায়",
-            // and it appears on the clashing task's line only.
+            // conflict reason is worded "ওই সময়ে …ও আছে" (device
+            // test 2026-12-22 — "ধাক্কা" wording dropped), and it
+            // appears on the clashing task's line only.
             val replyText = messages[2].text
-            assertTrue(replyText.contains("\"Team sync\"-এর সঙ্গে ধাক্কা খায়"))
+            assertTrue(replyText.contains("ওই সময়ে \"Team sync\"ও আছে"))
+            assertTrue(!replyText.contains("ধাক্কা"))
             val freeLine = replyText.lines().first { it.contains("Free task") }
-            assertTrue(!freeLine.contains("ধাক্কা খায়"))
+            assertTrue(!freeLine.contains("Team sync"))
         } finally {
             resetMainAfterDrain()
         }

@@ -4,7 +4,10 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
@@ -36,6 +39,11 @@ import org.robolectric.annotation.Config
  * The second test pins the clean default view: no Priority / Actual
  * time sections, no "No files attached yet" line, and More expands
  * to Break down + Delete.
+ *
+ * Device test 2026-12-22: Delete now asks first (All Tasks delete
+ * had no warning). The first test pins tap → dialog → Cancel keeps
+ * the task, tap → dialog → Delete fires delete then dismiss. The
+ * third pins the same ask-first for a subtask row's trash.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36], qualifiers = "w360dp-h2400dp")
@@ -45,7 +53,7 @@ class TaskDetailDeleteTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `delete button fires delete then dismiss`() {
+    fun `delete asks first, cancel keeps, confirm deletes then dismisses`() {
         val task = TaskEntity(
             id = "t1",
             userId = "u1",
@@ -84,7 +92,71 @@ class TaskDetailDeleteTest {
         }
         composeRule.onNodeWithTag("task_detail_delete")
             .performSemanticsAction(SemanticsActions.OnClick)
+        // The tap only asks: nothing deleted, sheet still open.
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Delete Task?")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(emptyList<String>(), calls)
+        composeRule.onNodeWithText("Cancel").performClick()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Delete Task?")
+                .fetchSemanticsNodes().isEmpty()
+        }
+        assertEquals(emptyList<String>(), calls)
+        // Ask again and confirm: delete fires, then dismiss.
+        composeRule.onNodeWithTag("task_detail_delete")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Delete")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Delete").performClick()
         assertEquals(listOf("delete:t1", "dismiss"), calls)
+    }
+
+    @Test
+    fun `subtask trash asks first, confirm deletes the subtask`() {
+        val task = TaskEntity(
+            id = "t1",
+            userId = "u1",
+            title = "Dentist",
+            dueDateEpochMillis = System.currentTimeMillis() + 3_600_000L
+        )
+        val subtask = TaskEntity(
+            id = "s1",
+            userId = "u1",
+            title = "Book slot",
+            dueDateEpochMillis = task.dueDateEpochMillis,
+            parentTaskId = "t1"
+        )
+        val calls = mutableListOf<String>()
+        composeRule.setContent {
+            NudgyTheme {
+                TaskDetailSheet(
+                    detail = TaskDetailState(task = task, subtasks = listOf(subtask)),
+                    onUpdateTask = {},
+                    onDeleteTask = { calls += "delete:${it.id}" },
+                    onAddSubtask = { _, _ -> },
+                    onToggleSubtask = {},
+                    onDeleteSubtask = { calls += "deleteSubtask:$it" },
+                    onDismiss = { calls += "dismiss" }
+                )
+            }
+        }
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Book slot")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithContentDescription("Delete subtask")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Delete Task?")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(emptyList<String>(), calls)
+        composeRule.onNodeWithText("Delete").performClick()
+        assertEquals(listOf("deleteSubtask:s1"), calls)
     }
 
     @Test
