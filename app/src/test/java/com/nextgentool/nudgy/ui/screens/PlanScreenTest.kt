@@ -151,6 +151,38 @@ class PlanScreenTest {
         }
     }
 
+    /**
+     * Assert that the row tagged `plan_row_<title>` shows each of
+     * [expectedParts] as its own exact text node. Row-scoped on
+     * purpose: a bare onNodeWithText(substring = true) for a time
+     * label is wall-clock dependent — "2:00 AM" is a substring of
+     * "12:00 AM", and two rows can legitimately show the same time
+     * (merge run 51023874891, attempts 1/2/4). Scoping to the row
+     * and matching whole parts keeps the assertion exact at any
+     * time of day. Unmerged tree: the unpicked row's clickable
+     * merges its descendants in the merged tree.
+     */
+    private fun assertRowShowsMeta(title: String, vararg expectedParts: String) {
+        val row = composeRule
+            .onNodeWithTag("plan_row_$title", useUnmergedTree = true)
+            .fetchSemanticsNode()
+        val texts = mutableListOf<String>()
+        fun collect(node: androidx.compose.ui.semantics.SemanticsNode) {
+            if (node.config.contains(SemanticsProperties.Text)) {
+                texts += (node.config[SemanticsProperties.Text] as List<*>)
+                    .map { it.toString() }
+            }
+            node.children.forEach(::collect)
+        }
+        collect(row)
+        expectedParts.forEach { part ->
+            assertTrue(
+                "row '$title' should show meta part '$part'; row texts: $texts",
+                part in texts
+            )
+        }
+    }
+
     /** D4: unpicked rows live behind the collapsed "Removed (n)" header. */
     private fun expandRemoved() {
         composeRule.onNodeWithTag("plan_removed_header")
@@ -471,9 +503,10 @@ class PlanScreenTest {
      * ViewModel's startTimes (assignStartTimes) for picked
      * rows, the seeded due time for the unpicked row — the
      * No-est slot is wall-clock dependent, so it is never
-     * hardcoded. Substring matches: the unpicked row's
-     * clickable merges its title and meta into one semantics
-     * node.
+     * hardcoded. Assertions are row-scoped exact-part matches
+     * (assertRowShowsMeta): a global substring search for a
+     * time label breaks whenever another row's label contains
+     * it ("2:00 AM" inside "12:00 AM") or two rows share a time.
      */
     @Test
     fun `picked rows show the prototype two-part meta`() {
@@ -487,26 +520,26 @@ class PlanScreenTest {
         }
         val dentistId = tasks.first { it.title == "Dentist" }.id
         val noEstId = tasks.first { it.title == "No-est task" }.id
-        // Each part is its own node now (P3): time + estimate.
-        composeRule.onNodeWithText(
-            timeLabel(state.startTimes[dentistId]!!), substring = true
-        ).assertExists()
-        composeRule.onNodeWithText(formatMinutes(60), substring = true)
-            .assertExists()
-        composeRule.onNodeWithText(
-            timeLabel(state.startTimes[noEstId]!!), substring = true
-        ).assertExists()
-        composeRule.onNodeWithText(
-            "No estimate — timeline point", substring = true
-        ).assertExists()
+        // Each part is its own node now (P3): time + estimate,
+        // asserted inside its own row (see assertRowShowsMeta).
+        assertRowShowsMeta(
+            "Dentist",
+            timeLabel(state.startTimes[dentistId]!!),
+            formatMinutes(60)
+        )
+        assertRowShowsMeta(
+            "No-est task",
+            timeLabel(state.startTimes[noEstId]!!),
+            "No estimate — timeline point"
+        )
         // The over-budget task sits in the collapsed Removed section
         // with its due time (expand first, D4).
         expandRemoved()
-        composeRule.onNodeWithText(
-            timeLabel(at(0, 10)), substring = true
-        ).assertExists()
-        composeRule.onNodeWithText(formatMinutes(500), substring = true)
-            .assertExists()
+        assertRowShowsMeta(
+            "Big project",
+            timeLabel(at(0, 10)),
+            formatMinutes(500)
+        )
         // The old "Starts … · Due …" format is gone.
         composeRule.onNodeWithText("Starts ", substring = true).assertDoesNotExist()
         composeRule.onNodeWithText("Due ", substring = true).assertDoesNotExist()
@@ -594,7 +627,7 @@ class PlanScreenTest {
             composeRule.onAllNodesWithText("No time set", substring = true)
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText("No time set", substring = true).assertExists()
+        assertRowShowsMeta("No-est task", "No time set")
     }
 
     /**
