@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.ads.RewardedAdGateway
 import com.nextgentool.nudgy.ai.ChatEngine
 import com.nextgentool.nudgy.ai.IdTokenProvider
 import com.nextgentool.nudgy.ai.LlmConfig
@@ -82,6 +83,23 @@ class QuickAddViewModelTest {
             if (gateOnCall < 0 || index == gateOnCall) gate?.await()
             return outcome
         }
+    }
+
+    private class FakeRewarded : RewardedAdGateway {
+        override val isReady = MutableStateFlow(true)
+        override val loadError = MutableStateFlow<String?>(null)
+        var showCalls = 0
+        var reward: (() -> Unit)? = null
+        override fun show(
+            activity: Activity,
+            onRewardEarned: () -> Unit
+        ): Boolean {
+            showCalls++
+            reward = onRewardEarned
+            return true
+        }
+
+        override fun retryLoad() = Unit
     }
 
     private class FakeGroupAuth : GroupAuth {
@@ -177,7 +195,8 @@ class QuickAddViewModelTest {
     private fun newViewModel(
         transport: FakeTransport,
         groupAuth: FakeGroupAuth? = null,
-        engine: ChatEngine = newEngine(transport)
+        engine: ChatEngine = newEngine(transport),
+        rewarded: FakeRewarded? = null
     ): QuickAddViewModel {
         val configProvider = LlmConfigProvider {
             LlmConfig(
@@ -197,7 +216,8 @@ class QuickAddViewModelTest {
             chatEngine = engine,
             llmConfigProvider = configProvider,
             groupAuth = groupAuth,
-            settingsPreferences = settings
+            settingsPreferences = settings,
+            rewardedAdGateway = rewarded
         ).also { viewModelStore.put("quickadd-${System.nanoTime()}", it) }
     }
 
@@ -863,4 +883,71 @@ class QuickAddViewModelTest {
             resetMainAfterDrain()
         }
     }
+
+    @Test
+    fun `watchRewardedAd shows only with ads on and claims on reward`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val capDone =
+                    """{"used":5,"freeLimit":5,"rewardedGranted":0,"remaining":0,"rewardedAvailable":true}"""
+                val capAfter =
+                    """{"used":5,"freeLimit":5,"rewardedGranted":1,"remaining":1,"rewardedAvailable":false}"""
+                val activity = org.robolectric.Robolectric
+                    .buildActivity(Activity::class.java).get()
+
+                // Ads OFF (today's state): a stale rewarded request
+                // shows nothing and is cleared, never a dead pill.
+                adsEnabled = false
+                val offRewarded = FakeRewarded()
+                val offViewModel = newViewModel(
+                    FakeTransport(ArrayDeque()),
+                    rewarded = offRewarded
+                )
+                offViewModel.watchRewardedAd(activity)
+                assertEquals(0, offRewarded.showCalls)
+                assertFalse(offViewModel.state.value.rewardedRequested)
+
+                // Ads on: the pill request shows through the
+                // gateway; only the reward callback claims.
+                adsEnabled = true
+                val transport = FakeTransport(
+                    ArrayDeque(
+                        listOf(
+                            ProxyHttpResponse(
+                                429,
+                                """{"error":"cap_exceeded","cap":$capDone}"""
+                            ),
+                            ProxyHttpResponse(
+                                200, """{"cap":$capAfter}"""
+                            )
+                        )
+                    )
+                )
+                val rewarded = FakeRewarded()
+                val viewModel = newViewModel(transport, rewarded = rewarded)
+                assertTrue(
+                    viewModel.submit("কাল মাকে কল", QuickAddEntry.TODAY)
+                )
+                val capped = viewModel.awaitResult()
+                viewModel.onPillTap(
+                    capped.pills.first {
+                        it.context is PillContext.Rewarded
+                    }
+                )
+                assertTrue(viewModel.state.value.rewardedRequested)
+                viewModel.watchRewardedAd(activity)
+                assertEquals(1, rewarded.showCalls)
+                assertFalse(viewModel.state.value.rewardedRequested)
+                // No claim before the reward is earned.
+                assertEquals(1, transport.calls.size)
+                rewarded.reward!!.invoke()
+                val claimed = viewModel.state.first {
+                    it.capRemaining == 1
+                }
+                assertTrue(claimed.replyText.contains("যোগ হয়েছে"))
+            } finally {
+                resetMainAfterDrain()
+            }
+        }
 }

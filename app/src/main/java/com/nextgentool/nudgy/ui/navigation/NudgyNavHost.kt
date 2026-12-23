@@ -118,6 +118,7 @@ import com.nextgentool.nudgy.ui.viewmodel.ChatViewModel
 import com.nextgentool.nudgy.ui.viewmodel.GroupTaskError
 import com.nextgentool.nudgy.ui.viewmodel.GroupsViewModel
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
+import com.nextgentool.nudgy.ui.viewmodel.QuickAddViewModel
 import com.nextgentool.nudgy.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -260,6 +261,12 @@ fun NudgyApp(
         // re-entering the sheet. Same precedent as ShareIntentViewModel
         // above (the Activity is the ViewModelStoreOwner at this root).
         val chatViewModel: ChatViewModel = hiltViewModel()
+        // Batch 4 PR-2 — the QuickAddViewModel is Activity-scoped
+        // the same way (spec §7): Today and Tasks render the one
+        // state, so a running turn/card survives switching
+        // screens. The engine inside it is the DI singleton Chat
+        // uses — never a second engine.
+        val quickAddViewModel: QuickAddViewModel = hiltViewModel()
         var quickChatOpen by rememberSaveable { mutableStateOf(false) }
         // Batch 3 PR-4 — hoisted from NudgyNavHost so the Quick
         // Chat sheet host (here) and the destinations (there) share
@@ -317,6 +324,7 @@ fun NudgyApp(
                     navController,
                     Modifier.fillMaxSize(),
                     chatViewModel = chatViewModel,
+                    quickAddViewModel = quickAddViewModel,
                 pendingDateLink = pendingDateLink,
                 onDateLinkConsumed = { shareViewModel.consumeDateLink() },
                 pendingInsertEvent = pendingInsertEvent,
@@ -455,6 +463,11 @@ fun NudgyNavHost(
     // NudgyApp): the same instance the Quick Chat sheet uses, so the
     // sheet and the full chat never diverge.
     chatViewModel: ChatViewModel,
+    // Batch 4 PR-2 — the shared Activity-scoped QuickAddViewModel
+    // (owned by NudgyApp), forwarded to the Today and Tasks
+    // destinations. Nullable so a NavHost without it keeps
+    // today's QuickAddTask path on both screens.
+    quickAddViewModel: QuickAddViewModel? = null,
     // Sprint 2-4 — a pending date link / create-event intent, passed
     // to the Calendar destination (which acts on it, then consumes
     // it). Null in every other flow.
@@ -546,7 +559,13 @@ fun NudgyNavHost(
                         onOpenQuickAddConsumed()
                         planOpenQuickAdd = false
                     },
-                    habitViewModel = habitViewModel
+                    habitViewModel = habitViewModel,
+                    quickAddViewModel = quickAddViewModel,
+                    // Batch 4 PR-2 — the non-create note's Open
+                    // Chat pill lands on the full chat.
+                    onOpenChatClick = {
+                        navigateTo(navController, NudgyRoute.Chat)
+                    }
                 )
             }
             composable(NudgyRoute.Plan.route) {
@@ -610,6 +629,12 @@ fun NudgyNavHost(
                 // navigation itself (leaving Tasks pops the sheet).
                 onSplitTask = { taskId ->
                     chatViewModel.startSplit(taskId)
+                    navigateTo(navController, NudgyRoute.Chat)
+                },
+                quickAddViewModel = quickAddViewModel,
+                // Batch 4 PR-2 — the non-create note's Open Chat
+                // pill lands on the full chat.
+                onOpenChatClick = {
                     navigateTo(navController, NudgyRoute.Chat)
                 }
             )

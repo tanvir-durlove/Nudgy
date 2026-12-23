@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ads.RewardedAdGateway
 import com.nextgentool.nudgy.ai.ChatEngine
 import com.nextgentool.nudgy.ai.ChatEngineMode
 import com.nextgentool.nudgy.ai.ChatGuardrails
@@ -110,7 +111,10 @@ class QuickAddViewModel @Inject constructor(
     // Live-user seam (ChatViewModel precedent): nullable with a
     // default; Hilt injects the real one in production.
     private val groupAuth: GroupAuth? = null,
-    private val settingsPreferences: SettingsPreferences? = null
+    private val settingsPreferences: SettingsPreferences? = null,
+    // Batch 4 PR-2: the rewarded seam (ChatViewModel precedent) —
+    // nullable with a default; Hilt injects the real gateway.
+    private val rewardedAdGateway: RewardedAdGateway? = null
 ) : ViewModel() {
 
     /**
@@ -776,6 +780,25 @@ class QuickAddViewModel @Inject constructor(
 
     fun clearRewardedRequest() {
         _state.value = _state.value.copy(rewardedRequested = false)
+    }
+
+    /**
+     * Batch 4 PR-2 — the rewarded pill's show (Chat's pattern,
+     * spec §6.4): the request is cleared first so a no-ad-ready
+     * show never leaves a dead pill, ads OFF shows nothing even
+     * if a stale pill somehow renders (Chat's D1 gate — no new
+     * ad placement, the OFF state is untouched), and the +1 turn
+     * is granted only inside the reward callback, through
+     * [onRewardedEarned]'s server claim. The [activity] is used
+     * for this call only and never stored.
+     */
+    fun watchRewardedAd(activity: Activity) {
+        clearRewardedRequest()
+        val config = runCatching { llmConfigProvider.current() }
+            .getOrNull() ?: return
+        if (!config.adsEnabled || !config.chatEngineV2) return
+        if (_state.value.isThinking) return
+        rewardedAdGateway?.show(activity) { onRewardedEarned() }
     }
 
     /**

@@ -120,6 +120,9 @@
     <string name="quick_add_guest">Sign in to add this with the time and date understood — or keep the text as a task as it is.</string>
     <string name="quick_add_cap_done">Today\'s free answers are done — keep the text as a task, or try again tomorrow.</string>
     <string name="quick_add_added">Added.</string>
+    <!-- Batch 4 PR-2 — Quick Add UI wiring (spec §6.2/§7, Q4/Q9). -->
+    <string name="quick_add_thinking">Understanding…</string>
+    <string name="quick_add_engine_hint">Try “Call Ma tomorrow at 9 am” — a line with a time uses one of today\'s free chat answers.</string>
     <string name="chat_edit_draft">Edit draft</string>
     <string name="common_title">Title</string>
     <string name="chat_welcome">Hi! What can I help you get done today?</string>
