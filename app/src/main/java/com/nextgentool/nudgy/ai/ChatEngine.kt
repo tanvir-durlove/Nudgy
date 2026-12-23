@@ -655,7 +655,7 @@ class ChatEngine(
             )
         }
         val reply = response.clarify?.question ?: response.reply
-        val cardLines = accum.cardLines + accum.notes.distinct()
+        val cardLines = accum.cardLines + accum.notes
         return ChatEngineOutcome(
             replyText = reply,
             cardLines = cardLines,
@@ -954,7 +954,10 @@ class ChatEngine(
             val sameTurnIds = accum?.createdTaskIds.orEmpty()
             if (sameTurnIds.isNotEmpty()) {
                 val dayStart = dayStartMillis(date)
-                val busy = busyIntervals(uid, dayStart, excludeTaskId = null)
+                // Null = a read failed; never rewrite a stated time
+                // on a partial timeline (see busyIntervalsOrNull).
+                val busy = busyIntervalsOrNull(uid, dayStart, excludeTaskId = null)
+                    ?: emptyList()
                 val end = due + duration * 60_000L
                 val clashes = busy.filter { it.first < end && it.second > due }
                 val onlySameTurn = clashes.isNotEmpty() && clashes.all {
@@ -1384,7 +1387,7 @@ class ChatEngine(
                     val task = createTaskAction(uid, context.action, accum, lang)
                     ChatEngineOutcome(
                         replyText = text(lang, R.string.chat_engine_duplicate_added),
-                        cardLines = accum.cardLines + accum.notes.distinct(),
+                        cardLines = accum.cardLines + accum.notes,
                         pills = accum.pills.take(3),
                         undo = accum.undo()
                             ?: UndoAction(createdTaskIds = listOf(task.id))
@@ -2000,17 +2003,38 @@ class ChatEngine(
     /**
      * The day's busy intervals: timed events + placed tasks (planned
      * start, else a stated due time). All-day events never block.
+     * A task counts when its interval OVERLAPS the day, not only
+     * when it starts inside it (CodeRabbit PR #267: a long task
+     * from the previous evening running into the morning was
+     * invisible to the spread/conflict checks).
      */
     private suspend fun busyIntervals(
         uid: String,
         dayStart: Long,
         excludeTaskId: String? = null,
         excludeEventId: String? = null
-    ): List<Busy> {
+    ): List<Busy> = busyIntervalsOrNull(uid, dayStart, excludeTaskId, excludeEventId)
+        ?: emptyList()
+
+    /**
+     * Same timeline, but null when either read failed. The
+     * same-turn spread rewrites a stated time, so it must never
+     * act on a partial timeline: a failed calendar read hiding a
+     * real appointment would move the task away from a clash the
+     * user was never told about (CodeRabbit PR #267). Warning-only
+     * callers keep the empty-on-failure behaviour above.
+     */
+    private suspend fun busyIntervalsOrNull(
+        uid: String,
+        dayStart: Long,
+        excludeTaskId: String? = null,
+        excludeEventId: String? = null
+    ): List<Busy>? {
         val dayEnd = dayEndMillis(dayStart)
         val events = runCatching {
             calendarRepository.observeEventsForDay(uid, dayStart).first()
-        }.getOrDefault(emptyList())
+        }.getOrNull() ?: return null
+        val busyEvents = events
             .filter { !it.isAllDay && it.groupId == null && it.id != excludeEventId }
             .map {
                 Busy(
@@ -2020,26 +2044,30 @@ class ChatEngine(
                         .toInt().coerceAtLeast(1)
                 )
             }
-        val tasks = runCatching { taskRepository.getAllTasksOnce(uid) }
-            .getOrDefault(emptyList())
+        val allTasks = runCatching { taskRepository.getAllTasksOnce(uid) }
+            .getOrNull() ?: return null
+        val busyTasks = allTasks
             .filter {
                 !it.isCompleted && it.groupId == null && it.parentTaskId == null &&
                     it.id != excludeTaskId
             }
             .mapNotNull { task ->
-                val start = task.plannedStartEpochMillis
-                    ?.takeIf { it in dayStart..dayEnd }
-                    ?: task.dueDateEpochMillis.takeIf {
-                        it in dayStart..dayEnd && it != TaskRepository.NO_DUE_DATE
-                    }
-                    ?: return@mapNotNull null
                 val duration = task.estimatedMinutes ?: DEFAULT_TASK_MINUTES
+                val durationMs = duration * 60_000L
+                // Planned start first, due as the fallback — either
+                // counts when its interval overlaps the day.
+                val start = listOfNotNull(
+                    task.plannedStartEpochMillis,
+                    task.dueDateEpochMillis
+                        .takeIf { it != TaskRepository.NO_DUE_DATE }
+                ).firstOrNull { it <= dayEnd && it + durationMs > dayStart }
+                    ?: return@mapNotNull null
                 Busy(
-                    start, start + duration * 60_000L, task.title,
+                    start, start + durationMs, task.title,
                     task.id to false, duration
                 )
             }
-        return (events + tasks).sortedBy { it.first }
+        return (busyEvents + busyTasks).sortedBy { it.first }
     }
 
     // Local-date helpers: DST-safe day boundaries. A fixed 24h step

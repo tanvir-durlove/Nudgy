@@ -1,5 +1,7 @@
 package com.nextgentool.nudgy.ui.components
 
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -54,5 +56,45 @@ class SampleDeleteConfirmTest {
         composeRule.onNodeWithTag("sample_delete_sample1").performClick()
         composeRule.onNodeWithText("Delete").performClick()
         assertEquals(1, deletes)
+    }
+
+    // CodeRabbit PR #267: an unbounded title quoted in the
+    // confirmation body must not push the buttons out of the
+    // height-capped dialog — the body scrolls, buttons stay.
+    @Test
+    @Config(sdk = [36], qualifiers = "w360dp-h640dp")
+    fun `dialog buttons stay reachable with a very long body`() {
+        var cancelled = 0
+        composeRule.setContent {
+            NudgyTheme {
+                NudgyDialog(
+                    onDismissRequest = { cancelled++ },
+                    title = "Delete Task?",
+                    text = "Are you sure you want to delete \"" +
+                        "word ".repeat(400).trim() +
+                        "\"? This action cannot be undone.",
+                    dismissButton = {
+                        NudgyPillButton(
+                            text = "Cancel",
+                            onClick = { cancelled++ },
+                            variant = NudgyPillButtonVariant.Ghost,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    },
+                    confirmButton = {
+                        NudgyPillButton(
+                            text = "Delete",
+                            onClick = {},
+                            variant = NudgyPillButtonVariant.Destructive,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                )
+            }
+        }
+        composeRule.onNodeWithText("Cancel").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete").assertIsDisplayed()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(1, cancelled)
     }
 }

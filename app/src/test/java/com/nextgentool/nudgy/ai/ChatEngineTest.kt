@@ -526,6 +526,33 @@ class ChatEngineTest {
     }
 
     @Test
+    fun `long task overlapping from previous evening blocks spread`() = runTest {
+        // CodeRabbit PR #267: busy timeline must include a task
+        // that starts the previous evening and runs into the day.
+        taskRepository.createTask(
+            uid, "লম্বা কাজ",
+            dueEpochMillis = millis(today, 20),
+            estimatedMinutes = 900
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"},""" +
+                            """{"type":"CREATE_TASK","title":"রাহুলকে ফোন","date":"$tomorrow","time":"09:00"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("কাল ৯টায় মা আর রাহুলকে ফোন")
+        val created = taskRepository.getAllTasksOnce(uid)
+            .filter { it.title != "লম্বা কাজ" }
+        assertEquals(2, created.size)
+        assertTrue(created.all { it.dueDateEpochMillis == millis(tomorrow, 9) })
+        assertTrue(outcome.cardLines.any { it.contains("লম্বা কাজ") })
+    }
+
+    @Test
     fun `identical conflict pair is noted once in a turn`() = runTest {
         calendarRepository.addEvent(
             uid, "মিটিং", millis(tomorrow, 9), millis(tomorrow, 10),

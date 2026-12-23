@@ -20,7 +20,9 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -384,6 +386,12 @@ fun NudgyDialog(
                         )
                     }
                     if (text != null) {
+                        // Long body text (e.g. a delete confirmation
+                        // quoting an unbounded task title) scrolls
+                        // inside the capped dialog instead of pushing
+                        // the buttons out of reach (CodeRabbit PR
+                        // #267). weight(fill = false) keeps short
+                        // text at its natural height.
                         Text(
                             text = text,
                             style = MaterialTheme.typography.bodyMedium.copy(
@@ -391,9 +399,12 @@ fun NudgyDialog(
                                 lineHeight = 19.5.sp
                             ),
                             color = NudgyMuted,
-                            modifier = Modifier.padding(
-                                bottom = if (content != null || confirmButton != null || dismissButton != null) 18.dp else 0.dp
-                            )
+                            modifier = Modifier
+                                .weight(1f, fill = false)
+                                .verticalScroll(rememberScrollState())
+                                .padding(
+                                    bottom = if (content != null || confirmButton != null || dismissButton != null) 18.dp else 0.dp
+                                )
                         )
                     }
                     if (content != null) {
