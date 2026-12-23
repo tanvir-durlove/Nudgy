@@ -310,7 +310,7 @@ class QuickAddHintDetectorTest {
         assertHint(
             QuickAddHint.COMPLEX,
             "ন\u09DFটায় মাকে কল",
-            "সন্ধ\u09BE\u09DF পড়া",
+            "সন্ধ্য\u09BE\u09DF পড়া",
             "মনে করি\u09DFে দাও বিল দিতে"
         )
     }
