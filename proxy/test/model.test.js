@@ -27,16 +27,17 @@ const baseRequest = {
   requestId: "req-1",
 };
 
-test("prompt is byte-identical to the eval v3 file", () => {
-  const md = readFileSync(new URL("../src/system-prompt-v3.md", import.meta.url));
+test("prompt is byte-identical to the eval v4 file", () => {
+  const md = readFileSync(new URL("../src/system-prompt-v4.md", import.meta.url));
   assert.equal(Buffer.from(SYSTEM_PROMPT, "utf8").equals(md), true);
-  // Eval v3 file hash (93.0% overall, Bengali 94.5%): any change to the
+  // Eval v4 file hash (targeted re-test 2026-12-22; full 230-case
+  // D8 run still owed): any change to the
   // prompt must be a deliberate new eval, never a silent edit (§1.4).
   assert.equal(
     createHash("sha256").update(md).digest("hex"),
-    "af1b89aa63bc2d5e15e1a61979397abda73401d3a35d96e7cb04948783a39310",
+    "a2716cfc3c860449cca5298b3a39956907edc51f1f87ba5b3fff4644a41fa808",
   );
-  assert.equal(PROMPT_VERSION, "v3-2026-12-20");
+  assert.equal(PROMPT_VERSION, "v4-2026-12-22");
 });
 
 test("valid request passes, defaults applied", () => {
