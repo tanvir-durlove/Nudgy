@@ -113,6 +113,12 @@
     <string name="chat_engine_claim_unknown">Bonus উত্তরটা এখনো নিশ্চিত করতে পারিনি — একটু পরে বাকি সংখ্যাটা দেখে নাও।</string>
     <string name="chat_engine_duplicate_added">তবু আরেকটা যোগ করেছি।</string>
     <string name="chat_engine_bulk_partial">কিছু কাজ মোছা যায়নি — কাজগুলো একবার দেখে নাও। যেগুলো মুছেছে, Undo দিয়ে ফেরত আনা যাবে।</string>
+    <!-- Batch 4 PR-1 — Quick Add create-only mode (spec §6.1/§6.4). -->
+    <string name="chat_engine_say_in_chat">এটা Quick Add থেকে করা যাবে না — Chat-এ বলো।</string>
+    <string name="chat_engine_open_chat_pill">Chat খোলো</string>
+    <string name="quick_add_guest">সময়-তারিখ বুঝে যোগ করতে sign in করো — নয়তো লেখাটা যেমন আছে task হিসেবে রেখে দাও।</string>
+    <string name="quick_add_cap_done">আজকের free উত্তর শেষ — লেখাটা task হিসেবে রেখে দাও, নয়তো কাল আবার চেষ্টা করো।</string>
+    <string name="quick_add_added">যোগ করেছি।</string>
     <string name="chat_edit_draft">খসড়া বদলাও</string>
     <string name="common_title">শিরোনাম</string>
     <string name="chat_welcome">হাই! আজ কী করতে সাহায্য করব?</string>

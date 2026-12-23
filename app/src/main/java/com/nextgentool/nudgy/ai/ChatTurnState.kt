@@ -85,7 +85,24 @@ sealed interface PillContext {
 
     /** Template name did not match: show the template list. */
     data object ShowTemplates : PillContext
+
+    /**
+     * Batch 4 — Quick Add refused a non-create request (create-only
+     * mode): open Chat, where the full engine can do it. The screen
+     * owns navigation; the engine never executes this.
+     */
+    data object OpenChat : PillContext
 }
+
+/**
+ * Batch 4 — which surface a turn came from. [QUICK_ADD] is
+ * create-only (spec §6.1, Q1): CREATE_TASK / CREATE_SCHEDULE /
+ * CLARIFY / NONE execute, everything else is refused with a
+ * "say it in Chat" note, and every failure outcome keeps a
+ * keep-as-task pill so capture never loses the text (§6.4).
+ * [CHAT] behaviour is exactly the Batch 3 engine.
+ */
+enum class ChatEngineMode { CHAT, QUICK_ADD }
 
 /** A group item created by a turn, for Undo (admin delete). */
 data class GroupItemRef(val groupId: String, val itemId: String, val isTask: Boolean)

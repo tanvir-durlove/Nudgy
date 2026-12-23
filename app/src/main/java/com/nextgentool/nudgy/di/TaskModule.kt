@@ -9,12 +9,14 @@ import com.nextgentool.nudgy.ads.InterstitialGateway
 import com.nextgentool.nudgy.ads.InterstitialTrigger
 import com.nextgentool.nudgy.ads.NudgyAdsInterstitialGateway
 import com.nextgentool.nudgy.ads.SharedAdsPrefs
+import com.nextgentool.nudgy.ai.ChatEngine
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.GeminiClient
 import com.nextgentool.nudgy.ai.LlmConfigProvider
 import com.nextgentool.nudgy.ai.LlmConnectivity
 import com.nextgentool.nudgy.ai.LlmServerCounter
 import com.nextgentool.nudgy.ai.LlmUsageCounter
+import com.nextgentool.nudgy.ai.ProxyChatClient
 import com.nextgentool.nudgy.ai.RemoteConfigLlmConfigProvider
 import com.nextgentool.nudgy.ai.ReplySoundPlayer
 import com.nextgentool.nudgy.ai.SystemLlmConnectivity
@@ -268,4 +270,34 @@ object TaskModule {
     fun provideLlmConnectivity(
         @ApplicationContext context: Context
     ): LlmConnectivity = SystemLlmConnectivity(context)
+
+    /**
+     * Batch 4 PR-1 — the ONE chat engine (spec §7): Chat and Quick
+     * Add share this instance, so the privacy-notice / suggestion
+     * mute / first-turn-of-day prefs have a single owner and the
+     * two surfaces can never drift into two engines. ChatViewModel
+     * used to construct its own lazily; it now takes this binding
+     * (its old construction remains only as the test fallback when
+     * no engine is injected).
+     */
+    @Provides
+    @Singleton
+    fun provideChatEngine(
+        @ApplicationContext context: Context,
+        taskRepository: TaskRepository,
+        calendarRepository: CalendarRepository,
+        groupRepository: GroupRepository,
+        proxyChatClient: ProxyChatClient,
+        llmConnectivity: LlmConnectivity
+    ): ChatEngine = ChatEngine(
+        context = context,
+        taskRepository = taskRepository,
+        calendarRepository = calendarRepository,
+        groupRepository = groupRepository,
+        proxyClient = proxyChatClient,
+        connectivity = llmConnectivity,
+        // §4.3 hook: signalled per successful proxy turn; the
+        // interstitial batch subscribes later. No ad here.
+        onTurnCompleted = { /* no-op until the ads batch */ }
+    )
 }
