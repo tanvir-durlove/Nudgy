@@ -405,20 +405,26 @@ class SettingsRowsTest {
         assertEquals(listOf(false), soundChanges)
     }
 
-    /** Sprint 7 — the Statistics row opens the Stats screen. */
+    /**
+     * Simplification S3 — there is no Statistics row in Settings
+     * any more: the Today hero ring is Stats' only entry. The
+     * neighbouring General rows (Widget, Weekly review) stay.
+     */
     @Test
-    fun `statistics row fires its callback`() {
-        var clicks = 0
+    fun `no statistics row in Settings`() {
         composeRule.setContent {
             NudgyTheme {
-                SettingsShell(onStatisticsClick = { clicks++ })
+                SettingsShell()
             }
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("settings_row_statistics").performScrollTo()
-        composeRule.onNodeWithText("Completed, streaks, focus time").assertIsDisplayed()
-        composeRule.onNodeWithTag("settings_row_statistics").performClick()
-        assertEquals(1, clicks)
+        composeRule.onNodeWithTag("settings_row_statistics").assertDoesNotExist()
+        composeRule.onNodeWithText("Completed, streaks, focus time")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("settings_row_widget").performScrollTo()
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("settings_weekly_review").performScrollTo()
+            .assertIsDisplayed()
     }
 
     /** Design fix 7 — the Widget row opens the Widget screen. */

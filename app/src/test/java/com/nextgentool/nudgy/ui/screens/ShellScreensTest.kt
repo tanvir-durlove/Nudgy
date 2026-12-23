@@ -17,7 +17,9 @@ import org.robolectric.annotation.Config
  * About) with hairline dividers, guest sign-in pill, Delete
  * block and footer. The 15 section headers are gone; every
  * `settings_row_<slug>` tag survives, and the Weekly review row
- * (Sprint 4-4, now General #4) keeps `settings_weekly_review`.
+ * (Sprint 4-4) keeps `settings_weekly_review`. Simplification S3
+ * removed the Statistics row (the Today hero ring is Stats' only
+ * entry), so its tag must be absent.
  *
  * The waitForIdle() IS the blink guard (S5 fix round): an infinite
  * transition keeps the test clock busy, so reintroducing a shimmer
@@ -64,7 +66,6 @@ class ShellScreensTest {
         val rows = listOf(
             "profile",
             "sign_in",
-            "statistics",
             "widget",
             "memories",
             "notifications",
@@ -85,6 +86,12 @@ class ShellScreensTest {
                     .fetchSemanticsNodes().size
             )
         }
+        // Simplification S3: no Statistics row in Settings.
+        assertEquals(
+            0,
+            composeRule.onAllNodesWithTag("settings_row_statistics")
+                .fetchSemanticsNodes().size
+        )
         // The Weekly review row (Sprint 4-4) keeps its historical
         // tag inside the General group.
         assertEquals(

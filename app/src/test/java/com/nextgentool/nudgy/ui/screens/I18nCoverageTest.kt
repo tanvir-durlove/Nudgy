@@ -158,7 +158,6 @@ class I18nCoverageTest {
         R.string.today_quick_add_hint,
         R.string.today_carry_over_hint,
         R.string.today_carry_over_move_all,
-        R.string.today_carry_over_choose_in_plan,
         R.string.today_carry_over_move,
         R.string.today_my_day_meta,
         R.string.today_plan_nudge_title,
@@ -168,9 +167,7 @@ class I18nCoverageTest {
         R.string.today_timeline_done_format,
         R.string.today_timeline_event_meta,
         R.string.today_now_line,
-        R.string.today_done_this_week,
         R.string.today_missed,
-        R.string.today_see_full_statistics,
         R.string.today_more_in_nudgy,
         R.string.today_more_focus_timer,
         R.string.today_more_focus_subtitle,
@@ -184,8 +181,6 @@ class I18nCoverageTest {
         R.string.today_weekly_slipped,
         R.string.today_weekly_nothing_slipped,
         R.string.today_weekly_current_streak,
-        // The 1-key bn fix: EN existed, bn was missing
-        R.string.today_tab_upcoming_7days,
         // Residual tail
         R.string.weekly_review_loading,
         R.string.privacy_last_updated,

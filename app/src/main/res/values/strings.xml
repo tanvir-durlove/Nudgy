@@ -243,7 +243,6 @@
     <string name="settings_group_about">About</string>
     <string name="settings_memories_saved_value">%1$d saved</string>
     <string name="settings_section_statistics">Statistics</string>
-    <string name="settings_section_statistics_sub">Completed, streaks, focus time</string>
     <string name="settings_section_notifications">Notifications</string>
     <string name="settings_section_language">Language</string>
     <string name="settings_section_language_sub">English or বাংলা</string>
@@ -376,7 +375,6 @@
     <!-- Today screen headers -->
     <string name="today_tab_today">Today</string>
     <!-- Sprint 7-2a — the prototype labels the tab with its scope. -->
-    <string name="today_tab_upcoming_7days">Upcoming · 7 days</string>
     <string name="today_my_day">My Day</string>
     <string name="today_view_list">List</string>
     <string name="today_view_board">Board</string>
@@ -384,12 +382,9 @@
     <!-- Design fix 12 — Today small items (T-1, T-5, T-6). -->
     <string name="today_quick_add_placeholder">Add a task for today…</string>
     <string name="plan_nudge_body">Two minutes now saves the evening scramble. Your draft is ready.</string>
-    <string name="upcoming_empty_day">Nothing scheduled yet. A clear day — or a good day to plan ahead.</string>
-    <string name="upcoming_plan_ahead">Plan ahead</string>
     <string name="today_all_tasks">All tasks</string>
     <string name="today_time_label">Today</string>
     <string name="today_anytime">Anytime</string>
-    <string name="today_no_due_date">No due date</string>
     <string name="today_no_date">No date</string>
     <!-- i18n follow-up PR-1 — Today screen strings. -->
     <string name="today_hero_title">Make today count.</string>
@@ -399,7 +394,6 @@
     <string name="today_quick_add_hint">New tasks land in your Timeline below, right away.</string>
     <string name="today_carry_over_hint">Carry-over is never automatic — you choose.</string>
     <string name="today_carry_over_move_all">Move to today</string>
-    <string name="today_carry_over_choose_in_plan">Choose in Plan</string>
     <string name="today_carry_over_move">Move</string>
     <string name="today_my_day_meta">Picked in Plan this morning</string>
     <string name="today_plan_nudge_title">Plan your day?</string>
@@ -409,9 +403,7 @@
     <string name="today_timeline_done_format">%1$s · Done</string>
     <string name="today_timeline_event_meta">%1$s · Event, read-only</string>
     <string name="today_now_line">NOW · %1$s</string>
-    <string name="today_done_this_week">Done this week</string>
     <string name="today_missed">Missed</string>
-    <string name="today_see_full_statistics">See full statistics</string>
     <string name="today_more_in_nudgy">More in Nudgy</string>
     <string name="today_more_focus_timer">Focus timer</string>
     <string name="today_more_focus_subtitle">25-minute Pomodoro</string>

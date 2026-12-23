@@ -1760,7 +1760,7 @@ fun CalendarScreen(
  * Sprint 7 — Month/Week seg (prototype scr-calendar): the Tasks
  * two-pill shape (PR #132) — a nudgy_track pill track, the selected
  * pill a white card with a soft shadow and an ink label, the other
- * muted (mirrors TodayTabButton). 2026-11-28 theme teal fix: the old
+ * muted (mirrors the old TodayTabButton (removed in simplification S2)). 2026-11-28 theme teal fix: the old
  * teal fill + cream label was wrong — the prototype's .seg .on is
  * white, not teal. Local state only.
  */

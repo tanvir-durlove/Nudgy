@@ -231,7 +231,6 @@ class DesignBatch7SnapshotTest {
                     dateLine = "Monday, Nov 16 · 2 of 5 done",
                     percent = 40,
                     onPlanClick = {},
-                    onFocusClick = {},
                     onStatisticsClick = {}
                 )
                 Spacer(modifier = Modifier.height(4.dp))

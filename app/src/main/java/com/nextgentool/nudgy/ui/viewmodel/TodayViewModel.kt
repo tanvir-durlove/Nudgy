@@ -10,8 +10,6 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.FocusHabitRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
-import com.nextgentool.nudgy.domain.dayLabel
-import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.todayDateString
 import com.nextgentool.nudgy.domain.usecase.CarryOverUseCase
 import com.nextgentool.nudgy.domain.usecase.GetTodayTimelineUseCase
@@ -31,15 +29,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/** The two tabs of the Today destination (Q3 — exactly two). */
-enum class TodayTab { TODAY, UPCOMING }
-
-/** One day group in Upcoming: label + its due tasks. */
-data class UpcomingDay(
-    val label: String,
-    val items: List<TaskListItem>
-)
-
 /** One row of the Today timeline, enriched for the UI. */
 sealed interface TodayTimelineEntry {
     data class TaskBlock(val item: TaskListItem, val startMillis: Long, val durationMinutes: Int) :
@@ -50,14 +39,67 @@ sealed interface TodayTimelineEntry {
     data class NowLine(val atMillis: Long) : TodayTimelineEntry
 }
 
+/**
+ * Simplification S1 — the Timeline rail earns its place only when it
+ * says something My Day does not: at least two distinct start times,
+ * a calendar event, or a timed task that is not in My Day at all
+ * (an unpicked / post-Plan task must never vanish from Today — the
+ * S1-1 lesson). When every timed task sits in My Day at one shared
+ * time and no event exists, the rail is an exact duplicate of
+ * My Day and hides.
+ */
+internal fun shouldShowTimelineRail(
+    entries: List<TodayTimelineEntry>,
+    myDayIds: Set<String>
+): Boolean {
+    val timed = entries.filterNot { it is TodayTimelineEntry.NowLine }
+    if (timed.isEmpty()) return false
+    if (timed.any { it is TodayTimelineEntry.EventBlock }) return true
+    val starts = timed.map {
+        when (it) {
+            is TodayTimelineEntry.TaskBlock -> it.startMillis
+            is TodayTimelineEntry.TaskPoint -> it.startMillis
+            is TodayTimelineEntry.EventBlock -> it.event.startEpochMillis
+            is TodayTimelineEntry.NowLine -> it.atMillis
+        }
+    }
+    if (starts.distinct().size >= 2) return true
+    return timed.any {
+        when (it) {
+            is TodayTimelineEntry.TaskBlock -> it.item.task.id !in myDayIds
+            is TodayTimelineEntry.TaskPoint -> it.item.task.id !in myDayIds
+            else -> false
+        }
+    }
+}
+
+/**
+ * Simplification S3 — the plan nudge is a morning reminder only:
+ * shown while nothing is planned for today and it is still morning
+ * (before noon, local). The hero Plan button is the standing entry
+ * for the rest of the day.
+ */
+internal fun shouldShowPlanNudge(hasPlannedToday: Boolean, hourOfDay: Int): Boolean =
+    !hasPlannedToday && hourOfDay < 12
+
 data class TodayUiState(
     val isLoading: Boolean = true,
-    val tab: TodayTab = TodayTab.TODAY,
     /** Plan-picked tasks (plannedDate = today), Q3 — top section of Today. */
     val myDayItems: List<TaskListItem> = emptyList(),
     /** The day's timed schedule (blocks / points / events + now-line). */
     val timelineEntries: List<TodayTimelineEntry> = emptyList(),
-    /** Today-due tasks with no time set (due 00:00): the "Anytime" group. */
+    /**
+     * Simplification S1 — whether the Timeline rail renders at all
+     * (see [shouldShowTimelineRail]). The Anytime group below can
+     * still render on its own when it holds tasks My Day does not.
+     */
+    val showTimeline: Boolean = false,
+    /**
+     * Today-due tasks with no time set (due 00:00) that are NOT in
+     * My Day: the "Anytime" group. A planned untimed task already
+     * sits in My Day, so repeating it here would be the duplication
+     * S1 removes.
+     */
     val untimedTodayItems: List<TaskListItem> = emptyList(),
     /** Yesterday's (and older) unfinished tasks — the banner. */
     val carryOverItems: List<TaskListItem> = emptyList(),
@@ -67,10 +109,6 @@ data class TodayUiState(
      * banner hides, until the next day.
      */
     val carryOverBannerDismissed: Boolean = false,
-    /** Next 7 days, today first, grouped by day (not-completed only). */
-    val upcomingDays: List<UpcomingDay> = emptyList(),
-    /** Tasks with no due date at all (Upcoming's last section). */
-    val noDateItems: List<TaskListItem> = emptyList(),
     /** True once any task has plannedDate = today — hides the nudge card. */
     val hasPlannedToday: Boolean = false,
     /** Hero ring: completed / total over today's due tasks. */
@@ -87,7 +125,9 @@ data class TodayUiState(
 )
 
 /**
- * Sprint 1-2 — Today + Upcoming (Features 4, 15, 16).
+ * Sprint 1-2 — Today (Features 4, 15, 16); simplification PR-A
+ * removed the Upcoming segment (S2) — the next days live in
+ * Calendar / Tasks now.
  *
  * One combined flow turns the repository's two streams (all tasks +
  * today's calendar events) into the whole Today state. Filtering and
@@ -103,8 +143,10 @@ data class TodayUiState(
  * only (Q3). The Timeline is the day's full schedule: every today-due
  * task stays on it, picked or not, so a task created after Plan (or
  * one the user left out of the plan) never vanishes from Today — the
- * S1-1 device-test lesson. Unpicked today-due tasks are ALSO listed in
- * Upcoming under "Today", so they are findable from both places.
+ * S1-1 device-test lesson. Simplification S1 hides the rail only
+ * when it would exactly duplicate My Day (one shared time, no
+ * event, every timed task already picked); an unpicked task always
+ * keeps the rail (or the Anytime group) visible.
  */
 @HiltViewModel
 class TodayViewModel @Inject constructor(
@@ -171,8 +213,6 @@ class TodayViewModel @Inject constructor(
     private val todayEnd: Long = startOfTomorrowMillis()
     private val todayString: String = todayDateString()
 
-    private val tabFlow = MutableStateFlow(TodayTab.TODAY)
-
     /**
      * Sprint 4-4 — the stats refresh trigger. The combine below reads
      * focus sessions + check-ins (suspending repository calls, IO
@@ -215,10 +255,9 @@ class TodayViewModel @Inject constructor(
                 repository.observeAttachmentCounts(user.uid)
             ) { allTasks, attachmentCounts -> allTasks to attachmentCounts },
             calendarRepository.observeEventsForDay(user.uid, System.currentTimeMillis()),
-            tabFlow,
             statsRefreshFlow,
             carryBannerDismissedDayFlow
-        ) { (allTasks, attachmentCounts), events, tab, _, dismissedDay ->
+        ) { (allTasks, attachmentCounts), events, _, dismissedDay ->
         val now = System.currentTimeMillis()
         val topLevel = allTasks.filter { it.parentTaskId == null }
         val subtasksByParent = allTasks.filter { it.parentTaskId != null }
@@ -271,41 +310,16 @@ class TodayViewModel @Inject constructor(
                 is TimelineEntry.NowLine -> TodayTimelineEntry.NowLine(entry.startMillis)
             }
         }
-        val untimedTodayItems = timeline.untimedTasks.mapNotNull { itemsById[it.id] }
+        val myDayIds = myDayItems.map { it.task.id }.toSet()
+        val showTimeline = shouldShowTimelineRail(timelineEntries, myDayIds)
+        val untimedTodayItems = timeline.untimedTasks
+            .filter { it.id !in myDayIds }
+            .mapNotNull { itemsById[it.id] }
 
         // Carry-over: overdue and unfinished (Q2 — banner, never auto).
         val carryOverItems = carryOverUseCase
             .findCarryOver(allTasks, todayStart)
             .map(::toItem)
-
-        // Upcoming: the next 7 days (today first) + "No date".
-        // Forward-looking: completed tasks are left out.
-        // Design fix 12 (T-6): offsets 1..6 always render — an empty
-        // day gets the prototype's empty-day card in the UI. Offset 0
-        // ("Today") still renders only with items: today's work
-        // already lives on the Today tab (S1-2). Labels carry the
-        // date ("Today · Mon, Nov 16") in the app's short dayLabel
-        // shape — the prototype itself mixes short and long forms.
-        val upcomingDays = (0..6).mapNotNull { offset ->
-            val dayStart = startOfDayMillis(offset)
-            val dayEnd = dayStart + 24 * 60 * 60 * 1000L
-            val items = topLevel
-                .filter { !it.isCompleted && it.dueDateEpochMillis in dayStart until dayEnd }
-                .map(::toItem)
-                .sortedBy { it.task.dueDateEpochMillis }
-            if (items.isEmpty() && offset == 0) null else UpcomingDay(
-                label = when (offset) {
-                    0 -> "Today · ${dayLabel(dayStart)}"
-                    1 -> "Tomorrow · ${dayLabel(dayStart)}"
-                    else -> dayLabel(dayStart)
-                },
-                items = items
-            )
-        }
-        val noDateItems = topLevel
-            .filter { !it.isCompleted && it.dueDateEpochMillis == TaskRepository.NO_DUE_DATE }
-            .map(::toItem)
-            .sortedBy { it.task.createdAtEpochMillis }
 
         // Weekly review (Feature 17): this week's finished / missed /
         // slipped, from the same task list — no new table.
@@ -330,14 +344,12 @@ class TodayViewModel @Inject constructor(
 
         TodayUiState(
             isLoading = false,
-            tab = tab,
             myDayItems = myDayItems,
             timelineEntries = timelineEntries,
+            showTimeline = showTimeline,
             untimedTodayItems = untimedTodayItems,
             carryOverItems = carryOverItems,
             carryOverBannerDismissed = dismissedDay == todayStart,
-            upcomingDays = upcomingDays,
-            noDateItems = noDateItems,
             hasPlannedToday = myDayItems.isNotEmpty(),
             doneCount = doneCount,
             todayTotal = todayDue.size,
@@ -350,10 +362,6 @@ class TodayViewModel @Inject constructor(
         started = SharingStarted.WhileSubscribed(5_000),
         initialValue = TodayUiState()
     )
-
-    fun setTab(tab: TodayTab) {
-        tabFlow.value = tab
-    }
 
     fun toggleTask(task: TaskEntity) {
         viewModelScope.launch { toggleCompletion(task) }

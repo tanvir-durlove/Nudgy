@@ -2,7 +2,6 @@ package com.nextgentool.nudgy.ui.screens
 
 import android.content.Context
 import androidx.compose.ui.semantics.SemanticsActions
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -50,20 +49,20 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Sprint 1-5 — smoke tests for the This week section + the
- * estimate / actual editor (Features 17, 18).
+ * Sprint 1-5 — smoke tests for the estimate / actual editor
+ * (Features 17, 18), plus the simplification S2 absence pin.
  *
  * Manually-constructed ViewModels over real in-memory Room (no Hilt),
- * following the S1-2 / S1-4 patterns. The review tasks are seeded
- * relative to the CURRENT week (the ViewModel uses the real clock),
- * so the test holds on any day: a mid-week instant is always inside
- * [weekStart, now].
+ * following the S1-2 / S1-4 patterns.
  *
- * Sprint 7-2a — Today shows the four This-week statboxes, not the
- * review card's task lists: the lists live on the WeeklyReview screen
- * (WeeklyReviewScreenTest), so these tests pin the counts here. The
- * Feature 18 actual-time display ("45 min" on a finished row) is
- * pinned on the WeeklyReview screen, where the card lives now.
+ * Simplification PR-A (S2+S3) removed Today's This week strip: the
+ * week's counts live in Calendar Week / Stats now, and the review
+ * card's task lists live on the WeeklyReview screen
+ * (WeeklyReviewScreenTest). These tests pin that the strip does
+ * not render on Today — with week data and without — and that the
+ * hero ring still opens Statistics (its only entry). The Feature
+ * 18 actual-time display ("45 min" on a finished row) is pinned on
+ * the WeeklyReview screen, where the card lives.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -145,66 +144,29 @@ class S15SmokeTest {
         return cal.timeInMillis
     }
 
-    /** A mid-week instant, always inside [weekStart, now]. */
-    private fun midWeekInstant(): Long {
-        val now = System.currentTimeMillis()
-        val weekStart = mondayOfThisWeek()
-        return minOf(weekStart + maxOf(1L, (now - weekStart) / 2), now)
-    }
-
-    /** The text of the node with this testTag, as "[text]". */
-    private fun nodeText(tag: String): String {
-        val node = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
-        return node.config[SemanticsProperties.Text].toString()
-    }
-
     @Test
-    fun `This week section shows the four statboxes with real tasks`() {
-        val midWeek = midWeekInstant()
+    fun `no This week strip on Today even with week data - ring opens Statistics`() {
         val mondayDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
             .format(mondayOfThisWeek())
-        // Missed needs a due day that is over: yesterday 09:00. On a
-        // Monday there is no such day inside this week (the week just
-        // started), so Missed stays 0 — the rate then reads 100%.
-        val yesterdayNine = Calendar.getInstance().apply {
-            add(Calendar.DAY_OF_MONTH, -1)
-            set(Calendar.HOUR_OF_DAY, 9)
-            set(Calendar.MINUTE, 0)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }.timeInMillis
-        val canMiss = yesterdayNine >= mondayOfThisWeek()
         runBlocking {
             val finished = repository.createTask(
                 userId = userId,
                 title = "Finished task",
-                // No due date: it must not land in the Timeline or
-                // Upcoming — the statboxes are the only place its
-                // completion surfaces on Today.
+                // No due date: it must not land in the Timeline —
+                // under S2 its completion surfaces nowhere on Today.
                 dueEpochMillis = TaskRepository.NO_DUE_DATE
             )
             repository.updateTask(
                 finished.copy(
                     status = TaskStatus.DONE,
                     isCompleted = true,
-                    completedAtEpochMillis = midWeek,
+                    completedAtEpochMillis = System.currentTimeMillis(),
                     actualMinutes = 45
                 )
             )
-            if (canMiss) {
-                repository.createTask(
-                    userId = userId,
-                    title = "Missed task",
-                    dueEpochMillis = yesterdayNine
-                )
-            }
             val slipped = repository.createTask(
                 userId = userId,
                 title = "Slipped task",
-                // No due date: the default due is "now", and under the
-                // S1-5b missed rule (due time passed) a task due "now"
-                // would also land in Missed. A slipped task needs no
-                // due to slip.
                 dueEpochMillis = TaskRepository.NO_DUE_DATE
             )
             repository.updateTask(slipped.copy(carriedOverFromDate = mondayDate))
@@ -215,53 +177,41 @@ class S15SmokeTest {
                 onPlanClick = {},
                 onAllTasksClick = {},
                 onStatisticsClick = { statsClicked = true },
+                currentHourOfDay = 9,
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
             )
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithTag("this_week_section")
+            composeRule.onAllNodesWithText("Nothing planned for today yet")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("this_week_section").assertExists()
-        composeRule.onNodeWithText("This week").assertExists()
-        assertTrue(nodeText("this_week_done_value").contains("[1]"))
-        assertTrue(
-            nodeText("this_week_missed_value").contains(if (canMiss) "[1]" else "[0]")
-        )
-        assertTrue(nodeText("this_week_carried_value").contains("[1]"))
-        // Rate = finished / (finished + missed): 1/1 = 100% on a
-        // Monday, 1/2 = 50% once a day of the week is over.
-        assertTrue(
-            nodeText("this_week_rate_value").contains(if (canMiss) "[50%]" else "[100%]")
-        )
-        // "See full statistics" opens the Statistics screen.
-        composeRule.onNodeWithTag("see_full_statistics")
+        composeRule.onNodeWithTag("this_week_section").assertDoesNotExist()
+        composeRule.onNodeWithTag("see_full_statistics").assertDoesNotExist()
+        composeRule.onNodeWithText("See full statistics").assertDoesNotExist()
+        // Stats' only entry (S3): the hero ring.
+        composeRule.onNodeWithTag("progress_ring")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertTrue(statsClicked)
     }
 
     @Test
-    fun `This week section shows zeros when nothing happened`() {
+    fun `no This week strip on an empty Today either`() {
         composeRule.setContent {
             TodayScreen(
                 onPlanClick = {},
                 onAllTasksClick = {},
+                currentHourOfDay = 9,
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
             )
         }
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithTag("this_week_section")
+            composeRule.onAllNodesWithText("Nothing planned for today yet")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("this_week_section").assertExists()
-        composeRule.onNodeWithText("This week").assertExists()
-        assertTrue(nodeText("this_week_done_value").contains("[0]"))
-        assertTrue(nodeText("this_week_missed_value").contains("[0]"))
-        assertTrue(nodeText("this_week_carried_value").contains("[0]"))
-        assertTrue(nodeText("this_week_rate_value").contains("[0%]"))
-        composeRule.onNodeWithTag("see_full_statistics").assertExists()
+        composeRule.onNodeWithTag("this_week_section").assertDoesNotExist()
+        composeRule.onNodeWithTag("see_full_statistics").assertDoesNotExist()
     }
 
     @Test

@@ -531,13 +531,12 @@ fun NudgyNavHost(
                 TodayScreen(
                     onPlanClick = { navController.navigate(NudgyRoute.Plan.route) },
                     onAllTasksClick = { navController.navigate(NudgyRoute.Tasks.route) },
-                    // Sprint 7-2a — the Templates ghost button on Today.
-                    onTemplatesClick = { navController.navigate(NudgyRoute.Templates.route) },
+                    // Focus: the "More in Nudgy" tile is its only
+                    // entry (simplification S3).
                     onFocusClick = { navController.navigate(NudgyRoute.Focus.route) },
                     // Design fix 2 — the progress ring opens the
-                    // Statistics screen (prototype JS index.html:1729;
-                    // "See full statistics" data-goto="stats").
-                    // Sprint 4-4's Q9=(a) is superseded by the prototype.
+                    // Statistics screen; simplification S3 made it
+                    // Stats' only entry.
                     onStatisticsClick = { navController.navigate(NudgyRoute.Stats.route) },
                     // Sprint 6-5 (step 3b) — the widget "+" quick-add:
                     // the quick-add field focuses on entry and
@@ -564,21 +563,6 @@ fun NudgyNavHost(
         // highlighted while it is open (see NudgyRoute.all).
         composable(NudgyRoute.Focus.route) {
             FocusScreen(onBackClick = { navController.popBackStack() })
-        }
-        // Simplification S4 — the Matrix screen is removed, but its
-        // route string stays ONE release as a restore shim: a saved
-        // back stack from the previous build can still carry a
-        // "matrix" entry (Matrix open, process death, in-place
-        // update), and Navigation throws when a restored destination
-        // is missing from the graph. No entry point navigates here;
-        // the shim just pops back to where the user was. Delete this
-        // block in the release after next.
-        composable("matrix") {
-            LaunchedEffect(Unit) {
-                if (!navController.popBackStack()) {
-                    navController.navigate(NudgyRoute.Today.route)
-                }
-            }
         }
         // Sprint 4-4 — Weekly review. NOT a bottom destination either:
         // the same screen from the Today progress ring and from
@@ -1122,9 +1106,6 @@ fun NudgyNavHost(
                 // the Today progress ring; design fix 2 moved the ring
                 // to Statistics, so the two entries are separate now.
                 onWeeklyReviewClick = { navController.navigate(NudgyRoute.WeeklyReview.route) },
-                // Sprint 7 — the Statistics row opens the Stats
-                // screen (PR #141).
-                onStatisticsClick = { navController.navigate(NudgyRoute.Stats.route) },
                 // Design fix 7 — the Widget row opens the Widget
                 // preview screen.
                 onWidgetClick = { navController.navigate(NudgyRoute.Widget.route) },

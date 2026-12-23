@@ -22,7 +22,6 @@ import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
-import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.domain.usecase.AddSubtaskUseCase
 import com.nextgentool.nudgy.domain.usecase.CarryOverUseCase
 import com.nextgentool.nudgy.domain.usecase.CreateTaskUseCase
@@ -49,13 +48,16 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Sprint 1-2 — Today + Upcoming + My Day + Timeline + Carry-over
- * (Features 4, 15, 16). Renders Today with MANUALLY-constructed
- * ViewModels (real in-memory Room repository, no Hilt) and pins the
- * acceptance criteria: My Day is Plan-picked only, the Timeline is
- * the day's full schedule (blocks / points / events + teal now-line),
- * Upcoming groups the next 7 days plus "No date", the carry-over
- * banner moves tasks to today, and the ring matches real completion.
+ * Sprint 1-2 — Today + My Day + Timeline + Carry-over
+ * (Features 4, 15, 16), updated for simplification PR-A (S1+S2+S3).
+ * Renders Today with MANUALLY-constructed ViewModels (real
+ * in-memory Room repository, no Hilt) and pins the acceptance
+ * criteria: My Day is Plan-picked only, the Timeline shows the
+ * day's schedule (blocks / points / events + teal now-line) only
+ * when it adds information My Day does not (S1), there is no
+ * Upcoming segment any more (S2), the plan nudge is a
+ * plan-not-done morning card (S3), the carry-over banner moves
+ * tasks to today, and the ring matches real completion.
  *
  * The viewport is 1000 dp tall on purpose: the carry-over banner
  * sits below the fold, and its three buttons live inside a
@@ -96,21 +98,6 @@ class TodayScreenS12Test {
             set(Calendar.SECOND, 0)
             set(Calendar.MILLISECOND, 0)
         }.timeInMillis
-
-    // Design fix 12 (T-6) — the Upcoming day header, built the way
-    // production does (dayLabel + offset, never a hardcoded date).
-    private fun upcomingLabel(dayOffset: Int): String {
-        val label = dayLabel(at(dayOffset, 0))
-        return when (dayOffset) {
-            0 -> "Today · $label"
-            1 -> "Tomorrow · $label"
-            else -> label
-        }
-    }
-
-    // Design fix 12 (T-6) — the prototype's empty-day card text.
-    private val emptyDayText =
-        "Nothing scheduled yet. A clear day — or a good day to plan ahead."
 
     @Before
     fun setUp() {
@@ -161,11 +148,17 @@ class TodayScreenS12Test {
         db.close()
     }
 
-    private fun setTodayContent(onPlanClick: () -> Unit = {}) {
+    private fun setTodayContent(
+        onPlanClick: () -> Unit = {},
+        // Simplification S3: pin the nudge's morning gate (default
+        // morning) so no test here depends on CI's wall clock.
+        currentHourOfDay: Int = 9
+    ) {
         composeRule.setContent {
             TodayScreen(
                 onPlanClick = onPlanClick,
                 onAllTasksClick = {},
+                currentHourOfDay = currentHourOfDay,
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
             )
@@ -281,7 +274,7 @@ class TodayScreenS12Test {
     }
 
     @Test
-    fun `carry-over banner shows the plural title and all three prototype buttons`() {
+    fun `carry-over banner shows the plural title and both buttons`() {
         createTask("Overdue one", at(-1, 14))
         createTask("Overdue two", at(-1, 16))
         setTodayContent()
@@ -290,12 +283,14 @@ class TodayScreenS12Test {
                 .fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.onNodeWithText("2 unfinished from yesterday").assertIsDisplayed()
-        // The subtitle is verbatim from the prototype, and the three
-        // buttons are in the prototype's order.
+        // The subtitle is verbatim from the prototype. The
+        // prototype's third button, "Choose in Plan", is gone
+        // (simplification S3: the hero button is Plan's one entry).
         composeRule.onNodeWithText("Carry-over is never automatic — you choose.")
             .assertIsDisplayed()
         composeRule.onNodeWithText("Move to today").assertIsDisplayed()
-        composeRule.onNodeWithText("Choose in Plan").assertIsDisplayed()
+        composeRule.onNodeWithText("Choose in Plan").assertDoesNotExist()
+        composeRule.onNodeWithTag("carry_over_choose_in_plan").assertDoesNotExist()
         // Phase 3 (issue 3) — the teal "Move to today" pill's text
         // is white (same labelLarge trap as the hero pills).
         val moveColors = mutableListOf<TextLayoutResult>()
@@ -310,20 +305,6 @@ class TodayScreenS12Test {
         // The per-item "Move" rows stay (established model).
         composeRule.onAllNodesWithText("Overdue one").assertCountEquals(1)
         composeRule.onAllNodesWithText("Overdue two").assertCountEquals(1)
-    }
-
-    @Test
-    fun `carry-over banner Choose in Plan fires onPlanClick`() {
-        createTask("Overdue task", at(-1, 14))
-        var planClicked = false
-        setTodayContent(onPlanClick = { planClicked = true })
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText("1 unfinished from yesterday")
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onNodeWithTag("carry_over_choose_in_plan")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        assertTrue(planClicked)
     }
 
     @Test
@@ -354,98 +335,115 @@ class TodayScreenS12Test {
     }
 
     @Test
-    fun `Upcoming tab groups by day and lists no-date tasks`() {
-        createTask("Today task", at(0, 11))
+    fun `no Upcoming segment - tomorrow and no-date tasks are not on Today`() {
+        // Simplification S2: the Today/Upcoming segment and the
+        // Upcoming pane are gone; the next days live in Calendar /
+        // Tasks. A tomorrow task and a no-date task must not render
+        // anywhere on Today, and no tab reaches them.
         createTask("Tomorrow task", at(1, 11))
         createTask("No-date task", TaskRepository.NO_DUE_DATE)
         setTodayContent()
-        composeRule.onNodeWithTag("tab_upcoming").performScrollTo().performClick()
-        // Design fix 12 (T-6): day headers carry the date.
-        val tomorrowLabel = upcomingLabel(1)
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(tomorrowLabel)
+            composeRule.onAllNodesWithText("Nothing planned for today yet")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithText(tomorrowLabel).performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("Tomorrow task").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("No date").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithText("No-date task").performScrollTo().assertIsDisplayed()
-        // Rule B: unpicked today-due tasks are ALSO listed in Upcoming
-        // under "Today · <date>" — they never vanish from the app.
-        // The bare word "Today" now matches only the tab (the group
-        // header carries the date), so the count is 1, and the dated
-        // header itself must exist.
-        composeRule.onAllNodesWithText("Today").assertCountEquals(1)
-        composeRule.onNodeWithText(upcomingLabel(0)).performScrollTo().assertIsDisplayed()
-        // S7-2a: the weekly review card no longer renders on Today, so
-        // even once its due time (11:00) passes, "Today task" cannot
-        // repeat here — a bare count is exact. (No scroll-to-row check:
-        // Compose 1.7 has no onFirst(), and onNodeWithText throws on
-        // two matches.)
-        assertEquals(
-            1,
-            composeRule.onAllNodesWithText("Today task").fetchSemanticsNodes().size
-        )
+        composeRule.onNodeWithTag("tab_today").assertDoesNotExist()
+        composeRule.onNodeWithTag("tab_upcoming").assertDoesNotExist()
+        composeRule.onNodeWithText("Upcoming · 7 days").assertDoesNotExist()
+        composeRule.onNodeWithText("Tomorrow task").assertDoesNotExist()
+        composeRule.onNodeWithText("No-date task").assertDoesNotExist()
+        composeRule.onNodeWithTag("upcoming_empty_day").assertDoesNotExist()
     }
 
     @Test
-    fun `empty days in Upcoming show the empty-day card and Plan ahead opens Plan`() {
-        // Tasks on offsets 1..5 only — offset 6 is the single empty day.
-        (1..5).forEach { offset ->
-            createTask("Day $offset task", at(offset, 11))
-        }
-        var planClicked = false
-        setTodayContent(onPlanClick = { planClicked = true })
-        composeRule.onNodeWithTag("tab_upcoming").performScrollTo().performClick()
-        // Design fix 12 (T-6): exactly one empty-day card, and the
-        // old "Nothing coming up" line is gone. The card sits below
-        // the fold — read it from the unmerged tree (S7 nudge lesson).
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
-                .fetchSemanticsNodes().isNotEmpty()
-        }
-        composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
-            .assertCountEquals(1)
-        composeRule.onNodeWithText("Nothing coming up").assertDoesNotExist()
-        composeRule.onNodeWithText("Plan ahead").performScrollTo().performClick()
-        assertTrue(planClicked)
-    }
-
-    @Test
-    fun `fully empty week shows an empty-day card for each of the next six days`() {
+    fun `S1 - picked tasks all at one time hide the Timeline section`() {
+        // The screenshot duplication S1 removes: both tasks are in
+        // My Day at 9:00, no event — the Timeline would repeat My
+        // Day exactly, so the section does not render at all and
+        // each title appears exactly once.
+        planTask("First planned", at(0, 9), 60)
+        planTask("Second planned", at(0, 9), 30)
         setTodayContent()
-        composeRule.onNodeWithTag("tab_upcoming").performScrollTo().performClick()
-        // Design fix 12 (T-6): offsets 1..6 each render the
-        // prototype's empty-day card; "Today" has no group (its work
-        // lives on the Today tab) and the old line is gone.
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
+            composeRule.onAllNodesWithText("First planned")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onAllNodesWithText(emptyDayText, useUnmergedTree = true)
-            .assertCountEquals(6)
-        composeRule.onAllNodesWithTag("upcoming_empty_day", useUnmergedTree = true)
-            .assertCountEquals(6)
-        composeRule.onNodeWithText("Nothing coming up").assertDoesNotExist()
+        composeRule.onAllNodesWithText("First planned").assertCountEquals(1)
+        composeRule.onAllNodesWithText("Second planned").assertCountEquals(1)
+        composeRule.onNodeWithTag("timeline_section").assertDoesNotExist()
+        composeRule.onNodeWithText("Timeline").assertDoesNotExist()
     }
 
     @Test
-    fun `nudge card shows when nothing is planned and hides after planning`() {
+    fun `S1 - picked tasks at distinct times show the Timeline section`() {
+        planTask("Morning planned", at(0, 9), 60)
+        planTask("Evening planned", at(0, 18), 30)
+        setTodayContent()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("timeline_section")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("timeline_section").assertExists()
+        // My Day + Timeline: each title renders twice.
+        composeRule.onAllNodesWithText("Morning planned").assertCountEquals(2)
+        composeRule.onAllNodesWithText("Evening planned").assertCountEquals(2)
+    }
+
+    @Test
+    fun `S1 - one picked task plus a calendar event shows the Timeline`() {
+        planTask("Only planned", at(0, 9), 60)
+        runBlocking {
+            db.calendarDao().insertEvent(
+                CalendarEventEntity(
+                    userId = repository.currentUserId(),
+                    title = "Team meeting",
+                    startEpochMillis = at(0, 9),
+                    endEpochMillis = at(0, 10)
+                )
+            )
+        }
+        setTodayContent()
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithTag("timeline_section")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("timeline_section").assertExists()
+        composeRule.onNodeWithText("Team meeting").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun `nudge card shows on a plan-not-done morning and hides after planning`() {
         setTodayContent()
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Plan your day?")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        // assertExists, not assertIsDisplayed: S7-2a moved the nudge
-        // inside the Today tab after My Day (prototype order), so on
-        // Robolectric's short viewport it sits below the fold — it
-        // exists, but is not displayed until scrolled to.
+        // assertExists, not assertIsDisplayed: the nudge sits
+        // after My Day (prototype order), so on Robolectric's
+        // short viewport it is below the fold — it exists, but is
+        // not displayed until scrolled to. The hour is pinned to
+        // morning (S3 gate) in setTodayContent.
         composeRule.onNodeWithText("Plan your day?").assertExists()
         planTask("Planned task", at(0, 9), 60)
         composeRule.waitUntil(timeoutMillis = 10_000) {
             composeRule.onAllNodesWithText("Plan your day?")
                 .fetchSemanticsNodes().isEmpty()
         }
+    }
+
+    @Test
+    fun `nudge card does not show in the afternoon even when unplanned`() {
+        // Simplification S3: after noon the hero Plan button is the
+        // only Plan entry — no nudge card, planned or not.
+        setTodayContent(currentHourOfDay = 15)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            composeRule.onAllNodesWithText("Nothing planned for today yet")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithTag("plan_nudge_card").assertDoesNotExist()
+        composeRule.onNodeWithText("Plan your day?").assertDoesNotExist()
+        // The standing entry is still there.
+        composeRule.onNodeWithText("Plan my day").assertExists()
     }
 
     @Test
@@ -458,13 +456,12 @@ class TodayScreenS12Test {
             composeRule.onAllNodesWithText("Nothing planned for today yet")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        // Scoped to the donut itself: the This-week rate statbox also
-        // shows "0%" on an empty day, so a bare global "0%" matches
-        // two nodes.
+        // Scoped to the donut itself, so the assertion reads the
+        // ring's own text.
         composeRule.onNodeWithTag("progress_ring").assertIsDisplayed()
         assertTrue(nodeText("progress_ring").contains("0%"))
         // Below the fold on Robolectric's short viewport (hero +
-        // quick-add + ghost buttons + tabs sit above it) — scroll first;
+        // quick-add + ghost button sit above it) — scroll first;
         // on a real phone it is on first paint.
         composeRule.onNodeWithText("Nothing planned for today yet").performScrollTo().assertIsDisplayed()
     }

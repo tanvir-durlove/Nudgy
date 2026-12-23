@@ -171,12 +171,14 @@ class TodayScreenSearchEntryTest {
     }
 
     @Test
-    fun `hero keeps Plan my day and Focus with no magnifier left`() {
+    fun `hero keeps Plan my day with no Focus button and no magnifier left`() {
         setTodayContent()
 
-        // Regression: the hero card's existing actions are untouched…
+        // The hero's Plan action stays; the Focus button is gone
+        // (simplification S3 — the More tile is Focus' only entry)…
         composeRule.onNodeWithText("Plan my day").assertExists()
-        composeRule.onNodeWithText("Focus").assertExists()
+        composeRule.onNodeWithText("Focus").assertDoesNotExist()
+        composeRule.onNodeWithTag("focus_button").assertDoesNotExist()
         // …and the magnifier is gone from the hero (design fix 1,
         // spec §4 — it lives in the top bar now).
         composeRule.onNodeWithTag("search_button").assertDoesNotExist()
