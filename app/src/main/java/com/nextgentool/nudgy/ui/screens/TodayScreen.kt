@@ -205,12 +205,12 @@ fun TodayScreen(
     // (Q4); the section itself collects the full state.
     var quickAddEngineV2 by remember(quickAddViewModel) {
         mutableStateOf(
-            quickAddViewModel?.state?.value?.engineV2 ?: false
+            quickAddViewModel?.hintEngineV2?.value ?: false
         )
     }
     LaunchedEffect(quickAddViewModel) {
-        quickAddViewModel?.state?.collect {
-            quickAddEngineV2 = it.engineV2
+        quickAddViewModel?.hintEngineV2?.collect {
+            quickAddEngineV2 = it
         }
     }
     DeleteErrorToastEffect(tasksViewModel.deleteError)
