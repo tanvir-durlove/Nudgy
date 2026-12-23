@@ -65,17 +65,21 @@ class QuickAddViewModelTest {
     ) : ProxyTransport {
         val calls = mutableListOf<Triple<String, String, String?>>()
         var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var gateOnCall: Int = -1
         var entered: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+        var throwOnCall: Int = -1
         override suspend fun execute(
             method: String,
             url: String,
             bearerToken: String,
             jsonBody: String?
         ): ProxyHttpResponse {
+            val index = calls.size
             calls.add(Triple(method, url, jsonBody))
+            if (index == throwOnCall) throw java.io.IOException("lost")
             val outcome = outcomes.removeFirst()
             entered?.complete(Unit)
-            gate?.await()
+            if (gateOnCall < 0 || index == gateOnCall) gate?.await()
             return outcome
         }
     }
@@ -632,6 +636,229 @@ class QuickAddViewModelTest {
             viewModel.refreshFlag()
             assertFalse(viewModel.state.value.engineV2)
             assertNotNull(viewModel.state.value)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `sign out after signed in construction creates as guest`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            // CodeRabbit PR #271 (major): the ViewModel is built
+            // while account A is signed in; after sign-out the next
+            // capture must belong to the guest, never back to A.
+            val auth = FakeGroupAuth()
+            val transport = FakeTransport(ArrayDeque())
+            val viewModel = newViewModel(transport, groupAuth = auth)
+            auth.userState.value = NudgyUser(
+                uid = uid, displayName = "A",
+                email = "a@example.com", isGuest = false
+            )
+            testScheduler.advanceUntilIdle()
+            // Sign-out clears the active-user preference, then the
+            // auth flow emits null.
+            context.getSharedPreferences("nudgy_auth_prefs", Context.MODE_PRIVATE)
+                .edit().putString(
+                    "active_user_id", AuthManager.GUEST_USER_ID
+                ).apply()
+            auth.userState.value = null
+            testScheduler.advanceUntilIdle()
+            assertTrue(viewModel.submit("মাকে কল", QuickAddEntry.TODAY))
+            viewModel.awaitResult()
+            assertEquals(
+                1,
+                taskRepository.getAllTasksOnce(AuthManager.GUEST_USER_ID).size
+            )
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `clarify follow up failure keeps original capture as task`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val capDone =
+                """{"used":5,"freeLimit":5,"rewardedGranted":0,"remaining":0,"rewardedAvailable":false}"""
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"CLARIFY","title":"কল"}]""",
+                            clarify = """{"question":"কাকে কল করবে?","options":[{"label":"মাকে"}]}"""
+                        ),
+                        ProxyHttpResponse(
+                            429, """{"error":"cap_exceeded","cap":$capDone}"""
+                        )
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport)
+            assertTrue(viewModel.submit("কাল কল করতে হবে", QuickAddEntry.TODAY))
+            val clarifyState = viewModel.awaitResult()
+            viewModel.onPillTap(clarifyState.pills.single())
+            val capped = viewModel.awaitResult()
+            val keep = capped.pills.first {
+                it.context is PillContext.KeepAsTask
+            }
+            // The capture, not the answer label "মাকে".
+            assertEquals(
+                "কাল কল করতে হবে",
+                (keep.context as PillContext.KeepAsTask).text
+            )
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `refinement preserves external rename and refreshes card line`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val transport = FakeTransport(ArrayDeque())
+            val viewModel = newViewModel(transport)
+            assertTrue(viewModel.submit("মাকে কল", QuickAddEntry.TASKS))
+            val created = viewModel.awaitResult()
+            assertEquals("• মাকে কল", created.cardLines.single())
+            viewModel.setLastCreatedDue(millis(tomorrow, 9))
+            val dated = viewModel.state.first {
+                it.cardLines.singleOrNull()?.contains("—") == true
+            }
+            assertNotNull(dated.createdTask)
+            // Renamed elsewhere, then a priority chip tap: only the
+            // priority field applies, the new title survives, and
+            // Undo still refuses (expected state was not adopted).
+            val row = taskRepository.getAllTasksOnce(uid).single()
+            taskRepository.updateTask(row.copy(title = "মাকে ফোন"))
+            viewModel.setLastCreatedPriority(Priority.HIGH)
+            viewModel.state.first {
+                it.createdTask?.priority == Priority.HIGH
+            }
+            assertEquals(
+                "মাকে ফোন",
+                taskRepository.getAllTasksOnce(uid).single().title
+            )
+            viewModel.onUndoTap()
+            val refused = viewModel.awaitResult()
+            assertTrue(refused.hasUndo)
+            assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `rewarded claim success updates cap on card`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            adsEnabled = true
+            val capDone =
+                """{"used":5,"freeLimit":5,"rewardedGranted":0,"remaining":0,"rewardedAvailable":true}"""
+            val capAfter =
+                """{"used":5,"freeLimit":5,"rewardedGranted":1,"remaining":1,"rewardedAvailable":false}"""
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(
+                            429, """{"error":"cap_exceeded","cap":$capDone}"""
+                        ),
+                        ProxyHttpResponse(200, """{"cap":$capAfter}""")
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport)
+            assertTrue(viewModel.submit("কাল মাকে কল", QuickAddEntry.TODAY))
+            val capped = viewModel.awaitResult()
+            assertEquals(0, capped.capRemaining)
+            val rewarded = capped.pills.first {
+                it.context is PillContext.Rewarded
+            }
+            viewModel.onPillTap(rewarded)
+            assertTrue(viewModel.state.value.rewardedRequested)
+            viewModel.onRewardedEarned()
+            val claimed = viewModel.state.first { it.capRemaining == 1 }
+            assertTrue(claimed.replyText.contains("যোগ হয়েছে"))
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `lost claim answer reconciles through cap snapshot`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            adsEnabled = true
+            val capDone =
+                """{"used":5,"freeLimit":5,"rewardedGranted":0,"remaining":0,"rewardedAvailable":true}"""
+            val capAfter =
+                """{"used":5,"freeLimit":5,"rewardedGranted":1,"remaining":1,"rewardedAvailable":false}"""
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(
+                            429, """{"error":"cap_exceeded","cap":$capDone}"""
+                        ),
+                        // The /v1/cap reconciliation read.
+                        ProxyHttpResponse(200, """{"cap":$capAfter}""")
+                    )
+                )
+            )
+            // Claim call (index 1) loses its answer on the wire.
+            transport.throwOnCall = 1
+            val viewModel = newViewModel(transport)
+            assertTrue(viewModel.submit("কাল মাকে কল", QuickAddEntry.TODAY))
+            val capped = viewModel.awaitResult()
+            viewModel.onPillTap(
+                capped.pills.first { it.context is PillContext.Rewarded }
+            )
+            viewModel.onRewardedEarned()
+            val claimed = viewModel.state.first { it.capRemaining == 1 }
+            assertTrue(claimed.replyText.contains("যোগ হয়েছে"))
+            assertEquals(3, transport.calls.size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `late claim does not finish a newer turn`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            adsEnabled = true
+            val capDone =
+                """{"used":5,"freeLimit":5,"rewardedGranted":0,"remaining":0,"rewardedAvailable":true}"""
+            val capAfter =
+                """{"used":5,"freeLimit":5,"rewardedGranted":1,"remaining":1,"rewardedAvailable":false}"""
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(
+                            429, """{"error":"cap_exceeded","cap":$capDone}"""
+                        ),
+                        ProxyHttpResponse(200, """{"cap":$capAfter}""")
+                    )
+                )
+            )
+            transport.gate = kotlinx.coroutines.CompletableDeferred()
+            transport.gateOnCall = 1
+            val viewModel = newViewModel(transport)
+            assertTrue(viewModel.submit("কাল মাকে কল", QuickAddEntry.TODAY))
+            val capped = viewModel.awaitResult()
+            viewModel.onPillTap(
+                capped.pills.first { it.context is PillContext.Rewarded }
+            )
+            viewModel.onRewardedEarned()
+            // A newer simple turn completes while the claim waits.
+            assertTrue(viewModel.submit("বাজার করা", QuickAddEntry.TODAY))
+            val simple = viewModel.awaitResult()
+            assertTrue(simple.replyText.contains("যোগ করেছি"))
+            transport.gate?.complete(Unit)
+            val after = viewModel.state.first { it.capRemaining == 1 }
+            // Cap truth landed; the newer card was not overwritten.
+            assertTrue(after.replyText.contains("যোগ করেছি"))
+            assertEquals(QuickAddPhase.RESULT, after.phase)
         } finally {
             resetMainAfterDrain()
         }

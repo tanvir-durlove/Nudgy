@@ -300,4 +300,18 @@ class QuickAddHintDetectorTest {
             "call mom after lunch"
         )
     }
+
+    @Test
+    fun `precomposed nukta spellings classify like decomposed`() {
+        // Phone keyboards emit য় as U+09DF; the lists carry য+়.
+        // Both encodings of the same line must agree, and the
+        // submitted title itself is never rewritten (detector only
+        // folds its matching copy).
+        assertHint(
+            QuickAddHint.COMPLEX,
+            "ন\u09DFটায় মাকে কল",
+            "সন্ধ\u09BE\u09DF পড়া",
+            "মনে করি\u09DFে দাও বিল দিতে"
+        )
+    }
 }

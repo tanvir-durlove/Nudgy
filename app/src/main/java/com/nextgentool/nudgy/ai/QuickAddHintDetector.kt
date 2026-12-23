@@ -26,7 +26,10 @@ enum class QuickAddHint { SIMPLE, COMPLEX, NON_CREATE }
 object QuickAddHintDetector {
 
     fun classify(text: String): QuickAddHint {
-        val trimmed = text.trim()
+        // Phone keyboards emit precomposed য়/ড়/ঢ়; the lists carry
+        // the decomposed form. Fold the matching copy only — the
+        // submitted title itself is never rewritten.
+        val trimmed = foldBengaliNukta(text.trim())
         if (trimmed.isEmpty()) return QuickAddHint.SIMPLE
         if (ExactCommandMatcher.match(trimmed) != null) {
             return QuickAddHint.NON_CREATE

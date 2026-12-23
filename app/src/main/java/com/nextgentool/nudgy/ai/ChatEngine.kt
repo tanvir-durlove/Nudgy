@@ -775,9 +775,11 @@ class ChatEngine(
         // claim), with the note under it.
         val sayInChat = text(lang, R.string.chat_engine_say_in_chat)
         val refused = refusedCount > 0 || clarifyRefused
+        // Completed work decides, not pill presence: a held
+        // duplicate pill executed nothing (CodeRabbit PR #271).
         val nothingExecuted = accum.cardLines.isEmpty() &&
             accum.undo() == null && !accum.planRequested &&
-            accum.pills.isEmpty()
+            accum.pills.none { it.context is PillContext.ClarifyAnswer }
         val reply = when {
             refused && nothingExecuted &&
                 response.clarify == null -> sayInChat

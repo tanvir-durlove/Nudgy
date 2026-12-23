@@ -425,4 +425,31 @@ class ChatEngineQuickAddModeTest {
         assertTrue(engine.undo(uid, kept.undo!!))
         assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
     }
+
+    @Test
+    fun `held duplicate plus refused cancel does not repeat the model claim`() = runTest {
+        // CodeRabbit PR #271: a duplicate pill is not executed
+        // work. Nothing ran, so the note is the reply — the
+        // add-anyway pill still rides along.
+        taskRepository.createTask(uid, "মাকে কল", dueEpochMillis = millis(today, 17))
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$today","time":"17:00"},""" +
+                            """{"type":"CANCEL_TASK","title":"পুরনো","targetTaskId":"${taskRepository.getAllTasksOnce(uid).single().id}"}]""",
+                        reply = "তৈরি করে পুরনোটা মুছে দিয়েছি।",
+                        suggestions = """[{"kind":"DUPLICATE","label":"তবু যোগ করো"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).quickAdd("আজ মাকে কল আর পুরনোটা বাদ")
+        assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
+        assertTrue(outcome.replyText.contains("Chat-এ বলো"))
+        assertFalse(outcome.replyText.contains("মুছে দিয়েছি"))
+        assertTrue(
+            outcome.pills.any { it.context is PillContext.DuplicateCreate }
+        )
+    }
 }

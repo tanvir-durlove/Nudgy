@@ -32,6 +32,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -111,16 +113,24 @@ class QuickAddViewModel @Inject constructor(
     private val settingsPreferences: SettingsPreferences? = null
 ) : ViewModel() {
 
-    private val fallbackUser: NudgyUser = run {
+    /**
+     * The no-auth identity, resolved LIVE from the active-user
+     * preference at call time — never frozen at construction.
+     * CodeRabbit PR #271 (major): a ViewModel built while account
+     * A was signed in must not restore A after sign-out; the
+     * preference is cleared then, so this resolves to the guest.
+     */
+    private fun liveFallbackUser(): NudgyUser {
         val uid = taskRepository.currentUserId()
-        NudgyUser(
+        return NudgyUser(
             uid = uid,
             displayName = "",
             email = "",
             isGuest = uid == AuthManager.GUEST_USER_ID
         )
     }
-    private val userFlow = MutableStateFlow(fallbackUser)
+
+    private val userFlow = MutableStateFlow(liveFallbackUser())
 
     /** Live uid — read at call time so a sign-in flip is followed. */
     private val currentUserId: String get() = userFlow.value.uid
@@ -138,6 +148,23 @@ class QuickAddViewModel @Inject constructor(
     private var lastMessage: String = ""
 
     /**
+     * The original captured line of the current card. A clarify
+     * follow-up turn sends only the answer label, but keep-as-task
+     * must keep the capture, never the label (CodeRabbit PR #271).
+     */
+    private var originalCapture: String = ""
+
+    /**
+     * Turn counter: bumped by every submit/pill/Undo turn. A
+     * rewarded claim that finishes after a newer turn started may
+     * update the cap count, never the newer turn's phase or reply.
+     */
+    private var turnCounter: Int = 0
+
+    /** Last server rewarded-granted count, for claim reconciliation. */
+    private var lastRewardedGranted: Int? = null
+
+    /**
      * Account generation (ChatViewModel pattern): bumped on every
      * account flip; a completion whose generation no longer matches
      * is dropped instead of publishing the previous account's card.
@@ -150,8 +177,11 @@ class QuickAddViewModel @Inject constructor(
             viewModelScope.launch {
                 auth.userState.collect { authUser ->
                     val newUser =
-                        if (authUser == null || authUser.isGuest) fallbackUser
-                        else authUser
+                        if (authUser == null || authUser.isGuest) {
+                            liveFallbackUser()
+                        } else {
+                            authUser
+                        }
                     if (newUser == userFlow.value) return@collect
                     resetForAccountFlip()
                     userFlow.value = newUser
@@ -215,6 +245,8 @@ class QuickAddViewModel @Inject constructor(
         discardCurrentUndo()
         clarifyExchange = null
         lastMessage = trimmed
+        originalCapture = trimmed
+        turnCounter++
 
         // §3 step 1: guardrail first, flag-independent (Q1). No
         // task, no network; the text is not handed back to the
@@ -291,7 +323,7 @@ class QuickAddViewModel @Inject constructor(
                     runEngineTurn(
                         message = trimmed,
                         history = emptyList(),
-                        originalForClarify = trimmed,
+                        keepText = trimmed,
                         uid = uid,
                         isGuest = isGuest,
                         generation = generation,
@@ -338,8 +370,18 @@ class QuickAddViewModel @Inject constructor(
                     plannedDate = SimpleDateFormat("yyyy-MM-dd", Locale.US)
                         .format(Date(slot))
                 )
-                taskRepository.updateTask(withSlot)
-                taskRepository.getTaskById(created.id) ?: withSlot
+                // Placement is optional (§5): if it fails, the
+                // capture still succeeded unplaced — reporting
+                // failure here would strand the inserted row with
+                // no card and no Undo (CodeRabbit PR #271).
+                val placedOk = runCatching {
+                    taskRepository.updateTask(withSlot)
+                }.isSuccess
+                if (placedOk) {
+                    taskRepository.getTaskById(created.id) ?: withSlot
+                } else {
+                    created
+                }
             } else {
                 created
             }
@@ -407,7 +449,7 @@ class QuickAddViewModel @Inject constructor(
     private suspend fun runEngineTurn(
         message: String,
         history: List<Pair<String, Boolean>>,
-        originalForClarify: String,
+        keepText: String,
         uid: String,
         isGuest: Boolean,
         generation: Int,
@@ -428,17 +470,28 @@ class QuickAddViewModel @Inject constructor(
                 return
             }
             currentUndo = outcome.undo
+            outcome.cap?.let { lastRewardedGranted = it.rewardedGranted }
             clarifyExchange =
                 if (outcome.pills.any { it.context is PillContext.ClarifyAnswer }) {
-                    originalForClarify to outcome.replyText
+                    message to outcome.replyText
                 } else {
                     null
                 }
+            // Engine failure pills carry the sent message; on a
+            // clarify follow-up that is only the answer label.
+            // Keep-as-task keeps the original capture instead.
+            val pills = outcome.pills.map { option ->
+                if (option.context is PillContext.KeepAsTask) {
+                    option.copy(context = PillContext.KeepAsTask(keepText))
+                } else {
+                    option
+                }
+            }
             _state.value = QuickAddUiState(
                 phase = QuickAddPhase.RESULT,
                 replyText = outcome.replyText,
                 cardLines = outcome.cardLines,
-                pills = outcome.pills.take(3),
+                pills = pills.take(3),
                 hasUndo = outcome.undo != null,
                 capRemaining = outcome.cap?.remaining,
                 engineV2 = true
@@ -449,9 +502,7 @@ class QuickAddViewModel @Inject constructor(
             if (generation != accountGeneration) return
             // The engine answers its own failures; this is the last
             // net — still with a keep-as-task pill (§6.4).
-            val lang = chatEngine.detectLanguage(
-                originalForClarify, appLanguage()
-            )
+            val lang = chatEngine.detectLanguage(keepText, appLanguage())
             _state.value = QuickAddUiState(
                 phase = QuickAddPhase.RESULT,
                 replyText = chatEngine.text(
@@ -465,7 +516,7 @@ class QuickAddViewModel @Inject constructor(
                                 lang, R.string.chat_engine_keep_as_task_pill
                             )
                         ),
-                        PillContext.KeepAsTask(originalForClarify)
+                        PillContext.KeepAsTask(keepText)
                     )
                 ),
                 engineV2 = true
@@ -492,6 +543,7 @@ class QuickAddViewModel @Inject constructor(
                 discardCurrentUndo()
                 clarifyExchange = null
                 lastMessage = pillContext.label
+                turnCounter++
                 val config = runCatching { llmConfigProvider.current() }
                     .getOrNull()
                 val uid = currentUserId
@@ -507,7 +559,7 @@ class QuickAddViewModel @Inject constructor(
                     runEngineTurn(
                         message = pillContext.label,
                         history = history,
-                        originalForClarify = pillContext.label,
+                        keepText = originalCapture,
                         uid = uid,
                         isGuest = isGuest,
                         generation = generation,
@@ -533,6 +585,7 @@ class QuickAddViewModel @Inject constructor(
             }
             else -> {
                 if (_state.value.isThinking) return
+                turnCounter++
                 val priorState = _state.value
                 val preserveUndo = currentUndo
                 val generation = accountGeneration
@@ -590,6 +643,7 @@ class QuickAddViewModel @Inject constructor(
     fun onTimePicked(hour: Int, minute: Int) {
         val taskId = _state.value.timePickTaskId ?: return
         if (_state.value.isThinking) return
+        turnCounter++
         val priorState = _state.value
         val preserveUndo = currentUndo
         val generation = accountGeneration
@@ -648,6 +702,7 @@ class QuickAddViewModel @Inject constructor(
     fun onUndoTap() {
         if (_state.value.isThinking) return
         val undo = currentUndo ?: return
+        turnCounter++
         val priorState = _state.value
         val generation = accountGeneration
         val uid = currentUserId
@@ -732,78 +787,164 @@ class QuickAddViewModel @Inject constructor(
         _state.value = _state.value.copy(rewardedRequested = false)
         if (_state.value.isThinking) return
         val generation = accountGeneration
+        val claimTurn = turnCounter
+        val grantedBefore = lastRewardedGranted
         viewModelScope.launch {
             val result = runCatching { chatEngine.claimRewarded() }
                 .getOrNull()
             if (generation != accountGeneration) return@launch
             val lang = chatEngine.detectLanguage(lastMessage, appLanguage())
-            _state.value = when (result) {
-                is ProxyCapResult.Success -> _state.value.copy(
-                    phase = QuickAddPhase.RESULT,
-                    replyText = chatEngine.text(
-                        lang, R.string.chat_engine_claim_done
-                    ),
+            // Resolve the claim to (reply, cap) first. A NETWORK
+            // failure does not prove the grant failed — the server
+            // may have committed it and lost the answer — so it
+            // reconciles through the cap snapshot, exactly like
+            // Chat, and reports unknown when unprovable. The claim
+            // itself is never retried.
+            var replyRes = R.string.chat_engine_claim_failed
+            var capRemaining = _state.value.capRemaining
+            when (result) {
+                is ProxyCapResult.Success -> {
+                    lastRewardedGranted = result.cap.rewardedGranted
+                    replyRes = R.string.chat_engine_claim_done
                     capRemaining = result.cap.remaining
-                )
-                is ProxyCapResult.Failure -> _state.value.copy(
-                    phase = QuickAddPhase.RESULT,
-                    replyText = chatEngine.text(
-                        lang,
-                        when (result.kind) {
-                            ProxyErrorKind.REWARDED_LIMIT ->
-                                R.string.chat_engine_claim_limit
-                            ProxyErrorKind.REWARDED_TOO_SOON ->
-                                R.string.chat_engine_claim_too_soon
-                            else -> R.string.chat_engine_claim_failed
+                }
+                is ProxyCapResult.Failure -> {
+                    result.cap?.let {
+                        lastRewardedGranted = it.rewardedGranted
+                        capRemaining = it.remaining
+                    }
+                    replyRes = when (result.kind) {
+                        ProxyErrorKind.REWARDED_LIMIT ->
+                            R.string.chat_engine_claim_limit
+                        ProxyErrorKind.REWARDED_TOO_SOON ->
+                            R.string.chat_engine_claim_too_soon
+                        ProxyErrorKind.NETWORK -> {
+                            val reconciled =
+                                runCatching { chatEngine.fetchServerCap() }
+                                    .getOrNull()
+                            if (generation != accountGeneration) {
+                                return@launch
+                            }
+                            reconciled?.let {
+                                lastRewardedGranted = it.rewardedGranted
+                                capRemaining = it.remaining
+                            }
+                            if (grantedBefore != null &&
+                                reconciled != null &&
+                                reconciled.rewardedGranted > grantedBefore
+                            ) {
+                                R.string.chat_engine_claim_done
+                            } else {
+                                R.string.chat_engine_claim_unknown
+                            }
                         }
-                    ),
-                    capRemaining = result.cap?.remaining
-                        ?: _state.value.capRemaining
-                )
-                null -> _state.value.copy(
+                        else -> R.string.chat_engine_claim_failed
+                    }
+                }
+                null -> Unit
+            }
+            if (generation != accountGeneration) return@launch
+            // A newer turn started while the claim ran: the cap
+            // count is still truth, but the claim must not finish
+            // that turn or overwrite its card (CodeRabbit PR #271).
+            _state.value = if (claimTurn == turnCounter &&
+                !_state.value.isThinking
+            ) {
+                _state.value.copy(
                     phase = QuickAddPhase.RESULT,
-                    replyText = chatEngine.text(
-                        lang, R.string.chat_engine_claim_failed
-                    )
+                    replyText = chatEngine.text(lang, replyRes),
+                    capRemaining = capRemaining
                 )
+            } else {
+                _state.value.copy(capRemaining = capRemaining)
             }
         }
     }
 
     /**
      * Simple refinement row (Q6): due/priority for the just-created
-     * task, inline. The refinement is part of this card's turn, so
-     * the Undo's expected state follows it (the pill-merge rule) —
-     * an edit made elsewhere still makes Undo refuse honestly.
+     * task, inline. Only the tapped field is applied, against the
+     * CURRENT row — never the retained creation snapshot, which
+     * would restore a title edited elsewhere (CodeRabbit PR #271,
+     * major). Refinements serialize on [refineMutex] so two rapid
+     * taps keep both fields. The Undo's expected state follows the
+     * refinement only when the row still matched it before the
+     * tap; an external edit keeps Undo refusing honestly.
      */
+    private val refineMutex = Mutex()
+
     fun setLastCreatedDue(dueEpochMillis: Long) {
-        val task = _state.value.createdTask ?: return
-        refineCreatedTask(task.copy(dueDateEpochMillis = dueEpochMillis))
+        val taskId = _state.value.createdTask?.id ?: return
+        refineCreatedTask(taskId) { it.copy(dueDateEpochMillis = dueEpochMillis) }
     }
 
     fun setLastCreatedPriority(priority: Priority) {
-        val task = _state.value.createdTask ?: return
-        refineCreatedTask(task.copy(priority = priority))
+        val taskId = _state.value.createdTask?.id ?: return
+        refineCreatedTask(taskId) { it.copy(priority = priority) }
     }
 
-    private fun refineCreatedTask(updated: TaskEntity) {
+    private fun refineCreatedTask(
+        taskId: String,
+        transform: (TaskEntity) -> TaskEntity
+    ) {
         if (_state.value.isThinking) return
         val generation = accountGeneration
         viewModelScope.launch {
-            runCatching { taskRepository.updateTask(updated) }
-            val fresh = runCatching {
-                taskRepository.getTaskById(updated.id)
-            }.getOrNull() ?: updated
-            if (generation != accountGeneration) return@launch
-            if (_state.value.createdTask?.id != fresh.id) return@launch
-            currentUndo = currentUndo?.let { undo ->
-                undo.copy(
-                    expectedCreatedTasks = undo.expectedCreatedTasks.map {
-                        if (it.id == fresh.id) fresh else it
+            refineMutex.withLock {
+                val current = runCatching {
+                    taskRepository.getTaskById(taskId)
+                }.getOrNull() ?: return@withLock
+                val expectedBefore = currentUndo?.expectedCreatedTasks
+                    ?.firstOrNull { it.id == taskId }
+                val matchedExpected = expectedBefore == null ||
+                    sameVisibleState(current, expectedBefore)
+                runCatching {
+                    taskRepository.updateTask(transform(current))
+                }
+                val fresh = runCatching {
+                    taskRepository.getTaskById(taskId)
+                }.getOrNull() ?: return@withLock
+                if (generation != accountGeneration) return@withLock
+                if (_state.value.createdTask?.id != fresh.id) {
+                    return@withLock
+                }
+                if (matchedExpected) {
+                    currentUndo = currentUndo?.let { undo ->
+                        undo.copy(
+                            expectedCreatedTasks =
+                                undo.expectedCreatedTasks.map {
+                                    if (it.id == fresh.id) fresh else it
+                                }
+                        )
+                    }
+                }
+                _state.value = _state.value.copy(
+                    createdTask = fresh,
+                    // The flag-on card line follows the saved row;
+                    // flag off keeps today's Saved card (no lines).
+                    cardLines = if (_state.value.engineV2) {
+                        listOf(simpleCardLine(fresh))
+                    } else {
+                        _state.value.cardLines
                     }
                 )
             }
-            _state.value = _state.value.copy(createdTask = fresh)
         }
     }
+
+    /** User-visible equality, mirroring the engine's Undo check. */
+    private fun sameVisibleState(a: TaskEntity, b: TaskEntity): Boolean =
+        a.userId == b.userId && a.title == b.title &&
+            a.description == b.description &&
+            a.dueDateEpochMillis == b.dueDateEpochMillis &&
+            a.priority == b.priority && a.category == b.category &&
+            a.status == b.status && a.isCompleted == b.isCompleted &&
+            a.reminderSet == b.reminderSet &&
+            a.reminderEpochMillis == b.reminderEpochMillis &&
+            a.recurrenceRule == b.recurrenceRule &&
+            a.parentTaskId == b.parentTaskId && a.groupId == b.groupId &&
+            a.templateId == b.templateId &&
+            a.estimatedMinutes == b.estimatedMinutes &&
+            a.plannedStartEpochMillis == b.plannedStartEpochMillis &&
+            a.plannedDate == b.plannedDate && a.isSample == b.isSample
 }
