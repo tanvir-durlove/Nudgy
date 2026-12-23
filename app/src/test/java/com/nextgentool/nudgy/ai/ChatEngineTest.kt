@@ -457,6 +457,167 @@ class ChatEngineTest {
     }
 
     @Test
+    fun `same-time multi create spreads instead of stacking`() = runTest {
+        // Device test 2026-12-22: "আগামীকাল সকালে মাকে, রাহুলকে আর
+        // তাসনিমকে আলাদা আলাদা ফোন" — the model fills সকাল as
+        // 09:00 on all three; they must spread, not stack.
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"},""" +
+                            """{"type":"CREATE_TASK","title":"রাহুলকে ফোন","date":"$tomorrow","time":"09:00"},""" +
+                            """{"type":"CREATE_TASK","title":"তাসনিমকে ফোন","date":"$tomorrow","time":"09:00"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send(
+            "আগামীকাল সকালে মাকে, রাহুলকে আর তাসনিমকে আলাদা আলাদা ফোন"
+        )
+        val tasks = taskRepository.getAllTasksOnce(uid)
+            .sortedBy { it.dueDateEpochMillis }
+        assertEquals(3, tasks.size)
+        assertEquals(
+            listOf(millis(tomorrow, 9), millis(tomorrow, 9, 30), millis(tomorrow, 10)),
+            tasks.map { it.dueDateEpochMillis }
+        )
+        assertEquals(
+            tasks.map { it.dueDateEpochMillis },
+            tasks.map { it.plannedStartEpochMillis }
+        )
+        // Spread silently: no conflict note for a clash the app
+        // itself just resolved.
+        assertTrue(outcome.cardLines.none { it.contains("খেয়াল করো") })
+    }
+
+    @Test
+    fun `clash with pre-existing keeps stated time and names both`() = runTest {
+        calendarRepository.addEvent(
+            uid, "মিটিং", millis(tomorrow, 9), millis(tomorrow, 10),
+            locationOrLink = null, eventType = "EVENT"
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"},""" +
+                            """{"type":"CREATE_TASK","title":"রাহুলকে ফোন","date":"$tomorrow","time":"09:00"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("কাল সকাল ৯টায় মা আর রাহুলকে ফোন")
+        // D7 boundary: the clash is with something that existed
+        // before the turn, so the stated time is honoured exactly
+        // for both — no spreading away from a real appointment.
+        val tasks = taskRepository.getAllTasksOnce(uid)
+        assertEquals(2, tasks.size)
+        assertTrue(tasks.all { it.dueDateEpochMillis == millis(tomorrow, 9) })
+        // Each note names the new job AND the existing one with
+        // times, in plain words; no "ধাক্কা", no duplicate note.
+        val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+        assertEquals(2, notes.size)
+        assertEquals(2, notes.distinct().size)
+        assertTrue(notes.any { it.contains("মাকে ফোন") && it.contains("মিটিং") })
+        assertTrue(notes.any { it.contains("রাহুলকে ফোন") && it.contains("মিটিং") })
+        assertTrue(notes.all { it.contains("9:00 AM") })
+        assertTrue(outcome.cardLines.none { it.contains("ধাক্কা") })
+    }
+
+    @Test
+    fun `long task overlapping from previous evening blocks spread`() = runTest {
+        // CodeRabbit PR #267: busy timeline must include a task
+        // that starts the previous evening and runs into the day.
+        taskRepository.createTask(
+            uid, "লম্বা কাজ",
+            dueEpochMillis = millis(today, 20),
+            estimatedMinutes = 900
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"},""" +
+                            """{"type":"CREATE_TASK","title":"রাহুলকে ফোন","date":"$tomorrow","time":"09:00"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("কাল ৯টায় মা আর রাহুলকে ফোন")
+        val created = taskRepository.getAllTasksOnce(uid)
+            .filter { it.title != "লম্বা কাজ" }
+        assertEquals(2, created.size)
+        assertTrue(created.all { it.dueDateEpochMillis == millis(tomorrow, 9) })
+        assertTrue(outcome.cardLines.any { it.contains("লম্বা কাজ") })
+    }
+
+    @Test
+    fun `identical conflict pair is noted once in a turn`() = runTest {
+        calendarRepository.addEvent(
+            uid, "মিটিং", millis(tomorrow, 9), millis(tomorrow, 10),
+            locationOrLink = null, eventType = "EVENT"
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"},""" +
+                            """{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("কাল ৯টায় মাকে ফোন")
+        val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+        assertEquals(1, notes.size)
+    }
+
+    @Test
+    fun `banglish conflict note mirrors and names both`() = runTest {
+        calendarRepository.addEvent(
+            uid, "Meeting", millis(tomorrow, 9), millis(tomorrow, 10),
+            locationOrLink = null, eventType = "EVENT"
+        )
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"Ma ke call","date":"$tomorrow","time":"09:00"}]""",
+                        reply = "Thik ache.",
+                        language = "banglish"
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("kalke sokal 9tay ma ke call")
+        val note = outcome.cardLines.single { it.contains("Kheyal koro") }
+        assertTrue(note.contains("Ma ke call"))
+        assertTrue(note.contains("Meeting"))
+        assertTrue(!note.contains("dhakka"))
+    }
+
+    @Test
+    fun `time pill dropped when the task already has a time`() = runTest {
+        // Device test 2026-12-22: "সকাল ৯টা?" pill on a task
+        // already placed at 09:00 — the model emitted TIME even
+        // though it filled the time itself.
+        val transport = FakeTransport(
+            ArrayDeque(
+                listOf(
+                    success(
+                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"}]""",
+                        suggestions = """[{"kind":"TIME","label":"সকাল ৯টা?"}]"""
+                    )
+                )
+            )
+        )
+        val outcome = engine(transport).send("আগামীকাল সকালে মাকে ফোন")
+        assertTrue(outcome.pills.none { it.context is PillContext.PickTime })
+        assertTrue(outcome.pills.none { it.pill.label == "সকাল ৯টা?" })
+    }
+
+    @Test
     fun `time suggestion opens picker path and reschedule binds evening`() = runTest {
         val transport = FakeTransport(
             ArrayDeque(

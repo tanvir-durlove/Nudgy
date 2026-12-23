@@ -94,7 +94,7 @@
     <string name="chat_engine_duplicate_pill">তবু যোগ করো</string>
     <string name="chat_engine_conflict_move_pill">পরের ফাঁকা slot-এ সরাও</string>
     <string name="chat_engine_conflict_move_other_pill">আগেরটা সরাও</string>
-    <string name="chat_engine_conflict_note">খেয়াল করো: ওই সময়ে “%1$s”-এর সঙ্গে ধাক্কা লাগছে।</string>
+    <string name="chat_engine_conflict_note">খেয়াল করো: “%1$s” %2$s-এ বসিয়েছি, কিন্তু ওই সময়ে “%3$s”ও (%4$s) আছে।</string>
     <string name="chat_engine_moved">%1$s-এ সরিয়েছি।</string>
     <string name="chat_engine_move_failed">আজ আর ফাঁকা slot নেই।</string>
     <string name="chat_engine_time_set">সময় %1$s বসিয়েছি।</string>

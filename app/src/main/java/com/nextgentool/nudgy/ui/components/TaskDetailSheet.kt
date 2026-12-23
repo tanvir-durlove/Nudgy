@@ -126,6 +126,13 @@ fun TaskDetailSheet(
     // Package A clean (2026-12-13) — Break down + Delete sit under
     // one collapsed "More" row below the actions.
     var showMore by remember(task.id) { mutableStateOf(false) }
+    // Device test 2026-12-22: deleting from All Tasks had no
+    // warning at all. Task + subtask delete now ask first, same
+    // dialog pattern as attachment delete below and EditTaskSheet.
+    var showDeleteConfirm by remember(task.id) { mutableStateOf(false) }
+    var subtaskPendingDelete by remember(task.id) {
+        mutableStateOf<TaskEntity?>(null)
+    }
 
     // Batch 4 — shared sheet chrome; the LazyColumn manages its own
     // insets (Batch 9 X-1: top 10 like the shared content padding,
@@ -442,7 +449,9 @@ fun TaskDetailSheet(
                                     )
                                     if (!isGroup) {
                                         IconButton(
-                                            onClick = { onDeleteSubtask(subtask.id) },
+                                            onClick = {
+                                                subtaskPendingDelete = subtask
+                                            },
                                             modifier = Modifier.size(40.dp)
                                         ) {
                                             Icon(
@@ -740,14 +749,11 @@ fun TaskDetailSheet(
                                     )
                                 }
                             }
-                            // Established form kept: Delete is an
-                            // immediate action here, not a confirm —
-                            // red text (approved destructive token).
+                            // Red text (approved destructive token);
+                            // the tap asks first (device test
+                            // 2026-12-22 — no warning before).
                             TextButton(
-                                onClick = {
-                                    onDeleteTask(task)
-                                    onDismiss()
-                                },
+                                onClick = { showDeleteConfirm = true },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 40.dp)
@@ -765,6 +771,63 @@ fun TaskDetailSheet(
                 }
             }
         }
+    }
+
+    // Delete confirmation (device test 2026-12-22): shared dialog
+    // shell, ghost Cancel left / destructive confirm right — the
+    // EditTaskSheet + attachment-delete pattern, same strings.
+    if (showDeleteConfirm) {
+        NudgyDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = stringResource(R.string.edit_task_delete_title),
+            text = stringResource(R.string.edit_task_delete_body, task.title),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { showDeleteConfirm = false },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        showDeleteConfirm = false
+                        onDeleteTask(task)
+                        onDismiss()
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        )
+    }
+    subtaskPendingDelete?.let { subtask ->
+        NudgyDialog(
+            onDismissRequest = { subtaskPendingDelete = null },
+            title = stringResource(R.string.edit_task_delete_title),
+            text = stringResource(R.string.edit_task_delete_body, subtask.title),
+            dismissButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_cancel),
+                    onClick = { subtaskPendingDelete = null },
+                    variant = NudgyPillButtonVariant.Ghost,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            },
+            confirmButton = {
+                NudgyPillButton(
+                    text = stringResource(R.string.common_delete),
+                    onClick = {
+                        onDeleteSubtask(subtask.id)
+                        subtaskPendingDelete = null
+                    },
+                    variant = NudgyPillButtonVariant.Destructive,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        )
     }
 
     // Phase 3 (issue 2, TD-10) — the separate Reminder sheet.
@@ -1008,7 +1071,7 @@ private fun AttachmentSection(
     onClearError: () -> Unit
 ) {
     // Attachment delete asks first (file loss is irreversible, no
-    // undo); task delete stays immediate by design.
+    // undo); task/subtask delete ask first too (2026-12-22).
     var pendingDelete by remember { mutableStateOf<TaskAttachmentEntity?>(null) }
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
