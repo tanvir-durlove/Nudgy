@@ -14,7 +14,7 @@ import java.util.Date
 
 /**
  * i18n PR-1 — locale-aware display formats shared by the six
- * resourced screens (Focus / Habits / Matrix / Plan / Stats /
+ * resourced screens (Focus / Habits / Plan / Stats /
  * Templates).
  *
  * The pure `formatMinutes` function is deliberately NOT touched —

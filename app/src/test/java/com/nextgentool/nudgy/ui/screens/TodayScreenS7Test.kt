@@ -120,8 +120,7 @@ class TodayScreenS7Test {
 
     private fun setTodayContent(
         onStatisticsClick: () -> Unit = {},
-        onFocusClick: () -> Unit = {},
-        onMatrixClick: () -> Unit = {}
+        onFocusClick: () -> Unit = {}
     ) {
         composeRule.setContent {
             TodayScreen(
@@ -129,7 +128,6 @@ class TodayScreenS7Test {
                 onAllTasksClick = {},
                 onTemplatesClick = {},
                 onFocusClick = onFocusClick,
-                onMatrixClick = onMatrixClick,
                 onStatisticsClick = onStatisticsClick,
                 tasksViewModel = tasksViewModel,
                 todayViewModel = todayViewModel
@@ -347,13 +345,14 @@ class TodayScreenS7Test {
     }
 
     /**
-     * Sprint 7-2b — "More in Nudgy" (prototype scr-today): the three
-     * tiles below the This-week card, with the prototype's icon +
-     * title + subtitle on each. The tiles sit below the fold, so
-     * assertExists (never assertIsDisplayed) pins them.
+     * Sprint 7-2b — "More in Nudgy" (prototype scr-today): the tiles
+     * below the This-week card, with the prototype's icon + title +
+     * subtitle on each. The tiles sit below the fold, so assertExists
+     * (never assertIsDisplayed) pins them. Simplification S4 removed
+     * the Priority matrix tile with the Matrix screen — pinned absent.
      */
     @Test
-    fun `More in Nudgy shows the three prototype tiles`() {
+    fun `More in Nudgy shows the Focus and Habits tiles`() {
         setTodayContent()
 
         composeRule.onNodeWithTag("more_in_nudgy_section").assertExists()
@@ -364,9 +363,9 @@ class TodayScreenS7Test {
         composeRule.onNodeWithTag("more_tile_habits").assertExists()
         composeRule.onNodeWithText("Habits").assertExists()
         composeRule.onNodeWithText("Streaks that stick").assertExists()
-        composeRule.onNodeWithTag("more_tile_matrix").assertExists()
-        composeRule.onNodeWithText("Priority matrix").assertExists()
-        composeRule.onNodeWithText("Urgent vs important").assertExists()
+        // Simplification S4: the Matrix tile is gone with its screen.
+        composeRule.onNodeWithTag("more_tile_matrix").assertDoesNotExist()
+        composeRule.onNodeWithText("Priority matrix").assertDoesNotExist()
         // Disclosed deviations (decided by Tanvir 2026-11-27): the
         // Widget tile and the Share-preview button are NOT built —
         // neither has an honest destination.
@@ -393,22 +392,4 @@ class TodayScreenS7Test {
         composeRule.onNodeWithTag("more_tile_focus")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertTrue(focused)
-    }
-
-    /**
-     * Sprint 7-2b — the Matrix tile calls onMatrixClick, which the
-     * NavHost wires to the Matrix route (PR #140). This is the first
-     * button that reaches the Matrix screen at all.
-     */
-    @Test
-    fun `Matrix tile calls onMatrixClick`() {
-        var matrixOpened = false
-        setTodayContent(onMatrixClick = { matrixOpened = true })
-
-        // Below the fold: semantics action, not a coordinate click
-        // (Matrix lesson, PR #140).
-        composeRule.onNodeWithTag("more_tile_matrix")
-            .performSemanticsAction(SemanticsActions.OnClick)
-        assertTrue(matrixOpened)
-    }
-}
+    }}

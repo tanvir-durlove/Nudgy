@@ -12,7 +12,6 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.data.repository.TaskRepository
-import com.nextgentool.nudgy.ui.components.EisenhowerMatrix
 import com.nextgentool.nudgy.ui.components.TaskBoard
 import com.nextgentool.nudgy.ui.theme.NudgyBackground
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
@@ -22,13 +21,12 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Design Batch 5 goldens (brief §9): (a) Matrix content-height quads
- * with divider qitem rows, seed 2/1/1/0; (b) Board stacked sections
- * with bcard meta, seed 2/1/1 non-sample; (c) Calendar month grid
+ * Design Batch 5 goldens (brief §9): (a) Board stacked sections
+ * with bcard meta, seed 2/1/1 non-sample; (b) Calendar month grid
  * specimen on a fixed day via the `todayMillis` seam (today fill vs
  * selected outline, item dots). Seeds use NO_DUE_DATE / fixed dates
- * so no golden is today-dependent (Matrix Q1/Q3 urgency uses due=now
- * but qitems render title only).
+ * so no golden is today-dependent. (The Matrix quad specimen was
+ * removed with the Matrix screen, simplification S4.)
  */
 class DesignBatch5SnapshotTest {
 
@@ -58,33 +56,6 @@ class DesignBatch5SnapshotTest {
             isCompleted = completed
         )
     )
-
-    @Test
-    fun matrixSpecimen_quads() {
-        val now = System.currentTimeMillis()
-        val items = listOf(
-            item("q1a", "Fix the login crash", priority = Priority.HIGH, due = now),
-            item("q1b", "Reply to the client", priority = Priority.HIGH, due = now),
-            item("q2a", "Plan next sprint", priority = Priority.HIGH),
-            item("q3a", "Book the venue", due = now)
-        )
-        paparazzi.snapshot {
-            NudgyTheme {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(NudgyBackground)
-                        .padding(18.dp)
-                ) {
-                    EisenhowerMatrix(
-                        items = items,
-                        onMoveTask = { _, _ -> },
-                        onTaskClick = {}
-                    )
-                }
-            }
-        }
-    }
 
     @Test
     fun boardSpecimen_stacked() {

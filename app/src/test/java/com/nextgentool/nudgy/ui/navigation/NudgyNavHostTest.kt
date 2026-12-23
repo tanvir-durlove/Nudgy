@@ -100,7 +100,6 @@ class NudgyNavHostTest {
             NudgyRoute.Templates to NudgyRoute.Today,
             NudgyRoute.Stats to NudgyRoute.Today,
             NudgyRoute.Focus to NudgyRoute.Today,
-            NudgyRoute.Matrix to NudgyRoute.Today,
             NudgyRoute.Search to NudgyRoute.Today,
             NudgyRoute.Widget to NudgyRoute.Today,
             NudgyRoute.Chat to NudgyRoute.Today,

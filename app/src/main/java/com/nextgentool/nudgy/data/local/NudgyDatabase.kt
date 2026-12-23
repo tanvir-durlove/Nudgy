@@ -324,7 +324,7 @@ val MIGRATION_11_12 = object : Migration(11, 12) {
         // boardOrder convention): assigneeUid is the source of truth,
         // assigneeName is denormalized display text so the member's
         // own list can show the name from the local row alone (no
-        // member lookup exists in the Tasks/Today/Board/Matrix rows).
+        // member lookup exists in the Tasks/Today/Board rows).
         // Old rows migrate with both null = unassigned; personal
         // tasks never carry an assignee.
         db.execSQL("ALTER TABLE `tasks` ADD COLUMN `assigneeUid` TEXT")
