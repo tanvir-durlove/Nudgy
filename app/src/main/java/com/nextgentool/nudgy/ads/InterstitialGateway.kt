@@ -12,7 +12,7 @@ import kotlinx.coroutines.flow.StateFlow
  * in-app completion, breaks the placement rules in spirit).
  */
 enum class CompletionSource {
-    /** Today / Tasks / Matrix / Board checkbox, group list checkbox. */
+    /** Today / Tasks / Board checkbox, group list checkbox. */
     UI_LIST,
 
     /** Task detail sheet / group detail sheet "Mark done" (sheet open). */

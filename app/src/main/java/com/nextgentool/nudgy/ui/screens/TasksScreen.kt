@@ -348,10 +348,7 @@ fun TasksScreen(
                 }
             }
 
-            // Sprint 1-4 — List / Board toggle (Feature 5). The Matrix
-            // (Sprint 4-3) lives in Today's My Day section only — it is
-            // deliberately not offered here, so the toggle stays two
-            // modes even though TaskViewMode has a third entry.
+            // Sprint 1-4 — List / Board toggle (Feature 5): two modes.
             // Sprint 7: a two-pill segmented control (prototype .seg)
             // replaces the single FilterChip toggle; the testTags stay
             // so the S14 Board test keeps working. The hint below the

@@ -138,9 +138,10 @@ import kotlinx.coroutines.launch
  *   screen entry only.
  * - The screen SCROLLS (S1-1 UI-FIX). Pills are single-line and
  *   scroll horizontally, never wrapping.
- * - "More in Nudgy" (S7-2b, prototype scr-today): Focus / Habits /
- *   Priority matrix tiles. Focus + Matrix navigate to their
- *   screens; Habits scrolls Today to the Habits section below.
+ * - "More in Nudgy" (S7-2b, prototype scr-today): Focus / Habits
+ *   tiles. Focus navigates to its screen; Habits scrolls Today to
+ *   the Habits section below. (The Priority matrix tile went with
+ *   the Matrix screen in simplification S4.)
  *   The Widget tile and the Share-preview button are NOT here
  *   (decided by Tanvir 2026-11-27): neither has an honest
  *   destination. The card itself goes only after S8 (Habits entry).
@@ -156,10 +157,6 @@ fun TodayScreen(
     // the hero Focus button is gone). Defaults to no-op so older
     // call sites keep compiling.
     onFocusClick: () -> Unit = {},
-    // Sprint 7-2b: entry point to the Priority matrix screen
-    // (prototype "More in Nudgy" tile). Defaults to no-op so older
-    // call sites keep compiling.
-    onMatrixClick: () -> Unit = {},
     // Design fix 2 — entry point to the Statistics screen: the
     // progress ring, and only the ring (simplification S3 — the
     // This-week "See full statistics" button and the Settings row
@@ -686,13 +683,14 @@ fun TodayScreen(
             }
         }
         // Sprint 7-2b — "More in Nudgy" (prototype scr-today):
-        // three tiles in the prototype's 2-column statgrid.
-        // Focus + Matrix navigate to their
-        // screens; Habits scrolls this page to the Habits
-        // section (its offset is measured at the section below).
-        // The Widget tile and the Share-preview button are NOT
-        // here — decided by Tanvir 2026-11-27 (no destination
-        // exists for either; see the file KDoc).
+        // Focus + Habits tiles in the prototype's 2-column
+        // statgrid. Focus navigates to its screen; Habits scrolls
+        // this page to the Habits section (its offset is measured
+        // at the section below). The Priority matrix tile went
+        // with the Matrix screen (simplification S4). The Widget
+        // tile and the Share-preview button are NOT here — decided
+        // by Tanvir 2026-11-27 (no destination exists for either;
+        // see the file KDoc).
         Spacer(modifier = Modifier.height(22.dp))
         SectionCard(modifier = Modifier.testTag("more_in_nudgy_section")) {
             Text(
@@ -737,17 +735,6 @@ fun TodayScreen(
                         },
                         modifier = Modifier.weight(1f)
                     )
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    MoreTile(
-                        icon = NudgyIcons.Grid,
-                        title = stringResource(R.string.matrix_title),
-                        subtitle = stringResource(R.string.today_more_matrix_subtitle),
-                        testTag = "more_tile_matrix",
-                        onClick = onMatrixClick,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Spacer(modifier = Modifier.weight(1f))
                 }
             }
         }

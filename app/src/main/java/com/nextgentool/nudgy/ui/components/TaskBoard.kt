@@ -78,8 +78,8 @@ import java.text.SimpleDateFormat
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** List vs Board view for the Tasks screen, plus the Matrix view that lives in Today's My Day section only (Sprint 4-3, spec §6/Q10). */
-enum class TaskViewMode { LIST, BOARD, MATRIX }
+/** List vs Board view for the Tasks screen. (The Matrix view mode was removed with the Matrix screen, simplification S4.) */
+enum class TaskViewMode { LIST, BOARD }
 
 /**
  * Groups filtered list items by Board section. Pure — unit-tested

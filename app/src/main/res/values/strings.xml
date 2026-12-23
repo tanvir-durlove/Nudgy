@@ -408,7 +408,6 @@
     <string name="today_more_focus_timer">Focus timer</string>
     <string name="today_more_focus_subtitle">25-minute Pomodoro</string>
     <string name="today_more_habits_subtitle">Streaks that stick</string>
-    <string name="today_more_matrix_subtitle">Urgent vs important</string>
     <string name="today_donut_of_my_day">of My Day</string>
     <string name="today_timeline_no_estimate">No estimate — shown as a point, not a block</string>
     <string name="today_weekly_review_intro">What finished, what was missed, what slipped this week.</string>
@@ -506,12 +505,6 @@
     <string name="widget_tap_behaviour">Tap behaviour</string>
     <string name="widget_tap_behaviour_desc">Agenda opens Today; + opens Chat</string>
 
-    <!-- Matrix quad headers (design fix 8) -->
-    <string name="matrix_quadrant_q1">URGENT + IMPORTANT</string>
-    <string name="matrix_quadrant_q2">IMPORTANT, NOT URGENT</string>
-    <string name="matrix_quadrant_q3">URGENT, NOT IMPORTANT</string>
-    <string name="matrix_quadrant_q4">NEITHER</string>
-    <string name="matrix_neither_note">Good candidates to drop or delegate.</string>
 
     <!-- Stats statboxes (design fix 9) -->
     <string name="stats_completed_this_week">Completed this week</string>
@@ -540,7 +533,7 @@
     <!-- Privacy Policy in-app screen (step 5b) -->
     <string name="privacy_policy_view_on_web">View on the web</string>
 
-    <!-- i18n PR-1: six small screens + shared helpers (Focus / Habits / Matrix / Plan / Stats / Templates). -->
+    <!-- i18n PR-1: six small screens + shared helpers (Focus / Habits / Plan / Stats / Templates). -->
     <!-- Shared labels -->
     <string name="common_back">Back</string>
     <string name="common_cancel">Cancel</string>
@@ -605,9 +598,6 @@
     <string name="habit_week_today">today</string>
     <string name="habit_week_not_done">not done</string>
 
-    <!-- Matrix -->
-    <string name="matrix_title">Priority matrix</string>
-    <string name="matrix_intro">The Eisenhower view of the same tasks — nothing new to maintain. Tap a task to open it.</string>
 
     <!-- Plan -->
     <string name="plan_title">Plan my day</string>

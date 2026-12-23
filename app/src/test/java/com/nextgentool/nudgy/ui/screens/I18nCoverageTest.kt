@@ -76,9 +76,6 @@ class I18nCoverageTest {
         R.string.habit_week_done,
         R.string.habit_week_today,
         R.string.habit_week_not_done,
-        // Matrix
-        R.string.matrix_title,
-        R.string.matrix_intro,
         // Plan
         R.string.plan_title,
         R.string.plan_not_planned,
@@ -175,7 +172,6 @@ class I18nCoverageTest {
         R.string.today_more_focus_timer,
         R.string.today_more_focus_subtitle,
         R.string.today_more_habits_subtitle,
-        R.string.today_more_matrix_subtitle,
         R.string.today_donut_of_my_day,
         R.string.today_timeline_no_estimate,
         R.string.today_weekly_review_intro,

@@ -116,7 +116,7 @@ import java.util.Locale
  * result rows are the prototype's .result-row (white card, 16dp
  * radius, 13/14dp padding, 8dp gaps) with a pdot + title + meta:
  * tasks get the priority pdot (HIGH coral / MEDIUM teal / LOW muted,
- * the Eisenhower/Board mapping) + a due meta, schedules get a
+ * the Board mapping) + a due meta, schedules get a
  * calendar icon + a day/time/source meta, notes get a note icon +
  * the description as the meta, groups get a 36dp first-letter avatar
  * (teal-soft, cream by name hash — the GroupsScreen pattern) + a

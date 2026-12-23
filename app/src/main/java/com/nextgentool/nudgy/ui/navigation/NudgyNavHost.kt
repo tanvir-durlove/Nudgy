@@ -89,7 +89,6 @@ import com.nextgentool.nudgy.settings.SettingsPreferences
 import com.nextgentool.nudgy.ui.screens.CalendarScreen
 import com.nextgentool.nudgy.ui.screens.ChatScreen
 import com.nextgentool.nudgy.ui.screens.FocusScreen
-import com.nextgentool.nudgy.ui.screens.MatrixScreen
 import com.nextgentool.nudgy.ui.screens.GroupsScreen
 import com.nextgentool.nudgy.ui.screens.groupErrorStringRes
 import com.nextgentool.nudgy.ui.screens.HELP_FEEDBACK_EMAIL
@@ -535,9 +534,6 @@ fun NudgyNavHost(
                     // Focus: the "More in Nudgy" tile is its only
                     // entry (simplification S3).
                     onFocusClick = { navController.navigate(NudgyRoute.Focus.route) },
-                    // Sprint 7-2b — the "More in Nudgy" Priority matrix
-                    // tile on Today.
-                    onMatrixClick = { navController.navigate(NudgyRoute.Matrix.route) },
                     // Design fix 2 — the progress ring opens the
                     // Statistics screen; simplification S3 made it
                     // Stats' only entry.
@@ -568,21 +564,20 @@ fun NudgyNavHost(
         composable(NudgyRoute.Focus.route) {
             FocusScreen(onBackClick = { navController.popBackStack() })
         }
-        // Sprint 7 — Priority matrix. NOT a bottom destination either:
-        // reached from the "More in Nudgy" tile on Today (S7-2b wired
-        // it); no tab is highlighted while it is open (see
-        // NudgyRoute.all). Tap on a task opens that task's detail
-        // sheet on the Tasks screen, through the same searchOpenTaskId
-        // deep-link the Search results use (S6-4 step 2e) — the sheet
-        // lives on Tasks, so the matrix stays a thin host.
-        composable(NudgyRoute.Matrix.route) {
-            MatrixScreen(
-                onBackClick = { navController.popBackStack() },
-                onTaskClick = { task ->
-                    searchOpenTaskId = task.id
-                    navController.navigate(NudgyRoute.Tasks.route)
+        // Simplification S4 — the Matrix screen is removed, but its
+        // route string stays ONE release as a restore shim: a saved
+        // back stack from the previous build can still carry a
+        // "matrix" entry (Matrix open, process death, in-place
+        // update), and Navigation throws when a restored destination
+        // is missing from the graph. No entry point navigates here;
+        // the shim just pops back to where the user was. Delete this
+        // block in the release after next.
+        composable("matrix") {
+            LaunchedEffect(Unit) {
+                if (!navController.popBackStack()) {
+                    navController.navigate(NudgyRoute.Today.route)
                 }
-            )
+            }
         }
         // Sprint 4-4 — Weekly review. NOT a bottom destination either:
         // the same screen from the Today progress ring and from
@@ -820,7 +815,7 @@ fun NudgyNavHost(
             val timePickTaskId by viewModel.timePickTaskId.collectAsState()
             val openTaskRequest by viewModel.openTaskRequest.collectAsState()
             // CREATE_SUBTASK parent-open pill (B9): same deep-link
-            // pattern as Search/Matrix above.
+            // pattern as Search above.
             LaunchedEffect(openTaskRequest) {
                 openTaskRequest?.let { task ->
                     searchOpenTaskId = task.id
@@ -1501,7 +1496,7 @@ private fun navigateTo(navController: NavController, route: NudgyRoute) {
  * Device findings 2026-12-13 (item 2) — bottom-tab tap handling.
  * The PO's ask (and the prototype's flat go(name)): tapping Home
  * from anywhere lands home. Routes that read a tab as selected
- * without being it (Plan/Tasks/Templates/Stats/Focus/Matrix/
+ * without being it (Plan/Tasks/Templates/Stats/Focus/
  * Search/Widget/Chat/WeeklyReview -> Today, Privacy -> Settings)
  * pop back to that tab's root; Groups reselection resets the
  * screen's internal detail via [onGroupsReselect]; tapping the
