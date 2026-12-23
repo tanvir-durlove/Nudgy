@@ -119,6 +119,9 @@
     <string name="quick_add_guest">সময়-তারিখ বুঝে যোগ করতে sign in করো — নয়তো লেখাটা যেমন আছে task হিসেবে রেখে দাও।</string>
     <string name="quick_add_cap_done">আজকের free উত্তর শেষ — লেখাটা task হিসেবে রেখে দাও, নয়তো কাল আবার চেষ্টা করো।</string>
     <string name="quick_add_added">যোগ করেছি।</string>
+    <!-- Batch 4 PR-2 — Quick Add UI wiring (spec §6.2/§7, Q4/Q9). -->
+    <string name="quick_add_thinking">বুঝছি…</string>
+    <string name="quick_add_engine_hint">“কাল সকাল ৯টায় মাকে কল” লিখে দেখো — সময়সহ লেখায় আজকের free chat উত্তরের একটা খরচ হয়।</string>
     <string name="chat_edit_draft">খসড়া বদলাও</string>
     <string name="common_title">শিরোনাম</string>
     <string name="chat_welcome">হাই! আজ কী করতে সাহায্য করব?</string>

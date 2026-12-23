@@ -92,6 +92,15 @@ import java.util.Locale
  * the prototype's "Add a task for today…" while the Tasks screen
  * keeps the default "Add task" (its own prototype placeholder,
  * "Task title…", is a separate item, K-4).
+ *
+ * Batch 4 PR-2 — the field, the Saved card and the refinement row
+ * are extracted below ([QuickAddField], [QuickAddSavedCard],
+ * [QuickAddRefinementRow]) so the engine-wired section
+ * (QuickAddSection.kt) renders the identical field, and the
+ * identical Saved card when the flag is off (spec §3 step 2:
+ * rollback is a real rollback). This composable's own behaviour is
+ * unchanged; it stays the fallback when no QuickAddViewModel is
+ * wired (tests that render a screen without one).
  */
 @Composable
 fun QuickAddTask(
@@ -115,23 +124,9 @@ fun QuickAddTask(
     // here (a parameter default cannot call stringResource).
     val placeholderText = placeholder ?: stringResource(R.string.quick_add_title)
     var text by remember { mutableStateOf("") }
-    var showDatePicker by remember { mutableStateOf(false) }
-    var showTimePicker by remember { mutableStateOf(false) }
     val canCreate = text.isNotBlank() && !isCreating
-    // Sprint 6-5 (step 3b) — one-shot focus for the widget "+" entry:
-    // the field is laid out by the time this effect runs, so the
-    // request lands; the keyboard is shown explicitly (a programmatic
-    // focus does not always raise it on its own) and the signal is
-    // consumed at once so a later recomposition never re-focuses.
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
-    LaunchedEffect(autofocus) {
-        if (autofocus) {
-            focusRequester.requestFocus()
-            keyboardController?.show()
-            onAutofocusConsumed()
-        }
-    }
 
     fun submit() {
         // Double-tap guard first: while creating, a tap no-ops even
@@ -148,191 +143,283 @@ fun QuickAddTask(
     }
 
     Column(modifier = modifier.fillMaxWidth()) {
-        // Sprint 7-2a — one field definition, two layouts: the Save
-        // variant (Today card) puts a teal Save button beside the
-        // field and drops the trailing "+" icon; the default keeps
-        // the "+" icon (Tasks screen). The write path, the guards
-        // and the autofocus contract are identical in both.
-        @Composable
-        fun field(fieldModifier: Modifier) {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                // Design Batch 7 (D5): prototype .field text 15.5,
-                // placeholder --muted, 1.5px line border -> teal on
-                // focus (M3 owns the 1/2dp border widths; the colours
-                // are the spec). Field height stays M3 56dp (D5).
-                textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
-                placeholder = {
-                    Text(placeholderText, fontSize = 15.5.sp, color = NudgyDim)
-                },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = colorResource(R.color.nudgy_teal),
-                    unfocusedBorderColor = NudgyCardBorder,
-                    focusedContainerColor = NudgyCard,
-                    unfocusedContainerColor = NudgyCard,
-                    focusedTextColor = NudgyCharcoal,
-                    unfocusedTextColor = NudgyCharcoal,
-                    cursorColor = colorResource(R.color.nudgy_teal)
-                ),
-                singleLine = true,
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submit() }),
-                trailingIcon = if (showSaveButton) {
-                    null
-                } else {
-                    {
-                        IconButton(onClick = { submit() }, enabled = canCreate) {
-                            Icon(
-                                modifier = Modifier.size(22.dp),
-                                imageVector = NudgyIcons.Add,
-                                contentDescription = stringResource(R.string.quick_add_title),
-                                tint = if (canCreate) {
-                                    colorResource(R.color.nudgy_teal)
-                                } else {
-                                    NudgyMuted
-                                }
-                            )
-                        }
-                    }
-                },
-                shape = NudgyTokens.fieldRadius,
-                modifier = fieldModifier
-                    .focusRequester(focusRequester)
-                    .testTag("quick_add_field")
-            )
-        }
-        if (showSaveButton) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                field(Modifier.weight(1f))
-                // Design Batch 7 (D5): prototype .btn-teal — always
-                // teal, min-height 44, padding 10x20, 15/500, pill.
-                // Never disabled-grey; submit() owns the empty hint
-                // and the isCreating no-op. Centred against the 56dp
-                // field by the Row's CenterVertically.
-                Button(
-                    onClick = { submit() },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = colorResource(R.color.nudgy_teal),
-                        contentColor = NudgyCard
-                    ),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(
-                        horizontal = 20.dp,
-                        vertical = 10.dp
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 44.dp)
-                        .testTag("quick_add_save_button")
-                ) {
-                    Text(
-                        stringResource(R.string.common_save),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NudgyCard
-                    )
-                }
-            }
-        } else {
-            field(Modifier.fillMaxWidth())
-        }
+        QuickAddField(
+            text = text,
+            onTextChange = { text = it },
+            placeholderText = placeholderText,
+            showSaveButton = showSaveButton,
+            canCreate = canCreate,
+            onSubmit = { submit() },
+            autofocus = autofocus,
+            onAutofocusConsumed = onAutofocusConsumed,
+            focusRequester = focusRequester
+        )
 
         if (lastCreatedTask != null) {
             Spacer(modifier = Modifier.height(8.dp))
-            // Design Batch 7 (D8): kept-and-restyled — white card,
-            // 1px line border, row radius 18 (was cream, radius 22).
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = NudgyTokens.rowRadius,
-                color = NudgyCard,
-                shadowElevation = NudgyTokens.cardElevation,
-                border = BorderStroke(1.dp, NudgyCardBorder)
-            ) {
-                Column(modifier = Modifier.padding(12.dp)) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.quick_add_saved, lastCreatedTask.title),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colorResource(R.color.nudgy_ink),
-                            modifier = Modifier.weight(1f)
-                        )
-                        IconButton(
-                            onClick = onDismissLastCreated,
-                            modifier = Modifier.size(28.dp)
-                        ) {
-                            Icon(
-                                imageVector = NudgyIcons.Close,
-                                contentDescription = stringResource(R.string.focus_dismiss),
-                                tint = colorResource(R.color.nudgy_muted),
-                                modifier = Modifier.size(18.dp)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val dueLabel = if (lastCreatedTask.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
-                            stringResource(R.string.quick_add_set_due)
-                        } else {
-                            SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
-                                .format(lastCreatedTask.dueDateEpochMillis)
-                        }
-                        TextButton(onClick = { showDatePicker = true }) {
-                            Text(dueLabel, color = colorResource(R.color.nudgy_teal))
-                        }
-                        if (lastCreatedTask.dueDateEpochMillis != TaskRepository.NO_DUE_DATE) {
-                            TextButton(onClick = { showTimePicker = true }) {
-                                Text(stringResource(R.string.quick_add_set_time), color = colorResource(R.color.nudgy_teal))
+            QuickAddSavedCard(
+                task = lastCreatedTask,
+                onDue = onLastCreatedDue,
+                onPriority = onLastCreatedPriority,
+                onDismiss = onDismissLastCreated
+            )
+        }
+    }
+}
+
+/**
+ * The one-line field + Save (or trailing "+"), prototype verbatim.
+ * [onSubmit] owns every guard (empty hint, in-flight no-op, field
+ * clearing) — the field itself only reports the tap/Enter.
+ */
+@Composable
+internal fun QuickAddField(
+    text: String,
+    onTextChange: (String) -> Unit,
+    placeholderText: String,
+    showSaveButton: Boolean,
+    canCreate: Boolean,
+    onSubmit: () -> Unit,
+    autofocus: Boolean,
+    onAutofocusConsumed: () -> Unit,
+    focusRequester: FocusRequester,
+    modifier: Modifier = Modifier
+) {
+    // Sprint 6-5 (step 3b) — one-shot focus for the widget "+" entry:
+    // the field is laid out by the time this effect runs, so the
+    // request lands; the keyboard is shown explicitly (a programmatic
+    // focus does not always raise it on its own) and the signal is
+    // consumed at once so a later recomposition never re-focuses.
+    val keyboardController = LocalSoftwareKeyboardController.current
+    LaunchedEffect(autofocus) {
+        if (autofocus) {
+            focusRequester.requestFocus()
+            keyboardController?.show()
+            onAutofocusConsumed()
+        }
+    }
+
+    // Sprint 7-2a — one field definition, two layouts: the Save
+    // variant (Today card) puts a teal Save button beside the
+    // field and drops the trailing "+" icon; the default keeps
+    // the "+" icon (Tasks screen). The write path, the guards
+    // and the autofocus contract are identical in both.
+    @Composable
+    fun field(fieldModifier: Modifier) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = onTextChange,
+            // Design Batch 7 (D5): prototype .field text 15.5,
+            // placeholder --muted, 1.5px line border -> teal on
+            // focus (M3 owns the 1/2dp border widths; the colours
+            // are the spec). Field height stays M3 56dp (D5).
+            textStyle = TextStyle(fontSize = 15.5.sp, color = NudgyCharcoal),
+            placeholder = {
+                Text(placeholderText, fontSize = 15.5.sp, color = NudgyDim)
+            },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = colorResource(R.color.nudgy_teal),
+                unfocusedBorderColor = NudgyCardBorder,
+                focusedContainerColor = NudgyCard,
+                unfocusedContainerColor = NudgyCard,
+                focusedTextColor = NudgyCharcoal,
+                unfocusedTextColor = NudgyCharcoal,
+                cursorColor = colorResource(R.color.nudgy_teal)
+            ),
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { onSubmit() }),
+            trailingIcon = if (showSaveButton) {
+                null
+            } else {
+                {
+                    IconButton(onClick = onSubmit, enabled = canCreate) {
+                        Icon(
+                            modifier = Modifier.size(22.dp),
+                            imageVector = NudgyIcons.Add,
+                            contentDescription = stringResource(R.string.quick_add_title),
+                            tint = if (canCreate) {
+                                colorResource(R.color.nudgy_teal)
+                            } else {
+                                NudgyMuted
                             }
-                        }
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Priority.entries.forEach { priority ->
-                            val selected = lastCreatedTask.priority == priority
-                            // Design Batch 4 (D4): shared chip spec.
-                            NudgyChip(
-                                label = priorityLabel(priority),
-                                selected = selected,
-                                onClick = { onLastCreatedPriority(priority) }
-                            )
-                        }
-                    }
-                    // Explicit Done: the card is a saved task, not a draft —
-                    // Done dismisses it (same as the X, but unmistakable).
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.End
-                    ) {
-                        TextButton(onClick = onDismissLastCreated) {
-                            Text(stringResource(R.string.common_done), color = colorResource(R.color.nudgy_teal))
-                        }
+                        )
                     }
                 }
+            },
+            shape = NudgyTokens.fieldRadius,
+            modifier = fieldModifier
+                .focusRequester(focusRequester)
+                .testTag("quick_add_field")
+        )
+    }
+    if (showSaveButton) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = modifier.fillMaxWidth()
+        ) {
+            field(Modifier.weight(1f))
+            // Design Batch 7 (D5): prototype .btn-teal — always
+            // teal, min-height 44, padding 10x20, 15/500, pill.
+            // Never disabled-grey; submit() owns the empty hint
+            // and the isCreating no-op. Centred against the 56dp
+            // field by the Row's CenterVertically.
+            Button(
+                onClick = onSubmit,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = colorResource(R.color.nudgy_teal),
+                    contentColor = NudgyCard
+                ),
+                shape = CircleShape,
+                contentPadding = PaddingValues(
+                    horizontal = 20.dp,
+                    vertical = 10.dp
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 44.dp)
+                    .testTag("quick_add_save_button")
+            ) {
+                Text(
+                    stringResource(R.string.common_save),
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = NudgyCard
+                )
+            }
+        }
+    } else {
+        field(modifier.fillMaxWidth())
+    }
+}
+
+/**
+ * Today's Saved card, verbatim: "Saved: <title>", the refinement
+ * row, Done. Flag off renders exactly this (spec §3 step 2).
+ */
+@Composable
+internal fun QuickAddSavedCard(
+    task: TaskEntity,
+    onDue: (Long) -> Unit,
+    onPriority: (Priority) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    // Design Batch 7 (D8): kept-and-restyled — white card,
+    // 1px line border, row radius 18 (was cream, radius 22).
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("quick_add_saved_card"),
+        shape = NudgyTokens.rowRadius,
+        color = NudgyCard,
+        shadowElevation = NudgyTokens.cardElevation,
+        border = BorderStroke(1.dp, NudgyCardBorder)
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = stringResource(R.string.quick_add_saved, task.title),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colorResource(R.color.nudgy_ink),
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(
+                    onClick = onDismiss,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = NudgyIcons.Close,
+                        contentDescription = stringResource(R.string.focus_dismiss),
+                        tint = colorResource(R.color.nudgy_muted),
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            QuickAddRefinementRow(
+                task = task,
+                onDue = onDue,
+                onPriority = onPriority
+            )
+            // Explicit Done: the card is a saved task, not a draft —
+            // Done dismisses it (same as the X, but unmistakable).
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(R.string.common_done), color = colorResource(R.color.nudgy_teal))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Due date/time + priority for the just-created task, inline
+ * (Feature 1; Batch 4 Q6 keeps it on the simple result card —
+ * engine results carry pills instead). Picking a date defaults
+ * to 09:00 local; the time button refines it.
+ */
+@Composable
+internal fun QuickAddRefinementRow(
+    task: TaskEntity,
+    onDue: (Long) -> Unit,
+    onPriority: (Priority) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    var showDatePicker by remember { mutableStateOf(false) }
+    var showTimePicker by remember { mutableStateOf(false) }
+    Column(modifier = modifier) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val dueLabel = if (task.dueDateEpochMillis == TaskRepository.NO_DUE_DATE) {
+                stringResource(R.string.quick_add_set_due)
+            } else {
+                SimpleDateFormat("EEE, MMM d · h:mm a", Locale.getDefault())
+                    .format(task.dueDateEpochMillis)
+            }
+            TextButton(onClick = { showDatePicker = true }) {
+                Text(dueLabel, color = colorResource(R.color.nudgy_teal))
+            }
+            if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE) {
+                TextButton(onClick = { showTimePicker = true }) {
+                    Text(stringResource(R.string.quick_add_set_time), color = colorResource(R.color.nudgy_teal))
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Priority.entries.forEach { priority ->
+                val selected = task.priority == priority
+                // Design Batch 4 (D4): shared chip spec.
+                NudgyChip(
+                    label = priorityLabel(priority),
+                    selected = selected,
+                    onClick = { onPriority(priority) }
+                )
             }
         }
     }
 
     if (showDatePicker) {
         NudgyDatePickerDialog(
-            initialDateMillis = lastCreatedTask?.dueDateEpochMillis
-                ?.takeIf { it != TaskRepository.NO_DUE_DATE },
+            initialDateMillis = task.dueDateEpochMillis
+                .takeIf { it != TaskRepository.NO_DUE_DATE },
             onDateSelected = { dateMillis ->
                 showDatePicker = false
-                onLastCreatedDue(combineDateAndTime(dateMillis, 9, 0))
+                onDue(combineDateAndTime(dateMillis, 9, 0))
             },
             onDismiss = { showDatePicker = false }
         )
     }
     if (showTimePicker) {
-        val due = lastCreatedTask?.dueDateEpochMillis ?: 0L
+        val due = task.dueDateEpochMillis
         val cal = Calendar.getInstance().apply { timeInMillis = due }
         NudgyTimePickerDialog(
             initialHour = cal.get(Calendar.HOUR_OF_DAY),
@@ -340,7 +427,7 @@ fun QuickAddTask(
             onTimeSelected = { hour, minute ->
                 showTimePicker = false
                 val (year, month, day) = localDateParts(due)
-                onLastCreatedDue(
+                onDue(
                     Calendar.getInstance().apply {
                         set(Calendar.YEAR, year)
                         set(Calendar.MONTH, month)

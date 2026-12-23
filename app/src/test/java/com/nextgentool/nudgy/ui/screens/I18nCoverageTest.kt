@@ -384,6 +384,9 @@ class I18nCoverageTest {
         R.string.quick_add_saved,
         R.string.quick_add_set_due,
         R.string.quick_add_set_time,
+        // Batch 4 PR-2 — Quick Add thinking + engine hint (Q4/Q9).
+        R.string.quick_add_thinking,
+        R.string.quick_add_engine_hint,
         R.string.nudgy_logo_cd,
     )
 

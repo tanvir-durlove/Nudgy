@@ -78,6 +78,7 @@ import com.nextgentool.nudgy.domain.formatTimeRange
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.DeleteErrorToastEffect
 import com.nextgentool.nudgy.ui.components.NudgyTaskRow
+import com.nextgentool.nudgy.ui.components.QuickAddSection
 import com.nextgentool.nudgy.ui.components.QuickAddTask
 import com.nextgentool.nudgy.ui.components.SampleDeleteButton
 import com.nextgentool.nudgy.ui.components.TaskRowContainer
@@ -95,6 +96,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyTealSoft
 import com.nextgentool.nudgy.ui.theme.NudgyDashedBorder
 import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
+import com.nextgentool.nudgy.ui.viewmodel.QuickAddEntry
+import com.nextgentool.nudgy.ui.viewmodel.QuickAddViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TodayTimelineEntry
@@ -187,10 +190,29 @@ fun TodayScreen(
     // nullable (not a hiltViewModel() default) on purpose: the
     // existing Today tests omit this parameter, and a default would
     // evaluate hiltViewModel() in a non-Hilt Robolectric test.
-    habitViewModel: HabitViewModel? = null
+    habitViewModel: HabitViewModel? = null,
+    // Batch 4 PR-2 — the shared Activity-scoped QuickAddViewModel
+    // (owned by NudgyApp, passed through the NavHost; spec §7).
+    // Nullable like habitViewModel: tests that render Today
+    // without it keep today's QuickAddTask path untouched.
+    quickAddViewModel: QuickAddViewModel? = null,
+    // Batch 4 PR-2 — the non-create note's Open Chat pill.
+    onOpenChatClick: () -> Unit = {}
 ) {
     val uiState by todayViewModel.uiState.collectAsState()
     val tasksUiState by tasksViewModel.uiState.collectAsState()
+    // Batch 4 PR-2 — the hint switch reads the flag snapshot
+    // (Q4); the section itself collects the full state.
+    var quickAddEngineV2 by remember(quickAddViewModel) {
+        mutableStateOf(
+            quickAddViewModel?.hintEngineV2?.value ?: false
+        )
+    }
+    LaunchedEffect(quickAddViewModel) {
+        quickAddViewModel?.hintEngineV2?.collect {
+            quickAddEngineV2 = it
+        }
+    }
     DeleteErrorToastEffect(tasksViewModel.deleteError)
     val scrollState = rememberScrollState()
     // Sprint 7-2b — the Habits tile scrolls Today to the Habits
@@ -283,32 +305,59 @@ fun TodayScreen(
                     letterSpacing = 0.52.sp
                 )
                 Spacer(modifier = Modifier.height(9.dp))
-                val lastCreated = tasksUiState.items
-                    .firstOrNull { it.task.id == tasksUiState.lastCreatedTaskId }
-                QuickAddTask(
-                    onCreate = { tasksViewModel.createTaskForToday(it) },
-                    isCreating = tasksUiState.isCreating,
-                    lastCreatedTask = lastCreated?.task,
-                    onLastCreatedDue = { tasksViewModel.setLastCreatedDue(it) },
-                    onLastCreatedPriority = { tasksViewModel.setLastCreatedPriority(it) },
-                    onDismissLastCreated = { tasksViewModel.clearLastCreated() },
-                    autofocus = focusQuickAdd,
-                    onAutofocusConsumed = onFocusQuickAddConsumed,
-                    showSaveButton = true,
-                    // Design fix 12 (T-1) — the prototype's placeholder,
-                    // Today only (the Tasks screen keeps "Add task").
-                    placeholder = stringResource(R.string.today_quick_add_placeholder),
-                    // D5: empty Save swaps the hint below (the
-                    // field refocuses inside QuickAddTask).
-                    onEmptySubmit = { quickAddEmptyHint = true }
-                )
+                if (quickAddViewModel != null) {
+                    // Batch 4 PR-2 — engine-wired Quick Add over
+                    // the shared state (spec §6.2). Placeholder
+                    // unchanged; the hint below switches with
+                    // the flag (Q4).
+                    QuickAddSection(
+                        viewModel = quickAddViewModel,
+                        entry = QuickAddEntry.TODAY,
+                        placeholder = stringResource(
+                            R.string.today_quick_add_placeholder
+                        ),
+                        onOpenChat = onOpenChatClick,
+                        autofocus = focusQuickAdd,
+                        onAutofocusConsumed = onFocusQuickAddConsumed,
+                        onEmptySubmit = { quickAddEmptyHint = true },
+                        onSubmitAccepted = { quickAddEmptyHint = false }
+                    )
+                } else {
+                    val lastCreated = tasksUiState.items
+                        .firstOrNull {
+                            it.task.id == tasksUiState.lastCreatedTaskId
+                        }
+                    QuickAddTask(
+                        onCreate = { tasksViewModel.createTaskForToday(it) },
+                        isCreating = tasksUiState.isCreating,
+                        lastCreatedTask = lastCreated?.task,
+                        onLastCreatedDue = { tasksViewModel.setLastCreatedDue(it) },
+                        onLastCreatedPriority = { tasksViewModel.setLastCreatedPriority(it) },
+                        onDismissLastCreated = { tasksViewModel.clearLastCreated() },
+                        autofocus = focusQuickAdd,
+                        onAutofocusConsumed = onFocusQuickAddConsumed,
+                        showSaveButton = true,
+                        // Design fix 12 (T-1) — the prototype's placeholder,
+                        // Today only (the Tasks screen keeps "Add task").
+                        placeholder = stringResource(R.string.today_quick_add_placeholder),
+                        // D5: empty Save swaps the hint below (the
+                        // field refocuses inside QuickAddTask).
+                        onEmptySubmit = { quickAddEmptyHint = true }
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = stringResource(
-                        if (quickAddEmptyHint) {
-                            R.string.group_quickadd_type_first
-                        } else {
-                            R.string.today_quick_add_hint
+                        when {
+                            quickAddEmptyHint ->
+                                R.string.group_quickadd_type_first
+                            // Batch 4 PR-2 (Q4): flag on, the hint
+                            // shows a timed example + the cap cost
+                            // in one line; flag off, today's hint
+                            // verbatim.
+                            quickAddEngineV2 ->
+                                R.string.quick_add_engine_hint
+                            else -> R.string.today_quick_add_hint
                         }
                     ),
                     fontSize = 12.5.sp,

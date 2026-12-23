@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ads.RewardedAdGateway
 import com.nextgentool.nudgy.ai.ChatEngine
 import com.nextgentool.nudgy.ai.ChatEngineMode
 import com.nextgentool.nudgy.ai.ChatGuardrails
@@ -72,7 +73,11 @@ data class QuickAddUiState(
     val timePickTaskId: String? = null,
     val openChatRequested: Boolean = false,
     val rewardedRequested: Boolean = false,
-    /** chat_engine_v2 snapshot, for the PR-2 hint switch (Q4). */
+    /**
+     * The mode this result was produced in — the renderer keys
+     * off it. The live hint flag is separate
+     * ([QuickAddViewModel.hintEngineV2]).
+     */
     val engineV2: Boolean = false
 ) {
     val isThinking: Boolean get() = phase == QuickAddPhase.THINKING
@@ -110,7 +115,10 @@ class QuickAddViewModel @Inject constructor(
     // Live-user seam (ChatViewModel precedent): nullable with a
     // default; Hilt injects the real one in production.
     private val groupAuth: GroupAuth? = null,
-    private val settingsPreferences: SettingsPreferences? = null
+    private val settingsPreferences: SettingsPreferences? = null,
+    // Batch 4 PR-2: the rewarded seam (ChatViewModel precedent) —
+    // nullable with a default; Hilt injects the real gateway.
+    private val rewardedAdGateway: RewardedAdGateway? = null
 ) : ViewModel() {
 
     /**
@@ -137,6 +145,17 @@ class QuickAddViewModel @Inject constructor(
 
     private val _state = MutableStateFlow(QuickAddUiState())
     val state: StateFlow<QuickAddUiState> = _state.asStateFlow()
+
+    /**
+     * The live flag for the hint line only (Q4). Kept apart from
+     * [QuickAddUiState.engineV2], which records the mode the
+     * retained result was produced in: refreshing the hint must
+     * never re-render a flag-off Saved card as an engine card
+     * (or the reverse) when the flag flips under a retained
+     * result (CodeRabbit PR #272).
+     */
+    private val _hintEngineV2 = MutableStateFlow(false)
+    val hintEngineV2: StateFlow<Boolean> = _hintEngineV2.asStateFlow()
 
     /** The current card's Undo; [QuickAddUiState.hasUndo] mirrors it. */
     private var currentUndo: UndoAction? = null
@@ -192,7 +211,7 @@ class QuickAddViewModel @Inject constructor(
 
     /** Re-reads the flag for the hint switch; submit re-reads anyway. */
     fun refreshFlag() {
-        _state.value = _state.value.copy(engineV2 = engineV2Snapshot())
+        _hintEngineV2.value = engineV2Snapshot()
     }
 
     private fun engineV2Snapshot(): Boolean =
@@ -206,7 +225,7 @@ class QuickAddViewModel @Inject constructor(
         discardCurrentUndo()
         clarifyExchange = null
         accountGeneration++
-        _state.value = QuickAddUiState(engineV2 = _state.value.engineV2)
+        _state.value = QuickAddUiState(engineV2 = _hintEngineV2.value)
     }
 
     /** B4: suggestion pills walked past count as ignored. */
@@ -234,6 +253,7 @@ class QuickAddViewModel @Inject constructor(
         if (trimmed.isEmpty() || _state.value.isThinking) return false
         val config = runCatching { llmConfigProvider.current() }.getOrNull()
         val engineV2 = config?.chatEngineV2 ?: false
+        _hintEngineV2.value = engineV2
         val generation = accountGeneration
         val uid = currentUserId
         val isGuest = userFlow.value.isGuest ||
@@ -536,6 +556,44 @@ class QuickAddViewModel @Inject constructor(
         when (val pillContext = option.context) {
             is PillContext.ClarifyAnswer -> {
                 if (_state.value.isThinking) return
+                val config = runCatching { llmConfigProvider.current() }
+                    .getOrNull()
+                if (config?.chatEngineV2 != true) {
+                    // Rollback gate (CodeRabbit PR #272): a clarify
+                    // card issued while the flag was on must not
+                    // start a proxy turn after it turned off. The
+                    // capture is not lost — the note points at
+                    // Chat, and the line returns to the field.
+                    _hintEngineV2.value = false
+                    discardCurrentUndo()
+                    clarifyExchange = null
+                    val lang = chatEngine.detectLanguage(
+                        originalCapture, appLanguage()
+                    )
+                    _state.value = QuickAddUiState(
+                        phase = QuickAddPhase.RESULT,
+                        replyText = chatEngine.text(
+                            lang, R.string.chat_engine_say_in_chat
+                        ),
+                        pills = listOf(
+                            PillOption(
+                                ChatPill(
+                                    "open-chat",
+                                    chatEngine.text(
+                                        lang,
+                                        R.string.chat_engine_open_chat_pill
+                                    )
+                                ),
+                                PillContext.OpenChat
+                            )
+                        ),
+                        capRemaining = _state.value.capRemaining,
+                        returnText = originalCapture
+                            .takeIf { it.isNotBlank() },
+                        engineV2 = true
+                    )
+                    return
+                }
                 val exchange = clarifyExchange
                 val history = exchange?.let {
                     listOf(it.first to true, it.second to false)
@@ -544,8 +602,6 @@ class QuickAddViewModel @Inject constructor(
                 clarifyExchange = null
                 lastMessage = pillContext.label
                 turnCounter++
-                val config = runCatching { llmConfigProvider.current() }
-                    .getOrNull()
                 val uid = currentUserId
                 val isGuest = userFlow.value.isGuest ||
                     uid == AuthManager.GUEST_USER_ID
@@ -760,7 +816,7 @@ class QuickAddViewModel @Inject constructor(
         noteIgnoredSuggestions()
         discardCurrentUndo()
         clarifyExchange = null
-        _state.value = QuickAddUiState(engineV2 = _state.value.engineV2)
+        _state.value = QuickAddUiState(engineV2 = _hintEngineV2.value)
     }
 
     /** The non-create text for the field, consumed exactly once. */
@@ -776,6 +832,25 @@ class QuickAddViewModel @Inject constructor(
 
     fun clearRewardedRequest() {
         _state.value = _state.value.copy(rewardedRequested = false)
+    }
+
+    /**
+     * Batch 4 PR-2 — the rewarded pill's show (Chat's pattern,
+     * spec §6.4): the request is cleared first so a no-ad-ready
+     * show never leaves a dead pill, ads OFF shows nothing even
+     * if a stale pill somehow renders (Chat's D1 gate — no new
+     * ad placement, the OFF state is untouched), and the +1 turn
+     * is granted only inside the reward callback, through
+     * [onRewardedEarned]'s server claim. The [activity] is used
+     * for this call only and never stored.
+     */
+    fun watchRewardedAd(activity: Activity) {
+        clearRewardedRequest()
+        val config = runCatching { llmConfigProvider.current() }
+            .getOrNull() ?: return
+        if (!config.adsEnabled || !config.chatEngineV2) return
+        if (_state.value.isThinking) return
+        rewardedAdGateway?.show(activity) { onRewardedEarned() }
     }
 
     /**
@@ -898,8 +973,9 @@ class QuickAddViewModel @Inject constructor(
                     ?.firstOrNull { it.id == taskId }
                 val matchedExpected = expectedBefore == null ||
                     sameVisibleState(current, expectedBefore)
+                val intended = transform(current)
                 runCatching {
-                    taskRepository.updateTask(transform(current))
+                    taskRepository.updateTask(intended)
                 }
                 val fresh = runCatching {
                     taskRepository.getTaskById(taskId)
@@ -908,7 +984,21 @@ class QuickAddViewModel @Inject constructor(
                 if (_state.value.createdTask?.id != fresh.id) {
                     return@withLock
                 }
-                if (matchedExpected) {
+                // Adopt the reread row as Undo's expected state
+                // only when it is the version this refinement
+                // committed (CodeRabbit PR #272, major): an
+                // independent edit landing between the write and
+                // the reread must not be adopted, or Undo would
+                // delete an edited task. The repository resolves
+                // the reminder time from the due date, so that
+                // one derived field may differ from [intended].
+                val committedOurs = sameVisibleState(
+                    fresh.copy(
+                        reminderEpochMillis = intended.reminderEpochMillis
+                    ),
+                    intended
+                )
+                if (matchedExpected && committedOurs) {
                     currentUndo = currentUndo?.let { undo ->
                         undo.copy(
                             expectedCreatedTasks =

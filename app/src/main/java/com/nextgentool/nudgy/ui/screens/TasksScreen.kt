@@ -72,6 +72,7 @@ import com.nextgentool.nudgy.ui.components.NudgyPillButton
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonSize
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgyTaskRow
+import com.nextgentool.nudgy.ui.components.QuickAddSection
 import com.nextgentool.nudgy.ui.components.QuickAddTask
 import com.nextgentool.nudgy.ui.components.TaskRowContainer
 import com.nextgentool.nudgy.ui.components.TaskRowMetaMode
@@ -91,6 +92,8 @@ import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTrack
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
+import com.nextgentool.nudgy.ui.viewmodel.QuickAddEntry
+import com.nextgentool.nudgy.ui.viewmodel.QuickAddViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
 import com.nextgentool.nudgy.ui.components.NudgyBackBar
@@ -159,9 +162,29 @@ fun TasksScreen(
     // LaunchedEffect below, same state pattern as GroupsScreen's
     // openGroupId (S5-3).
     openTaskId: String? = null,
-    onOpenTaskIdConsumed: () -> Unit = {}
+    onOpenTaskIdConsumed: () -> Unit = {},
+    // Batch 4 PR-2 — the shared Activity-scoped QuickAddViewModel
+    // (owned by NudgyApp, passed through the NavHost; spec §7) —
+    // the same instance Today renders, so a running turn/card
+    // survives switching screens. Nullable: tests that render
+    // Tasks without it keep today's QuickAddTask path untouched.
+    quickAddViewModel: QuickAddViewModel? = null,
+    // Batch 4 PR-2 — the non-create note's Open Chat pill.
+    onOpenChatClick: () -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    // Batch 4 PR-2 — the note switch reads the flag snapshot
+    // (Q4); the section itself collects the full state.
+    var quickAddEngineV2 by remember(quickAddViewModel) {
+        mutableStateOf(
+            quickAddViewModel?.hintEngineV2?.value ?: false
+        )
+    }
+    LaunchedEffect(quickAddViewModel) {
+        quickAddViewModel?.hintEngineV2?.collect {
+            quickAddEngineV2 = it
+        }
+    }
     DeleteErrorToastEffect(viewModel.deleteError)
     // Sprint 6-4 (step 2e) — open the deep-linked task's detail
     // sheet on entry. selectTask is a plain StateFlow set (no
@@ -558,32 +581,63 @@ fun TasksScreen(
                             letterSpacing = 0.52.sp
                         )
                         Spacer(modifier = Modifier.height(9.dp))
-                        val lastCreated = uiState.items
-                            .firstOrNull { it.task.id == uiState.lastCreatedTaskId }
-                        QuickAddTask(
-                            onCreate = { viewModel.createTask(it) },
-                            isCreating = uiState.isCreating,
-                            lastCreatedTask = lastCreated?.task,
-                            onLastCreatedDue = { viewModel.setLastCreatedDue(it) },
-                            onLastCreatedPriority = { viewModel.setLastCreatedPriority(it) },
-                            onDismissLastCreated = { viewModel.clearLastCreated() },
-                            // Design fix 14 (K-4) — the prototype's
-                            // NEW TASK placeholder ("Task title…").
-                            placeholder = stringResource(R.string.tasks_new_task_placeholder),
-                            showSaveButton = true,
-                            // Design Batch 7 (D5): empty Save swaps
-                            // the note below (the field refocuses
-                            // inside QuickAddTask) — the Tasks half
-                            // of the shared always-teal Save.
-                            onEmptySubmit = { newTaskEmptyHint = true }
-                        )
+                        if (quickAddViewModel != null) {
+                            // Batch 4 PR-2 — engine-wired Quick
+                            // Add over the shared state (spec
+                            // §6.2). Placeholder unchanged; the
+                            // note below switches with the flag
+                            // (Q4).
+                            QuickAddSection(
+                                viewModel = quickAddViewModel,
+                                entry = QuickAddEntry.TASKS,
+                                placeholder = stringResource(
+                                    R.string.tasks_new_task_placeholder
+                                ),
+                                onOpenChat = onOpenChatClick,
+                                onEmptySubmit = {
+                                    newTaskEmptyHint = true
+                                },
+                                onSubmitAccepted = {
+                                    newTaskEmptyHint = false
+                                }
+                            )
+                        } else {
+                            val lastCreated = uiState.items
+                                .firstOrNull {
+                                    it.task.id == uiState.lastCreatedTaskId
+                                }
+                            QuickAddTask(
+                                onCreate = { viewModel.createTask(it) },
+                                isCreating = uiState.isCreating,
+                                lastCreatedTask = lastCreated?.task,
+                                onLastCreatedDue = { viewModel.setLastCreatedDue(it) },
+                                onLastCreatedPriority = { viewModel.setLastCreatedPriority(it) },
+                                onDismissLastCreated = { viewModel.clearLastCreated() },
+                                // Design fix 14 (K-4) — the prototype's
+                                // NEW TASK placeholder ("Task title…").
+                                placeholder = stringResource(R.string.tasks_new_task_placeholder),
+                                showSaveButton = true,
+                                // Design Batch 7 (D5): empty Save swaps
+                                // the note below (the field refocuses
+                                // inside QuickAddTask) — the Tasks half
+                                // of the shared always-teal Save.
+                                onEmptySubmit = { newTaskEmptyHint = true }
+                            )
+                        }
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = stringResource(
-                                if (newTaskEmptyHint) {
-                                    R.string.group_quickadd_type_first
-                                } else {
-                                    R.string.tasks_new_task_note
+                                when {
+                                    newTaskEmptyHint ->
+                                        R.string.group_quickadd_type_first
+                                    // Batch 4 PR-2 (Q4): flag on,
+                                    // timed example + cap cost in
+                                    // one line; flag off, today's
+                                    // note verbatim.
+                                    quickAddEngineV2 ->
+                                        R.string.quick_add_engine_hint
+                                    else ->
+                                        R.string.tasks_new_task_note
                                 }
                             ),
                             // Prototype .tiny: 12, sub, margin 8/2/0.

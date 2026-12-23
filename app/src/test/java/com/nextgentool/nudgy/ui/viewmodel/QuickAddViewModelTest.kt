@@ -5,12 +5,15 @@ import android.content.Context
 import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import com.nextgentool.nudgy.ads.RewardedAdGateway
 import com.nextgentool.nudgy.ai.ChatEngine
 import com.nextgentool.nudgy.ai.IdTokenProvider
 import com.nextgentool.nudgy.ai.LlmConfig
 import com.nextgentool.nudgy.ai.LlmConfigProvider
 import com.nextgentool.nudgy.ai.LlmConnectivity
+import com.nextgentool.nudgy.ai.ChatPill
 import com.nextgentool.nudgy.ai.PillContext
+import com.nextgentool.nudgy.ai.PillOption
 import com.nextgentool.nudgy.ai.ProxyChatClient
 import com.nextgentool.nudgy.ai.ProxyHttpResponse
 import com.nextgentool.nudgy.ai.ProxyTransport
@@ -82,6 +85,23 @@ class QuickAddViewModelTest {
             if (gateOnCall < 0 || index == gateOnCall) gate?.await()
             return outcome
         }
+    }
+
+    private class FakeRewarded : RewardedAdGateway {
+        override val isReady = MutableStateFlow(true)
+        override val loadError = MutableStateFlow<String?>(null)
+        var showCalls = 0
+        var reward: (() -> Unit)? = null
+        override fun show(
+            activity: Activity,
+            onRewardEarned: () -> Unit
+        ): Boolean {
+            showCalls++
+            reward = onRewardEarned
+            return true
+        }
+
+        override fun retryLoad() = Unit
     }
 
     private class FakeGroupAuth : GroupAuth {
@@ -177,7 +197,8 @@ class QuickAddViewModelTest {
     private fun newViewModel(
         transport: FakeTransport,
         groupAuth: FakeGroupAuth? = null,
-        engine: ChatEngine = newEngine(transport)
+        engine: ChatEngine = newEngine(transport),
+        rewarded: FakeRewarded? = null
     ): QuickAddViewModel {
         val configProvider = LlmConfigProvider {
             LlmConfig(
@@ -197,7 +218,8 @@ class QuickAddViewModelTest {
             chatEngine = engine,
             llmConfigProvider = configProvider,
             groupAuth = groupAuth,
-            settingsPreferences = settings
+            settingsPreferences = settings,
+            rewardedAdGateway = rewarded
         ).also { viewModelStore.put("quickadd-${System.nanoTime()}", it) }
     }
 
@@ -631,10 +653,10 @@ class QuickAddViewModelTest {
             val viewModel = newViewModel(transport)
             assertFalse(viewModel.submit("   ", QuickAddEntry.TODAY))
             assertEquals(QuickAddPhase.IDLE, viewModel.state.value.phase)
-            assertTrue(viewModel.state.value.engineV2)
+            assertTrue(viewModel.hintEngineV2.value)
             engineV2 = false
             viewModel.refreshFlag()
-            assertFalse(viewModel.state.value.engineV2)
+            assertFalse(viewModel.hintEngineV2.value)
             assertNotNull(viewModel.state.value)
         } finally {
             resetMainAfterDrain()
@@ -859,6 +881,152 @@ class QuickAddViewModelTest {
             // Cap truth landed; the newer card was not overwritten.
             assertTrue(after.replyText.contains("যোগ করেছি"))
             assertEquals(QuickAddPhase.RESULT, after.phase)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `watchRewardedAd shows only with ads on and claims on reward`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                val capDone =
+                    """{"used":5,"freeLimit":5,"rewardedGranted":0,"remaining":0,"rewardedAvailable":true}"""
+                val capAfter =
+                    """{"used":5,"freeLimit":5,"rewardedGranted":1,"remaining":1,"rewardedAvailable":false}"""
+                val activity = org.robolectric.Robolectric
+                    .buildActivity(Activity::class.java).get()
+
+                // Ads OFF (today's state): a stale rewarded request
+                // shows nothing and is cleared, never a dead pill.
+                adsEnabled = false
+                val offRewarded = FakeRewarded()
+                val offViewModel = newViewModel(
+                    FakeTransport(ArrayDeque()),
+                    rewarded = offRewarded
+                )
+                // A live request first, so the cleared assertion
+                // below proves watchRewardedAd clears it even
+                // when the ads gate refuses the show.
+                offViewModel.onPillTap(
+                    PillOption(
+                        ChatPill("rewarded", "+1"),
+                        PillContext.Rewarded
+                    )
+                )
+                assertTrue(offViewModel.state.value.rewardedRequested)
+                offViewModel.watchRewardedAd(activity)
+                assertEquals(0, offRewarded.showCalls)
+                assertFalse(offViewModel.state.value.rewardedRequested)
+
+                // Ads on: the pill request shows through the
+                // gateway; only the reward callback claims.
+                adsEnabled = true
+                val transport = FakeTransport(
+                    ArrayDeque(
+                        listOf(
+                            ProxyHttpResponse(
+                                429,
+                                """{"error":"cap_exceeded","cap":$capDone}"""
+                            ),
+                            ProxyHttpResponse(
+                                200, """{"cap":$capAfter}"""
+                            )
+                        )
+                    )
+                )
+                val rewarded = FakeRewarded()
+                val viewModel = newViewModel(transport, rewarded = rewarded)
+                assertTrue(
+                    viewModel.submit("কাল মাকে কল", QuickAddEntry.TODAY)
+                )
+                val capped = viewModel.awaitResult()
+                viewModel.onPillTap(
+                    capped.pills.first {
+                        it.context is PillContext.Rewarded
+                    }
+                )
+                assertTrue(viewModel.state.value.rewardedRequested)
+                viewModel.watchRewardedAd(activity)
+                assertEquals(1, rewarded.showCalls)
+                assertFalse(viewModel.state.value.rewardedRequested)
+                // No claim before the reward is earned — drain
+                // queued work first so an early-scheduled claim
+                // cannot hide behind the test dispatcher.
+                testScheduler.runCurrent()
+                assertEquals(1, transport.calls.size)
+                rewarded.reward!!.invoke()
+                val claimed = viewModel.state.first {
+                    it.capRemaining == 1
+                }
+                assertTrue(claimed.replyText.contains("যোগ হয়েছে"))
+            } finally {
+                resetMainAfterDrain()
+            }
+        }
+
+    @Test
+    fun `refreshFlag flips hint only, retained result mode stays`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                // Flag-off Saved result retained…
+                engineV2 = false
+                val viewModel = newViewModel(FakeTransport(ArrayDeque()))
+                assertTrue(viewModel.submit("বাজার", QuickAddEntry.TASKS))
+                val saved = viewModel.awaitResult()
+                assertFalse(saved.engineV2)
+                assertNotNull(saved.createdTask)
+                // …then the flag turns on before the user returns:
+                // the hint flips, the retained card stays the
+                // flag-off Saved card (CodeRabbit PR #272).
+                engineV2 = true
+                viewModel.refreshFlag()
+                assertTrue(viewModel.hintEngineV2.value)
+                assertFalse(viewModel.state.value.engineV2)
+                assertEquals(
+                    saved.createdTask?.id,
+                    viewModel.state.value.createdTask?.id
+                )
+            } finally {
+                resetMainAfterDrain()
+            }
+        }
+
+    @Test
+    fun `clarify pill after flag off sends no proxy turn`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"CLARIFY","title":"কল"}]""",
+                            clarify = """{"question":"কাকে কল করবে?","options":[{"label":"মাকে"}]}"""
+                        )
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport)
+            assertTrue(viewModel.submit("কাল কল করতে হবে", QuickAddEntry.TODAY))
+            val clarifyState = viewModel.awaitResult()
+            val pill = clarifyState.pills.first {
+                it.context is PillContext.ClarifyAnswer
+            }
+            // Rollback lands while the clarify card is up: the
+            // follow-up must not reach the proxy (CodeRabbit
+            // PR #272); the line returns to the field instead.
+            engineV2 = false
+            viewModel.onPillTap(pill)
+            testScheduler.runCurrent()
+            assertEquals(1, transport.calls.size)
+            val state = viewModel.state.value
+            assertEquals(QuickAddPhase.RESULT, state.phase)
+            assertTrue(state.replyText.contains("Chat-এ বলো"))
+            assertEquals("কাল কল করতে হবে", state.returnText)
+            assertFalse(viewModel.hintEngineV2.value)
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
         } finally {
             resetMainAfterDrain()
         }
