@@ -114,6 +114,12 @@
     <string name="chat_engine_claim_unknown">I couldn\'t confirm the bonus answer yet — check the remaining count in a moment.</string>
     <string name="chat_engine_duplicate_added">Added another copy anyway.</string>
     <string name="chat_engine_bulk_partial">Some tasks couldn\'t be deleted — please check your tasks. Undo can bring back the ones that were deleted.</string>
+    <!-- Batch 4 PR-1 — Quick Add create-only mode (spec §6.1/§6.4). -->
+    <string name="chat_engine_say_in_chat">I can\'t do that from Quick Add — say it in Chat.</string>
+    <string name="chat_engine_open_chat_pill">Open Chat</string>
+    <string name="quick_add_guest">Sign in to add this with the time and date understood — or keep the text as a task as it is.</string>
+    <string name="quick_add_cap_done">Today\'s free answers are done — keep the text as a task, or try again tomorrow.</string>
+    <string name="quick_add_added">Added.</string>
     <string name="chat_edit_draft">Edit draft</string>
     <string name="common_title">Title</string>
     <string name="chat_welcome">Hi! What can I help you get done today?</string>

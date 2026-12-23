@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.ads.RewardedAdGateway
+import com.nextgentool.nudgy.ai.ChatEngine
 import com.nextgentool.nudgy.ai.ChatTurnState
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.GeminiClient
@@ -195,7 +196,8 @@ class ChatViewModelEngineTest {
         rewarded: FakeRewarded = FakeRewarded(),
         replySound: ReplySoundPlayer = object : ReplySoundPlayer {
             override fun playReplySound() = Unit
-        }
+        },
+        injectedEngine: ChatEngine? = null
     ): ChatViewModel {
         val configProvider = LlmConfigProvider {
             LlmConfig(
@@ -244,7 +246,8 @@ class ChatViewModelEngineTest {
                 sleeper = { }
             ),
             null,
-            LlmConnectivity { online }
+            LlmConnectivity { online },
+            injectedEngine
         ).also { viewModelStore.put("chat", it) }
     }
 
@@ -1165,6 +1168,62 @@ class ChatViewModelEngineTest {
             // The typed turn's work stays under A.
             assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
             assertEquals(0, taskRepository.getAllTasksOnce("other-user").size)
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `injected shared engine is the one chat runs`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            // Batch 4 PR-1: production injects the DI singleton
+            // engine (shared with Quick Add). The ViewModel's own
+            // proxy seam points at an empty transport — if the lazy
+            // construction ran instead of the injected engine, the
+            // turn could not succeed.
+            engineV2 = true
+            val tomorrow = LocalDate.now().plusDays(1)
+            val unusedTransport = FakeTransport(ArrayDeque())
+            val engineTransport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
+                        success(
+                            """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
+                        )
+                    )
+                )
+            )
+            val sharedEngine = ChatEngine(
+                context = context,
+                taskRepository = taskRepository,
+                calendarRepository = CalendarRepository(context, db),
+                proxyClient = ProxyChatClient(
+                    tokenProvider = object : IdTokenProvider {
+                        override suspend fun idToken(
+                            forceRefresh: Boolean
+                        ) = "token"
+                    },
+                    transport = engineTransport,
+                    baseUrl = "https://proxy.example",
+                    rateLimitRetryDelayMs = 0L,
+                    sleeper = { }
+                ),
+                connectivity = LlmConnectivity { online }
+            )
+            val viewModel = newViewModel(
+                unusedTransport, injectedEngine = sharedEngine
+            )
+            viewModel.messages.first { it.isNotEmpty() }
+            viewModel.sendMessage("কাল সকাল ৯টায় মাকে কল")
+            viewModel.chatTurnState.first {
+                it is ChatTurnState.AwaitingPill ||
+                    it is ChatTurnState.Undoable
+            }
+            assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
+            assertEquals(2, engineTransport.calls.size)
+            assertEquals(0, unusedTransport.calls.size)
         } finally {
             resetMainAfterDrain()
         }

@@ -269,7 +269,14 @@ class ChatViewModel @Inject constructor(
     // (flag off) never touch them.
     private val proxyChatClient: ProxyChatClient? = null,
     private val groupRepository: GroupRepository? = null,
-    private val llmConnectivity: LlmConnectivity? = null
+    private val llmConnectivity: LlmConnectivity? = null,
+    // Batch 4 PR-1 — the shared engine (TaskModule @Singleton):
+    // Chat and Quick Add run the SAME instance. Nullable with a
+    // default (the groupAuth precedent): Hilt always injects the
+    // singleton in production; test call sites that build their
+    // own proxy/group/connectivity seams keep the lazy
+    // construction below, unchanged.
+    private val injectedChatEngine: ChatEngine? = null
 ) : ViewModel() {
 
     /**
@@ -601,7 +608,7 @@ class ChatViewModel @Inject constructor(
     }
 
     private val chatEngine: ChatEngine by lazy {
-        ChatEngine(
+        injectedChatEngine ?: ChatEngine(
             context = context,
             taskRepository = taskRepository,
             calendarRepository = calendarRepository,

@@ -71,18 +71,34 @@ class ChatEngine(
         message: String,
         historyBefore: List<Pair<String, Boolean>>,
         appLanguage: String,
-        adsEnabled: Boolean
+        adsEnabled: Boolean,
+        mode: ChatEngineMode = ChatEngineMode.CHAT
     ): ChatEngineOutcome {
         val lang = detectLanguage(message, appLanguage)
         ExactCommandMatcher.match(message)?.let { command ->
+            // Batch 4 §6.1: Quick Add is capture, not conversation —
+            // an exact command gets the same honest note as any
+            // other non-create request, never the list/plan/focus.
+            // (The detector already routes these away; this is the
+            // second layer.)
+            if (mode == ChatEngineMode.QUICK_ADD) return sayInChatOutcome(lang)
             return handleExact(uid, command, lang)
         }
         if (isGuest) {
             // D2: a guest never reaches the proxy — no token, no call.
-            return ChatEngineOutcome(
-                replyText = text(lang, R.string.chat_engine_guest),
-                pills = listOf(signInPill(lang))
-            )
+            // Quick Add (§6.4): capture must not lose the text, so
+            // keep-as-task rides along — first, sign-in after it.
+            return if (mode == ChatEngineMode.QUICK_ADD) {
+                ChatEngineOutcome(
+                    replyText = text(lang, R.string.quick_add_guest),
+                    pills = listOf(keepAsTaskPill(lang, message), signInPill(lang))
+                )
+            } else {
+                ChatEngineOutcome(
+                    replyText = text(lang, R.string.chat_engine_guest),
+                    pills = listOf(signInPill(lang))
+                )
+            }
         }
         if (connectivity?.isOnline() == false) {
             return ChatEngineOutcome(
@@ -99,14 +115,16 @@ class ChatEngine(
         return when (val result = client.chat(request)) {
             is ProxyChatResult.Failure -> errorOutcome(
                 kind = result.kind, cap = result.cap, message = message,
-                lang = lang, adsEnabled = adsEnabled, notice = notice
+                lang = lang, adsEnabled = adsEnabled, notice = notice,
+                mode = mode
             )
             is ProxyChatResult.Success -> {
                 val response = result.response
                 signalTurnCompleted()
                 val outcome = executeResponse(
                     uid, message, response, lang,
-                    contextTasks = request.todayTasks + request.tomorrowTasks
+                    contextTasks = request.todayTasks + request.tomorrowTasks,
+                    mode = mode
                 )
                 // Brain-dump cap (D11/B6, spec §2.5): the proxy cuts
                 // a dump to the first 10 actions — the app says so
@@ -139,6 +157,26 @@ class ChatEngine(
                 )
             }
         }
+    }
+
+    /**
+     * Batch 4 §5 — the free slot a simple Today quick-add lands in:
+     * the engine's own rule (candidate max(now, 09:00), 30 minutes,
+     * [nextFreeSlot] over the same busy timeline creates use), so
+     * simple and complex tasks spread by one definition. Null when
+     * today has no slot left — creation is never blocked by that.
+     */
+    suspend fun nextSlotToday(uid: String): Long? {
+        val date = today()
+        val dayStart = dayStartMillis(date)
+        val busy = busyIntervals(uid, dayStart)
+            .map { it.first to it.second }
+        val nineAm = date.atTime(9, 0).atZone(zoneId())
+            .toInstant().toEpochMilli()
+        return nextFreeSlot(
+            maxOf(nowProvider(), nineAm), DEFAULT_TASK_MINUTES,
+            busy, nextDayStartMillis(dayStart)
+        )
     }
 
     /** Fresh server cap snapshot (§4.1); null when no client / failure. */
@@ -353,33 +391,54 @@ class ChatEngine(
         message: String,
         lang: ChatReplyLanguage,
         adsEnabled: Boolean,
-        notice: String?
+        notice: String?,
+        mode: ChatEngineMode = ChatEngineMode.CHAT
     ): ChatEngineOutcome {
+        val quickAdd = mode == ChatEngineMode.QUICK_ADD
         val keep = listOf(keepAsTaskPill(lang, message))
+        // Batch 4 §6.4: in Quick Add the text is never lost — keep
+        // rides every failure outcome, first; sign-in/rewarded after
+        // it, three pills at most. The one exception is DUPLICATE:
+        // the turn may already have executed server-side, so a keep
+        // pill could double-create what the lost answer made.
         val (replyRes, pills) = when (kind) {
             ProxyErrorKind.NO_TOKEN, ProxyErrorKind.UNAUTHORIZED ->
-                R.string.chat_engine_sign_in_again to listOf(signInPill(lang))
+                R.string.chat_engine_sign_in_again to (
+                    if (quickAdd) keep + signInPill(lang)
+                    else listOf(signInPill(lang))
+                    )
             ProxyErrorKind.INVALID_REQUEST, ProxyErrorKind.PAYLOAD_TOO_LARGE,
             ProxyErrorKind.INVALID_RESPONSE ->
                 R.string.chat_engine_not_understood to keep
             ProxyErrorKind.DUPLICATE ->
                 R.string.chat_engine_answer_lost to emptyList()
-            ProxyErrorKind.CAP_EXCEEDED -> R.string.chat_engine_cap_done to
-                // Rewarded pill only while ads are on (§4.3); the cap
-                // snapshot must also say a grant is still possible.
-                if (adsEnabled && cap?.rewardedAvailable == true) {
-                    listOf(
-                        PillOption(
-                            ChatPill("rewarded", text(lang, R.string.chat_rewarded_watch)),
+            ProxyErrorKind.CAP_EXCEEDED ->
+                // Quick Add gets its own cap text: the chat text
+                // promises exact commands, which Quick Add refuses.
+                (if (quickAdd) R.string.quick_add_cap_done
+                else R.string.chat_engine_cap_done) to (
+                    // Rewarded pill only while ads are on (§4.3); the
+                    // cap snapshot must also say a grant is possible.
+                    if (adsEnabled && cap?.rewardedAvailable == true) {
+                        val rewarded = PillOption(
+                            ChatPill(
+                                "rewarded",
+                                text(lang, R.string.chat_rewarded_watch)
+                            ),
                             PillContext.Rewarded
                         )
+                        if (quickAdd) keep + rewarded else listOf(rewarded)
+                    } else if (quickAdd) {
+                        keep
+                    } else {
+                        emptyList()
+                    }
                     )
-                } else {
-                    emptyList()
-                }
             ProxyErrorKind.RATE_LIMITED,
             ProxyErrorKind.REWARDED_LIMIT, ProxyErrorKind.REWARDED_TOO_SOON ->
-                R.string.chat_engine_rate_limited to emptyList()
+                R.string.chat_engine_rate_limited to (
+                    if (quickAdd) keep else emptyList()
+                    )
             ProxyErrorKind.MODEL_FAILED ->
                 R.string.chat_engine_model_failed to keep
             ProxyErrorKind.CHAT_UNAVAILABLE, ProxyErrorKind.BUDGET_EXHAUSTED ->
@@ -389,10 +448,21 @@ class ChatEngine(
         }
         return ChatEngineOutcome(
             replyText = listOfNotNull(notice, text(lang, replyRes)).joinToString("\n"),
-            pills = pills,
+            pills = pills.take(3),
             cap = cap
         )
     }
+
+    /** Batch 4 §6.1/§4.2: the create-only refusal, with its Chat pill. */
+    private fun sayInChatOutcome(lang: ChatReplyLanguage) = ChatEngineOutcome(
+        replyText = text(lang, R.string.chat_engine_say_in_chat),
+        pills = listOf(openChatPill(lang))
+    )
+
+    private fun openChatPill(lang: ChatReplyLanguage) = PillOption(
+        ChatPill("open-chat", text(lang, R.string.chat_engine_open_chat_pill)),
+        PillContext.OpenChat
+    )
 
     private fun signInPill(lang: ChatReplyLanguage) = PillOption(
         ChatPill("sign-in", text(lang, R.string.chat_engine_sign_in_pill)),
@@ -502,10 +572,26 @@ class ChatEngine(
         message: String,
         response: ProxyChatResponse,
         lang: ChatReplyLanguage,
-        contextTasks: List<ProxyTaskContext> = emptyList()
+        contextTasks: List<ProxyTaskContext> = emptyList(),
+        mode: ChatEngineMode = ChatEngineMode.CHAT
     ): ChatEngineOutcome {
         val accum = Accum()
-        val actions = response.actions
+        val quickAdd = mode == ChatEngineMode.QUICK_ADD
+        // Batch 4 §6.1 create-only: whatever the model says, Quick
+        // Add executes creates (and clarify/none) only. Refused
+        // actions are counted, never executed, and answered with
+        // one honest note — the prompt is unchanged, this is the
+        // app-layer guard, like the schema.
+        val refusedCount = if (quickAdd) {
+            response.actions.count { it.type !in QUICK_ADD_ACTION_TYPES }
+        } else {
+            0
+        }
+        val actions = if (quickAdd) {
+            response.actions.filter { it.type in QUICK_ADD_ACTION_TYPES }
+        } else {
+            response.actions
+        }
         val cancels = actions.filter { it.type == "CANCEL_TASK" }
         val bulkCancel = cancels.size > 1
         // D12 prompted shape: bulk delete arrives as CLARIFY (the
@@ -518,7 +604,8 @@ class ChatEngine(
             .filter { it.kind == "task" }
             .map { it.id }
             .distinct()
-        val bulkClarify = !bulkCancel && response.clarify != null &&
+        val bulkClarify = !quickAdd && !bulkCancel &&
+            response.clarify != null &&
             bulkScopeIds.isNotEmpty() &&
             isBulkDeleteClarify(message, response.clarify)
         val duplicateSuggestion = response.suggestions
@@ -540,6 +627,10 @@ class ChatEngine(
             } ?: creates.singleOrNull() ?: creates.firstOrNull()
         }
         var duplicateHandled = false
+        // Quick Add: a clarify that is really a delete/cancel in
+        // disguise (bulk scope, recurring scope) is refused like a
+        // refused action — note + Chat pill, no answer pills.
+        var clarifyRefused = false
         try {
             for (action in actions) {
                 when {
@@ -620,10 +711,32 @@ class ChatEngine(
                     runCatching { taskRepository.getTaskById(it) }.getOrNull()
                 }
                 when {
+                    // Quick Add: a recurring-scope clarify is a
+                    // cancel in disguise — no scope pills here; the
+                    // refused note below covers it.
+                    quickAdd && target != null &&
+                        target.recurrenceRule != null &&
+                        target.userId == uid && target.groupId == null -> {
+                        clarifyRefused = true
+                        accum.notes += text(
+                            lang, R.string.chat_engine_say_in_chat
+                        )
+                    }
                     target != null && target.recurrenceRule != null &&
                         target.userId == uid && target.groupId == null ->
                         accum.pills += recurringScopePills(target.id, lang)
                     bulkClarify -> Unit
+                    // Quick Add: a bulk-delete clarify gets no
+                    // answer pills either — answering would only
+                    // loop back to a refused delete. The note
+                    // below is the whole answer.
+                    quickAdd && bulkScopeIds.isNotEmpty() &&
+                        isBulkDeleteClarify(message, clarify) -> {
+                        clarifyRefused = true
+                        accum.notes += text(
+                            lang, R.string.chat_engine_say_in_chat
+                        )
+                    }
                     else -> clarify.options.take(3).forEachIndexed { index, option ->
                         accum.pills += PillOption(
                             ChatPill("clarify-$index", option.label),
@@ -654,12 +767,41 @@ class ChatEngine(
                 pills = listOf(keepAsTaskPill(lang, message))
             )
         }
-        val reply = response.clarify?.question ?: response.reply
-        val cardLines = accum.cardLines + accum.notes
+        // Batch 4 §6.1: refused actions get one note. When nothing
+        // at all executed, the note IS the reply — the model's own
+        // text may claim the delete/edit happened, and Quick Add
+        // must not repeat a claim it refused to carry out. A
+        // clarify question still stands (it asks, it does not
+        // claim), with the note under it.
+        val sayInChat = text(lang, R.string.chat_engine_say_in_chat)
+        val refused = refusedCount > 0 || clarifyRefused
+        // Completed work decides, not pill presence: a held
+        // duplicate pill executed nothing (CodeRabbit PR #271).
+        val nothingExecuted = accum.cardLines.isEmpty() &&
+            accum.undo() == null && !accum.planRequested &&
+            accum.pills.none { it.context is PillContext.ClarifyAnswer }
+        val reply = when {
+            refused && nothingExecuted &&
+                response.clarify == null -> sayInChat
+            else -> response.clarify?.question ?: response.reply
+        }
+        val notes = if (
+            refused && sayInChat !in accum.notes && reply != sayInChat
+        ) {
+            accum.notes + sayInChat
+        } else {
+            accum.notes
+        }
+        val pills = if (refused && accum.pills.isEmpty()) {
+            listOf(openChatPill(lang))
+        } else {
+            accum.pills
+        }
+        val cardLines = accum.cardLines + notes
         return ChatEngineOutcome(
             replyText = reply,
             cardLines = cardLines,
-            pills = accum.pills.take(3),
+            pills = pills.take(3),
             undo = accum.undo(),
             planRequested = accum.planRequested
         )
@@ -1339,9 +1481,22 @@ class ChatEngine(
         uid: String,
         context: PillContext,
         appLanguage: String,
-        messageForLanguage: String
+        messageForLanguage: String,
+        mode: ChatEngineMode = ChatEngineMode.CHAT
     ): ChatEngineOutcome? {
         val lang = detectLanguage(messageForLanguage, appLanguage)
+        // Batch 4 §6.1 second layer: the destructive/conversational
+        // pill contexts never execute from Quick Add, even if a
+        // stale pill somehow reaches here.
+        if (mode == ChatEngineMode.QUICK_ADD && (
+                context is PillContext.BulkDeleteConfirm ||
+                    context is PillContext.RecurringScope ||
+                    context is PillContext.ShowTemplates ||
+                    context is PillContext.OpenTask
+                )
+        ) {
+            return sayInChatOutcome(lang)
+        }
         return when (context) {
             is PillContext.KeepAsTask -> {
                 val action = ProxyAction(
@@ -2233,6 +2388,14 @@ class ChatEngine(
                 "Kichu kaj mocha jayni — kajgulo ekbar dekhe nao. Jegulo mucheche, Undo diye ferot ana jabe."
             R.string.chat_engine_braindump_capped ->
                 "Prothom 10ta kaj niyechi — baki gulo arekbare bolo."
+            R.string.chat_engine_say_in_chat ->
+                "Eta Quick Add theke kora jabe na — Chat-e bolo."
+            R.string.chat_engine_open_chat_pill -> "Chat kholo"
+            R.string.quick_add_guest ->
+                "Shomoy-tarikh bujhe jog korte sign in koro — noyto lekha ta task hishebe rekhe dao."
+            R.string.quick_add_cap_done ->
+                "Ajker free uttor shesh — lekha ta task hishebe rekhe dao, noyto kal abar chesta koro."
+            R.string.quick_add_added -> "Jog korechi."
             R.string.chat_rewarded_watch -> "+1 uttorer jonno biggapon dekho"
             else -> AppLocale.wrap(context, "en").getString(resId, *args)
         }
@@ -2292,5 +2455,10 @@ class ChatEngine(
         private const val DEFAULT_SCHEDULE_MINUTES = 45
         private const val DEFAULT_FOCUS_MINUTES = 45
         private const val MAX_ACTIONS_PER_TURN = 10
+
+        /** Batch 4 §6.1: the only actions Quick Add executes. */
+        private val QUICK_ADD_ACTION_TYPES = setOf(
+            "CREATE_TASK", "CREATE_SCHEDULE", "CLARIFY", "NONE"
+        )
     }
 }
