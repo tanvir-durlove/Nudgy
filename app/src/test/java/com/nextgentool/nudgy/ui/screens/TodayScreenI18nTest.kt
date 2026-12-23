@@ -119,9 +119,10 @@ class TodayScreenI18nTest {
         // D5: one screen name everywhere — matches plan_title bn.
         composeRule.onNodeWithText("আমার দিন সাজাও").assertIsDisplayed()
         composeRule.onNodeWithText("দ্রুত যোগ — আজকের জন্য").assertIsDisplayed()
-        // The 1-key bn fix: the Upcoming tab renders its Bengali label.
-        composeRule.onNodeWithText("আগামী ৭ দিন").performScrollTo().assertIsDisplayed()
-        // Ghost buttons under the quick-add.
+        // Simplification S2: no Upcoming segment — its Bengali
+        // label renders nowhere on Today.
+        composeRule.onNodeWithText("আগামী ৭ দিন").assertDoesNotExist()
+        // Ghost button under the quick-add (All tasks only, S3).
         composeRule.onNodeWithText("সব টাস্ক").performScrollTo().assertIsDisplayed()
     }
 }

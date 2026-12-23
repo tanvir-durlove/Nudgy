@@ -242,7 +242,6 @@
     <string name="settings_group_about">সম্পর্কে</string>
     <string name="settings_memories_saved_value">%1$dটি সংরক্ষিত</string>
     <string name="settings_section_statistics">পরিসংখ্যান</string>
-    <string name="settings_section_statistics_sub">সম্পন্ন, স্ট্রিক, ফোকাস সময়</string>
     <string name="settings_section_notifications">নোটিফিকেশন</string>
     <string name="settings_section_language">ভাষা</string>
     <string name="settings_section_language_sub">English বা বাংলা</string>
@@ -356,7 +355,6 @@
 
     <!-- Today screen headers -->
     <string name="today_tab_today">আজ</string>
-    <string name="today_tab_upcoming_7days">আগামী ৭ দিন</string>
     <string name="today_my_day">আমার দিন</string>
     <string name="today_view_list">লিস্ট</string>
     <string name="today_view_board">বোর্ড</string>
@@ -364,8 +362,6 @@
     <!-- Design fix 12 — Today small items (T-1, T-5, T-6). -->
     <string name="today_quick_add_placeholder">আজকের জন্য একটি টাস্ক যোগ করো…</string>
     <string name="plan_nudge_body">এখন দুই মিনিট দিলে সন্ধ্যার তাড়াহুড়ো বাঁচবে। তোমার খসড়া তৈরি আছে।</string>
-    <string name="upcoming_empty_day">এখনো কিছু নির্ধারিত হয়নি। ফাঁকা দিন — আগাম পরিকল্পনার জন্য ভালো দিন।</string>
-    <string name="upcoming_plan_ahead">আগাম পরিকল্পনা করো</string>
     <!-- Design fix 13 — Plan small items (P-1, P-2). -->
     <string name="plan_draft_empty">এখনো কিছু বাছাই করা হয়নি — নিচে ‘সরানো’ খুলে টাস্ক বাছাই করো, অথবা যেমন আছে তেমনই দিন শুরু করো।</string>
     <string name="plan_no_candidates_empty">আজকের জন্য এখনো কোনো টাস্ক নেই। আজকের একটা টাস্ক তৈরি করো, তারপর এখানে এসে দিনটা সাজাও।</string>
@@ -377,7 +373,6 @@
     <string name="today_all_tasks">সব টাস্ক</string>
     <string name="today_time_label">আজ</string>
     <string name="today_anytime">যেকোনো সময়</string>
-    <string name="today_no_due_date">কোনো নির্ধারিত তারিখ নেই</string>
     <string name="today_no_date">তারিখ নেই</string>
     <!-- i18n follow-up PR-1 — Today screen strings. -->
     <string name="today_hero_title">আজকের দিনটাকে কাজে লাগাও।</string>
@@ -387,7 +382,6 @@
     <string name="today_quick_add_hint">নতুন টাস্কগুলো সঙ্গে সঙ্গে নিচে টাইমলাইনে চলে আসবে।</string>
     <string name="today_carry_over_hint">ক্যারি-ওভার কখনো নিজে থেকে হয় না — তুমি ঠিক করো।</string>
     <string name="today_carry_over_move_all">আজকে নিয়ে যাও</string>
-    <string name="today_carry_over_choose_in_plan">প্ল্যানে গিয়ে বাছো</string>
     <string name="today_carry_over_move">নিয়ে যাও</string>
     <string name="today_my_day_meta">আজ সকালে প্ল্যান থেকে বেছে নেওয়া</string>
     <string name="today_plan_nudge_title">আজকের দিনটা পরিকল্পনা করবে?</string>
@@ -397,9 +391,7 @@
     <string name="today_timeline_done_format">%1$s · সম্পন্ন</string>
     <string name="today_timeline_event_meta">%1$s · ইভেন্ট, শুধু দেখার জন্য</string>
     <string name="today_now_line">এখন · %1$s</string>
-    <string name="today_done_this_week">এই সপ্তাহে সম্পন্ন</string>
     <string name="today_missed">মিস হয়েছে</string>
-    <string name="today_see_full_statistics">পুরো পরিসংখ্যান দেখো</string>
     <string name="today_more_in_nudgy">Nudgy-তে আরও</string>
     <string name="today_more_focus_timer">ফোকাস টাইমার</string>
     <string name="today_more_focus_subtitle">২৫ মিনিটের পোমোডোরো</string>

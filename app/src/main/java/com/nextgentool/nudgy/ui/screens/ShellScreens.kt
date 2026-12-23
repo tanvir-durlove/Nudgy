@@ -148,12 +148,8 @@ fun SettingsShell(
     // (spec §7, Q9=(a)). Defaults to no-op so older call sites keep
     // compiling.
     onWeeklyReviewClick: () -> Unit = {},
-    // Sprint 7 — the Statistics row (prototype General group):
-    // opens the Stats screen (NudgyRoute.Stats, PR #141).
-    // Defaults to no-op so older call sites keep compiling.
-    onStatisticsClick: () -> Unit = {},
-    // Design fix 7 — the Widget row (prototype General group, after
-    // Statistics): opens the Widget preview screen
+    // Design fix 7 — the Widget row (prototype General group):
+    // opens the Widget preview screen
     // (NudgyRoute.Widget). Defaults to no-op so older call sites
     // keep compiling.
     onWidgetClick: () -> Unit = {},
@@ -277,21 +273,15 @@ fun SettingsShell(
                 onSignInClick = onSignInClick
             )
         }
-        // General: Statistics, Home-screen widget, Memories,
-        // Weekly review (D2 — prototype-silent, General #4).
+        // General: Home-screen widget, Memories, Weekly review
+        // (D2 — prototype-silent). The Statistics row is gone
+        // (simplification S3: the Today hero ring is Stats' only
+        // entry).
         SettingsGroupTitle(
             title = stringResource(R.string.settings_group_general),
             slug = "general"
         )
         SettingsGroupCard {
-            SettingsActionRow(
-                slug = "statistics",
-                title = stringResource(R.string.settings_section_statistics),
-                subtitle = stringResource(R.string.settings_section_statistics_sub),
-                icon = NudgyIcons.BarChart,
-                onClick = onStatisticsClick
-            )
-            SettingsRowDivider()
             SettingsActionRow(
                 slug = "widget",
                 title = stringResource(R.string.settings_section_widget),

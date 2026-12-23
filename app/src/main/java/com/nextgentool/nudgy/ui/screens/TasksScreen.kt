@@ -826,7 +826,7 @@ internal fun TasksSearchField(
  * Sprint 7 — the List | Board segmented control (prototype .seg):
  * a nudgy_track pill track; the selected pill is a white card with
  * a soft shadow and an ink label, the unselected one is plain with
- * a muted label (mirrors TodayTabButton). 2026-11-28 theme teal fix:
+ * a muted label (mirrors the old TodayTabButton (removed in simplification S2)). 2026-11-28 theme teal fix:
  * the old teal fill + cream label was wrong — the prototype's .seg
  * .on is white, not teal. The testTags stay `view_mode_list` /
  * `view_mode_board` so the S14 Board test keeps working. Local UI

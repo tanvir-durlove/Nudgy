@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -76,7 +75,6 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.domain.formatMinutes
 import com.nextgentool.nudgy.domain.formatTimeRange
-import com.nextgentool.nudgy.domain.startOfDayMillis
 import com.nextgentool.nudgy.domain.timeLabel
 import com.nextgentool.nudgy.ui.components.DeleteErrorToastEffect
 import com.nextgentool.nudgy.ui.components.NudgyTaskRow
@@ -90,7 +88,6 @@ import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCharcoal
-import com.nextgentool.nudgy.ui.theme.NudgyChipBackground
 import com.nextgentool.nudgy.ui.theme.NudgyIsDarkTheme
 import com.nextgentool.nudgy.ui.theme.NudgyMuted
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
@@ -100,52 +97,53 @@ import com.nextgentool.nudgy.ui.theme.NudgyDim
 import com.nextgentool.nudgy.ui.viewmodel.HabitViewModel
 import com.nextgentool.nudgy.ui.viewmodel.TaskListItem
 import com.nextgentool.nudgy.ui.viewmodel.TasksViewModel
-import com.nextgentool.nudgy.ui.viewmodel.TodayTab
 import com.nextgentool.nudgy.ui.viewmodel.TodayTimelineEntry
 import com.nextgentool.nudgy.ui.viewmodel.TodayViewModel
+import com.nextgentool.nudgy.ui.viewmodel.shouldShowPlanNudge
 import com.nextgentool.nudgy.ui.viewmodel.startOfTodayMillis
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
- * Sprint 1-2 — Today + Upcoming (Features 4, 15, 16).
+ * Sprint 1-2 — Today (Features 4, 15, 16), simplified by PR-A
+ * (S1+S2+S3, 2026-12-22 spec).
  *
- * Layout (Sprint 7-2a, prototype scr-today): hero card (title + date
- * + Plan / Focus stacked in the left column + 104px donut) →
- * quick-add card → All
- * tasks / Templates ghost buttons → carry-over banner → Today |
- * Upcoming segmented control → Today pane (My Day seccard, plan
- * nudge banner, Timeline seccard with the now-line rail, This week
- * seccard with four statboxes) / Upcoming pane.
+ * Layout: hero card (title + date + Plan button in the left column
+ * + 104px donut) → quick-add card → All tasks ghost button →
+ * carry-over banner → My Day seccard → plan nudge (plan-not-done
+ * mornings only) → Timeline seccard (only when it adds information
+ * My Day does not already show — S1) → "More in Nudgy" tiles →
+ * Habits section. The Today/Upcoming segment, the Upcoming pane
+ * and the This week strip are gone (S2): the next days live in
+ * Calendar / Tasks, the week in Calendar Week / Stats.
  *
- * - My Day (Q3) is Plan-picked tasks ONLY, the top section of the Today
- *   tab. A task the user did not pick never lands here. Sprint 7
- *   Q3(a) removed the List / Board / Matrix switcher: Board lives on
- *   the Tasks screen, Matrix gets its own screen later in the sprint
- *   — so My Day is a plain list here, no view-mode state at all.
- * - Timeline is the day's full schedule: every today-due task (picked
- *   or not) + today's calendar events, time-ordered, with a teal
- *   now-line. A task created after Plan — or left out of it — stays
- *   visible here instead of vanishing (the S1-1 device-test lesson).
- *   Unpicked today-due tasks are ALSO listed in Upcoming under "Today".
- * - The screen SCROLLS (S1-1 UI-FIX). Pills are single-line and scroll
- *   horizontally, never wrapping.
+ * - My Day (Q3) is Plan-picked tasks ONLY, the top section. A task
+ *   the user did not pick never lands here. Sprint 7 Q3(a) removed
+ *   the List / Board / Matrix switcher: Board lives on the Tasks
+ *   screen — so My Day is a plain list here, no view-mode state.
+ * - Timeline is the day's schedule (timed tasks + calendar events,
+ *   teal now-line) plus the Anytime group for untimed tasks that
+ *   are not in My Day. S1 hides the rail when every timed task is
+ *   already in My Day at one shared time and no event exists — an
+ *   exact duplicate. An unpicked / post-Plan task always keeps it
+ *   visible instead of vanishing (the S1-1 device-test lesson).
+ * - One entry per destination (S3): Plan = hero button (+ the
+ *   morning nudge while unplanned), Stats = hero ring only,
+ *   Focus = the "More in Nudgy" tile only, Templates = the Tasks
+ *   screen entry only.
+ * - The screen SCROLLS (S1-1 UI-FIX). Pills are single-line and
+ *   scroll horizontally, never wrapping.
  * - "More in Nudgy" (S7-2b, prototype scr-today): Focus / Habits /
- *   Priority matrix tiles below the This-week card. Focus + Matrix
- *   navigate to their screens (Matrix access RETURNS here — the
- *   screen existed since PR #140 with no button reaching it);
- *   Habits scrolls Today to the Habits section below. The Widget
- *   tile and the Share-preview button are NOT here (disclosed
- *   deviations, decided by Tanvir 2026-11-27 on the PM's
- *   recommendation): the widget has no in-app destination (no
- *   Settings row, no pin flow — a new feature) and the app has no
- *   outbound share (the prototype button is a demo).
- *   The weekly review's task lists live on the WeeklyReview screen
- *   only — Today shows the four This-week statboxes + a button there.
+ *   Priority matrix tiles. Focus + Matrix navigate to their
+ *   screens; Habits scrolls Today to the Habits section below.
+ *   The Widget tile and the Share-preview button are NOT here
+ *   (decided by Tanvir 2026-11-27): neither has an honest
+ *   destination. The card itself goes only after S8 (Habits entry).
  */
 @Composable
 fun TodayScreen(
@@ -153,24 +151,26 @@ fun TodayScreen(
     // Sprint 1-1: entry point to the Tasks list. Defaults to no-op so
     // older call sites keep compiling.
     onAllTasksClick: () -> Unit = {},
-    // Sprint 7-2a — entry point to the Templates screen (prototype
-    // ghost button next to All tasks). Defaults to no-op so older
+    // Sprint 4-1: entry point to the Focus timer (Q10=(a)) — the
+    // "More in Nudgy" tile is its only entry (simplification S3;
+    // the hero Focus button is gone). Defaults to no-op so older
     // call sites keep compiling.
-    onTemplatesClick: () -> Unit = {},
-    // Sprint 4-1: entry point to the Focus timer (Q10=(a)). Defaults
-    // to no-op so older call sites keep compiling.
     onFocusClick: () -> Unit = {},
     // Sprint 7-2b: entry point to the Priority matrix screen
     // (prototype "More in Nudgy" tile). Defaults to no-op so older
     // call sites keep compiling.
     onMatrixClick: () -> Unit = {},
-    // Design fix 2 — entry point to the Statistics screen
-    // (prototype: the progress ring opens Statistics, JS
-    // index.html:1729; "See full statistics" data-goto="stats").
-    // Sprint 4-4's Q9=(a) (ring opens the weekly review) is
-    // superseded by the prototype. Defaults to no-op so older
-    // call sites keep compiling.
+    // Design fix 2 — entry point to the Statistics screen: the
+    // progress ring, and only the ring (simplification S3 — the
+    // This-week "See full statistics" button and the Settings row
+    // are gone). Defaults to no-op so older call sites keep
+    // compiling.
     onStatisticsClick: () -> Unit = {},
+    // Simplification S3 — the local hour the plan-nudge morning
+    // gate reads. A parameter (default: now) so tests can pin
+    // morning / afternoon deterministically instead of depending
+    // on the wall clock CI happens to run at.
+    currentHourOfDay: Int = Calendar.getInstance().get(Calendar.HOUR_OF_DAY),
     // Sprint 6-5 (step 3b) — the widget "+" quick-add: the NavHost
     // passes the one-shot focus signal here; the QuickAddTask field
     // focuses on entry and consumes it. Defaults to no-op so older
@@ -182,7 +182,7 @@ fun TodayScreen(
     // same singleton repository, so the guards (empty title, double-tap)
     // are identical.
     tasksViewModel: TasksViewModel = hiltViewModel(),
-    // Sprint 1-2: Today/Upcoming/My Day/Timeline/carry-over state.
+    // Sprint 1-2: Today/My Day/Timeline/carry-over state.
     todayViewModel: TodayViewModel = hiltViewModel(),
     // Sprint 4-2: the Habits section (spec §5, Q10=(a)). Passed in
     // from the NavHost; null in older call sites and in tests that do
@@ -261,12 +261,10 @@ fun TodayScreen(
             dateLine = heroDateLine,
             percent = percent,
             onPlanClick = onPlanClick,
-            onFocusClick = onFocusClick,
             onStatisticsClick = onStatisticsClick
         )
-        // Plan nudge (Q7) — Sprint 7-2a: it lives inside the Today
-        // tab, after My Day (prototype order), not above the
-        // quick-add. See the Today pane below.
+        // Plan nudge (Q7) — after My Day (prototype order), not
+        // above the quick-add. See below.
         // Quick-add card (prototype scr-today): label + field + Save.
         // The hint is reworded from the prototype's "land in My Day":
         // S1-2 — a quick-added task lands in the Timeline's Anytime
@@ -322,34 +320,28 @@ fun TodayScreen(
                 )
             }
         }
-        // All tasks / Templates ghost buttons (prototype): equal
-        // width, same navigation as before.
+        // All tasks ghost button (prototype shape, full width).
+        // The Templates ghost button is gone (simplification S3):
+        // Templates keeps its one entry on the Tasks screen.
         Spacer(modifier = Modifier.height(14.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            GhostButton(
-                icon = NudgyIcons.List,
-                text = stringResource(R.string.today_all_tasks),
-                onClick = onAllTasksClick,
-                testTag = "all_tasks_button",
-                modifier = Modifier.weight(1f)
-            )
-            GhostButton(
-                icon = NudgyIcons.Grid,
-                text = stringResource(R.string.templates_title),
-                onClick = onTemplatesClick,
-                testTag = "templates_button",
-                modifier = Modifier.weight(1f)
-            )
-        }
+        GhostButton(
+            icon = NudgyIcons.List,
+            text = stringResource(R.string.today_all_tasks),
+            onClick = onAllTasksClick,
+            testTag = "all_tasks_button",
+            modifier = Modifier.fillMaxWidth()
+        )
         // Carry-over banner (Feature 16, Q2): yesterday's unfinished
         // tasks wait here — never moved automatically. Prototype
         // shape (white card, teal icon, subcopy) + the prototype's
         // title ("{N} unfinished from yesterday", the same string
-        // resource Plan's banner uses) + its three buttons in order:
-        // "Move to today" (teal), "Choose in Plan" (ghost → the Plan
-        // screen, where the draft marks them "Carried over") and
-        // "Dismiss" (ghost — hides the banner for today, the items
-        // stay carried over). The per-item "Move" rows stay — the
+        // resource Plan's banner uses) + two buttons: "Move to
+        // today" (teal) and "Dismiss" (ghost — hides the banner
+        // for today, the items stay carried over). The prototype's
+        // third button, "Choose in Plan", is gone (simplification
+        // S3: the hero button is Plan's one entry; the draft still
+        // marks these "Carried over" when Plan opens). The
+        // per-item "Move" rows stay — the
         // established model, not flagged in the audit. The buttons
         // scroll horizontally like the prototype's .acts (flex
         // nowrap + overflow-x auto).
@@ -425,11 +417,6 @@ fun TodayScreen(
                                 )
                             }
                             GhostSmallButton(
-                                text = stringResource(R.string.today_carry_over_choose_in_plan),
-                                onClick = onPlanClick,
-                                testTag = "carry_over_choose_in_plan"
-                            )
-                            GhostSmallButton(
                                 text = stringResource(R.string.focus_dismiss),
                                 onClick = { todayViewModel.dismissCarryOverBanner() },
                                 testTag = "carry_over_dismiss"
@@ -463,65 +450,217 @@ fun TodayScreen(
                 }
             }
         }
-        Spacer(modifier = Modifier.height(18.dp))
-        // Segmented control (prototype .seg): one pill container,
-        // the selected tab a white pill with a shadow. Exactly two
-        // tabs (Q3). Single-line pills.
-        Surface(
-            shape = CircleShape,
-            color = if (NudgyIsDarkTheme) {
-                NudgyChipBackground
+        Spacer(modifier = Modifier.height(22.dp))
+        // My Day — Plan-picked tasks only (Q3), top section, as a
+        // prototype seccard. Sprint 7 Q3(a): no List / Board /
+        // Matrix switcher — Board lives on the Tasks screen,
+        // Matrix gets its own screen later in the sprint. The
+        // rows are flat (dividers, no per-row card).
+        SectionCard(modifier = Modifier.testTag("my_day_section")) {
+            SectionHead(
+                title = stringResource(R.string.today_my_day),
+                meta = stringResource(R.string.today_my_day_meta)
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            if (uiState.isLoading) {
+                // Real loading only: one skeleton until the first emission.
+                NudgySkeletonRow()
+            } else if (uiState.myDayItems.isEmpty()) {
+                // Prototype My Day empty: .small, margin 0 —
+                // no extra vertical padding inside the seccard.
+                Text(
+                    text = stringResource(R.string.today_nothing_planned),
+                    fontSize = 13.5.sp,
+                    lineHeight = 20.25.sp,
+                    color = NudgyMuted
+                )
             } else {
-                colorResource(R.color.nudgy_track)
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.padding(4.dp)
-            ) {
-                TodayTabButton(
-                    label = stringResource(R.string.today_tab_today),
-                    selected = uiState.tab == TodayTab.TODAY,
-                    onClick = { todayViewModel.setTab(TodayTab.TODAY) },
-                    modifier = Modifier.weight(1f).testTag("tab_today")
-                )
-                TodayTabButton(
-                    label = stringResource(R.string.today_tab_upcoming_7days),
-                    selected = uiState.tab == TodayTab.UPCOMING,
-                    onClick = { todayViewModel.setTab(TodayTab.UPCOMING) },
-                    modifier = Modifier.weight(1f).testTag("tab_upcoming")
-                )
+                Column {
+                    uiState.myDayItems.forEachIndexed { index, item ->
+                        if (index > 0) {
+                            HorizontalDivider(
+                                color = MaterialTheme.colorScheme.outline,
+                                thickness = 1.dp
+                            )
+                        }
+                        TodayTaskRow(
+                            item = item,
+                            timeLabel = myDayTimeLabel(item, stringResource(R.string.today_time_label)),
+                            onToggle = { todayViewModel.toggleTask(item.task) },
+                            onDeleteSample = { tasksViewModel.deleteTask(it) },
+                            flat = true,
+                            isFirst = index == 0,
+                            isLast = index == uiState.myDayItems.lastIndex
+                        )
+                    }
+                }
             }
         }
-        Spacer(modifier = Modifier.height(22.dp))
-        if (uiState.tab == TodayTab.TODAY) {
-            // My Day — Plan-picked tasks only (Q3), top section, as a
-            // prototype seccard. Sprint 7 Q3(a): no List / Board /
-            // Matrix switcher — Board lives on the Tasks screen,
-            // Matrix gets its own screen later in the sprint. The
-            // rows are flat (dividers, no per-row card).
-            SectionCard(modifier = Modifier.testTag("my_day_section")) {
+        // Plan nudge (Q7): a light card, never auto-open. Shown
+        // only on a plan-not-done morning (simplification S3 —
+        // before noon and nothing planned yet); the hero button
+        // is the standing Plan entry after that. Prototype
+        // copy, English-first — including the draft clause:
+        // the draft is auto-seeded from the repository
+        // (PlanViewModel seeds it from carry-over + due-today),
+        // so "Your draft is ready." is true before Plan is ever
+        // opened. (Design fix 12, T-5 — the old comment claimed
+        // a draft only exists once Plan has been opened; that was
+        // the in-memory object, not the user's reality.)
+        if (!uiState.isLoading &&
+            shouldShowPlanNudge(uiState.hasPlannedToday, currentHourOfDay)
+        ) {
+            Spacer(modifier = Modifier.height(20.dp))
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("plan_nudge_card"),
+                shape = NudgyTokens.cardRadius,
+                color = MaterialTheme.colorScheme.surface,
+                shadowElevation = NudgyTokens.cardElevation,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                ) {
+                    Icon(
+                        imageVector = NudgyIcons.Rocket,
+                        contentDescription = null,
+                        tint = colorResource(R.color.nudgy_teal),
+                        modifier = Modifier
+                            .size(22.dp)
+                            .padding(top = 2.dp)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.today_plan_nudge_title),
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = NudgyCharcoal
+                        )
+                        Text(
+                            text = stringResource(R.string.plan_nudge_body),
+                            fontSize = 13.5.sp,
+                            lineHeight = 20.25.sp,
+                            color = NudgyMuted,
+                            modifier = Modifier.padding(top = 2.dp)
+                        )
+                        Row(modifier = Modifier.padding(top = 10.dp)) {
+                            SoftButton(
+                                text = stringResource(R.string.today_plan_nudge_open),
+                                onClick = onPlanClick
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        // Timeline — the day's schedule, as a prototype seccard
+        // with the now-line rail. Simplification S1: the rail
+        // renders only when it adds information My Day does not
+        // show (uiState.showTimeline); the section itself renders
+        // when the rail shows OR the Anytime group holds untimed
+        // tasks My Day does not — so a quick-added task still
+        // lands visibly below, never vanishes. Hidden entirely
+        // when neither holds (a blank box is not a timeline —
+        // S1-1 UI-FIX rule, kept).
+        if (uiState.showTimeline || uiState.untimedTodayItems.isNotEmpty()) {
+            Spacer(modifier = Modifier.height(22.dp))
+            SectionCard(modifier = Modifier.testTag("timeline_section")) {
                 SectionHead(
-                    title = stringResource(R.string.today_my_day),
-                    meta = stringResource(R.string.today_my_day_meta)
+                    stringResource(R.string.today_timeline_title),
+                    stringResource(R.string.today_timeline_meta)
                 )
                 Spacer(modifier = Modifier.height(12.dp))
-                if (uiState.isLoading) {
-                    // Real loading only: one skeleton until the first emission.
-                    NudgySkeletonRow()
-                } else if (uiState.myDayItems.isEmpty()) {
-                    // Prototype My Day empty: .small, margin 0 —
-                    // no extra vertical padding inside the seccard.
+                if (uiState.showTimeline) {
+                    val railLineColor = MaterialTheme.colorScheme.outline
+                    Box(
+                        modifier = Modifier.drawBehind {
+                            // The rail (prototype .tl::before): the
+                            // vertical line runs behind the pips.
+                            // drawBehind, not fillMaxHeight — the
+                            // screen scrolls, so the height
+                            // constraint here is unbounded.
+                            val x = 67.dp.toPx()
+                            drawLine(
+                                color = railLineColor,
+                                start = Offset(x, 6.dp.toPx()),
+                                end = Offset(x, size.height - 6.dp.toPx()),
+                                strokeWidth = 2.dp.toPx()
+                            )
+                        }
+                    ) {
+                        // Prototype rhythm is per-row, not
+                        // uniform: .tl-row padding-bottom 14,
+                        // .tl-now margin 2/0/14.
+                        Column {
+                            uiState.timelineEntries.forEach { entry ->
+                                when (entry) {
+                                    is TodayTimelineEntry.TaskBlock -> {
+                                        // D11: single-meridiem
+                                        // range ("7:00 – 7:30 AM").
+                                        val baseMeta = formatTimeRange(
+                                            entry.startMillis,
+                                            entry.startMillis +
+                                                entry.durationMinutes * 60 * 1000L
+                                        ) + " · ${formatMinutes(entry.durationMinutes)}"
+                                        TimelineTaskBlock(
+                                            item = entry.item,
+                                            startMillis = entry.startMillis,
+                                            metaLabel = if (entry.item.task.isCompleted) {
+                                                stringResource(
+                                                    R.string.today_timeline_done_format,
+                                                    baseMeta
+                                                )
+                                            } else {
+                                                baseMeta
+                                            },
+                                            onToggle = { todayViewModel.toggleTask(entry.item.task) },
+                                            onDeleteSample = { tasksViewModel.deleteTask(it) },
+                                            softBackground = softBackground
+                                        )
+                                    }
+                                    is TodayTimelineEntry.TaskPoint -> TimelineTaskPoint(
+                                        item = entry.item,
+                                        startMillis = entry.startMillis,
+                                        onToggle = { todayViewModel.toggleTask(entry.item.task) },
+                                        onDeleteSample = { tasksViewModel.deleteTask(it) }
+                                    )
+                                    is TodayTimelineEntry.EventBlock ->
+                                        TimelineEventRow(entry.event)
+                                    is TodayTimelineEntry.NowLine ->
+                                        NowLineRow(entry.atMillis)
+                                }
+                            }
+                        }
+                    }
+                }
+                if (uiState.untimedTodayItems.isNotEmpty()) {
+                    // Anytime subgroup (D8 keep-and-restyle):
+                    // divider + small-caps-style label, the
+                    // quick-add label spec. Timed rows already
+                    // carry their 14dp bottom padding, so no
+                    // extra spacer above the divider then.
+                    if (uiState.showTimeline) {
+                        HorizontalDivider(
+                            color = MaterialTheme.colorScheme.outline,
+                            thickness = 1.dp
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                    }
                     Text(
-                        text = stringResource(R.string.today_nothing_planned),
+                        text = stringResource(R.string.today_anytime),
                         fontSize = 13.5.sp,
-                        lineHeight = 20.25.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.65.sp,
                         color = NudgyMuted
                     )
-                } else {
+                    Spacer(modifier = Modifier.height(8.dp))
                     Column {
-                        uiState.myDayItems.forEachIndexed { index, item ->
+                        uiState.untimedTodayItems.forEachIndexed { index, item ->
                             if (index > 0) {
                                 HorizontalDivider(
                                     color = MaterialTheme.colorScheme.outline,
@@ -530,431 +669,94 @@ fun TodayScreen(
                             }
                             TodayTaskRow(
                                 item = item,
-                                timeLabel = myDayTimeLabel(item, stringResource(R.string.today_time_label)),
+                                // "Today", not "Anytime": the group header
+                                // already says Anytime (S1-1 showed
+                                // "Today" here; repeating the header text
+                                // on every row is redundant).
+                                timeLabel = stringResource(R.string.today_time_label),
                                 onToggle = { todayViewModel.toggleTask(item.task) },
                                 onDeleteSample = { tasksViewModel.deleteTask(it) },
                                 flat = true,
                                 isFirst = index == 0,
-                                isLast = index == uiState.myDayItems.lastIndex
+                                isLast = index == uiState.untimedTodayItems.lastIndex
                             )
-                        }
-                    }
-                }
-            }
-            // Plan nudge (Q7): a light card, never auto-open. Shown
-            // only while nothing is planned for today yet. Prototype
-            // copy, English-first — including the draft clause:
-            // the draft is auto-seeded from the repository
-            // (PlanViewModel seeds it from carry-over + due-today),
-            // so "Your draft is ready." is true before Plan is ever
-            // opened. (Design fix 12, T-5 — the old comment claimed
-            // a draft only exists once Plan has been opened; that was
-            // the in-memory object, not the user's reality.)
-            if (!uiState.isLoading && !uiState.hasPlannedToday) {
-                Spacer(modifier = Modifier.height(20.dp))
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("plan_nudge_card"),
-                    shape = NudgyTokens.cardRadius,
-                    color = MaterialTheme.colorScheme.surface,
-                    shadowElevation = NudgyTokens.cardElevation,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 18.dp, vertical = 16.dp)
-                    ) {
-                        Icon(
-                            imageVector = NudgyIcons.Rocket,
-                            contentDescription = null,
-                            tint = colorResource(R.color.nudgy_teal),
-                            modifier = Modifier
-                                .size(22.dp)
-                                .padding(top = 2.dp)
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.today_plan_nudge_title),
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = NudgyCharcoal
-                            )
-                            Text(
-                                text = stringResource(R.string.plan_nudge_body),
-                                fontSize = 13.5.sp,
-                                lineHeight = 20.25.sp,
-                                color = NudgyMuted,
-                                modifier = Modifier.padding(top = 2.dp)
-                            )
-                            Row(modifier = Modifier.padding(top = 10.dp)) {
-                                SoftButton(
-                                    text = stringResource(R.string.today_plan_nudge_open),
-                                    onClick = onPlanClick
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            // Timeline — the day's full schedule, as a prototype
-            // seccard with the now-line rail. Hidden entirely when
-            // there is nothing timed and nothing untimed (a blank box is
-            // not a timeline — S1-1 UI-FIX rule, kept).
-            if (uiState.timelineEntries.isNotEmpty() || uiState.untimedTodayItems.isNotEmpty()) {
-                Spacer(modifier = Modifier.height(22.dp))
-                SectionCard(modifier = Modifier.testTag("timeline_section")) {
-                    SectionHead(
-                        stringResource(R.string.today_timeline_title),
-                        stringResource(R.string.today_timeline_meta)
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    if (uiState.timelineEntries.isNotEmpty()) {
-                        val railLineColor = MaterialTheme.colorScheme.outline
-                        Box(
-                            modifier = Modifier.drawBehind {
-                                // The rail (prototype .tl::before): the
-                                // vertical line runs behind the pips.
-                                // drawBehind, not fillMaxHeight — the
-                                // screen scrolls, so the height
-                                // constraint here is unbounded.
-                                val x = 67.dp.toPx()
-                                drawLine(
-                                    color = railLineColor,
-                                    start = Offset(x, 6.dp.toPx()),
-                                    end = Offset(x, size.height - 6.dp.toPx()),
-                                    strokeWidth = 2.dp.toPx()
-                                )
-                            }
-                        ) {
-                            // Prototype rhythm is per-row, not
-                            // uniform: .tl-row padding-bottom 14,
-                            // .tl-now margin 2/0/14.
-                            Column {
-                                uiState.timelineEntries.forEach { entry ->
-                                    when (entry) {
-                                        is TodayTimelineEntry.TaskBlock -> {
-                                            // D11: single-meridiem
-                                            // range ("7:00 – 7:30 AM").
-                                            val baseMeta = formatTimeRange(
-                                                entry.startMillis,
-                                                entry.startMillis +
-                                                    entry.durationMinutes * 60 * 1000L
-                                            ) + " · ${formatMinutes(entry.durationMinutes)}"
-                                            TimelineTaskBlock(
-                                                item = entry.item,
-                                                startMillis = entry.startMillis,
-                                                metaLabel = if (entry.item.task.isCompleted) {
-                                                    stringResource(
-                                                        R.string.today_timeline_done_format,
-                                                        baseMeta
-                                                    )
-                                                } else {
-                                                    baseMeta
-                                                },
-                                                onToggle = { todayViewModel.toggleTask(entry.item.task) },
-                                                onDeleteSample = { tasksViewModel.deleteTask(it) },
-                                                softBackground = softBackground
-                                            )
-                                        }
-                                        is TodayTimelineEntry.TaskPoint -> TimelineTaskPoint(
-                                            item = entry.item,
-                                            startMillis = entry.startMillis,
-                                            onToggle = { todayViewModel.toggleTask(entry.item.task) },
-                                            onDeleteSample = { tasksViewModel.deleteTask(it) }
-                                        )
-                                        is TodayTimelineEntry.EventBlock ->
-                                            TimelineEventRow(entry.event)
-                                        is TodayTimelineEntry.NowLine ->
-                                            NowLineRow(entry.atMillis)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (uiState.untimedTodayItems.isNotEmpty()) {
-                        // Anytime subgroup (D8 keep-and-restyle):
-                        // divider + small-caps-style label, the
-                        // quick-add label spec. Timed rows already
-                        // carry their 14dp bottom padding, so no
-                        // extra spacer above the divider then.
-                        if (uiState.timelineEntries.isNotEmpty()) {
-                            HorizontalDivider(
-                                color = MaterialTheme.colorScheme.outline,
-                                thickness = 1.dp
-                            )
-                            Spacer(modifier = Modifier.height(12.dp))
-                        }
-                        Text(
-                            text = stringResource(R.string.today_anytime),
-                            fontSize = 13.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 0.65.sp,
-                            color = NudgyMuted
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Column {
-                            uiState.untimedTodayItems.forEachIndexed { index, item ->
-                                if (index > 0) {
-                                    HorizontalDivider(
-                                        color = MaterialTheme.colorScheme.outline,
-                                        thickness = 1.dp
-                                    )
-                                }
-                                TodayTaskRow(
-                                    item = item,
-                                    // "Today", not "Anytime": the group header
-                                    // already says Anytime (S1-1 showed
-                                    // "Today" here; repeating the header text
-                                    // on every row is redundant).
-                                    timeLabel = stringResource(R.string.today_time_label),
-                                    onToggle = { todayViewModel.toggleTask(item.task) },
-                                    onDeleteSample = { tasksViewModel.deleteTask(it) },
-                                    flat = true,
-                                    isFirst = index == 0,
-                                    isLast = index == uiState.untimedTodayItems.lastIndex
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-            // This week (prototype scr-today): four statboxes + a
-            // button to the full review. The review's task lists live
-            // on the WeeklyReview screen only — Today shows counts.
-            // The rate matches the prototype's arithmetic (18 done /
-            // 3 missed = 86%): finished over finished + missed.
-            uiState.weeklyReview?.let { review ->
-                Spacer(modifier = Modifier.height(22.dp))
-                SectionCard(modifier = Modifier.testTag("this_week_section")) {
-                    SectionHead(
-                        stringResource(R.string.habit_this_week),
-                        stringResource(R.string.settings_section_weekly_review) + " · ${review.weekLabel}"
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    val total = review.finished.size + review.missed.size
-                    val rate = if (total == 0) 0 else review.finished.size * 100 / total
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatBox(
-                                value = "${review.finished.size}",
-                                label = stringResource(R.string.today_done_this_week),
-                                testTag = "this_week_done",
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatBox(
-                                value = "${review.missed.size}",
-                                label = stringResource(R.string.today_missed),
-                                testTag = "this_week_missed",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            StatBox(
-                                value = "${review.slipped.size}",
-                                label = stringResource(R.string.plan_carried_over),
-                                testTag = "this_week_carried",
-                                modifier = Modifier.weight(1f)
-                            )
-                            StatBox(
-                                value = "$rate%",
-                                label = stringResource(R.string.stats_completion_rate),
-                                testTag = "this_week_rate",
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.height(12.dp))
-                    SoftButton(
-                        text = stringResource(R.string.today_see_full_statistics),
-                        onClick = onStatisticsClick,
-                        modifier = Modifier.testTag("see_full_statistics")
-                    )
-                }
-            }
-            // Sprint 7-2b — "More in Nudgy" (prototype scr-today):
-            // three tiles in the prototype's 2-column statgrid below
-            // the This-week card. Focus + Matrix navigate to their
-            // screens; Habits scrolls this page to the Habits
-            // section (its offset is measured at the section below).
-            // The Widget tile and the Share-preview button are NOT
-            // here — decided by Tanvir 2026-11-27 (no destination
-            // exists for either; see the file KDoc).
-            Spacer(modifier = Modifier.height(22.dp))
-            SectionCard(modifier = Modifier.testTag("more_in_nudgy_section")) {
-                Text(
-                    text = stringResource(R.string.today_more_in_nudgy),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = NudgyCharcoal
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                // Prototype .statgrid gap 12.
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MoreTile(
-                            icon = NudgyIcons.Clock,
-                            title = stringResource(R.string.today_more_focus_timer),
-                            subtitle = stringResource(R.string.today_more_focus_subtitle),
-                            testTag = "more_tile_focus",
-                            onClick = onFocusClick,
-                            modifier = Modifier.weight(1f)
-                        )
-                        MoreTile(
-                            icon = NudgyIcons.Flame,
-                            title = stringResource(R.string.habit_title),
-                            subtitle = stringResource(R.string.today_more_habits_subtitle),
-                            testTag = "more_tile_habits",
-                            onClick = {
-                                // Fresh evaluation at tap time (S1-4c
-                                // lesson): the section's root Y minus
-                                // the Column's root Y, plus the
-                                // current scroll — the root position
-                                // moves up as the page scrolls, so the
-                                // raw difference alone would undershoot
-                                // once the page is already scrolled.
-                                val habits = habitsCoords
-                                val column = columnCoords
-                                if (habits != null && column != null) {
-                                    val y = (habits.localToRoot(Offset.Zero).y -
-                                        column.localToRoot(Offset.Zero).y +
-                                        scrollState.value).roundToInt()
-                                    scope.launch { scrollState.animateScrollTo(y) }
-                                }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        MoreTile(
-                            icon = NudgyIcons.Grid,
-                            title = stringResource(R.string.matrix_title),
-                            subtitle = stringResource(R.string.today_more_matrix_subtitle),
-                            testTag = "more_tile_matrix",
-                            onClick = onMatrixClick,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Spacer(modifier = Modifier.weight(1f))
-                    }
-                }
-            }
-        } else {
-            // Upcoming — next 7 days (today first) + "No date".
-            // Design fix 12 (T-6): offsets 1..6 always render, so a
-            // fully empty week shows six empty-day cards — the old
-            // "Nothing coming up" branch is unreachable now and is
-            // removed (it was the only use of that line).
-            if (uiState.isLoading) {
-                NudgySkeletonRow()
-            } else {
-                // Design Batch 7: prototype Upcoming rhythm —
-                // .sec-title 17/700 margin 22/2/10 (the first
-                // title's top margin is the Spacer 22 after the
-                // seg), task cards margin-bottom 10, empty-day
-                // .card padding 18 with .small text and the
-                // soft-sm button margin-top 10.
-                Column {
-                    uiState.upcomingDays.forEachIndexed { dayIndex, day ->
-                        UpcomingDayTitle(
-                            text = day.label,
-                            first = dayIndex == 0
-                        )
-                        if (day.items.isEmpty()) {
-                            // Empty day (offsets 1..6 only — the
-                            // "Today" group renders only when it
-                            // has items): the prototype's Thursday
-                            // card + "Plan ahead" (opens Plan).
-                            Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .testTag("upcoming_empty_day"),
-                                shape = NudgyTokens.cardRadius,
-                                color = MaterialTheme.colorScheme.surface,
-                                shadowElevation = NudgyTokens.cardElevation,
-                                border = BorderStroke(
-                                    1.dp,
-                                    MaterialTheme.colorScheme.outlineVariant
-                                )
-                            ) {
-                                Column(modifier = Modifier.padding(18.dp)) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.upcoming_empty_day
-                                        ),
-                                        fontSize = 13.5.sp,
-                                        lineHeight = 20.25.sp,
-                                        color = NudgyMuted
-                                    )
-                                    Spacer(modifier = Modifier.height(10.dp))
-                                    SoftButton(
-                                        text = stringResource(
-                                            R.string.upcoming_plan_ahead
-                                        ),
-                                        onClick = onPlanClick
-                                    )
-                                }
-                            }
-                        } else {
-                            Column(
-                                verticalArrangement = Arrangement.spacedBy(10.dp)
-                            ) {
-                                day.items.forEach { item ->
-                                    TodayTaskRow(
-                                        item = item,
-                                        timeLabel = upcomingTimeLabel(
-                                            item,
-                                            stringResource(R.string.today_anytime)
-                                        ),
-                                        onToggle = {
-                                            todayViewModel.toggleTask(item.task)
-                                        },
-                                        onDeleteSample = {
-                                            tasksViewModel.deleteTask(it)
-                                        }
-                                    )
-                                }
-                            }
-                        }
-                    }
-                    if (uiState.noDateItems.isNotEmpty()) {
-                        UpcomingDayTitle(
-                            text = stringResource(R.string.today_no_date),
-                            first = false
-                        )
-                        Column(
-                            verticalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            uiState.noDateItems.forEach { item ->
-                                TodayTaskRow(
-                                    item = item,
-                                    // "No due date", not "No date": the
-                                    // section header already says No date.
-                                    timeLabel = stringResource(
-                                        R.string.today_no_due_date
-                                    ),
-                                    onToggle = {
-                                        todayViewModel.toggleTask(item.task)
-                                    },
-                                    onDeleteSample = {
-                                        tasksViewModel.deleteTask(it)
-                                    }
-                                )
-                            }
                         }
                     }
                 }
             }
         }
+        // Sprint 7-2b — "More in Nudgy" (prototype scr-today):
+        // three tiles in the prototype's 2-column statgrid.
+        // Focus + Matrix navigate to their
+        // screens; Habits scrolls this page to the Habits
+        // section (its offset is measured at the section below).
+        // The Widget tile and the Share-preview button are NOT
+        // here — decided by Tanvir 2026-11-27 (no destination
+        // exists for either; see the file KDoc).
+        Spacer(modifier = Modifier.height(22.dp))
+        SectionCard(modifier = Modifier.testTag("more_in_nudgy_section")) {
+            Text(
+                text = stringResource(R.string.today_more_in_nudgy),
+                fontSize = 16.sp,
+                fontWeight = FontWeight.Bold,
+                color = NudgyCharcoal
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            // Prototype .statgrid gap 12.
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MoreTile(
+                        icon = NudgyIcons.Clock,
+                        title = stringResource(R.string.today_more_focus_timer),
+                        subtitle = stringResource(R.string.today_more_focus_subtitle),
+                        testTag = "more_tile_focus",
+                        onClick = onFocusClick,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MoreTile(
+                        icon = NudgyIcons.Flame,
+                        title = stringResource(R.string.habit_title),
+                        subtitle = stringResource(R.string.today_more_habits_subtitle),
+                        testTag = "more_tile_habits",
+                        onClick = {
+                            // Fresh evaluation at tap time (S1-4c
+                            // lesson): the section's root Y minus
+                            // the Column's root Y, plus the
+                            // current scroll — the root position
+                            // moves up as the page scrolls, so the
+                            // raw difference alone would undershoot
+                            // once the page is already scrolled.
+                            val habits = habitsCoords
+                            val column = columnCoords
+                            if (habits != null && column != null) {
+                                val y = (habits.localToRoot(Offset.Zero).y -
+                                    column.localToRoot(Offset.Zero).y +
+                                    scrollState.value).roundToInt()
+                                scope.launch { scrollState.animateScrollTo(y) }
+                            }
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    MoreTile(
+                        icon = NudgyIcons.Grid,
+                        title = stringResource(R.string.matrix_title),
+                        subtitle = stringResource(R.string.today_more_matrix_subtitle),
+                        testTag = "more_tile_matrix",
+                        onClick = onMatrixClick,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+            }
+        }
         // Sprint 4-2 — Habits (spec §5, Q10=(a)): a section inside
-        // Today, below the tab content. Design Batch 7 (D8): the
-        // Today tab only — the Upcoming pane ends at No-date like
-        // the prototype. Sprint 7-2b — the Box hands its
+        // Today, below the More card (S8 will move its entry
+        // later; PR-A keeps it). Sprint 7-2b — the Box hands its
         // LayoutCoordinates to the Habits tile (evaluated fresh at
-        // tap time — see the state above; the tile lives in the
-        // Today pane, so the target is always composed then).
-        if (uiState.tab == TodayTab.TODAY) habitViewModel?.let { habitVm ->
+        // tap time — see the state above).
+        habitViewModel?.let { habitVm ->
             Spacer(modifier = Modifier.height(24.dp))
             Box(
                 modifier = Modifier.onGloballyPositioned { habitsCoords = it }
@@ -979,17 +781,15 @@ internal fun TodayHeroCard(
     dateLine: String,
     percent: Int,
     onPlanClick: () -> Unit,
-    onFocusClick: () -> Unit,
     onStatisticsClick: () -> Unit
 ) {
     // Hero card (prototype scr-today): title + date + Plan in
     // the left column, the 104px donut on the right, flex gap
-    // 16. Design Batch 7 (D4): Focus (approved T-8, no
-    // prototype slot) stacks under Plan in the same column —
-    // the old action row below the hero is gone. Both buttons
-    // take the prototype .btn spec (min-height 44, padding
-    // 10x20, 15/500, pill, icon 18 + gap 8); Focus is the
-    // .btn-ghost (white, 1px line border, ink), not teal-edged.
+    // 16. The Plan button takes the prototype .btn spec
+    // (min-height 44, padding 10x20, 15/500, pill, icon 18 +
+    // gap 8). Simplification S3 removed the Focus button that
+    // used to stack under Plan (Design Batch 7 D4) — Focus keeps
+    // its one entry, the "More in Nudgy" tile.
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = NudgyTokens.cardRadius,
@@ -1044,37 +844,6 @@ internal fun TodayHeroCard(
                         color = NudgyCard
                     )
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                // Sprint 4-1 — Focus timer entry (Q10=(a)).
-                // The testTag lives ON the Button itself — a
-                // testTag inside a clickable is invisible in
-                // the merged tree.
-                Button(
-                    onClick = onFocusClick,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        contentColor = NudgyCharcoal
-                    ),
-                    border = BorderStroke(
-                        1.dp,
-                        MaterialTheme.colorScheme.outlineVariant
-                    ),
-                    shape = CircleShape,
-                    contentPadding = PaddingValues(
-                        horizontal = 20.dp,
-                        vertical = 10.dp
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 44.dp)
-                        .testTag("focus_button")
-                ) {
-                    Text(
-                        text = stringResource(R.string.focus_title),
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = NudgyCharcoal
-                    )
-                }
             }
             // Design fix 2 — the progress ring opens the
             // Statistics screen (prototype JS index.html:1729).
@@ -1086,7 +855,7 @@ internal fun TodayHeroCard(
 /**
  * Sprint 7-2a — the prototype's donut (scr-today): a 104px ring, teal
  * arc over the #E7ECEA track, the percent + "of My Day" in the centre.
- * The whole ring is the button to the weekly review.
+ * The whole ring is the button to Statistics — its only entry (S3).
  */
 @Composable
 private fun DonutRing(percent: Int, onClick: () -> Unit) {
@@ -1174,40 +943,6 @@ private fun SectionHead(title: String, meta: String) {
             fontSize = 12.sp,
             color = NudgyMuted
         )
-    }
-}
-
-/** One prototype .statbox inside a seccard: no shadow, 1px line border. */
-@Composable
-private fun StatBox(
-    value: String,
-    label: String,
-    testTag: String,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.testTag(testTag),
-        shape = NudgyTokens.cardRadius,
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-    ) {
-        Column(modifier = Modifier.padding(13.dp)) {
-            // The value carries its own tag: the Surface does not
-            // merge its children's semantics, so the value text is
-            // only readable on the Text node itself.
-            Text(
-                text = value,
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Black,
-                color = NudgyCharcoal,
-                modifier = Modifier.testTag("${testTag}_value")
-            )
-            Text(
-                text = label,
-                fontSize = 13.5.sp,
-                color = NudgyMuted
-            )
-        }
     }
 }
 
@@ -1325,9 +1060,9 @@ private fun GhostButton(
  * Design fix 4 — the prototype's .btn-ghost at the carry-over
  * banner's small size: white pill, 1px line border, ink text, no
  * icon. Same metrics as the banner's teal "Move to today" button
- * (38dp min height, 14sp) so the three buttons sit level in the
+ * (38dp min height, 14sp) so the two buttons sit level in the
  * prototype's .acts row. [GhostButton] above is the icon version
- * (44dp) used by "All tasks" / "Templates" — not reused here.
+ * (44dp) used by "All tasks" — not reused here.
  */
 @Composable
 private fun GhostSmallButton(
@@ -1827,80 +1562,13 @@ private fun WeeklyReviewSection(
     }
 }
 
-/** One half of the Today | Upcoming segmented control (prototype .seg):
- * the selected tab is a white pill with a shadow on the track. */
-@Composable
-private fun TodayTabButton(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Surface(
-        modifier = modifier.clickable { onClick() },
-        shape = CircleShape,
-        color = if (selected) {
-            MaterialTheme.colorScheme.surface
-        } else {
-            // Token-derived transparent: the track shows through.
-            MaterialTheme.colorScheme.surface.copy(alpha = 0f)
-        },
-        // Prototype .seg button.on shadow 0 1px 4px
-        // rgba(17,24,39,.12) — the 1dp elevation precedent
-        // (Calendar/Groups/Templates segs). Was cardElevation 0.
-        shadowElevation = if (selected) 1.dp else 0.dp
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxWidth()
-                // Prototype .seg button min-height 38.
-                .heightIn(min = 38.dp)
-                .padding(horizontal = 8.dp, vertical = 6.dp)
-        ) {
-            Text(
-                text = label,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Medium,
-                color = if (selected) {
-                    NudgyCharcoal
-                } else {
-                    NudgyMuted
-                }
-            )
-        }
-    }
-}
-
 /**
- * Prototype .sec-title (Upcoming day headings): 17/700, margin
- * 22/2/10. The first heading's top margin is supplied by the
- * Spacer after the segmented control, so it takes none itself.
- */
-@Composable
-private fun UpcomingDayTitle(text: String, first: Boolean) {
-    Text(
-        text = text,
-        fontSize = 17.sp,
-        fontWeight = FontWeight.Bold,
-        color = NudgyCharcoal,
-        modifier = Modifier.padding(
-            start = 2.dp,
-            end = 2.dp,
-            top = if (first) 0.dp else 22.dp,
-            bottom = 10.dp
-        )
-    )
-}
-
-/**
- * One row in My Day / Anytime / Upcoming — the shared
+ * One row in My Day / Anytime — the shared
  * [NudgyTaskRow] (Design Batch 7): dot -> checkbox -> body, D7
  * rich meta (estimate + subtask bar + inline group chip).
  * Flat rows (My Day / Anytime inside a
  * section card) take the prototype in-list padding: 12 vertical,
- * 2 horizontal, first/last 2. Card rows (Upcoming / No-date)
- * are radius 18, padding 14.
+ * 2 horizontal, first/last 2.
  */
 @Composable
 private fun TodayTaskRow(
@@ -2018,10 +1686,4 @@ private fun myDayTimeLabel(item: TaskListItem, todayLabel: String): String {
         task.dueDateEpochMillis != startOfTodayMillis() -> timeLabel(task.dueDateEpochMillis)
         else -> todayLabel
     }
-}
-
-/** Upcoming: the due time, or the "Anytime" label for a date-only task. */
-private fun upcomingTimeLabel(item: TaskListItem, anytimeLabel: String): String {
-    val due = item.task.dueDateEpochMillis
-    return if (due == startOfDayMillis(due)) anytimeLabel else timeLabel(due)
 }

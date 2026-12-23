@@ -50,14 +50,16 @@ import org.robolectric.annotation.Config
  *
  * Renders Today with MANUALLY-constructed ViewModels (real in-memory
  * Room repository, no Hilt), copying the MatrixInTodayTest setup, and
- * pins the prototype shape: hero (title + date line + 104px donut +
- * Plan / Focus / search), quick-add card (label + field + Save, no
- * "+" icon), All tasks / Templates ghost buttons, My Day as a plain
- * list (no List / Board / Matrix switcher), the Timeline rail (time
- * + pip + block, NOW pill, Anytime group) and the This week
- * statboxes (four counts + "See full statistics" to the review).
+ * pins the prototype shape as simplified by PR-A (S1+S2+S3): hero
+ * (title + date line + 104px donut + Plan only — no hero Focus),
+ * quick-add card (label + field + Save, no "+" icon), the All
+ * tasks ghost button (no Templates ghost — Templates keeps its
+ * Tasks-screen entry), My Day as a plain list (no List / Board /
+ * Matrix switcher), the Timeline rail (time + pip + block, NOW
+ * pill, Anytime group), no This week strip, and Stats reached by
+ * the hero ring only.
  *
- * Navigation wiring (Templates button → Templates route) is verified
+ * Navigation wiring (tile / ring callbacks → routes) is verified
  * by reading + CI compile, not by rendering the real NavHost — there
  * is no Hilt test infra and the NavHost calls hiltViewModel().
  * Below-fold nodes use assertExists (never assertIsDisplayed), and
@@ -127,8 +129,10 @@ class TodayScreenS7Test {
             TodayScreen(
                 onPlanClick = {},
                 onAllTasksClick = {},
-                onTemplatesClick = {},
                 onFocusClick = onFocusClick,
+                // S3: pin the nudge's morning gate so the hero test
+                // never depends on CI's wall clock.
+                currentHourOfDay = 9,
                 onMatrixClick = onMatrixClick,
                 onStatisticsClick = onStatisticsClick,
                 tasksViewModel = tasksViewModel,
@@ -193,13 +197,16 @@ class TodayScreenS7Test {
         composeRule.onNodeWithText(todayLabel, substring = true).assertExists()
         composeRule.onNodeWithTag("progress_ring").assertExists()
         composeRule.onNodeWithText("Plan my day").assertExists()
-        composeRule.onNodeWithText("Focus").assertExists()
+        // Simplification S3: no hero Focus button — Focus keeps its
+        // one entry, the "More in Nudgy" tile ("Focus timer").
+        composeRule.onNodeWithTag("focus_button").assertDoesNotExist()
+        composeRule.onNodeWithText("Focus").assertDoesNotExist()
         // Design fix 1 (spec §4): the hero magnifier moved to the
         // top bar — the prototype hero has no magnifier.
         composeRule.onNodeWithTag("search_button").assertDoesNotExist()
         // The ring shows 0% on an empty day, with the "of My Day" line.
-        // Scoped to the donut: the This-week rate statbox also shows
-        // "0%" on an empty day, so a bare global "0%" matches two nodes.
+        // Scoped to the donut, so the assertion reads the ring's
+        // own text.
         assertTrue(nodeText("progress_ring").contains("0%"))
         composeRule.onNodeWithText("of My Day").assertExists()
         // Quick-add card: label + field + Save (no "+" icon here —
@@ -208,11 +215,13 @@ class TodayScreenS7Test {
         composeRule.onNodeWithTag("quick_add_field").assertExists()
         composeRule.onNodeWithTag("quick_add_save_button").assertExists()
         composeRule.onNodeWithContentDescription("Add task").assertDoesNotExist()
-        // Ghost buttons.
+        // Ghost button: All tasks only. Simplification S3 removed
+        // the Templates ghost — Templates keeps its one entry on
+        // the Tasks screen.
         composeRule.onNodeWithTag("all_tasks_button").assertExists()
         composeRule.onNodeWithText("All tasks").assertExists()
-        composeRule.onNodeWithTag("templates_button").assertExists()
-        composeRule.onNodeWithText("Templates").assertExists()
+        composeRule.onNodeWithTag("templates_button").assertDoesNotExist()
+        composeRule.onNodeWithText("Templates").assertDoesNotExist()
         // My Day has no switcher: the section renders as a plain list.
         composeRule.onNodeWithTag("my_day_section").assertExists()
         composeRule.onNodeWithText("My Day").assertExists()
@@ -236,23 +245,22 @@ class TodayScreenS7Test {
     }
 
     /**
-     * Phase 3 (issue 3) — the hero pills' text colours. The teal
-     * "Plan my day" pill reads white; the outline "Focus" pill
-     * reads ink on its white background.
+     * Phase 3 (issue 3) — the hero pill's text colour. The teal
+     * "Plan my day" pill reads white. (The outline "Focus" pill
+     * this used to also pin is gone — simplification S3.)
      */
     @Test
-    fun `hero pills — Plan my day text is white, Focus text is ink`() {
+    fun `hero pill — Plan my day text is white`() {
         setTodayContent()
 
         assertEquals(Color.White, textColor("Plan my day"))
-        assertEquals(Color(0xFF111827), textColor("Focus"))
     }
 
     @Test
-    fun `This week section shows the four prototype statboxes from real review data`() {
-        // 1 finished + 1 slipped this week (missed needs a past day
-        // inside this week, so it stays 0 — same shape as the S15
-        // smoke test's Monday branch). Rate = 1 / (1 + 0) = 100%.
+    fun `no This week strip - Stats is reached by the hero ring only`() {
+        // Simplification S2+S3: the This week strip (four statboxes
+        // + "See full statistics") is gone even when the week has
+        // finished / slipped data; the ring is Stats' only entry.
         val mondayDate = SimpleDateFormat("yyyy-MM-dd", Locale.getDefault())
             .format(mondayOfThisWeek())
         runBlocking {
@@ -278,17 +286,14 @@ class TodayScreenS7Test {
         var statsClicked = false
         setTodayContent(onStatisticsClick = { statsClicked = true })
         composeRule.waitUntil(timeoutMillis = 10_000) {
-            composeRule.onAllNodesWithTag("this_week_section")
+            composeRule.onAllNodesWithText("Nothing planned for today yet")
                 .fetchSemanticsNodes().isNotEmpty()
         }
-        composeRule.onNodeWithTag("this_week_section").assertExists()
-        composeRule.onNodeWithText("This week").assertExists()
-        assertTrue(nodeText("this_week_done_value").contains("[1]"))
-        assertTrue(nodeText("this_week_missed_value").contains("[0]"))
-        assertTrue(nodeText("this_week_carried_value").contains("[1]"))
-        assertTrue(nodeText("this_week_rate_value").contains("[100%]"))
-        // "See full statistics" opens the Statistics screen.
-        composeRule.onNodeWithTag("see_full_statistics")
+        composeRule.onNodeWithTag("this_week_section").assertDoesNotExist()
+        composeRule.onNodeWithTag("see_full_statistics").assertDoesNotExist()
+        composeRule.onNodeWithText("See full statistics").assertDoesNotExist()
+        // The ring still opens Statistics.
+        composeRule.onNodeWithTag("progress_ring")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertTrue(statsClicked)
     }
@@ -348,7 +353,7 @@ class TodayScreenS7Test {
 
     /**
      * Sprint 7-2b — "More in Nudgy" (prototype scr-today): the three
-     * tiles below the This-week card, with the prototype's icon +
+     * tiles, with the prototype's icon +
      * title + subtitle on each. The tiles sit below the fold, so
      * assertExists (never assertIsDisplayed) pins them.
      */
@@ -376,8 +381,9 @@ class TodayScreenS7Test {
     }
 
     /**
-     * Sprint 7-2b — the Focus tile calls the same onFocusClick the
-     * hero's Focus button uses. The NavHost wiring itself (callback
+     * Sprint 7-2b — the Focus tile calls onFocusClick; since
+     * simplification S3 it is Focus' only entry. The NavHost
+     * wiring itself (callback
      * → Focus route) is verified by reading + CI compile, not by
      * rendering the real NavHost — same rule as the Templates button
      * (class KDoc).

@@ -532,16 +532,15 @@ fun NudgyNavHost(
                 TodayScreen(
                     onPlanClick = { navController.navigate(NudgyRoute.Plan.route) },
                     onAllTasksClick = { navController.navigate(NudgyRoute.Tasks.route) },
-                    // Sprint 7-2a — the Templates ghost button on Today.
-                    onTemplatesClick = { navController.navigate(NudgyRoute.Templates.route) },
+                    // Focus: the "More in Nudgy" tile is its only
+                    // entry (simplification S3).
                     onFocusClick = { navController.navigate(NudgyRoute.Focus.route) },
                     // Sprint 7-2b — the "More in Nudgy" Priority matrix
                     // tile on Today.
                     onMatrixClick = { navController.navigate(NudgyRoute.Matrix.route) },
                     // Design fix 2 — the progress ring opens the
-                    // Statistics screen (prototype JS index.html:1729;
-                    // "See full statistics" data-goto="stats").
-                    // Sprint 4-4's Q9=(a) is superseded by the prototype.
+                    // Statistics screen; simplification S3 made it
+                    // Stats' only entry.
                     onStatisticsClick = { navController.navigate(NudgyRoute.Stats.route) },
                     // Sprint 6-5 (step 3b) — the widget "+" quick-add:
                     // the quick-add field focuses on entry and
@@ -1127,9 +1126,6 @@ fun NudgyNavHost(
                 // the Today progress ring; design fix 2 moved the ring
                 // to Statistics, so the two entries are separate now.
                 onWeeklyReviewClick = { navController.navigate(NudgyRoute.WeeklyReview.route) },
-                // Sprint 7 — the Statistics row opens the Stats
-                // screen (PR #141).
-                onStatisticsClick = { navController.navigate(NudgyRoute.Stats.route) },
                 // Design fix 7 — the Widget row opens the Widget
                 // preview screen.
                 onWidgetClick = { navController.navigate(NudgyRoute.Widget.route) },
