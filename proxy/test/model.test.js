@@ -199,7 +199,7 @@ const goodOutput = {
 test("valid model output passes with promptVersion", () => {
   const v = validateModelOutput(goodOutput, new Set(["t1"]));
   assert.equal(v.ok, true);
-  assert.equal(v.value.promptVersion, "v3-2026-12-20");
+  assert.equal(v.value.promptVersion, "v4-2026-12-22");
   assert.equal(v.value.reply, goodOutput.reply);
 });
 
