@@ -56,7 +56,6 @@
     <string name="chat_intro_v2">যা দরকার বলো বা লেখো — ইংরেজি বা বাংলায়। নির্দিষ্ট command এই ডিভাইসেই অফলাইনে চলে; বাকি অনুরোধ chat service-এ যায়, সঙ্গে সঙ্গে সংরক্ষণ হয়, আর Undo করা যায়।</string>
     <string name="chat_footer_note_v2">Task সঙ্গে সঙ্গে সংরক্ষণ হয় — ফেরত নিতে উত্তরের Undo চাপো।</string>
     <!-- Batch 3 PR-3 — chat engine v2 (router/state machine). -->
-    <string name="chat_engine_privacy_notice">একটা কথা: তোমার বার্তা বুঝতে chat service-এ যায় বার্তার লেখা, আজ-কালকের কাজ ও schedule-এর নাম আর সময়, সাম্প্রতিক chat history, তোমার group-এর নাম ও role, আর template-এর নাম।</string>
     <string name="chat_engine_guest">আমার সঙ্গে chat করতে sign in করো — guest হিসেবেও “আজকের কাজ দেখাও”-এর মতো নির্দিষ্ট command চলবে।</string>
     <string name="chat_engine_sign_in_pill">Sign in করো</string>
     <string name="chat_engine_offline">Internet নেই — এটা task হিসেবে রাখব?</string>

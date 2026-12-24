@@ -59,9 +59,8 @@ import java.util.Locale
  * ([turnItems]), its pills (max 3) and Undo.
  *
  * Batch 4 PR-2 — Quick Add renders its one inline result card
- * (spec §6.2) through this same component: [replyText] on top
- * (the privacy notice rides it the first time and is never
- * hidden), the cap-left count small under the pills ([capRemaining],
+ * (spec §6.2) through this same component: [replyText] on top,
+ * the cap-left count small under the pills ([capRemaining],
  * engine turns only), a dismiss × ([onDismiss]) and an optional
  * [footer] (the simple-create date/priority refinement row, Q6).
  * All four default off, so Chat / Quick Chat render exactly as

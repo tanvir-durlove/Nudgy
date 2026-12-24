@@ -273,7 +273,7 @@ object TaskModule {
 
     /**
      * Batch 4 PR-1 — the ONE chat engine (spec §7): Chat and Quick
-     * Add share this instance, so the privacy-notice / suggestion
+     * Add share this instance, so the suggestion
      * mute / first-turn-of-day prefs have a single owner and the
      * two surfaces can never drift into two engines. ChatViewModel
      * used to construct its own lazily; it now takes this binding

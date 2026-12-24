@@ -57,7 +57,6 @@
     <string name="chat_intro_v2">Say or type what you need — in English or বাংলা. Exact commands work offline on this device; other requests go to the chat service, are saved right away, and can be undone.</string>
     <string name="chat_footer_note_v2">Tasks are saved right away — tap Undo on the reply to take it back.</string>
     <!-- Batch 3 PR-3 — chat engine v2 (router/state machine). -->
-    <string name="chat_engine_privacy_notice">One note: to understand your message, the chat service receives its text, today\'s and tomorrow\'s task and schedule titles with their times, recent chat history, your group names and roles, and your template names.</string>
     <string name="chat_engine_guest">Sign in to chat with me — exact commands like “show today\'s tasks” still work as a guest.</string>
     <string name="chat_engine_sign_in_pill">Sign in</string>
     <string name="chat_engine_offline">No internet — shall I keep this as a task?</string>
