@@ -1,6 +1,7 @@
 name: Paparazzi Record (temporary)
 on:
-  workflow_dispatch:
+  push:
+    branches: [ feat/signin-terms-link ]
 permissions:
   contents: read
 jobs:
