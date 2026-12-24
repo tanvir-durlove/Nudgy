@@ -1,6 +1,7 @@
 package com.nextgentool.nudgy.ui.sheets
 
 import android.app.Activity
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,6 +22,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -35,6 +39,7 @@ import com.nextgentool.nudgy.ai.ChatTurnState
 import com.nextgentool.nudgy.ai.PillOption
 import com.nextgentool.nudgy.ai.TurnItem
 import com.nextgentool.nudgy.ui.components.ChatEngineCard
+import com.nextgentool.nudgy.ui.components.TurnHistoryToggle
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
 import com.nextgentool.nudgy.ui.components.NudgyPillButton
@@ -88,6 +93,11 @@ fun QuickChatSheet(
     onChatUndoTap: () -> Unit = {},
     // Chat UX PR-2 — result-card row tap (same card as full Chat).
     onTurnItemClick: (TurnItem) -> Unit = {},
+    // Chat UX PR-3 (U6) — past-turn history, same as full Chat:
+    // flag-on only, one expanded card (shared session state).
+    chatEngineV2: Boolean = false,
+    expandedHistoryMessageId: String? = null,
+    onToggleHistoryMessage: (String) -> Unit = {},
     pendingPlanDrafts: List<ChatDraft> = emptyList(),
     pendingPlanMessageId: String? = null,
     onConfirmPlan: () -> Unit = {},
@@ -123,6 +133,9 @@ fun QuickChatSheet(
             onChatPillTap = onChatPillTap,
             onChatUndoTap = onChatUndoTap,
             onTurnItemClick = onTurnItemClick,
+            chatEngineV2 = chatEngineV2,
+            expandedHistoryMessageId = expandedHistoryMessageId,
+            onToggleHistoryMessage = onToggleHistoryMessage,
             pendingPlanDrafts = pendingPlanDrafts,
             pendingPlanMessageId = pendingPlanMessageId,
             onConfirmPlan = onConfirmPlan,
@@ -159,6 +172,11 @@ internal fun QuickChatSheetContent(
     onChatUndoTap: () -> Unit = {},
     // Chat UX PR-2 — result-card row tap (same card as full Chat).
     onTurnItemClick: (TurnItem) -> Unit = {},
+    // Chat UX PR-3 (U6) — past-turn history, same as full Chat:
+    // flag-on only, one expanded card (shared session state).
+    chatEngineV2: Boolean = false,
+    expandedHistoryMessageId: String? = null,
+    onToggleHistoryMessage: (String) -> Unit = {},
     pendingPlanDrafts: List<ChatDraft> = emptyList(),
     pendingPlanMessageId: String? = null,
     onConfirmPlan: () -> Unit = {},
@@ -251,25 +269,112 @@ internal fun QuickChatSheetContent(
                 }
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    // Chat UX PR-3 (U6/U7): same history rule as
+                    // full Chat — a past assistant turn with stored
+                    // rows (flag-on only, never the live turn) gets
+                    // the three-dot toggle + bubble long-press;
+                    // expanded shows rows only, no pill/Undo.
+                    val liveTurnMessageId = when (
+                        val turnState = chatTurnState
+                    ) {
+                        is ChatTurnState.AwaitingPill ->
+                            turnState.messageId
+                        is ChatTurnState.Undoable -> turnState.messageId
+                        else -> null
+                    }
                     recent.forEach { message ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = if (message.senderIsUser) {
-                                Arrangement.End
+                        val hasHistory = chatEngineV2 &&
+                            !message.senderIsUser &&
+                            message.turnItems.isNotEmpty() &&
+                            message.id != liveTurnMessageId
+                        val historyExpanded = hasHistory &&
+                            expandedHistoryMessageId == message.id
+                        val historyLabel = stringResource(
+                            if (historyExpanded) {
+                                R.string.chat_history_hide
                             } else {
-                                Arrangement.Start
+                                R.string.chat_history_show
                             }
-                        ) {
-                            ChatBubble(
-                                senderIsUser = message.senderIsUser,
-                                whoLabel = if (message.senderIsUser) {
-                                    stringResource(R.string.chat_sender_you)
-                                } else {
-                                    "NUDGY"
-                                },
-                                text = message.text,
-                                maxBubbleWidth = maxBubbleWidth
-                            )
+                        )
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement =
+                                    if (message.senderIsUser) {
+                                        Arrangement.End
+                                    } else {
+                                        Arrangement.Start
+                                    },
+                                verticalAlignment = Alignment.Top
+                            ) {
+                                ChatBubble(
+                                    senderIsUser = message.senderIsUser,
+                                    whoLabel = if (message.senderIsUser) {
+                                        stringResource(
+                                            R.string.chat_sender_you
+                                        )
+                                    } else {
+                                        "NUDGY"
+                                    },
+                                    text = message.text,
+                                    maxBubbleWidth = maxBubbleWidth,
+                                    modifier = if (hasHistory) {
+                                        Modifier
+                                            .testTag(
+                                                "chat_history_bubble_" +
+                                                    message.id
+                                            )
+                                            .semantics {
+                                                onLongClick(
+                                                    historyLabel
+                                                ) {
+                                                    onToggleHistoryMessage(
+                                                        message.id
+                                                    )
+                                                    true
+                                                }
+                                            }
+                                            .pointerInput(message.id) {
+                                                detectTapGestures(
+                                                    onLongPress = {
+                                                        onToggleHistoryMessage(
+                                                            message.id
+                                                        )
+                                                    }
+                                                )
+                                            }
+                                    } else {
+                                        Modifier
+                                    }
+                                )
+                                if (hasHistory) {
+                                    TurnHistoryToggle(
+                                        expanded = historyExpanded,
+                                        onToggle = {
+                                            onToggleHistoryMessage(
+                                                message.id
+                                            )
+                                        },
+                                        modifier = Modifier.testTag(
+                                            "chat_history_toggle_" +
+                                                message.id
+                                        )
+                                    )
+                                }
+                            }
+                            if (historyExpanded) {
+                                Spacer(modifier = Modifier.height(10.dp))
+                                ChatEngineCard(
+                                    turnItems = message.turnItems,
+                                    pills = emptyList(),
+                                    hasUndo = false,
+                                    isThinking = false,
+                                    onPillTap = { _, _ -> },
+                                    onUndoTap = {},
+                                    onTurnItemClick = onTurnItemClick,
+                                    cardTestTag = "chat_history_card"
+                                )
+                            }
                         }
                     }
                 }

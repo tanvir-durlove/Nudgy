@@ -372,6 +372,11 @@ fun NudgyApp(
             // card and TIME picker in the sheet, same ViewModel state
             // as the full chat.
             val sheetTurnState by chatViewModel.chatTurnState.collectAsState()
+            // Chat UX PR-3 (U6): past-turn history in the sheet —
+            // same flag + expanded state as full Chat.
+            val sheetEngineV2 by chatViewModel.chatEngineV2.collectAsState()
+            val sheetExpandedHistoryId by
+                chatViewModel.expandedHistoryMessageId.collectAsState()
             val sheetPlanDrafts by chatViewModel.pendingPlanDrafts.collectAsState()
             val sheetPlanMessageId by chatViewModel.pendingPlanMessageId.collectAsState()
             val sheetTimePickTaskId by chatViewModel.timePickTaskId.collectAsState()
@@ -406,6 +411,11 @@ fun NudgyApp(
                 },
                 onChatUndoTap = { chatViewModel.onChatUndoTap() },
                 onTurnItemClick = { chatViewModel.onTurnItemClick(it) },
+                chatEngineV2 = sheetEngineV2,
+                expandedHistoryMessageId = sheetExpandedHistoryId,
+                onToggleHistoryMessage = {
+                    chatViewModel.toggleHistoryMessage(it)
+                },
                 pendingPlanDrafts = sheetPlanDrafts,
                 pendingPlanMessageId = sheetPlanMessageId,
                 onConfirmPlan = { chatViewModel.confirmPlan() },
@@ -833,6 +843,8 @@ fun NudgyNavHost(
             val chatTurnState by viewModel.chatTurnState.collectAsState()
             val serverCapState by viewModel.serverCapState.collectAsState()
             val chatEngineV2 by viewModel.chatEngineV2.collectAsState()
+            val expandedHistoryMessageId by
+                viewModel.expandedHistoryMessageId.collectAsState()
             val timePickTaskId by viewModel.timePickTaskId.collectAsState()
             val openTaskRequest by viewModel.openTaskRequest.collectAsState()
             // CREATE_SUBTASK parent-open pill (B9): same deep-link
@@ -915,6 +927,10 @@ fun NudgyNavHost(
                 },
                 onChatUndoTap = { viewModel.onChatUndoTap() },
                 onTurnItemClick = { viewModel.onTurnItemClick(it) },
+                expandedHistoryMessageId = expandedHistoryMessageId,
+                onToggleHistoryMessage = {
+                    viewModel.toggleHistoryMessage(it)
+                },
                 timePickTaskId = timePickTaskId,
                 onEngineTimePicked = { hour, minute ->
                     viewModel.onEngineTimePicked(hour, minute)

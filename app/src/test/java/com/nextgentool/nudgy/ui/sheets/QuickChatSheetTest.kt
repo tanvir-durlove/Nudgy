@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -390,5 +391,49 @@ class QuickChatSheetTest {
             .performClick()
         assertEquals(1, confirmTaps)
         assertEquals(1, discardTaps)
+    }
+
+    // Chat UX PR-3 (U6) — the sheet re-opens a past turn's stored
+    // rows with the same three-dot toggle as full Chat (rows
+    // only, no pill/Undo).
+    @Test
+    fun `sheet history toggle shows past turn rows`() {
+        composeRule.setContent {
+            var expanded by remember { mutableStateOf<String?>(null) }
+            QuickChatSheetContent(
+                messages = listOf(
+                    ChatMessage(
+                        id = "a1", senderIsUser = false, text = "Done.",
+                        turnItems = listOf(
+                            TurnItem(
+                                TurnItemKind.TASK, "t1", "Call mom", null
+                            )
+                        )
+                    ),
+                    ChatMessage(
+                        id = "u1", senderIsUser = true, text = "thanks"
+                    )
+                ),
+                isThinking = false,
+                isListening = false,
+                onSendMessage = {},
+                onExpandToFullChat = {},
+                onDismiss = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                chatEngineV2 = true,
+                expandedHistoryMessageId = expanded,
+                onToggleHistoryMessage = { id ->
+                    expanded = if (expanded == id) null else id
+                }
+            )
+        }
+        composeRule.onNodeWithText("Call mom").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_history_toggle_a1")
+            .performClick()
+        composeRule.onNodeWithTag("chat_history_card").assertExists()
+        composeRule.onNodeWithText("Call mom").assertExists()
+        composeRule.onNodeWithTag("chat_engine_undo_button")
+            .assertDoesNotExist()
     }
 }

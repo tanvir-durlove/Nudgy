@@ -59,6 +59,7 @@ import com.nextgentool.nudgy.domain.todayDateString
 import com.nextgentool.nudgy.domain.usecase.DayPlanner
 import com.nextgentool.nudgy.domain.usecase.PlanDayUseCase
 import com.nextgentool.nudgy.ui.screens.ChatActionType
+import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -523,6 +524,31 @@ class ChatViewModel @Inject constructor(
     private val _openTaskRequest = MutableStateFlow<TaskEntity?>(null)
     val openTaskRequest: StateFlow<TaskEntity?> = _openTaskRequest.asStateFlow()
 
+    /**
+     * Chat UX PR-3 (U6) — which past assistant message's stored
+     * turn rows are expanded, if any. Session state only (never
+     * persisted): it survives leaving and re-entering Chat in the
+     * same session, exactly one history card is open at a time,
+     * and an account flip clears it with the rest of the pending
+     * chat state. The live turn's card is separate — it is always
+     * open while its turn state lives.
+     */
+    private val _expandedHistoryMessageId =
+        MutableStateFlow<String?>(null)
+    val expandedHistoryMessageId: StateFlow<String?> =
+        _expandedHistoryMessageId.asStateFlow()
+
+    /** Three-dot / long-press on a past turn: open it, or close
+     *  it if it is the one already open (U6). */
+    fun toggleHistoryMessage(messageId: String) {
+        _expandedHistoryMessageId.value =
+            if (_expandedHistoryMessageId.value == messageId) {
+                null
+            } else {
+                messageId
+            }
+    }
+
     /** Last engine-path user text — pill/Undo replies mirror its language. */
     private var lastEngineMessage: String = ""
 
@@ -775,6 +801,9 @@ class ChatViewModel @Inject constructor(
         capHolder.clear()
         _timePickTaskId.value = null
         _openTaskRequest.value = null
+        // PR-3: the expanded history card belongs to the previous
+        // account's messages — it must not point into the new one.
+        _expandedHistoryMessageId.value = null
     }
 
     /** Sprint 3-4 — re-reads the cap counters (Remote Config limits).
@@ -1115,7 +1144,14 @@ class ChatViewModel @Inject constructor(
             return
         }
         val mergedUndo = preserveUndo?.mergedWith(outcome.undo) ?: outcome.undo
-        val messageId = postAssistantMessage(outcome.replyText, uid = uid)
+        // Chat UX PR-3 (U5): the rows are stored WITH the message,
+        // so this turn stays re-openable after the live card is
+        // gone. This path only runs flag-on (the router's engine
+        // branch, pill and time-pick follow-ups), so a flag-off
+        // turn never writes turnItems (U7 rollback untouched).
+        val messageId = postAssistantMessage(
+            outcome.replyText, uid = uid, turnItems = outcome.turnItems
+        )
         if (generation != accountGeneration) {
             chatEngine.discardUndo(mergedUndo)
             return
@@ -1258,8 +1294,13 @@ class ChatViewModel @Inject constructor(
      * pill uses (the NavHost navigates to Tasks and opens its
      * detail sheet, where edit/delete live). The row is a
      * snapshot; the task is re-read here, and only this account's
-     * personal task opens — a row whose task has since been
-     * deleted simply does not navigate (no crash, no fake detail).
+     * personal task opens.
+     *
+     * Chat UX PR-3 (U7): a row whose task has since been deleted
+     * (the common past-turn case) now says so honestly — a toast,
+     * no crash, no fake detail — instead of silently doing
+     * nothing. Same for a row that no longer belongs to this
+     * account: from here it is equally gone.
      */
     fun onTurnItemClick(item: TurnItem) {
         if (!item.openable) return
@@ -1272,8 +1313,14 @@ class ChatViewModel @Inject constructor(
             }.getOrNull()?.takeIf {
                 it.userId == uid && it.groupId == null
             }
-            if (generation == accountGeneration && task != null) {
+            if (generation != accountGeneration) return@launch
+            if (task != null) {
                 _openTaskRequest.value = task
+            } else {
+                NudgyToast.show(
+                    AppLocale.wrap(context, appLanguage())
+                        .getString(R.string.chat_history_task_gone)
+                )
             }
         }
     }
@@ -2555,8 +2602,16 @@ class ChatViewModel @Inject constructor(
                 )
             }
             if (generation != accountGeneration) return@launch
+            // Chat UX PR-3 (U5): the receipt stores its event rows
+            // too — but only flag-on, matching the Undoable gate
+            // below; a flag-off confirm writes no turnItems.
             val receiptId = postAssistantMessage(
-                summary.toString().trimEnd(), uid = uid
+                summary.toString().trimEnd(), uid = uid,
+                turnItems = if (engineV2Snapshot()) {
+                    createdItems.toList()
+                } else {
+                    emptyList()
+                }
             )
             if (generation != accountGeneration) return@launch
             val planUndo = if (createdEventIds.isNotEmpty()) {
@@ -2935,7 +2990,12 @@ class ChatViewModel @Inject constructor(
         focusEndMillis: Long? = null,
         focusDurationMinutes: Int = 45,
         quickSuggestions: List<String> = emptyList(),
-        uid: String = currentUserId
+        uid: String = currentUserId,
+        // Chat UX PR-3 (U5): stored result rows for the history
+        // toggle. Only the engine outcome and the flag-on plan
+        // receipt pass them; every other caller (the whole
+        // flag-off path included) stores none.
+        turnItems: List<TurnItem> = emptyList()
     ): String {
         val messageId = UUID.randomUUID().toString()
         chatRepository.addMessage(
@@ -2950,7 +3010,8 @@ class ChatViewModel @Inject constructor(
                 focusStartMillis = focusStartMillis,
                 focusEndMillis = focusEndMillis,
                 focusDurationMinutes = focusDurationMinutes,
-                quickSuggestions = quickSuggestions
+                quickSuggestions = quickSuggestions,
+                turnItems = turnItems
             )
         )
         replySoundPlayer.playReplySound()

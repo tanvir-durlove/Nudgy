@@ -496,7 +496,7 @@ class Migration17To18Test {
         // migration and validates the whole schema. Any mismatch
         // throws here.
         return Room.databaseBuilder(context, NudgyDatabase::class.java, dbName)
-            .addMigrations(MIGRATION_17_18)
+            .addMigrations(MIGRATION_17_18, MIGRATION_18_19)
             .allowMainThreadQueries()
             .build()
     }

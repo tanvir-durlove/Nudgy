@@ -169,5 +169,12 @@ data class ChatMessageEntity(
     // the voice brain dump. Appended last (the boardOrder/assignee
     // convention); pre-v14 rows migrate false, so every old bubble
     // keeps showing "YOU".
-    val isVoice: Boolean = false
+    val isVoice: Boolean = false,
+    // Chat UX PR-3 (U5, Room v19) — the turn's structured result
+    // rows as a JSON list (TurnItemCodec), written with the
+    // assistant message on the engine path only. Appended last
+    // (the boardOrder/assignee convention); pre-v19 rows migrate
+    // "" and flag-off writes stay "", so those messages never
+    // grow a history menu.
+    val turnItemsRaw: String = ""
 )

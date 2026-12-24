@@ -37,6 +37,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,7 +91,11 @@ fun ChatEngineCard(
     capRemaining: Int? = null,
     onDismiss: (() -> Unit)? = null,
     onTurnItemClick: ((TurnItem) -> Unit)? = null,
-    footer: (@Composable () -> Unit)? = null
+    footer: (@Composable () -> Unit)? = null,
+    // Chat UX PR-3: the past-turn history card reuses this card
+    // (rows only — no pills, no Undo) under its own tag, so a
+    // test can tell it from the live turn's card.
+    cardTestTag: String = "chat_engine_card"
 ) {
     if (turnItems.isEmpty() && pills.isEmpty() && !hasUndo &&
         replyText.isEmpty() && capRemaining == null && footer == null
@@ -100,7 +106,7 @@ fun ChatEngineCard(
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .testTag("chat_engine_card"),
+            .testTag(cardTestTag),
         shape = RoundedCornerShape(18.dp),
         color = Color.White,
         border = BorderStroke(1.dp, NudgyCardBorder)
@@ -336,4 +342,51 @@ internal tailrec fun Context.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
+}
+
+/**
+ * Chat UX PR-3 (U6) — the three-dot (⋮) toggle beside a past
+ * assistant bubble whose stored turn rows can be re-opened.
+ * Tapping toggles that message's row list under the bubble (one
+ * open at a time — the ViewModel holds the single expanded id);
+ * long-pressing the bubble does the same. The dots are muted
+ * while closed and teal while open — teal is the only colour,
+ * no coral. A plain drawn glyph, not a new NudgyIcons entry, so
+ * the icon specimen golden stays untouched.
+ */
+@Composable
+fun TurnHistoryToggle(
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val label = stringResource(
+        if (expanded) {
+            R.string.chat_history_hide
+        } else {
+            R.string.chat_history_show
+        }
+    )
+    IconButton(
+        onClick = onToggle,
+        modifier = modifier
+            .size(40.dp)
+            .semantics { contentDescription = label }
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(3.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            repeat(3) {
+                Box(
+                    modifier = Modifier
+                        .size(4.dp)
+                        .background(
+                            if (expanded) NudgyPrimary else NudgyMuted,
+                            CircleShape
+                        )
+                )
+            }
+        }
+    }
 }
