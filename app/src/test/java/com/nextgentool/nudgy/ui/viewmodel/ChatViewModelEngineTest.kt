@@ -443,10 +443,11 @@ class ChatViewModelEngineTest {
             // only then does the proxy answer arrive.
             engineV2 = false
             gate.complete(Unit)
-            viewModel.chatTurnState.first {
-                it is ChatTurnState.AwaitingPill ||
-                    it is ChatTurnState.Undoable
-            }
+            // Wait for the turn to finish, whatever state it
+            // lands in — a state predicate here would hang the
+            // test instead of failing it if the outcome differed.
+            viewModel.isThinking.first { !it }
+            Shadows.shadowOf(Looper.getMainLooper()).idle()
             // The accepted turn still finished…
             assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
             // …but stored no history rows anywhere.
