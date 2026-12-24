@@ -197,7 +197,10 @@ fun TodayScreen(
     // without it keep today's QuickAddTask path untouched.
     quickAddViewModel: QuickAddViewModel? = null,
     // Batch 4 PR-2 — the non-create note's Open Chat pill.
-    onOpenChatClick: () -> Unit = {}
+    onOpenChatClick: () -> Unit = {},
+    // Chat UX PR-2 — a Quick Add result row tap opens that task
+    // (the NavHost navigates to Tasks, detail sheet on entry).
+    onOpenTaskClick: (String) -> Unit = {}
 ) {
     val uiState by todayViewModel.uiState.collectAsState()
     val tasksUiState by tasksViewModel.uiState.collectAsState()
@@ -317,6 +320,7 @@ fun TodayScreen(
                             R.string.today_quick_add_placeholder
                         ),
                         onOpenChat = onOpenChatClick,
+                        onOpenTask = onOpenTaskClick,
                         autofocus = focusQuickAdd,
                         onAutofocusConsumed = onFocusQuickAddConsumed,
                         onEmptySubmit = { quickAddEmptyHint = true },

@@ -213,7 +213,7 @@ class ChatEngine(
         // transition day midnight + DAY_MS is 23:00 / 01:00, not the
         // next midnight.
         val dayStart = dayStartMillis(today().plusDays(daysAhead.toLong()))
-        val lines = dayLines(uid, dayStart)
+        val items = dayItems(uid, dayStart)
         val title = text(
             lang,
             if (daysAhead == 0) R.string.chat_engine_today_title
@@ -221,12 +221,14 @@ class ChatEngine(
         )
         return ChatEngineOutcome(
             replyText = title,
-            cardLines = lines.ifEmpty { listOf(text(lang, R.string.chat_engine_no_tasks)) }
+            turnItems = items.ifEmpty {
+                listOf(noteItem(text(lang, R.string.chat_engine_no_tasks)))
+            }
         )
     }
 
-    /** One day's active tasks + timed schedule as card lines (own DB only). */
-    private suspend fun dayLines(uid: String, dayStart: Long): List<String> {
+    /** One day's active tasks + timed schedule as card rows (own DB only). */
+    private suspend fun dayItems(uid: String, dayStart: Long): List<TurnItem> {
         val dayEnd = dayEndMillis(dayStart)
         val tasks = runCatching { taskRepository.getAllTasksOnce(uid) }
             .getOrDefault(emptyList())
@@ -240,16 +242,20 @@ class ChatEngine(
         }.getOrDefault(emptyList())
             .filter { it.groupId == null }
             .sortedBy { it.startEpochMillis }
-        val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-        val taskLines = tasks.map { task ->
-            val at = task.plannedStartEpochMillis ?: task.dueDateEpochMillis
-            "• ${task.title} — ${timeFormat.format(Date(at))}"
+        val taskItems = tasks.map { task ->
+            taskItem(
+                task,
+                task.plannedStartEpochMillis ?: task.dueDateEpochMillis
+            )
         }
-        val eventLines = events.map { event ->
-            if (event.isAllDay) "• ${event.title}"
-            else "• ${event.title} — ${timeFormat.format(Date(event.startEpochMillis))}"
+        val eventItems = events.map { event ->
+            // All-day: no clock time to show on the row.
+            eventItem(
+                event,
+                if (event.isAllDay) null else event.startEpochMillis
+            )
         }
-        return taskLines + eventLines
+        return taskItems + eventItems
     }
 
     private suspend fun templatesOutcome(
@@ -261,10 +267,10 @@ class ChatEngine(
         }.getOrDefault(emptyList())
         return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_templates_title),
-            cardLines = if (templates.isEmpty()) {
-                listOf(text(lang, R.string.chat_engine_no_templates))
+            turnItems = if (templates.isEmpty()) {
+                listOf(noteItem(text(lang, R.string.chat_engine_no_templates)))
             } else {
-                templates.map { "• ${it.name}" }
+                templates.map { noteItem(it.name) }
             }
         )
     }
@@ -284,7 +290,7 @@ class ChatEngine(
         )
         return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_focus_started, durationMinutes),
-            cardLines = listOf(cardLine(title, start)),
+            turnItems = listOf(eventItem(event, start)),
             undo = UndoAction(
                 createdEventIds = listOf(event.id),
                 expectedCreatedEvents = listOf(event)
@@ -510,7 +516,7 @@ class ChatEngine(
         val expectedCreatedEvents = LinkedHashMap<String, CalendarEventEntity>()
         val expectedEditedEvents = LinkedHashMap<String, CalendarEventEntity>()
         val groupItems = mutableListOf<GroupItemRef>()
-        val cardLines = mutableListOf<String>()
+        val turnItems = mutableListOf<TurnItem>()
         val notes = mutableListOf<String>()
         val pills = mutableListOf<PillOption>()
         var planRequested = false
@@ -805,7 +811,7 @@ class ChatEngine(
         val refused = refusedCount > 0 || clarifyRefused
         // Completed work decides, not pill presence: a held
         // duplicate pill executed nothing (CodeRabbit PR #271).
-        val nothingExecuted = accum.cardLines.isEmpty() &&
+        val nothingExecuted = accum.turnItems.isEmpty() &&
             accum.undo() == null && !accum.planRequested &&
             accum.pills.none { it.context is PillContext.ClarifyAnswer }
         val reply = when {
@@ -825,10 +831,10 @@ class ChatEngine(
         } else {
             accum.pills
         }
-        val cardLines = accum.cardLines + notes
+        val turnItems = accum.turnItems + notes.map { noteItem(it) }
         return ChatEngineOutcome(
             replyText = reply,
-            cardLines = cardLines,
+            turnItems = turnItems,
             pills = pills.take(3),
             undo = accum.undo(),
             planRequested = accum.planRequested
@@ -960,7 +966,7 @@ class ChatEngine(
                 outcome.undo?.expectedCreatedEvents?.forEach {
                     accum.expectedCreatedEvents[it.id] = it
                 }
-                accum.cardLines += outcome.cardLines
+                accum.turnItems += outcome.turnItems
             }
             "EDIT_TASK", "SET_PRIORITY" -> editTaskAction(uid, action, accum, lang)
             "CANCEL_TASK" -> cancelTaskAction(uid, action, accum, lang)
@@ -969,9 +975,9 @@ class ChatEngine(
                 val date = parseDate(action.date) ?: today()
                 val dayStart = date.atStartOfDay(zoneId())
                     .toInstant().toEpochMilli()
-                val lines = dayLines(uid, dayStart)
-                accum.cardLines += lines.ifEmpty {
-                    listOf(text(lang, R.string.chat_engine_no_tasks))
+                val items = dayItems(uid, dayStart)
+                accum.turnItems += items.ifEmpty {
+                    listOf(noteItem(text(lang, R.string.chat_engine_no_tasks)))
                 }
             }
             "PLAN_DAY" -> accum.planRequested = true
@@ -1094,8 +1100,8 @@ class ChatEngine(
         markExpectedCreatedTask(accum, task.id)
         accum.lastCreatedTask = task
         accum.lastCreatedAction = action
-        accum.cardLines += cardLine(
-            task.title, task.plannedStartEpochMillis ?: task.dueDateEpochMillis
+        accum.turnItems += taskItem(
+            task, task.plannedStartEpochMillis ?: task.dueDateEpochMillis
         )
         // §2.6 app-side conflict check: a stated time that clashes is
         // created anyway (D7) but never silently.
@@ -1280,7 +1286,7 @@ class ChatEngine(
         )
         accum.journalCreatedEvent(event.id)
         accum.expectedCreatedEvents[event.id] = event
-        accum.cardLines += cardLine(event.title, start)
+        accum.turnItems += eventItem(event, start)
         val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeEventId = event.id)
             .firstOrNull { it.first < event.endEpochMillis && it.second > start }
         if (clash != null) {
@@ -1316,7 +1322,9 @@ class ChatEngine(
             }
             return
         }
-        accum.cardLines += text(lang, R.string.chat_engine_subtask_note, parent.title)
+        accum.turnItems += noteItem(
+            text(lang, R.string.chat_engine_subtask_note, parent.title)
+        )
         accum.pills += PillOption(
             ChatPill("open-parent", text(lang, R.string.chat_engine_open_task_pill)),
             PillContext.OpenTask(parent.id)
@@ -1372,7 +1380,7 @@ class ChatEngine(
         )
         taskRepository.updateTask(edited)
         markExpectedEditedTask(accum, task.id)
-        accum.cardLines += cardLine(edited.title, due)
+        accum.turnItems += taskItem(edited, due)
     }
 
     private suspend fun cancelTaskAction(
@@ -1409,7 +1417,18 @@ class ChatEngine(
                 if (earliest != null) snapshot.copy(task = earliest) else snapshot
             )
         }
-        accum.cardLines += cardLine(task.title, task.dueDateEpochMillis)
+        // Deleted by this turn: snapshot row, nothing to open.
+        // An earlier row for the same task in this turn (a QUERY
+        // or CREATE before the CANCEL) loses its id too — its
+        // chevron would promise a task this turn deleted
+        // (CodeRabbit PR #275).
+        for (index in accum.turnItems.indices) {
+            val item = accum.turnItems[index]
+            if (item.kind == TurnItemKind.TASK && item.id == task.id) {
+                accum.turnItems[index] = item.copy(id = null)
+            }
+        }
+        accum.turnItems += taskItem(task, task.dueDateEpochMillis, openable = false)
     }
 
     private suspend fun completeTaskAction(
@@ -1420,7 +1439,7 @@ class ChatEngine(
     ) {
         val task = targetTask(uid, action, accum, lang) ?: return
         if (task.isCompleted) {
-            accum.cardLines += cardLine(task.title, task.dueDateEpochMillis)
+            accum.turnItems += taskItem(task, task.dueDateEpochMillis)
             return
         }
         accum.recordEditedTask(task)
@@ -1438,7 +1457,7 @@ class ChatEngine(
             }
             accum.expectedCreatedTasks[spawned.id] = spawned
         }
-        accum.cardLines += cardLine(task.title, task.dueDateEpochMillis)
+        accum.turnItems += taskItem(task, task.dueDateEpochMillis)
     }
 
     private suspend fun applyTemplateAction(
@@ -1496,9 +1515,9 @@ class ChatEngine(
                         plannedDate = date.toString()
                     )
                 )
-                accum.cardLines += cardLine(task.title, slot)
+                accum.turnItems += taskItem(task, slot)
             } else {
-                accum.cardLines += cardLine(task.title, due)
+                accum.turnItems += taskItem(task, due)
             }
         }
         // Expected state for every journaled row (parents + subtasks).
@@ -1549,7 +1568,11 @@ class ChatEngine(
         ) {
             is GroupResult.Ok -> {
                 accum.groupItems += GroupItemRef(group.groupId, result.value.id, true)
-                accum.cardLines += cardLine(action.title, due)
+                // Group task: no personal detail path, so the
+                // row carries no id and takes no tap.
+                accum.turnItems += TurnItem(
+                    TurnItemKind.TASK, null, action.title, due
+                )
             }
             is GroupResult.Err ->
                 accum.notes += text(lang, R.string.chat_engine_group_failed)
@@ -1609,10 +1632,11 @@ class ChatEngine(
                     markExpectedCreatedTask(accum, task.id)
                     ChatEngineOutcome(
                         replyText = text(lang, R.string.chat_engine_kept_as_task),
-                        cardLines = listOf(
-                            cardLine(
-                                task.title,
-                                task.plannedStartEpochMillis ?: task.dueDateEpochMillis
+                        turnItems = listOf(
+                            taskItem(
+                                task,
+                                task.plannedStartEpochMillis
+                                    ?: task.dueDateEpochMillis
                             )
                         ),
                         undo = accum.undo()
@@ -1641,7 +1665,8 @@ class ChatEngine(
                     flushConflictNote(accum, lang)
                     ChatEngineOutcome(
                         replyText = text(lang, R.string.chat_engine_duplicate_added),
-                        cardLines = accum.cardLines + accum.notes,
+                        turnItems = accum.turnItems +
+                            accum.notes.map { noteItem(it) },
                         pills = accum.pills.take(3),
                         undo = accum.undo()
                             ?: UndoAction(createdTaskIds = listOf(task.id))
@@ -1691,8 +1716,11 @@ class ChatEngine(
                         replyText = text(
                             lang, R.string.chat_engine_bulk_done, deleted.size
                         ),
-                        cardLines = deleted.map {
-                            cardLine(it.task.title, it.task.dueDateEpochMillis)
+                        turnItems = deleted.map {
+                            taskItem(
+                                it.task, it.task.dueDateEpochMillis,
+                                openable = false
+                            )
                         },
                         undo = UndoAction(
                             restoreTasks = deleted.map { it.task },
@@ -1707,8 +1735,11 @@ class ChatEngine(
                 } catch (e: Exception) {
                     ChatEngineOutcome(
                         replyText = text(lang, R.string.chat_engine_bulk_partial),
-                        cardLines = deleted.map {
-                            cardLine(it.task.title, it.task.dueDateEpochMillis)
+                        turnItems = deleted.map {
+                            taskItem(
+                                it.task, it.task.dueDateEpochMillis,
+                                openable = false
+                            )
                         },
                         undo = UndoAction(
                             restoreTasks = deleted.map { it.task },
@@ -1745,7 +1776,7 @@ class ChatEngine(
                     replyText = text(
                         lang, R.string.chat_engine_moved, timeLabel(evening)
                     ),
-                    cardLines = listOf(cardLine(task.title, evening)),
+                    turnItems = listOf(taskItem(task, evening)),
                     undo = editedTaskUndo(task)
                 )
             }
@@ -1787,7 +1818,7 @@ class ChatEngine(
         )
         return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_time_set, timeLabel(due)),
-            cardLines = listOf(cardLine(task.title, due)),
+            turnItems = listOf(taskItem(task, due)),
             undo = editedTaskUndo(task)
         )
     }
@@ -1810,7 +1841,9 @@ class ChatEngine(
                 )
             ChatEngineOutcome(
                 replyText = text(lang, R.string.chat_engine_recurring_all_done),
-                cardLines = listOf(cardLine(task.title, task.dueDateEpochMillis)),
+                turnItems = listOf(
+                    taskItem(task, task.dueDateEpochMillis, openable = false)
+                ),
                 undo = UndoAction(
                     restoreTasks = listOf(snapshot.task),
                     restoreAttachments = snapshot.attachments
@@ -1828,7 +1861,7 @@ class ChatEngine(
                 .getOrNull()
             ChatEngineOutcome(
                 replyText = text(lang, R.string.chat_engine_recurring_today_done),
-                cardLines = listOf(cardLine(task.title, task.dueDateEpochMillis)),
+                turnItems = listOf(taskItem(task, task.dueDateEpochMillis)),
                 undo = UndoAction(
                     editedTaskSnapshots = listOf(task),
                     nextOccurrenceIds = listOfNotNull(spawned?.id),
@@ -1871,7 +1904,7 @@ class ChatEngine(
         )
         return ChatEngineOutcome(
             replyText = text(lang, R.string.chat_engine_moved, timeLabel(slot)),
-            cardLines = listOf(cardLine(task.title, slot)),
+            turnItems = listOf(taskItem(task, slot)),
             undo = editedTaskUndo(task)
         )
     }
@@ -1921,7 +1954,7 @@ class ChatEngine(
             } else {
                 text(lang, R.string.chat_engine_move_pending_sync, timeLabel(slot))
             },
-            cardLines = listOf(cardLine(event.title, slot)),
+            turnItems = listOf(eventItem(event, slot)),
             undo = UndoAction(
                 editedEventSnapshots = listOf(event),
                 expectedEditedEvents = listOf(movedEvent)
@@ -2378,11 +2411,43 @@ class ChatEngine(
     private fun timeLabel(millis: Long): String =
         SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date(millis))
 
-    private fun cardLine(title: String, millis: Long): String {
-        val date = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
-            .format(Date(millis))
-        return "• $title — $date · ${timeLabel(millis)}"
-    }
+    /**
+     * Chat UX PR-2 — snapshot row for a task. A [startMillis] of
+     * [TaskRepository.NO_DUE_DATE] (0) means no date: the row shows
+     * no time rather than a 1970 clock. [openable] false drops the
+     * id (this turn deleted the task — nothing left to open).
+     */
+    private fun taskItem(
+        task: TaskEntity,
+        startMillis: Long?,
+        openable: Boolean = true
+    ): TurnItem = TurnItem(
+        kind = TurnItemKind.TASK,
+        id = if (openable) task.id else null,
+        title = task.title,
+        startMillis = startMillis?.takeIf {
+            it != TaskRepository.NO_DUE_DATE
+        }
+    )
+
+    /** Snapshot row for a schedule/focus event (no open path yet). */
+    private fun eventItem(
+        event: CalendarEventEntity,
+        startMillis: Long?
+    ): TurnItem = TurnItem(
+        kind = TurnItemKind.EVENT,
+        id = event.id,
+        title = event.title,
+        startMillis = startMillis
+    )
+
+    /** A muted note line on the card, never a tappable row. */
+    private fun noteItem(text: String): TurnItem = TurnItem(
+        kind = TurnItemKind.NOTE,
+        id = null,
+        title = text,
+        startMillis = null
+    )
 
     // ------------------------------------------------------------------
     // Language mirror (§3.3/B8) + Banglish constants

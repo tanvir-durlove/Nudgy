@@ -70,6 +70,9 @@ class ChatRepositoryWelcomeTest {
             assertEquals(1, rows.size)
             assertEquals("welcome_msg_$uid", rows.single().id)
             assertEquals(false, rows.single().senderIsUser)
+            // Chat UX PR-2 (U3): no seeded suggestion row — the
+            // hero quick prompts are the one pill row.
+            assertEquals("", rows.single().quickSuggestionsRaw)
             // A later seed is still a no-op.
             repository.checkAndSeedWelcomeMessage(uid, "")
             assertEquals(

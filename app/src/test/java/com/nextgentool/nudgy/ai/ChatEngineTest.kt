@@ -143,7 +143,7 @@ class ChatEngineTest {
         val transport = FakeTransport(ArrayDeque())
         val outcome = engine(transport).send("আজকের কাজ দেখাও")
         assertEquals(0, transport.calls.size)
-        assertTrue(outcome.cardLines.any { it.contains("মাকে কল") })
+        assertTrue(outcome.turnItems.any { it.title.contains("মাকে কল") })
         assertNull(outcome.cap)
     }
 
@@ -251,7 +251,7 @@ class ChatEngineTest {
 
         taskRepository.createTask(uid, "আজকের কাজ", dueEpochMillis = millis(today, 10))
         val query = engine.send("আজ কী আছে বলো তো")
-        assertTrue(query.cardLines.any { it.contains("আজকের কাজ") })
+        assertTrue(query.turnItems.any { it.title.contains("আজকের কাজ") })
     }
 
     @Test
@@ -446,7 +446,7 @@ class ChatEngineTest {
         )
         val engine = engine(transport)
         val outcome = engine.send("কাল সাড়ে ৫টায় জিম")
-        assertTrue(outcome.cardLines.any { it.contains("মিটিং") })
+        assertTrue(outcome.turnItems.any { it.title.contains("মিটিং") })
         val move = outcome.pills.first {
             it.context is PillContext.ConflictMoveCreated
         }
@@ -488,7 +488,7 @@ class ChatEngineTest {
         )
         // Spread silently: no conflict note for a clash the app
         // itself just resolved.
-        assertTrue(outcome.cardLines.none { it.contains("খেয়াল করো") })
+        assertTrue(outcome.turnItems.none { it.title.contains("খেয়াল করো") })
     }
 
     @Test
@@ -522,12 +522,25 @@ class ChatEngineTest {
             assertEquals(millis(tomorrow, 10), tasks[1].dueDateEpochMillis)
             // Exactly one conflict note for the turn: the summary
             // line naming the existing job; no "ধাক্কা".
-            val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+            val notes = outcome.turnItems.filter { it.title.contains("খেয়াল করো") }
             assertEquals(1, notes.size)
-            assertTrue(notes.single().contains("মিটিং"))
-            assertTrue(notes.single().contains("9:00 AM"))
-            assertTrue(notes.single().contains("বাকিগুলো"))
-            assertTrue(outcome.cardLines.none { it.contains("ধাক্কা") })
+            // Chat UX PR-2: the conflict warning is a NOTE item,
+            // the creates are openable TASK rows with snapshots.
+            assertEquals(TurnItemKind.NOTE, notes.single().kind)
+            assertNull(notes.single().id)
+            val rows = outcome.turnItems.filter {
+                it.kind == TurnItemKind.TASK
+            }
+            assertEquals(tasks.map { it.id }, rows.map { it.id })
+            assertEquals(
+                listOf(millis(tomorrow, 9), millis(tomorrow, 10)),
+                rows.map { it.startMillis }
+            )
+            assertTrue(rows.all { it.openable })
+            assertTrue(notes.single().title.contains("মিটিং"))
+            assertTrue(notes.single().title.contains("9:00 AM"))
+            assertTrue(notes.single().title.contains("বাকিগুলো"))
+            assertTrue(outcome.turnItems.none { it.title.contains("ধাক্কা") })
             // The move pill belongs to the first clash.
             val move = outcome.pills.first {
                 it.context is PillContext.ConflictMoveCreated
@@ -575,9 +588,9 @@ class ChatEngineTest {
                 ),
                 created.map { it.dueDateEpochMillis }
             )
-            val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+            val notes = outcome.turnItems.filter { it.title.contains("খেয়াল করো") }
             assertEquals(1, notes.size)
-            assertTrue(notes.single().contains("মাকে কল"))
+            assertTrue(notes.single().title.contains("মাকে কল"))
         }
 
     @Test
@@ -600,10 +613,10 @@ class ChatEngineTest {
         val outcome = engine(transport).send("কাল সকাল ৯টায় মাকে ফোন")
         val task = taskRepository.getAllTasksOnce(uid).single()
         assertEquals(millis(tomorrow, 9), task.dueDateEpochMillis)
-        val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+        val notes = outcome.turnItems.filter { it.title.contains("খেয়াল করো") }
         assertEquals(1, notes.size)
-        assertTrue(notes.single().contains("মাকে ফোন"))
-        assertTrue(notes.single().contains("মিটিং"))
+        assertTrue(notes.single().title.contains("মাকে ফোন"))
+        assertTrue(notes.single().title.contains("মিটিং"))
         assertTrue(
             outcome.pills.any { it.context is PillContext.ConflictMoveCreated }
         )
@@ -643,7 +656,7 @@ class ChatEngineTest {
             millis(today, 20) + 900 * 60_000L,
             created[1].dueDateEpochMillis
         )
-        assertTrue(outcome.cardLines.any { it.contains("লম্বা কাজ") })
+        assertTrue(outcome.turnItems.any { it.title.contains("লম্বা কাজ") })
     }
 
     @Test
@@ -665,7 +678,7 @@ class ChatEngineTest {
         val outcome = engine(transport).send("কাল ৯টায় মাকে ফোন")
         // U9: one note for the turn, and the second identical
         // create spreads past the meeting instead of stacking.
-        val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+        val notes = outcome.turnItems.filter { it.title.contains("খেয়াল করো") }
         assertEquals(1, notes.size)
         val tasks = taskRepository.getAllTasksOnce(uid)
             .sortedBy { it.dueDateEpochMillis }
@@ -693,10 +706,10 @@ class ChatEngineTest {
             )
         )
         val outcome = engine(transport).send("kalke sokal 9tay ma ke call")
-        val note = outcome.cardLines.single { it.contains("Kheyal koro") }
-        assertTrue(note.contains("Ma ke call"))
-        assertTrue(note.contains("Meeting"))
-        assertTrue(!note.contains("dhakka"))
+        val note = outcome.turnItems.single { it.title.contains("Kheyal koro") }
+        assertTrue(note.title.contains("Ma ke call"))
+        assertTrue(note.title.contains("Meeting"))
+        assertTrue(!note.title.contains("dhakka"))
     }
 
     @Test
@@ -765,7 +778,7 @@ class ChatEngineTest {
         )
         val outcome = engine(transport).send("বড় কাজটা ভেঙে দাও")
         assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
-        assertTrue(outcome.cardLines.any { it.contains("বড় কাজ") })
+        assertTrue(outcome.turnItems.any { it.title.contains("বড় কাজ") })
         assertTrue(outcome.pills.single().context is PillContext.OpenTask)
     }
 
@@ -827,7 +840,7 @@ class ChatEngineTest {
         val engine = engine(transport)
         val member = engine.send("DIU ক্লাসে অ্যাসাইনমেন্ট দাও")
         assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
-        assertTrue(member.cardLines.any { it.contains("admin") })
+        assertTrue(member.turnItems.any { it.title.contains("admin") })
 
         val admin = engine.send("আমার গ্রুপে অ্যাসাইনমেন্ট দাও")
         assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
@@ -873,6 +886,74 @@ class ChatEngineTest {
         assertEquals(listOf("y"), merged.restoreTasks.map { it.id })
         assertTrue(merged.expectedCreatedTasks.isEmpty())
     }
+
+    @Test
+    fun `merged undo does not absorb an independent edit`() {
+        // CodeRabbit PR #275: the receipt row opens Tasks; a
+        // rename saved there, then a Time pill on the still-live
+        // card, must not fold the renamed row into the creation
+        // Undo's expected state — Undo would delete the renamed
+        // task and report success.
+        val created = TaskEntity(id = "x", userId = uid, title = "X")
+        val turn = UndoAction(
+            createdTaskIds = listOf("x"),
+            expectedCreatedTasks = listOf(created)
+        )
+        val renamed = created.copy(title = "X renamed in Tasks")
+        val pillAfterRename = UndoAction(
+            editedTaskSnapshots = listOf(renamed),
+            expectedEditedTasks = listOf(
+                renamed.copy(dueDateEpochMillis = 123L)
+            )
+        )
+        val merged = turn.mergedWith(pillAfterRename)
+        // Expected state stays the turn's own: Undo will refuse
+        // the delete piece instead of absorbing the rename.
+        assertEquals(
+            listOf(created), merged.expectedCreatedTasks
+        )
+        // Control: a pill edit that began from the created state
+        // still updates the expected state, as before.
+        val pillFromCreated = UndoAction(
+            editedTaskSnapshots = listOf(created),
+            expectedEditedTasks = listOf(
+                created.copy(dueDateEpochMillis = 123L)
+            )
+        )
+        assertEquals(
+            123L,
+            turn.mergedWith(pillFromCreated)
+                .expectedCreatedTasks.single().dueDateEpochMillis
+        )
+    }
+
+    @Test
+    fun `query then cancel leaves no openable row for the deleted task`() =
+        runTest {
+            // CodeRabbit PR #275: the QUERY row for a task the
+            // same turn then cancels must lose its id/chevron.
+            val task = taskRepository.createTask(
+                uid, "রিপোর্ট", dueEpochMillis = millis(today, 10)
+            )
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"QUERY","title":"আজ","date":"$today"},""" +
+                                """{"type":"CANCEL_TASK","title":"রিপোর্ট","targetTaskId":"${task.id}"}]"""
+                        )
+                    )
+                )
+            )
+            val outcome = engine(transport).send("আজকের কাজ দেখাও, রিপোর্ট বাতিল")
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+            val rows = outcome.turnItems.filter {
+                it.kind == TurnItemKind.TASK
+            }
+            assertTrue(rows.isNotEmpty())
+            assertTrue(rows.none { it.openable })
+            assertTrue(rows.all { it.id == null })
+        }
 
     @Test
     fun `error messages mirror language and cap pill needs ads`() = runTest {
@@ -1098,8 +1179,8 @@ class ChatEngineTest {
                 transport, nowProvider = { nyMillis(nov1, 0, 30) }
             )
             val tomorrowList = engine.send("কালকের কাজ দেখাও")
-            assertTrue(tomorrowList.cardLines.any { it.contains("কাল ভোর") })
-            assertFalse(tomorrowList.cardLines.any { it.contains("আজ রাত") })
+            assertTrue(tomorrowList.turnItems.any { it.title.contains("কাল ভোর") })
+            assertFalse(tomorrowList.turnItems.any { it.title.contains("আজ রাত") })
             engine.send("কাল একটা কাজ")
             val created = taskRepository.getAllTasksOnce(uid)
                 .first { it.title == "কালকের কাজ" }
@@ -1127,8 +1208,8 @@ class ChatEngineTest {
             )
         )
         val outcome = engine(transport).send("মিটিং বাতিল করো")
-        assertTrue(outcome.cardLines.any { it.contains("schedule") })
-        assertFalse(outcome.cardLines.any { it.contains("পাইনি") })
+        assertTrue(outcome.turnItems.any { it.title.contains("schedule") })
+        assertFalse(outcome.turnItems.any { it.title.contains("পাইনি") })
         assertEquals(1, calendarRepository.observeAllEvents(uid).first().size)
     }
 

@@ -75,6 +75,8 @@ import com.nextgentool.nudgy.ai.ChatDraft
 import com.nextgentool.nudgy.ai.ChatTurnState
 import com.nextgentool.nudgy.ai.PillOption
 import com.nextgentool.nudgy.ai.ProxyCap
+import com.nextgentool.nudgy.ai.TurnItem
+import com.nextgentool.nudgy.data.repository.ChatRepository
 import com.nextgentool.nudgy.ai.DraftKind
 import com.nextgentool.nudgy.domain.dayLabel
 import com.nextgentool.nudgy.domain.formatReminderLead
@@ -255,6 +257,9 @@ fun ChatScreen(
     chatEngineV2: Boolean = false,
     onChatPillTap: (PillOption, Activity?) -> Unit = { _, _ -> },
     onChatUndoTap: () -> Unit = {},
+    // Chat UX PR-2 — result-card row tap opens the live task
+    // (ViewModel re-reads it into openTaskRequest).
+    onTurnItemClick: (TurnItem) -> Unit = {},
     timePickTaskId: String? = null,
     onEngineTimePicked: (Int, Int) -> Unit = { _, _ -> },
     onEngineTimePickDismissed: () -> Unit = {},
@@ -1066,10 +1071,17 @@ fun ChatScreen(
                                     }
 
                                     // Contextual Quick Suggestions chips under Nudgy message.
-                                    // Batch 6 D4: prototype chip spec via the
-                                    // action-chip variant (36dp, 7x13, 13.5/500,
-                                    // disabled alpha while thinking).
-                                    if (message.quickSuggestions.isNotEmpty()) {
+                                    // Chat UX PR-2 (U3): the welcome message's
+                                    // own suggestion row is gone — the hero
+                                    // quick prompts are the one row on the
+                                    // first screen. Rows seeded before this
+                                    // change still carry suggestions in Room,
+                                    // so the welcome id pattern hides them;
+                                    // later messages keep their contextual
+                                    // suggestions.
+                                    if (message.quickSuggestions.isNotEmpty() &&
+                                        !message.id.startsWith(ChatRepository.WELCOME_ID_PREFIX)
+                                    ) {
                                         Spacer(modifier = Modifier.height(10.dp))
                                         FlowRow(
                                             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -1090,43 +1102,45 @@ fun ChatScreen(
                                     }
 
                                     // Batch 3 PR-3 — engine card: what
-                                    // the turn did (cardLines), its
-                                    // pills (max 3, chip pattern reuse)
-                                    // and Undo. Only on the message the
-                                    // turn state is attached to.
-                                    val engineCardLines: List<String>
+                                    // the turn did (turnItems, thin
+                                    // rows since Chat UX PR-2), its
+                                    // pills (max 3) and Undo. Only on
+                                    // the message the turn state is
+                                    // attached to.
+                                    val engineTurnItems: List<TurnItem>
                                     val enginePills: List<PillOption>
                                     val engineHasUndo: Boolean
                                     when (val turnState = chatTurnState) {
                                         is ChatTurnState.AwaitingPill -> {
                                             val mine = turnState.messageId == message.id
-                                            engineCardLines = if (mine) turnState.cardLines else emptyList()
+                                            engineTurnItems = if (mine) turnState.turnItems else emptyList()
                                             enginePills = if (mine) turnState.options else emptyList()
                                             engineHasUndo = mine && turnState.undo != null
                                         }
                                         is ChatTurnState.Undoable -> {
                                             val mine = turnState.messageId == message.id
-                                            engineCardLines = if (mine) turnState.cardLines else emptyList()
+                                            engineTurnItems = if (mine) turnState.turnItems else emptyList()
                                             enginePills = emptyList()
                                             engineHasUndo = mine
                                         }
                                         else -> {
-                                            engineCardLines = emptyList()
+                                            engineTurnItems = emptyList()
                                             enginePills = emptyList()
                                             engineHasUndo = false
                                         }
                                     }
-                                    if (engineCardLines.isNotEmpty() ||
+                                    if (engineTurnItems.isNotEmpty() ||
                                         enginePills.isNotEmpty() || engineHasUndo
                                     ) {
                                         Spacer(modifier = Modifier.height(10.dp))
                                         ChatEngineCard(
-                                            cardLines = engineCardLines,
+                                            turnItems = engineTurnItems,
                                             pills = enginePills,
                                             hasUndo = engineHasUndo,
                                             isThinking = isThinking,
                                             onPillTap = onChatPillTap,
-                                            onUndoTap = onChatUndoTap
+                                            onUndoTap = onChatUndoTap,
+                                            onTurnItemClick = onTurnItemClick
                                         )
                                     }
 

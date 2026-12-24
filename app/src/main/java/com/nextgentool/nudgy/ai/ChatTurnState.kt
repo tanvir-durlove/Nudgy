@@ -21,14 +21,14 @@ sealed interface ChatTurnState {
     data class AwaitingPill(
         val messageId: String,
         val options: List<PillOption>,
-        val cardLines: List<String> = emptyList(),
+        val turnItems: List<TurnItem> = emptyList(),
         val undo: UndoAction? = null
     ) : ChatTurnState
 
     data class Undoable(
         val messageId: String,
         val undo: UndoAction,
-        val cardLines: List<String> = emptyList()
+        val turnItems: List<TurnItem> = emptyList()
     ) : ChatTurnState
 }
 
@@ -152,7 +152,14 @@ data class UndoAction(
      * Folds a follow-up local edit (suggestion pill, time pick) into
      * the originating turn's Undo, so one Undo still reverses the
      * whole turn plus the pill edit. Earliest pre-turn snapshot wins
-     * per task/event; the latest expected state wins.
+     * per task/event; the latest expected state wins — but only when
+     * the pill edit began from the state this turn left behind.
+     * Chat UX PR-2 made the receipt row a door into Tasks: a rename
+     * saved there is independent work, and a later pill tap must not
+     * absorb it into this turn's expected state, or Undo would
+     * delete/restore over it and report success (CodeRabbit PR
+     * #275). A mismatched pill edit keeps the turn's own expected
+     * state, so Undo refuses that piece honestly instead.
      */
     fun mergedWith(other: UndoAction?): UndoAction {
         if (other == null || other.isEmpty) return this
@@ -171,6 +178,31 @@ data class UndoAction(
         // post-edit row the pill captured, and the edit piece is
         // subsumed by the restore.
         val editedById = editedTaskSnapshots.associateBy { it.id }
+        // The pill's expected state is adoptable only when its
+        // pre-edit snapshot matches what this turn left behind
+        // (created or edited). No snapshot / first touch: adopt.
+        val ownedTaskById =
+            (expectedEditedTasks + expectedCreatedTasks)
+                .associateBy { it.id }
+        val pillTaskBeforeById =
+            other.editedTaskSnapshots.associateBy { it.id }
+        val adoptableTaskExpected = other.expectedEditedTasks.filter {
+            val before = pillTaskBeforeById[it.id]
+            val owned = ownedTaskById[it.id]
+            before == null || owned == null ||
+                sameVisibleTask(before, owned)
+        }
+        val ownedEventById =
+            (expectedEditedEvents + expectedCreatedEvents)
+                .associateBy { it.id }
+        val pillEventBeforeById =
+            other.editedEventSnapshots.associateBy { it.id }
+        val adoptableEventExpected = other.expectedEditedEvents.filter {
+            val before = pillEventBeforeById[it.id]
+            val owned = ownedEventById[it.id]
+            before == null || owned == null ||
+                sameVisibleEvent(before, owned)
+        }
         val restoredIds = other.restoreTasks.map { it.id }.toSet()
         val mergedRestoreTasks = earliestFirst(
             restoreTasks,
@@ -193,21 +225,22 @@ data class UndoAction(
             ) { it.id },
             groupItems = (groupItems + other.groupItems).distinct(),
             // A pill edit of a just-created task updates the state
-            // Undo expects that created row to be in.
+            // Undo expects that created row to be in — when it
+            // started from that state (see above).
             expectedCreatedTasks = latestLast(
                 expectedCreatedTasks,
-                other.expectedEditedTasks.filter {
+                adoptableTaskExpected.filter {
                     it.id in createdTaskIds || it.id in other.createdTaskIds
                 } + other.expectedCreatedTasks
             ) { it.id },
             expectedEditedTasks = latestLast(
-                expectedEditedTasks, other.expectedEditedTasks
+                expectedEditedTasks, adoptableTaskExpected
             ) { it.id }.filter { it.id !in restoredIds },
             expectedCreatedEvents = latestLast(
                 expectedCreatedEvents, other.expectedCreatedEvents
             ) { it.id },
             expectedEditedEvents = latestLast(
-                expectedEditedEvents, other.expectedEditedEvents
+                expectedEditedEvents, adoptableEventExpected
             ) { it.id }
         )
         // Create-then-delete inside one combined Undo scope (a
@@ -240,6 +273,33 @@ data class UndoAction(
             }
         )
     }
+
+    /** User-visible equality, mirroring the engine's Undo check. */
+    private fun sameVisibleTask(a: TaskEntity, b: TaskEntity): Boolean =
+        a.userId == b.userId && a.title == b.title &&
+            a.description == b.description &&
+            a.dueDateEpochMillis == b.dueDateEpochMillis &&
+            a.priority == b.priority && a.category == b.category &&
+            a.status == b.status && a.isCompleted == b.isCompleted &&
+            a.reminderSet == b.reminderSet &&
+            a.reminderEpochMillis == b.reminderEpochMillis &&
+            a.recurrenceRule == b.recurrenceRule &&
+            a.parentTaskId == b.parentTaskId && a.groupId == b.groupId &&
+            a.templateId == b.templateId &&
+            a.estimatedMinutes == b.estimatedMinutes &&
+            a.plannedStartEpochMillis == b.plannedStartEpochMillis &&
+            a.plannedDate == b.plannedDate && a.isSample == b.isSample
+
+    private fun sameVisibleEvent(
+        a: CalendarEventEntity,
+        b: CalendarEventEntity
+    ): Boolean =
+        a.userId == b.userId && a.title == b.title &&
+            a.startEpochMillis == b.startEpochMillis &&
+            a.endEpochMillis == b.endEpochMillis &&
+            a.locationOrLink == b.locationOrLink &&
+            a.eventType == b.eventType && a.groupId == b.groupId &&
+            a.isAllDay == b.isAllDay
 }
 
 /**
@@ -253,6 +313,34 @@ data class UndoResult(val success: Boolean, val remaining: UndoAction?)
 /** Reply language for app-side messages (spec §3.3, B8). */
 enum class ChatReplyLanguage { BN, EN, BANGLISH }
 
+/** What one row of a turn's result card is (Chat UX PR-2, U1–U3). */
+enum class TurnItemKind { TASK, EVENT, NOTE }
+
+/**
+ * Chat UX PR-2 — one structured result of a turn, replacing the old
+ * pre-formatted card-line strings. [title] and [startMillis] are a
+ * snapshot of the moment the turn ran: the card is the receipt, so
+ * a later edit does not rewrite it — tapping the row opens the
+ * live task. [id] is the task/event id when there is a row to open;
+ * it is null for a NOTE, for a row whose task this same turn
+ * deleted (nothing left to open), and for a group task (no personal
+ * detail path) — those rows render without a chevron and do not
+ * take taps. A NOTE carries its text in [title] and renders as a
+ * muted line, never a row. [note] is an optional muted line under
+ * a TASK/EVENT row.
+ */
+data class TurnItem(
+    val kind: TurnItemKind,
+    val id: String?,
+    val title: String,
+    val startMillis: Long?,
+    val note: String? = null
+) {
+    /** True when tapping this row can open a live task. */
+    val openable: Boolean
+        get() = kind == TurnItemKind.TASK && id != null
+}
+
 /**
  * What one engine turn produced. The ViewModel posts [replyText] as
  * the assistant message and folds the rest into [ChatTurnState].
@@ -261,7 +349,7 @@ enum class ChatReplyLanguage { BN, EN, BANGLISH }
  */
 data class ChatEngineOutcome(
     val replyText: String,
-    val cardLines: List<String> = emptyList(),
+    val turnItems: List<TurnItem> = emptyList(),
     val pills: List<PillOption> = emptyList(),
     val undo: UndoAction? = null,
     val cap: ProxyCap? = null,

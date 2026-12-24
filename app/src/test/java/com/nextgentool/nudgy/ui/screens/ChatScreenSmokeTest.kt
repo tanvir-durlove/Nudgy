@@ -30,6 +30,8 @@ import com.nextgentool.nudgy.ai.ChatTurnState
 import com.nextgentool.nudgy.ai.PillContext
 import com.nextgentool.nudgy.ai.PillOption
 import com.nextgentool.nudgy.ai.ProxyCap
+import com.nextgentool.nudgy.ai.TurnItem
+import com.nextgentool.nudgy.ai.TurnItemKind
 import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.DraftKind
@@ -1267,7 +1269,45 @@ class ChatScreenSmokeTest {
         composeRule.onNodeWithText("Split — 3 tasks").assertExists()
     }
 
-    // Batch 3 PR-3 — engine card: card lines, pill and Undo render on
+    // Chat UX PR-2 (U3) — a welcome row seeded before the change
+    // still carries quickSuggestions in Room; its row must not
+    // render (hero prompts are the one row). A later message's
+    // contextual suggestions still render.
+    @Test
+    fun `welcome suggestion row hidden, later suggestions stay`() {
+        val messages = listOf(
+            ChatMessage(
+                id = "welcome_msg_test-user-1",
+                senderIsUser = false,
+                text = "Hi! What can I help you get done today?",
+                quickSuggestions = listOf("WelcomeOnlySuggestion")
+            ),
+            ChatMessage(
+                id = "a2",
+                senderIsUser = false,
+                text = "Done.",
+                quickSuggestions = listOf("LaterSuggestion")
+            )
+        )
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            ChatScreen(
+                user = chatUser,
+                messages = messages,
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {}
+            )
+        }
+        composeRule.onNodeWithText("WelcomeOnlySuggestion")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("LaterSuggestion").assertExists()
+    }
+
+    // Batch 3 PR-3 — engine card: turn-item rows, pill and Undo render on
     // the attached message; server cap indicator shows remaining.
     @Test
     fun `engine pill undo card and server cap render`() {
@@ -1295,7 +1335,11 @@ class ChatScreenSmokeTest {
                             PillContext.KeepAsTask("x")
                         )
                     ),
-                    cardLines = listOf("• Call mom — tomorrow"),
+                    turnItems = listOf(
+                        TurnItem(
+                            TurnItemKind.TASK, "t1", "Call mom", null
+                        )
+                    ),
                     undo = UndoAction(createdTaskIds = listOf("t1"))
                 ),
                 serverCapState = ProxyCap(1, 5, 0, 4, true),
@@ -1305,7 +1349,7 @@ class ChatScreenSmokeTest {
             )
         }
         composeRule.onNodeWithTag("chat_engine_card").assertExists()
-        composeRule.onNodeWithText("• Call mom — tomorrow").assertExists()
+        composeRule.onNodeWithText("Call mom").assertExists()
         composeRule.onNodeWithText("Keep as task").performClick()
         assertEquals(1, pillTaps)
         composeRule.onNodeWithTag("chat_engine_undo_button").performClick()
