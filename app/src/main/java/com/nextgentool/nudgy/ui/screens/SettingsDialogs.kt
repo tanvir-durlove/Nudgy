@@ -77,6 +77,9 @@ import com.nextgentool.nudgy.ui.theme.NudgyTokens
 /** The Privacy Policy link (v1 YourNudgySheet PRIVACY_POLICY_URL). */
 const val PRIVACY_POLICY_URL = "https://tanvir-durlove.github.io/nudgy/privacy-policy.html"
 
+/** The Terms of Service page, linked from the sign-in terms line. */
+const val TERMS_OF_SERVICE_URL = "https://tanvir-durlove.github.io/nudgy/terms.html"
+
 /** The Help & feedback address (PR #52's idea, built from scratch in S6-1). */
 const val HELP_FEEDBACK_EMAIL = "nextgentoolbd@gmail.com"
 

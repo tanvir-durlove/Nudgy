@@ -9,17 +9,21 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /**
  * Design fix 10 — the sign-in screen is the prototype's single
  * centred column (scr-signin): "Continue with Google" + "Continue
  * as guest", the guest footnote with "connect later", and a Terms
- * line whose "Privacy Policy" is a real link. No bottom sheet, no
+ * line with two real links: "Terms of Service" (hosted page, in
+ * the browser) and "Privacy Policy" (in-app overlay). No bottom
+ * sheet, no
  * "or" divider, no "Terms &".
  *
  * Render-only, same harness as SignInScreenLogoTest: the real
@@ -64,6 +68,8 @@ class SignInScreenLayoutTest {
             "Guest data stays on this device. You can connect Google later in Settings."
         ).assertExists()
         composeRule.onNodeWithText("By continuing you agree to the").assertExists()
+        composeRule.onNodeWithText("Terms of Service").assertExists()
+        composeRule.onNodeWithText("and").assertExists()
         composeRule.onNodeWithText("Privacy Policy").assertExists()
         // Old copy is gone: the old button label, the divider, the
         // "Terms &" line and the old footnote.
@@ -76,6 +82,21 @@ class SignInScreenLayoutTest {
         composeRule.onNodeWithText(
             "No sign-in needed — your data stays on this device"
         ).assertDoesNotExist()
+    }
+
+    @Test
+    fun `terms link opens the hosted terms page in the browser`() {
+        setContent()
+        composeRule.onNodeWithTag("signin_terms_link").performClick()
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val intent = shadowOf(app).nextStartedActivity
+        assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
+        assertEquals(
+            "https://tanvir-durlove.github.io/nudgy/terms.html",
+            intent.data.toString()
+        )
+        // The overlay did not open — Terms leaves the app.
+        composeRule.onNodeWithTag("privacy_screen").assertDoesNotExist()
     }
 
     @Test
