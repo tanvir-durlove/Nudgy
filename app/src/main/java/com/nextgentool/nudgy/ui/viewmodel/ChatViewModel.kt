@@ -21,6 +21,7 @@ import com.nextgentool.nudgy.ai.ProxyCap
 import com.nextgentool.nudgy.ai.ProxyCapResult
 import com.nextgentool.nudgy.ai.ProxyChatClient
 import com.nextgentool.nudgy.ai.ProxyErrorKind
+import com.nextgentool.nudgy.ai.ServerCapHolder
 import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.ChatGuardrails
@@ -276,7 +277,13 @@ class ChatViewModel @Inject constructor(
     // singleton in production; test call sites that build their
     // own proxy/group/connectivity seams keep the lazy
     // construction below, unchanged.
-    private val injectedChatEngine: ChatEngine? = null
+    private val injectedChatEngine: ChatEngine? = null,
+    // Chat UX PR-1 (U8) — the shared server-cap holder: Hilt
+    // injects the @Singleton Quick Add also reads/writes, so a
+    // turn spent on either surface updates both numbers. The
+    // default keeps manual test constructions working with a
+    // private holder.
+    private val capHolder: ServerCapHolder = ServerCapHolder()
 ) : ViewModel() {
 
     /**
@@ -497,9 +504,11 @@ class ChatViewModel @Inject constructor(
 
     // Batch 3 PR-3 — server cap snapshot (ProxyCap straight from the
     // proxy, §4.1). Null until the first fetch/response; the local
-    // ChatCapState above is only for the flag-off path.
-    private val _serverCapState = MutableStateFlow<ProxyCap?>(null)
-    val serverCapState: StateFlow<ProxyCap?> = _serverCapState.asStateFlow()
+    // ChatCapState above is only for the flag-off path. Chat UX
+    // PR-1 (U8): the snapshot lives in the shared [capHolder] —
+    // Quick Add writes the same flow, so this number can never go
+    // stale behind a Quick Add turn again.
+    val serverCapState: StateFlow<ProxyCap?> = capHolder.cap
 
     private val _chatEngineV2 = MutableStateFlow(false)
     val chatEngineV2: StateFlow<Boolean> = _chatEngineV2.asStateFlow()
@@ -526,18 +535,21 @@ class ChatViewModel @Inject constructor(
     private var accountGeneration: Int = 0
 
     /**
-     * Cap snapshot generation: bumped whenever a cap snapshot is
-     * applied. A cap fetch that started before a newer snapshot
-     * landed (turn/claim) drops its stale result.
+     * Cap fetch generation: bumped on account flip and flag-off,
+     * so a cap fetch started before either drops its result. The
+     * holder's own generation covers the cross-surface case (a
+     * Quick Add turn landing while this fetch is in flight).
      */
     private var capSnapshotGeneration: Int = 0
+
+    /** Uid the welcome seed was last requested for (U4 guard). */
+    private var welcomeSeedRequestedFor: String? = null
 
     /** Generation owning [_isThinking]; a stale finally must not clear a newer busy. */
     private var busyGeneration: Int? = null
 
     private fun applyServerCap(cap: ProxyCap) {
-        capSnapshotGeneration++
-        _serverCapState.value = cap
+        capHolder.update(cap)
     }
 
     private fun beginBusy(generation: Int): Boolean {
@@ -673,21 +685,39 @@ class ChatViewModel @Inject constructor(
                     // Engine path: the new user's server cap (a guest
                     // flip fetches nothing).
                     refreshCapState()
-                    runCatching {
-                        chatRepository.checkAndSeedWelcomeMessage(newUser.uid, "")
-                    }
+                    seedWelcomeMessage(newUser.uid)
                 }
             }
         }
         // Seed the welcome message once (no-op when history exists).
-        // displayName is "" until the Sprint 6 auth flow knows the
-        // user's name — ChatRepository greets neutrally ("Hi! …") with
-        // no name, never a hardcoded one.
-        viewModelScope.launch {
-            runCatching { chatRepository.checkAndSeedWelcomeMessage(currentUserId, "") }
-        }
+        seedWelcomeMessage(currentUserId)
         // Sprint 3-4 — the rewarded entry starts from a fresh snapshot.
         refreshCapState()
+    }
+
+    /**
+     * Chat UX PR-1 (U4) — the ONE welcome-seed path. Init and the
+     * auth collector used to call the repository separately; both
+     * seeing an empty history raced two greeting rows into Room.
+     * Now both funnel here, a uid is seeded at most once per
+     * consecutive stay on that account, and the repository's
+     * deterministic id + IGNORE insert is the backstop.
+     * displayName is "" until the Sprint 6 auth flow knows the
+     * user's name — ChatRepository greets neutrally ("Hi! …") with
+     * no name, never a hardcoded one.
+     */
+    private fun seedWelcomeMessage(uid: String) {
+        if (welcomeSeedRequestedFor == uid) return
+        welcomeSeedRequestedFor = uid
+        viewModelScope.launch {
+            val seeded = runCatching {
+                chatRepository.checkAndSeedWelcomeMessage(uid, "")
+            }.isSuccess
+            // A failed seed may retry on the next flip back.
+            if (!seeded && welcomeSeedRequestedFor == uid) {
+                welcomeSeedRequestedFor = null
+            }
+        }
     }
 
     /** A12 — clears every piece of unfinished Q&A state when the uid
@@ -738,14 +768,19 @@ class ChatViewModel @Inject constructor(
         busyGeneration = null
         _isThinking.value = false
         _chatTurnState.value = ChatTurnState.Idle
-        _serverCapState.value = null
+        // U8: the shared snapshot clears on flip — Quick Add's
+        // number is the same flow, so it clears there too.
+        capHolder.clear()
         _timePickTaskId.value = null
         _openTaskRequest.value = null
     }
 
     /** Sprint 3-4 — re-reads the cap counters (Remote Config limits).
      *  Cheap (SharedPreferences); called after every send and after a
-     *  rewarded grant, so the offer never shows stale counts. */
+     *  rewarded grant, so the offer never shows stale counts.
+     *  Chat UX PR-1 (U8): also the Chat-entry backstop — the NavHost
+     *  calls this when the Chat destination enters, so a cap spent
+     *  on any other path reconciles on arrival (guest: no fetch). */
     fun refreshCapState() = refreshCapState(fetchServerCap = true)
 
     /**
@@ -767,14 +802,17 @@ class ChatViewModel @Inject constructor(
             if (fetchServerCap && !guest && proxyChatClient != null) {
                 val accountGen = accountGeneration
                 val capGen = capSnapshotGeneration
+                val holderGen = capHolder.currentGeneration()
                 viewModelScope.launch {
                     val fetched = chatEngine.fetchServerCap() ?: return@launch
-                    // Drop a fetch that finishes after a newer cap
-                    // snapshot (turn/claim) or an account flip.
+                    // Drop a fetch that finishes after an account
+                    // flip / flag-off (local generations) or after
+                    // a newer snapshot landed on either surface
+                    // (the holder generation, U8).
                     if (accountGen == accountGeneration &&
                         capGen == capSnapshotGeneration
                     ) {
-                        applyServerCap(fetched)
+                        capHolder.updateIfCurrent(holderGen, fetched)
                     }
                 }
             }
@@ -782,7 +820,7 @@ class ChatViewModel @Inject constructor(
             // Flag off: no stale server cap, and any in-flight fetch
             // is invalidated.
             capSnapshotGeneration++
-            _serverCapState.value = null
+            capHolder.clear()
             _chatCapState.value = ChatTurnCap.snapshot(
                 context, config.freeTurnsPerDay, config.maxRewardedTurnsPerDay
             )
@@ -2752,7 +2790,7 @@ class ChatViewModel @Inject constructor(
                 // grant. A lost answer reconciles through /v1/cap.
                 val generation = accountGeneration
                 val uid = currentUserId
-                val grantedBefore = _serverCapState.value?.rewardedGranted
+                val grantedBefore = capHolder.cap.value?.rewardedGranted
                 viewModelScope.launch {
                     val lang = chatEngine.detectLanguage(
                         lastEngineMessage, appLanguage()

@@ -13,12 +13,10 @@ import com.nextgentool.nudgy.ui.screens.ChatActionType
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
-import java.util.UUID
-
-import kotlinx.coroutines.flow.combine
 
 class ChatRepository(
     private val context: Context,
@@ -92,37 +90,56 @@ class ChatRepository(
         }
     }
 
+    private fun ChatMessage.toEntity(userId: String) = ChatMessageEntity(
+        id = id,
+        userId = userId,
+        senderIsUser = senderIsUser,
+        text = text,
+        timestampMillis = timestampMillis,
+        actionType = actionType.name,
+        associatedTaskId = associatedTask?.id,
+        associatedTaskTitle = associatedTask?.title,
+        associatedTaskDueMillis = associatedTask?.dueDateEpochMillis,
+        associatedEventId = associatedEvent?.id,
+        associatedEventTitle = associatedEvent?.title,
+        associatedEventStartMillis = associatedEvent?.startEpochMillis,
+        associatedEventEndMillis = associatedEvent?.endEpochMillis,
+        focusStartMillis = focusStartMillis,
+        focusEndMillis = focusEndMillis,
+        focusDurationMinutes = focusDurationMinutes,
+        focusActionCompleted = focusActionCompleted,
+        quickSuggestionsRaw = quickSuggestions.joinToString("||"),
+        isVoice = isVoice
+    )
+
     suspend fun addMessage(userId: String, message: ChatMessage) = withContext(Dispatchers.IO) {
-        val entity = ChatMessageEntity(
-            id = message.id,
-            userId = userId,
-            senderIsUser = message.senderIsUser,
-            text = message.text,
-            timestampMillis = message.timestampMillis,
-            actionType = message.actionType.name,
-            associatedTaskId = message.associatedTask?.id,
-            associatedTaskTitle = message.associatedTask?.title,
-            associatedTaskDueMillis = message.associatedTask?.dueDateEpochMillis,
-            associatedEventId = message.associatedEvent?.id,
-            associatedEventTitle = message.associatedEvent?.title,
-            associatedEventStartMillis = message.associatedEvent?.startEpochMillis,
-            associatedEventEndMillis = message.associatedEvent?.endEpochMillis,
-            focusStartMillis = message.focusStartMillis,
-            focusEndMillis = message.focusEndMillis,
-            focusDurationMinutes = message.focusDurationMinutes,
-            focusActionCompleted = message.focusActionCompleted,
-            quickSuggestionsRaw = message.quickSuggestions.joinToString("||"),
-            isVoice = message.isVoice
-        )
-        chatDao.insertMessage(entity)
+        chatDao.insertMessage(message.toEntity(userId))
     }
 
     suspend fun markFocusActionCompleted(messageId: String) = withContext(Dispatchers.IO) {
         chatDao.markFocusActionCompleted(messageId)
     }
 
+    /**
+     * Chat UX PR-1 (U4) — seed + one-time duplicate cleanup.
+     *
+     * The seed id is deterministic (`welcome_msg_<uid>`) and the
+     * insert is IGNORE, so concurrent seed calls (the old init
+     * race: auth collector + direct launch, both seeing an empty
+     * history) can never write two welcome rows.
+     *
+     * Devices that already carry duplicates from that race are
+     * cleaned here: when several rows are exact welcome duplicates
+     * (welcome id pattern + the exact seeded greeting text in
+     * either app locale + assistant-sent), the oldest stays and
+     * the rest are deleted. A user message is never touched, and
+     * neither is an assistant message that merely shares the text
+     * or the id pattern alone. Idempotent — once cleaned, every
+     * later call is a no-op.
+     */
     suspend fun checkAndSeedWelcomeMessage(userId: String, displayName: String) = withContext(Dispatchers.IO) {
         val existing = chatDao.getMessagesFlow(userId).first()
+        cleanupDuplicateWelcomeMessages(existing)
         if (existing.isEmpty()) {
             // Sprint 3-0 — no hardcoded default name: a blank name (or
             // the generic "Guest User" placeholder) greets neutrally.
@@ -143,7 +160,9 @@ class ChatRepository(
                 localeContext.getString(R.string.chat_welcome)
             }
             val welcome = ChatMessage(
-                id = "welcome_msg_${UUID.randomUUID()}",
+                // Deterministic per user (U4): the IGNORE insert
+                // below drops any racing second seed.
+                id = welcomeMessageId(userId),
                 senderIsUser = false,
                 text = welcomeText,
                 quickSuggestions = listOf(
@@ -153,8 +172,42 @@ class ChatRepository(
                     localeContext.getString(R.string.chat_chip_remember)
                 )
             )
-            addMessage(userId, welcome)
+            chatDao.insertMessageIgnore(welcome.toEntity(userId))
         }
+    }
+
+    /**
+     * Deletes exact welcome duplicates beyond the oldest one (U4).
+     * [existing] is already ordered oldest-first by the DAO query.
+     * Only assistant rows whose id carries the welcome pattern AND
+     * whose text is exactly the seeded greeting (English or
+     * Bengali — the seed persists in whichever locale was active)
+     * count; everything else, user messages above all, is kept.
+     */
+    private suspend fun cleanupDuplicateWelcomeMessages(
+        existing: List<ChatMessageEntity>
+    ) {
+        if (existing.size < 2) return
+        val greetingTexts = setOf(
+            AppLocale.wrap(context, "en").getString(R.string.chat_welcome),
+            AppLocale.wrap(context, "bn").getString(R.string.chat_welcome)
+        )
+        val duplicates = existing.filter { entity ->
+            !entity.senderIsUser &&
+                entity.id.startsWith(WELCOME_ID_PREFIX) &&
+                entity.text in greetingTexts
+        }
+        if (duplicates.size < 2) return
+        // Oldest survives; the racing copies go.
+        chatDao.deleteMessagesByIds(duplicates.drop(1).map { it.id })
+    }
+
+    companion object {
+        private const val WELCOME_ID_PREFIX = "welcome_msg_"
+
+        /** The one deterministic welcome row id for [userId] (U4). */
+        fun welcomeMessageId(userId: String): String =
+            WELCOME_ID_PREFIX + userId
     }
 
     suspend fun clearChat(userId: String) = withContext(Dispatchers.IO) {

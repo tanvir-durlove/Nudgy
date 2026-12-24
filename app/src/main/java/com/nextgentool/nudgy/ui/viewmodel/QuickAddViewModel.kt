@@ -17,6 +17,7 @@ import com.nextgentool.nudgy.ai.ProxyCapResult
 import com.nextgentool.nudgy.ai.ProxyErrorKind
 import com.nextgentool.nudgy.ai.QuickAddHint
 import com.nextgentool.nudgy.ai.QuickAddHintDetector
+import com.nextgentool.nudgy.ai.ServerCapHolder
 import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
@@ -118,7 +119,13 @@ class QuickAddViewModel @Inject constructor(
     private val settingsPreferences: SettingsPreferences? = null,
     // Batch 4 PR-2: the rewarded seam (ChatViewModel precedent) —
     // nullable with a default; Hilt injects the real gateway.
-    private val rewardedAdGateway: RewardedAdGateway? = null
+    private val rewardedAdGateway: RewardedAdGateway? = null,
+    // Chat UX PR-1 (U8) — the shared server-cap holder: Hilt
+    // injects the @Singleton Chat also reads/writes, so a turn
+    // spent here updates Chat's number at once (and the reverse).
+    // The default keeps manual test constructions working with a
+    // private holder.
+    private val capHolder: ServerCapHolder = ServerCapHolder()
 ) : ViewModel() {
 
     /**
@@ -180,9 +187,6 @@ class QuickAddViewModel @Inject constructor(
      */
     private var turnCounter: Int = 0
 
-    /** Last server rewarded-granted count, for claim reconciliation. */
-    private var lastRewardedGranted: Int? = null
-
     /**
      * Account generation (ChatViewModel pattern): bumped on every
      * account flip; a completion whose generation no longer matches
@@ -192,6 +196,23 @@ class QuickAddViewModel @Inject constructor(
 
     init {
         refreshFlag()
+        // U8: a retained card that already mentions cap follows
+        // the shared snapshot live — a Chat turn (or claim) spent
+        // while this card sits on Today/Tasks updates its number.
+        // A card that never mentioned cap (simple/local) stays
+        // silent about it.
+        viewModelScope.launch {
+            capHolder.cap.collect { cap ->
+                val current = _state.value
+                if (current.capRemaining != null &&
+                    current.capRemaining != cap?.remaining
+                ) {
+                    _state.value = current.copy(
+                        capRemaining = cap?.remaining
+                    )
+                }
+            }
+        }
         groupAuth?.let { auth ->
             viewModelScope.launch {
                 auth.userState.collect { authUser ->
@@ -225,8 +246,22 @@ class QuickAddViewModel @Inject constructor(
         discardCurrentUndo()
         clarifyExchange = null
         accountGeneration++
+        // U8: the previous account's cap snapshot clears with
+        // the flip (Chat reads the same flow).
+        capHolder.clear()
         _state.value = QuickAddUiState(engineV2 = _hintEngineV2.value)
     }
+
+    /**
+     * U8: the cap number a retained card keeps across a local
+     * follow-up (pill/Undo/time-pick/clarify rollback) — read
+     * from the shared holder, never the card's own stale copy.
+     * A card that never mentioned cap stays silent; a cleared
+     * holder (flip/flag-off) drops the number instead of
+     * resurrecting the prior one.
+     */
+    private fun retainedCapRemaining(prior: Int?): Int? =
+        if (prior == null) null else capHolder.cap.value?.remaining
 
     /** B4: suggestion pills walked past count as ignored. */
     private fun noteIgnoredSuggestions() {
@@ -490,7 +525,9 @@ class QuickAddViewModel @Inject constructor(
                 return
             }
             currentUndo = outcome.undo
-            outcome.cap?.let { lastRewardedGranted = it.rewardedGranted }
+            // U8: the turn's server snapshot lands in the shared
+            // holder — Chat's number moves with it.
+            outcome.cap?.let { capHolder.update(it) }
             clarifyExchange =
                 if (outcome.pills.any { it.context is PillContext.ClarifyAnswer }) {
                     message to outcome.replyText
@@ -587,7 +624,9 @@ class QuickAddViewModel @Inject constructor(
                                 PillContext.OpenChat
                             )
                         ),
-                        capRemaining = _state.value.capRemaining,
+                        capRemaining = retainedCapRemaining(
+                            _state.value.capRemaining
+                        ),
                         returnText = originalCapture
                             .takeIf { it.isNotBlank() },
                         engineV2 = true
@@ -673,6 +712,7 @@ class QuickAddViewModel @Inject constructor(
                                 ?: outcome.undo
                         currentUndo = mergedUndo
                         clarifyExchange = null
+                        outcome.cap?.let { capHolder.update(it) }
                         _state.value = QuickAddUiState(
                             phase = QuickAddPhase.RESULT,
                             replyText = outcome.replyText,
@@ -680,7 +720,9 @@ class QuickAddViewModel @Inject constructor(
                             pills = outcome.pills.take(3),
                             hasUndo = mergedUndo != null,
                             capRemaining = outcome.cap?.remaining
-                                ?: priorState.capRemaining,
+                                ?: retainedCapRemaining(
+                                    priorState.capRemaining
+                                ),
                             engineV2 = true
                         )
                     } catch (e: CancellationException) {
@@ -733,7 +775,9 @@ class QuickAddViewModel @Inject constructor(
                     cardLines = outcome.cardLines,
                     pills = outcome.pills.take(3),
                     hasUndo = mergedUndo != null,
-                    capRemaining = priorState.capRemaining,
+                    capRemaining = retainedCapRemaining(
+                        priorState.capRemaining
+                    ),
                     engineV2 = true
                 )
             } catch (e: CancellationException) {
@@ -788,7 +832,9 @@ class QuickAddViewModel @Inject constructor(
                     replyText = chatEngine.text(
                         lang, R.string.chat_engine_undone
                     ),
-                    capRemaining = priorState.capRemaining,
+                    capRemaining = retainedCapRemaining(
+                        priorState.capRemaining
+                    ),
                     engineV2 = priorState.engineV2
                 )
             } else {
@@ -799,7 +845,9 @@ class QuickAddViewModel @Inject constructor(
                     ),
                     cardLines = priorState.cardLines,
                     hasUndo = remaining != null,
-                    capRemaining = priorState.capRemaining,
+                    capRemaining = retainedCapRemaining(
+                        priorState.capRemaining
+                    ),
                     engineV2 = priorState.engineV2
                 )
             }
@@ -863,7 +911,9 @@ class QuickAddViewModel @Inject constructor(
         if (_state.value.isThinking) return
         val generation = accountGeneration
         val claimTurn = turnCounter
-        val grantedBefore = lastRewardedGranted
+        // U8: reconciliation reads the shared snapshot — a grant
+        // claimed from Chat counts here too.
+        val grantedBefore = capHolder.cap.value?.rewardedGranted
         viewModelScope.launch {
             val result = runCatching { chatEngine.claimRewarded() }
                 .getOrNull()
@@ -879,13 +929,13 @@ class QuickAddViewModel @Inject constructor(
             var capRemaining = _state.value.capRemaining
             when (result) {
                 is ProxyCapResult.Success -> {
-                    lastRewardedGranted = result.cap.rewardedGranted
+                    capHolder.update(result.cap)
                     replyRes = R.string.chat_engine_claim_done
                     capRemaining = result.cap.remaining
                 }
                 is ProxyCapResult.Failure -> {
                     result.cap?.let {
-                        lastRewardedGranted = it.rewardedGranted
+                        capHolder.update(it)
                         capRemaining = it.remaining
                     }
                     replyRes = when (result.kind) {
@@ -901,7 +951,7 @@ class QuickAddViewModel @Inject constructor(
                                 return@launch
                             }
                             reconciled?.let {
-                                lastRewardedGranted = it.rewardedGranted
+                                capHolder.update(it)
                                 capRemaining = it.remaining
                             }
                             if (grantedBefore != null &&
