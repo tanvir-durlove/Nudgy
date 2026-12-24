@@ -194,17 +194,26 @@ class QuickAddViewModel @Inject constructor(
      */
     private var accountGeneration: Int = 0
 
+    /**
+     * U8: whether the retained card is one that mentions cap
+     * (an engine result carrying a server snapshot). Tracked
+     * apart from the count itself so a temporary holder clear
+     * (flag off/on) hides the number without losing eligibility
+     * — the next snapshot restores it (CodeRabbit PR #274).
+     * Simple/local cards never set it and stay silent about cap.
+     */
+    private var cardMentionsCap: Boolean = false
+
     init {
         refreshFlag()
         // U8: a retained card that already mentions cap follows
         // the shared snapshot live — a Chat turn (or claim) spent
         // while this card sits on Today/Tasks updates its number.
-        // A card that never mentioned cap (simple/local) stays
-        // silent about it.
         viewModelScope.launch {
             capHolder.cap.collect { cap ->
                 val current = _state.value
-                if (current.capRemaining != null &&
+                if (cardMentionsCap &&
+                    current.phase == QuickAddPhase.RESULT &&
                     current.capRemaining != cap?.remaining
                 ) {
                     _state.value = current.copy(
@@ -245,6 +254,7 @@ class QuickAddViewModel @Inject constructor(
     private fun resetForAccountFlip() {
         discardCurrentUndo()
         clarifyExchange = null
+        cardMentionsCap = false
         accountGeneration++
         // U8: the previous account's cap snapshot clears with
         // the flip (Chat reads the same flow).
@@ -258,10 +268,15 @@ class QuickAddViewModel @Inject constructor(
      * from the shared holder, never the card's own stale copy.
      * A card that never mentioned cap stays silent; a cleared
      * holder (flip/flag-off) drops the number instead of
-     * resurrecting the prior one.
+     * resurrecting the prior one, while [cardMentionsCap]
+     * keeps the card eligible for the next snapshot.
      */
     private fun retainedCapRemaining(prior: Int?): Int? =
-        if (prior == null) null else capHolder.cap.value?.remaining
+        if (prior == null && !cardMentionsCap) {
+            null
+        } else {
+            capHolder.cap.value?.remaining
+        }
 
     /** B4: suggestion pills walked past count as ignored. */
     private fun noteIgnoredSuggestions() {
@@ -299,6 +314,7 @@ class QuickAddViewModel @Inject constructor(
         noteIgnoredSuggestions()
         discardCurrentUndo()
         clarifyExchange = null
+        cardMentionsCap = false
         lastMessage = trimmed
         originalCapture = trimmed
         turnCounter++
@@ -527,6 +543,7 @@ class QuickAddViewModel @Inject constructor(
             currentUndo = outcome.undo
             // U8: the turn's server snapshot lands in the shared
             // holder — Chat's number moves with it.
+            cardMentionsCap = outcome.cap != null
             outcome.cap?.let { capHolder.update(it) }
             clarifyExchange =
                 if (outcome.pills.any { it.context is PillContext.ClarifyAnswer }) {
@@ -712,6 +729,7 @@ class QuickAddViewModel @Inject constructor(
                                 ?: outcome.undo
                         currentUndo = mergedUndo
                         clarifyExchange = null
+                        if (outcome.cap != null) cardMentionsCap = true
                         outcome.cap?.let { capHolder.update(it) }
                         _state.value = QuickAddUiState(
                             phase = QuickAddPhase.RESULT,
@@ -864,6 +882,7 @@ class QuickAddViewModel @Inject constructor(
         noteIgnoredSuggestions()
         discardCurrentUndo()
         clarifyExchange = null
+        cardMentionsCap = false
         _state.value = QuickAddUiState(engineV2 = _hintEngineV2.value)
     }
 
@@ -969,6 +988,7 @@ class QuickAddViewModel @Inject constructor(
                 null -> Unit
             }
             if (generation != accountGeneration) return@launch
+            if (capRemaining != null) cardMentionsCap = true
             // A newer turn started while the claim ran: the cap
             // count is still truth, but the claim must not finish
             // that turn or overwrite its card (CodeRabbit PR #271).

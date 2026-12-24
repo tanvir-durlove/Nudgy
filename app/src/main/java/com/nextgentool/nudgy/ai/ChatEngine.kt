@@ -1017,13 +1017,14 @@ class ChatEngine(
      * prompted this showed three conflict notes for one breath
      * of three creates.
      */
+    /** Returns true when this clash became the recorded first one. */
     private fun recordConflict(
         accum: Accum,
         newTitle: String,
         newStart: Long,
         clash: Busy
-    ) {
-        if (accum.firstConflict != null) return
+    ): Boolean {
+        if (accum.firstConflict != null) return false
         accum.firstConflictBeforeSpread = accum.spreadCreateCount == 0
         accum.firstConflict = ConflictInfo(
             newTitle = newTitle,
@@ -1031,6 +1032,7 @@ class ChatEngine(
             clashTitle = clash.third,
             clashStart = clash.first
         )
+        return true
     }
 
     /**
@@ -1079,6 +1081,15 @@ class ChatEngine(
         val task = createTaskFromAction(
             uid, action, accum, spreadOnAnyClash = multiCreateLater
         )
+        // An untimed later create that found no free slot was
+        // not placed either — it blocks the summary wording the
+        // same way a still-clashing timed create does
+        // (CodeRabbit PR #274).
+        if (action.time == null && multiCreateLater &&
+            task.plannedStartEpochMillis == null
+        ) {
+            accum.unspreadLaterClashCount++
+        }
         accum.journalCreatedTask(task.id)
         markExpectedCreatedTask(accum, task.id)
         accum.lastCreatedTask = task
@@ -1094,13 +1105,17 @@ class ChatEngine(
             val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeTaskId = task.id)
                 .firstOrNull { it.first < start + duration * 60_000L && it.second > start }
             if (clash != null) {
-                recordConflict(accum, task.title, start, clash)
+                // The move pills bind to the recorded first clash
+                // (the one the note names) — a schedule clash
+                // recorded earlier means this task clash gets
+                // neither note nor pills (CodeRabbit PR #274).
+                val recorded = recordConflict(accum, task.title, start, clash)
                 // A later create still clashing at its final time
                 // (no free slot, unreadable timeline) blocks the
                 // summary wording — it would claim a spread that
                 // did not fully happen.
                 if (multiCreateLater) accum.unspreadLaterClashCount++
-                if (!accum.conflictPillsAdded) {
+                if (recorded && !accum.conflictPillsAdded) {
                     accum.conflictPillsAdded = true
                     accum.pills += PillOption(
                         ChatPill(

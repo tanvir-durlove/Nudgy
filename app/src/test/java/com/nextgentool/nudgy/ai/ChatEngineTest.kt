@@ -634,10 +634,15 @@ class ChatEngineTest {
             .sortedBy { it.dueDateEpochMillis }
         assertEquals(2, created.size)
         // U9: the first create keeps 09:00 inside the long task's
-        // span; the second spreads past its end (20:00 + 900 min
-        // = tomorrow 11:00) — the overlapping interval is seen.
+        // span; the second spreads past its end — the overlapping
+        // interval is seen. Expected end is elapsed-span math
+        // (20:00 + 900 min), not local 11:00, so a DST switch
+        // that night cannot break the pin (CodeRabbit PR #274).
         assertEquals(millis(tomorrow, 9), created[0].dueDateEpochMillis)
-        assertEquals(millis(tomorrow, 11), created[1].dueDateEpochMillis)
+        assertEquals(
+            millis(today, 20) + 900 * 60_000L,
+            created[1].dueDateEpochMillis
+        )
         assertTrue(outcome.cardLines.any { it.contains("লম্বা কাজ") })
     }
 

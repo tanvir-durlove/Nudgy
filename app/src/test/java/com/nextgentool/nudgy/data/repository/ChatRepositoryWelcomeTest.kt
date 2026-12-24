@@ -78,6 +78,40 @@ class ChatRepositoryWelcomeTest {
         }
 
     @Test
+    fun `seed after guest migration still greets the returning guest`() =
+        runBlocking {
+            // CodeRabbit PR #274: guest sign-in migrates the
+            // welcome row to the account keeping its id; returning
+            // to guest must seed a fresh greeting, not collide
+            // with the migrated row's primary key forever.
+            val guest = "guest_user_local"
+            repository.checkAndSeedWelcomeMessage(guest, "")
+            db.chatDao().reassignUser(guest, uid)
+            assertEquals(
+                1, db.chatDao().getMessagesFlow(uid).first().size
+            )
+            assertEquals(
+                0, db.chatDao().getMessagesFlow(guest).first().size
+            )
+            // Concurrent reseeds still write exactly one row.
+            withContext(Dispatchers.IO) {
+                (1..8).map {
+                    async {
+                        repository.checkAndSeedWelcomeMessage(guest, "")
+                    }
+                }.awaitAll()
+            }
+            val guestRows = db.chatDao().getMessagesFlow(guest).first()
+            assertEquals(1, guestRows.size)
+            assertTrue(guestRows.single().id.startsWith("welcome_msg_"))
+            // The migrated row is untouched.
+            assertEquals(
+                "welcome_msg_$guest",
+                db.chatDao().getMessagesFlow(uid).first().single().id
+            )
+        }
+
+    @Test
     fun `cleanup deletes only exact welcome duplicates, oldest stays`() =
         runBlocking {
             val dao = db.chatDao()

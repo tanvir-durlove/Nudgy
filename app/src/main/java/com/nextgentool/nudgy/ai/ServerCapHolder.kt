@@ -39,9 +39,25 @@ class ServerCapHolder @Inject constructor() {
     /** Snapshot generation, for [updateIfCurrent] fetch guards. */
     fun currentGeneration(): Int = synchronized(lock) { generation }
 
-    /** A fresh server snapshot lands (turn / claim / fetch). */
+    /**
+     * A turn/claim snapshot lands. Monotonic guard (CodeRabbit
+     * PR #274): two surfaces can run turns concurrently, and the
+     * earlier-committed turn may publish after the later one —
+     * its snapshot has a lower used/granted count and must not
+     * overwrite the fresher number on both surfaces. A rewarded
+     * claim (granted up, used unchanged) still lands. The one
+     * legitimate regression, day rollover, reconciles through
+     * the authoritative fetch ([updateIfCurrent]) on Chat entry.
+     */
     fun update(cap: ProxyCap) {
         synchronized(lock) {
+            val current = _cap.value
+            if (current != null &&
+                (cap.used < current.used ||
+                    cap.rewardedGranted < current.rewardedGranted)
+            ) {
+                return
+            }
             generation++
             _cap.value = cap
         }

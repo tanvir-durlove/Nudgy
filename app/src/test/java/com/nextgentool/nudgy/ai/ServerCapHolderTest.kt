@@ -49,6 +49,27 @@ class ServerCapHolderTest {
     }
 
     @Test
+    fun `stale turn snapshot cannot overwrite a fresher one`() {
+        val holder = ServerCapHolder()
+        holder.update(cap(3))
+        // An earlier-committed turn publishing late (used lower)
+        // is dropped; the fresher number stays.
+        holder.update(cap(4))
+        assertEquals(3, holder.cap.value?.remaining)
+        // A rewarded claim (granted up, used unchanged) lands.
+        holder.update(
+            ProxyCap(
+                used = 2, freeLimit = 5, rewardedGranted = 1,
+                remaining = 4, rewardedAvailable = false
+            )
+        )
+        assertEquals(4, holder.cap.value?.remaining)
+        // A pre-claim snapshot (granted lower) is stale too.
+        holder.update(cap(3))
+        assertEquals(4, holder.cap.value?.remaining)
+    }
+
+    @Test
     fun `second clear is a no-op and keeps the new fetch valid`() {
         val holder = ServerCapHolder()
         holder.update(cap(3))

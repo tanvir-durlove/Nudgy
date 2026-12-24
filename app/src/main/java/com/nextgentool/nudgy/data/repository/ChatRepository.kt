@@ -159,20 +159,49 @@ class ChatRepository(
             } else {
                 localeContext.getString(R.string.chat_welcome)
             }
-            val welcome = ChatMessage(
-                // Deterministic per user (U4): the IGNORE insert
-                // below drops any racing second seed.
-                id = welcomeMessageId(userId),
-                senderIsUser = false,
-                text = welcomeText,
-                quickSuggestions = listOf(
-                    localeContext.getString(R.string.today_plan_my_day),
-                    localeContext.getString(R.string.chat_chip_show_tasks),
-                    localeContext.getString(R.string.chat_chip_free_time),
-                    localeContext.getString(R.string.chat_chip_remember)
-                )
+            val suggestions = listOf(
+                localeContext.getString(R.string.today_plan_my_day),
+                localeContext.getString(R.string.chat_chip_show_tasks),
+                localeContext.getString(R.string.chat_chip_free_time),
+                localeContext.getString(R.string.chat_chip_remember)
             )
-            chatDao.insertMessageIgnore(welcome.toEntity(userId))
+            // Deterministic per user (U4): the IGNORE insert drops
+            // any racing second seed. One collision is not a race:
+            // guest sign-in migrates the guest welcome row to the
+            // account (reassignUser keeps its id), so a later
+            // return to guest finds `welcome_msg_<guest>` taken by
+            // the migrated row while the guest history is empty —
+            // the seed would be silently ignored forever
+            // (CodeRabbit PR #274). Walk deterministic suffixes
+            // until one inserts, re-reading after each ignore: a
+            // racing seed that won shows up in the re-read and
+            // stops the walk, so this still writes exactly one.
+            var suffix = 0
+            while (true) {
+                val id = if (suffix == 0) {
+                    welcomeMessageId(userId)
+                } else {
+                    "${welcomeMessageId(userId)}_reseed$suffix"
+                }
+                val welcome = ChatMessage(
+                    id = id,
+                    senderIsUser = false,
+                    text = welcomeText,
+                    quickSuggestions = suggestions
+                )
+                if (chatDao.insertMessageIgnore(
+                        welcome.toEntity(userId)
+                    ) != -1L
+                ) {
+                    break
+                }
+                if (chatDao.getMessagesFlow(userId).first()
+                        .isNotEmpty()
+                ) {
+                    break
+                }
+                suffix++
+            }
         }
     }
 
