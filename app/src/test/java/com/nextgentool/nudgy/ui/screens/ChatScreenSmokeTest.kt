@@ -1515,9 +1515,15 @@ class ChatScreenSmokeTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText("Call mom").assertDoesNotExist()
 
+        // Scroll the past bubble into view first: expanding it
+        // grows the oldest item upward, out of the reversed
+        // list's viewport, and an uncomposed card has no node.
         composeRule.onNodeWithTag("chat_history_toggle_a1")
+            .performScrollTo()
             .performClick()
-        composeRule.onNodeWithTag("chat_history_card").assertExists()
+        composeRule.onNodeWithTag("chat_history_card")
+            .performScrollTo()
+            .assertExists()
         composeRule.onNodeWithText("Call mom").assertExists()
         // History is rows only: the live pill+Undo stay single.
         composeRule.onAllNodesWithTag("chat_engine_undo_button")

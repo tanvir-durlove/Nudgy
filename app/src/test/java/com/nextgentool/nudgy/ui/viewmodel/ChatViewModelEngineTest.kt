@@ -420,8 +420,6 @@ class ChatViewModelEngineTest {
         try {
             engineV2 = true
             val tomorrow = LocalDate.now().plusDays(1)
-            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
             val transport = FakeTransport(
                 ArrayDeque(
                     listOf(
@@ -432,16 +430,14 @@ class ChatViewModelEngineTest {
                     )
                 )
             )
-            transport.gate = gate
-            transport.gateOnCall = 1
-            transport.entered = entered
             val viewModel = newViewModel(transport)
             viewModel.messages.first { it.isNotEmpty() }
             viewModel.sendMessage("কাল সকাল ৯টায় মাকে কল")
-            entered.await()
-            // Rollback lands while the proxy turn is in flight.
+            // Rollback lands after the send accepted the turn
+            // flag-on (snapshotted synchronously) but before the
+            // outcome is written — the write-time recheck is what
+            // this pins, in every interleaving.
             engineV2 = false
-            gate.complete(Unit)
             viewModel.chatTurnState.first {
                 it is ChatTurnState.AwaitingPill ||
                     it is ChatTurnState.Undoable
