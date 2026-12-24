@@ -69,7 +69,7 @@ val PRIVACY_POLICY_SECTIONS: List<PrivacyPolicySection> = listOf(
             "• Files you attach to tasks: stored only in the app's private storage on this device — never synced, never included in data exports, and excluded from Android backup and device transfer",
             "• App settings and preferences",
             "Guest Mode needs no account, and your tasks, reminders and settings stay on your device.",
-            "Chat is the exception: if you are signed in, chat messages that need a reply are sent to our chat service, which runs on Cloudflare, together with a small amount of context from the app (see section 5 for exactly what is sent). Guests' chat is handled entirely on the device and nothing is sent.",
+            "Chat is the exception: if you are signed in, chat messages that need a reply are sent to our chat service, which runs on Cloudflare, together with a small amount of context from the app (see section 5 for exactly what is sent). On the new chat engine guests' chat is handled entirely on the device; the older chat path described in section 5 may send a guest's message to Google's Gemini instead.",
         ),
     ),
     PrivacyPolicySection(
@@ -105,10 +105,10 @@ val PRIVACY_POLICY_SECTIONS: List<PrivacyPolicySection> = listOf(
     PrivacyPolicySection(
         heading = "5. AI features",
         paragraphs = listOf(
-            "Common commands (\"add task…\", \"plan my day\", Bengali equivalents) are handled entirely on your device. If you use the app as a guest, chat is handled entirely on your device too — nothing is sent anywhere.",
+            "Common commands (\"add task…\", \"plan my day\", Bengali equivalents) are handled entirely on your device. If you use the app as a guest, the new chat engine handles chat entirely on your device — nothing is sent anywhere. (The older chat path below is the exception.)",
             "When you are signed in and a chat message needs a reply from the chat service, exactly this is sent: your message; the names and times of your tasks and schedules for today and tomorrow; up to the last 4 messages of the current conversation, so the reply has context; the names of your groups and your role in each; and the names of your templates.",
-            "The chat service runs on Cloudflare, which processes this data on our behalf to produce the reply. Your messages are not stored. We keep only a daily usage count per user for up to 90 days, to enforce the free daily limit, and a short technical record of each request for up to 7 days, to keep the service running and prevent abuse. We do not sell your data or use it for advertising.",
-            "An older chat path may still handle some messages: those are sent to Google's Gemini API through Firebase AI Logic, using a key held by us on Google's servers — our key is never stored in the app — together with your recent chat history so the reply has context, and a per-user daily usage counter may be stored in Firestore to enforce the free daily limit. Requests are accompanied by an App Check attestation (Play Integrity) so Google can verify they come from a genuine copy of the app. Google processes these messages under Google's Privacy Policy.",
+            "The chat service runs on Cloudflare, which processes this data on our behalf to produce the reply. Your messages are not stored. We keep only a daily usage count per user for about 90 days, to enforce the free daily limit, and a short technical record of each request for about 7 days, to keep the service running and prevent abuse. We do not sell your data or use it for advertising.",
+            "An older chat path may still handle some messages, including guests': those are sent to Google's Gemini API through Firebase AI Logic, using a key held by us on Google's servers — our key is never stored in the app — together with your recent chat history so the reply has context, and a per-user daily usage counter may be stored in Firestore to enforce the free daily limit. Requests are accompanied by an App Check attestation (Play Integrity) so Google can verify they come from a genuine copy of the app. Google processes these messages under Google's Privacy Policy.",
             "If you prefer, you may enter your own Gemini API key in the app's settings instead. Your key is stored only on your device and is used only to send your chat messages to Gemini.",
         ),
     ),

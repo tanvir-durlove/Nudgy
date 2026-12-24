@@ -334,12 +334,18 @@ fun SignInScreen(
                         modifier = Modifier
                             .testTag("signin_terms_link")
                             .clickable(role = Role.Button) {
-                                context.startActivity(
-                                    Intent(
-                                        Intent.ACTION_VIEW,
-                                        Uri.parse(TERMS_OF_SERVICE_URL)
+                                // No browser installed/enabled must
+                                // not crash sign-in.
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Intent.ACTION_VIEW,
+                                            Uri.parse(TERMS_OF_SERVICE_URL)
+                                        )
                                     )
-                                )
+                                } catch (e: android.content.ActivityNotFoundException) {
+                                    // Stay on sign-in; nothing else to do.
+                                }
                             }
                     )
                     Spacer(modifier = Modifier.width(4.dp))

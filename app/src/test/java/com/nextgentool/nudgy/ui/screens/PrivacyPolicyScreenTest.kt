@@ -155,7 +155,7 @@ class PrivacyPolicyScreenTest {
         assertTrue(section5.contains("7 days"))
         val section1 = PRIVACY_POLICY_SECTIONS[0].paragraphs.joinToString("\n")
         assertTrue(section1.contains("Cloudflare"))
-        assertTrue(section1.contains("Guests' chat is handled entirely on the device"))
+        assertTrue(section1.contains("guests' chat is handled entirely on the device"))
     }
 
     @Test
