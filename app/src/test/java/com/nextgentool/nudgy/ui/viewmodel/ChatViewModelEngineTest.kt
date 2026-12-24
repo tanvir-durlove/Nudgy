@@ -24,6 +24,8 @@ import com.nextgentool.nudgy.ai.ProxyHttpResponse
 import com.nextgentool.nudgy.ai.ProxyTransport
 import com.nextgentool.nudgy.ai.ReplySoundPlayer
 import com.nextgentool.nudgy.ai.ServerCapHolder
+import com.nextgentool.nudgy.ai.TurnItemKind
+import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ai.VoiceInput
 import com.nextgentool.nudgy.ai.VoiceInputError
 import com.nextgentool.nudgy.data.local.NudgyDatabase
@@ -277,6 +279,13 @@ class ChatViewModelEngineTest {
             assertTrue(messages.isNotEmpty())
             assertEquals(0, transport.calls.size)
             assertEquals(ChatTurnState.Idle, viewModel.chatTurnState.value)
+            // Chat UX PR-3 (U7): flag-off writes no turnItems —
+            // neither on the message model nor in the raw column.
+            assertTrue(messages.all { it.turnItems.isEmpty() })
+            assertTrue(
+                db.chatDao().getMessagesFlow(uid).first()
+                    .all { it.turnItemsRaw.isEmpty() }
+            )
         } finally {
             resetMainAfterDrain()
         }
@@ -319,6 +328,87 @@ class ChatViewModelEngineTest {
             resetMainAfterDrain()
         }
     }
+
+    // Chat UX PR-3 (U5–U7) — the engine turn's rows are stored
+    // WITH the assistant message (so the turn survives as
+    // history), the expanded-history state opens one message at
+    // a time, and tapping a row whose task was deleted says so
+    // honestly instead of navigating or crashing.
+    @Test
+    fun `engine turn stores rows, history toggles, deleted task toasts`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                engineV2 = true
+                val tomorrow = LocalDate.now().plusDays(1)
+                val transport = FakeTransport(
+                    ArrayDeque(
+                        listOf(
+                            ProxyHttpResponse(
+                                200, """{"cap":$capJson}"""
+                            ),
+                            success(
+                                """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
+                            )
+                        )
+                    )
+                )
+                val viewModel = newViewModel(transport)
+                viewModel.messages.first { it.isNotEmpty() }
+                viewModel.sendMessage("কাল সকাল ৯টায় মাকে কল")
+                viewModel.chatTurnState.first {
+                    it is ChatTurnState.AwaitingPill ||
+                        it is ChatTurnState.Undoable
+                }
+                val task = taskRepository.getAllTasksOnce(uid).single()
+                // The stored assistant message carries the row.
+                val assistant = viewModel.messages.first { list ->
+                    list.any { !it.senderIsUser && it.turnItems.isNotEmpty() }
+                }.last { !it.senderIsUser }
+                assertEquals(1, assistant.turnItems.size)
+                val item = assistant.turnItems.single()
+                assertEquals(TurnItemKind.TASK, item.kind)
+                assertEquals(task.id, item.id)
+                assertEquals("মাকে কল", item.title)
+                assertTrue(item.startMillis != null)
+                assertTrue(
+                    db.chatDao().getMessagesFlow(uid).first()
+                        .any { it.turnItemsRaw.startsWith("[") }
+                )
+
+                // One expanded at a time; re-tap closes (U6).
+                assertNull(viewModel.expandedHistoryMessageId.value)
+                viewModel.toggleHistoryMessage(assistant.id)
+                assertEquals(
+                    assistant.id,
+                    viewModel.expandedHistoryMessageId.value
+                )
+                viewModel.toggleHistoryMessage("some-other-message")
+                assertEquals(
+                    "some-other-message",
+                    viewModel.expandedHistoryMessageId.value
+                )
+                viewModel.toggleHistoryMessage("some-other-message")
+                assertNull(viewModel.expandedHistoryMessageId.value)
+
+                // Deleted task: honest toast, no navigation (U7).
+                NudgyToast.dismiss()
+                taskRepository.deleteTask(uid, task.id)
+                viewModel.onTurnItemClick(item)
+                val toast = NudgyToast.current.first { it != null }
+                assertEquals(
+                    context.getString(
+                        com.nextgentool.nudgy.R.string
+                            .chat_history_task_gone
+                    ),
+                    toast?.text
+                )
+                assertNull(viewModel.openTaskRequest.value)
+                NudgyToast.dismiss()
+            } finally {
+                resetMainAfterDrain()
+            }
+        }
 
     @Test
     fun `quick add spend updates chat cap through shared holder and flip clears`() =

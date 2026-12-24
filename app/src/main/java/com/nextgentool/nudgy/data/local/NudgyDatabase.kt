@@ -554,6 +554,24 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
     }
 }
 
+val MIGRATION_18_19 = object : Migration(18, 19) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        // Chat UX PR-3 (U5): one NOT NULL column with DEFAULT '',
+        // appended last (the boardOrder/assignee convention) — the
+        // turn's result rows as JSON (TurnItemCodec), so a past
+        // assistant message can re-open its task rows. Every
+        // pre-existing row migrates '' (no history menu: those
+        // turns' task ids were never stored, spec §6). The column
+        // MUST match ChatMessageEntity.turnItemsRaw exactly (TEXT
+        // NOT NULL DEFAULT '') — Room validates the migrated
+        // schema against the entities on open.
+        db.execSQL(
+            "ALTER TABLE `chat_messages` ADD COLUMN " +
+                "`turnItemsRaw` TEXT NOT NULL DEFAULT ''"
+        )
+    }
+}
+
 @Database(
     entities = [
         TaskEntity::class,
@@ -574,7 +592,7 @@ val MIGRATION_17_18 = object : Migration(17, 18) {
         SharedListCommentEntity::class,
         PlanDayEntity::class
     ],
-    version = 18,
+    version = 19,
     exportSchema = false
 )
 @TypeConverters(Converters::class)
@@ -610,7 +628,7 @@ abstract class NudgyDatabase : RoomDatabase() {
                     NudgyDatabase::class.java,
                     "nudgy_local_db"
                 )
-                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18)
+                    .addMigrations(MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15, MIGRATION_15_16, MIGRATION_16_17, MIGRATION_17_18, MIGRATION_18_19)
                     // Public-launch policy (revisited from the pre-launch
                     // note): destructive fallback is RETIRED from v5.
                     // Every distributed install is v4 (1.0.2 was the first

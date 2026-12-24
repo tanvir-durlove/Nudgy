@@ -3,6 +3,8 @@ package com.nextgentool.nudgy.ai
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskAttachmentEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Batch 3 PR-3 — the ONE turn state machine (spec §2). The new
@@ -357,3 +359,62 @@ data class ChatEngineOutcome(
     /** True when the proxy answered successfully (turn-completed hook). */
     val proxyTurnCompleted: Boolean = false
 )
+
+/**
+ * Chat UX PR-3 (U5) — [TurnItem] list <-> the JSON stored in
+ * `chat_messages.turnItemsRaw` (the quickSuggestionsRaw pattern: one
+ * raw column on the message row, no extra table). Null fields are
+ * omitted, not stored as JSON null, so a NOTE row stays tiny.
+ *
+ * Decoding never throws: a blank column (every pre-v19 row, every
+ * flag-off write) and any corrupt/foreign value read as "no stored
+ * rows" — the message simply shows no history menu instead of
+ * breaking the whole history flow. An entry with an unknown kind
+ * or no title is skipped; the rest still decode.
+ */
+object TurnItemCodec {
+
+    fun encode(items: List<TurnItem>): String {
+        if (items.isEmpty()) return ""
+        val array = JSONArray()
+        for (item in items) {
+            val obj = JSONObject()
+            obj.put("kind", item.kind.name)
+            item.id?.takeIf { it.isNotBlank() }?.let { obj.put("id", it) }
+            obj.put("title", item.title)
+            item.startMillis?.let { obj.put("startMillis", it) }
+            item.note?.takeIf { it.isNotBlank() }?.let { obj.put("note", it) }
+            array.put(obj)
+        }
+        return array.toString()
+    }
+
+    fun decode(raw: String): List<TurnItem> {
+        if (raw.isBlank()) return emptyList()
+        val array = runCatching { JSONArray(raw) }.getOrNull()
+            ?: return emptyList()
+        val items = mutableListOf<TurnItem>()
+        for (i in 0 until array.length()) {
+            val obj = array.optJSONObject(i) ?: continue
+            val kind = runCatching {
+                TurnItemKind.valueOf(obj.optString("kind"))
+            }.getOrNull() ?: continue
+            val title = obj.optString("title")
+            if (title.isBlank()) continue
+            items += TurnItem(
+                kind = kind,
+                id = obj.optString("id").takeIf { it.isNotBlank() },
+                title = title,
+                startMillis = if (obj.has("startMillis") &&
+                    !obj.isNull("startMillis")
+                ) {
+                    obj.optLong("startMillis")
+                } else {
+                    null
+                },
+                note = obj.optString("note").takeIf { it.isNotBlank() }
+            )
+        }
+        return items
+    }
+}

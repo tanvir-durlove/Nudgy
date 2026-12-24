@@ -8,6 +8,7 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +55,9 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -101,6 +105,7 @@ import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.ui.components.ChatEngineCard
+import com.nextgentool.nudgy.ui.components.TurnHistoryToggle
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.theme.NudgyTokens
 import com.nextgentool.nudgy.ui.theme.NudgyTealDark
@@ -147,7 +152,14 @@ data class ChatMessage(
     // bubbles show "YOU"; the voice path (brain-dump session) stamps
     // it — ChatViewModel.processBrainDump passes isVoice = true, and
     // Room v14 persists the flag.
-    val isVoice: Boolean = false
+    val isVoice: Boolean = false,
+    // Chat UX PR-3 (U5–U7) — the turn's stored result rows,
+    // decoded from chat_messages.turnItemsRaw. Only engine-path
+    // assistant messages carry them (flag-off writes none); a
+    // past message with rows offers the three-dot / long-press
+    // history toggle. Defaulted empty: every other construction
+    // site is unchanged.
+    val turnItems: List<TurnItem> = emptyList()
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -260,6 +272,12 @@ fun ChatScreen(
     // Chat UX PR-2 — result-card row tap opens the live task
     // (ViewModel re-reads it into openTaskRequest).
     onTurnItemClick: (TurnItem) -> Unit = {},
+    // Chat UX PR-3 (U6) — the one expanded past-turn history card
+    // (session state in the ViewModel) and its toggle. Defaulted:
+    // without them no history card is expanded, but the toggle
+    // still renders wherever stored rows exist flag-on.
+    expandedHistoryMessageId: String? = null,
+    onToggleHistoryMessage: (String) -> Unit = {},
     timePickTaskId: String? = null,
     onEngineTimePicked: (Int, Int) -> Unit = { _, _ -> },
     onEngineTimePickDismissed: () -> Unit = {},
@@ -536,14 +554,119 @@ fun ChatScreen(
                                 verticalAlignment = Alignment.Top
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
-                                    // Sprint 7 — WHO label
-                                    // (prototype scr-chat).
-                                    ChatBubble(
-                                        senderIsUser = false,
-                                        whoLabel = "NUDGY",
-                                        text = message.text,
-                                        maxBubbleWidth = maxBubbleWidth
+                                    // Chat UX PR-3 (U6/U7) — a past
+                                    // turn with stored rows (flag-on
+                                    // only; flag-off never wrote any
+                                    // and shows no menu) gets the
+                                    // three-dot toggle beside its
+                                    // bubble and the same toggle on
+                                    // long-press. The LIVE turn is
+                                    // excluded: its card is already
+                                    // open below with pill+Undo, and
+                                    // those never come back on a
+                                    // past turn — history is rows +
+                                    // task-open only.
+                                    val liveTurnMessageId = when (
+                                        val turnState = chatTurnState
+                                    ) {
+                                        is ChatTurnState.AwaitingPill ->
+                                            turnState.messageId
+                                        is ChatTurnState.Undoable ->
+                                            turnState.messageId
+                                        else -> null
+                                    }
+                                    val hasHistory = chatEngineV2 &&
+                                        message.turnItems.isNotEmpty() &&
+                                        message.id != liveTurnMessageId
+                                    val historyExpanded = hasHistory &&
+                                        expandedHistoryMessageId ==
+                                        message.id
+                                    val historyLabel = stringResource(
+                                        if (historyExpanded) {
+                                            R.string.chat_history_hide
+                                        } else {
+                                            R.string.chat_history_show
+                                        }
                                     )
+                                    Row(
+                                        verticalAlignment =
+                                            Alignment.Top
+                                    ) {
+                                        // Sprint 7 — WHO label
+                                        // (prototype scr-chat).
+                                        ChatBubble(
+                                            senderIsUser = false,
+                                            whoLabel = "NUDGY",
+                                            text = message.text,
+                                            maxBubbleWidth =
+                                                maxBubbleWidth,
+                                            modifier = if (hasHistory) {
+                                                Modifier
+                                                    .testTag(
+                                                        "chat_history_bubble_" +
+                                                            message.id
+                                                    )
+                                                    .semantics {
+                                                        onLongClick(
+                                                            historyLabel
+                                                        ) {
+                                                            onToggleHistoryMessage(
+                                                                message.id
+                                                            )
+                                                            true
+                                                        }
+                                                    }
+                                                    .pointerInput(
+                                                        message.id
+                                                    ) {
+                                                        detectTapGestures(
+                                                            onLongPress = {
+                                                                onToggleHistoryMessage(
+                                                                    message.id
+                                                                )
+                                                            }
+                                                        )
+                                                    }
+                                            } else {
+                                                Modifier
+                                            }
+                                        )
+                                        if (hasHistory) {
+                                            TurnHistoryToggle(
+                                                expanded =
+                                                    historyExpanded,
+                                                onToggle = {
+                                                    onToggleHistoryMessage(
+                                                        message.id
+                                                    )
+                                                },
+                                                modifier = Modifier
+                                                    .testTag(
+                                                        "chat_history_toggle_" +
+                                                            message.id
+                                                    )
+                                            )
+                                        }
+                                    }
+                                    if (historyExpanded) {
+                                        Spacer(
+                                            modifier =
+                                                Modifier.height(10.dp)
+                                        )
+                                        ChatEngineCard(
+                                            turnItems =
+                                                message.turnItems,
+                                            pills = emptyList(),
+                                            hasUndo = false,
+                                            isThinking = false,
+                                            onPillTap = { _, _ -> },
+                                            onUndoTap = {},
+                                            onTurnItemClick =
+                                                onTurnItemClick,
+                                            cardTestTag =
+                                                "chat_history_card"
+                                        )
+                                    }
 
                                     // Action Card 1: Task Preview
                                     if (message.actionType == ChatActionType.TASK_PREVIEW && message.associatedTask != null) {

@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.data.repository
 
 import android.content.Context
 import com.nextgentool.nudgy.R
+import com.nextgentool.nudgy.ai.TurnItemCodec
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.CalendarEventEntity
 import com.nextgentool.nudgy.data.local.entity.ChatMessageEntity
@@ -84,7 +85,11 @@ class ChatRepository(
                     focusDurationMinutes = entity.focusDurationMinutes,
                     focusActionCompleted = entity.focusActionCompleted,
                     quickSuggestions = suggestions,
-                    isVoice = entity.isVoice
+                    isVoice = entity.isVoice,
+                    // Chat UX PR-3 (U5): the stored result rows
+                    // ("" on every pre-v19 / flag-off row decodes
+                    // to none — no history menu there).
+                    turnItems = TurnItemCodec.decode(entity.turnItemsRaw)
                 )
             }
         }
@@ -109,7 +114,8 @@ class ChatRepository(
         focusDurationMinutes = focusDurationMinutes,
         focusActionCompleted = focusActionCompleted,
         quickSuggestionsRaw = quickSuggestions.joinToString("||"),
-        isVoice = isVoice
+        isVoice = isVoice,
+        turnItemsRaw = TurnItemCodec.encode(turnItems)
     )
 
     suspend fun addMessage(userId: String, message: ChatMessage) = withContext(Dispatchers.IO) {

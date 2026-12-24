@@ -1369,4 +1369,200 @@ class ChatScreenSmokeTest {
             context.getString(com.nextgentool.nudgy.R.string.chat_footer_note)
         ).assertDoesNotExist()
     }
+
+    // Chat UX PR-3 (U6/U7) — past turns re-open their stored rows:
+    // three-dot beside the bubble and long-press on it toggle the
+    // row list under that message, one open at a time, rows only.
+    // (Two messages only: with a live card too, the oldest bubble
+    // falls out of the Robolectric viewport and never composes —
+    // the live-turn exclusion is the next test.)
+    @Test
+    fun `past turn history toggles one at a time`() {
+        val messages = listOf(
+            ChatMessage(
+                id = "a1", senderIsUser = false, text = "First done.",
+                turnItems = listOf(
+                    TurnItem(TurnItemKind.TASK, "t1", "Call mom", null)
+                )
+            ),
+            ChatMessage(
+                id = "a2", senderIsUser = false, text = "Second done.",
+                turnItems = listOf(
+                    TurnItem(TurnItemKind.TASK, "t2", "Buy milk", null)
+                )
+            )
+        )
+        var rowTaps = listOf<String?>()
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            // The ViewModel's one-open session state, hoisted here.
+            var expanded by remember { mutableStateOf<String?>(null) }
+            ChatScreen(
+                user = chatUser,
+                messages = messages,
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                hasSeenChatTip = true,
+                chatEngineV2 = true,
+                onTurnItemClick = { rowTaps = rowTaps + it.id },
+                expandedHistoryMessageId = expanded,
+                onToggleHistoryMessage = { id ->
+                    expanded = if (expanded == id) null else id
+                }
+            )
+        }
+        // Past rows hidden until toggled; no pill/Undo anywhere.
+        composeRule.onNodeWithTag("chat_history_toggle_a1").assertExists()
+        composeRule.onNodeWithTag("chat_history_toggle_a2").assertExists()
+        composeRule.onNodeWithTag("chat_history_card")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("Call mom").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_engine_undo_button")
+            .assertDoesNotExist()
+
+        // Three-dot opens a1's rows.
+        composeRule.onNodeWithTag("chat_history_toggle_a1")
+            .performClick()
+        composeRule.onNodeWithTag("chat_history_card").assertExists()
+        composeRule.onNodeWithText("Call mom").assertExists()
+
+        // Opening a2 closes a1 (one at a time, U6).
+        composeRule.onNodeWithTag("chat_history_toggle_a2")
+            .performClick()
+        composeRule.onNodeWithText("Buy milk").assertExists()
+        composeRule.onNodeWithText("Call mom").assertDoesNotExist()
+        composeRule.onAllNodesWithTag("chat_history_card")
+            .assertCountEquals(1)
+
+        // Long-press on the open bubble closes it; long-press on
+        // a1 re-opens a1.
+        composeRule.onNodeWithTag("chat_history_bubble_a2")
+            .performSemanticsAction(SemanticsActions.OnLongClick)
+        composeRule.onNodeWithTag("chat_history_card")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_history_bubble_a1")
+            .performSemanticsAction(SemanticsActions.OnLongClick)
+        composeRule.onNodeWithText("Call mom").assertExists()
+
+        // A history row tap opens the task (edit/delete live
+        // there), through the same callback as a live row.
+        composeRule.onNodeWithText("Call mom").performClick()
+        assertEquals(listOf("t1"), rowTaps)
+    }
+
+    // Chat UX PR-3 (U6/U7) — the live turn's card stays open with
+    // pill+Undo and carries no history toggle; opening the past
+    // turn beside it adds rows only (still exactly one Undo/pill).
+    @Test
+    fun `live card stays open, past turn adds rows only`() {
+        val messages = listOf(
+            ChatMessage(
+                id = "a1", senderIsUser = false, text = "First done.",
+                turnItems = listOf(
+                    TurnItem(TurnItemKind.TASK, "t1", "Call mom", null)
+                )
+            ),
+            ChatMessage(
+                id = "a2", senderIsUser = false, text = "Live done.",
+                turnItems = listOf(
+                    TurnItem(TurnItemKind.TASK, "t2", "Live task", null)
+                )
+            )
+        )
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            var expanded by remember { mutableStateOf<String?>(null) }
+            ChatScreen(
+                user = chatUser,
+                messages = messages,
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                hasSeenChatTip = true,
+                chatTurnState = ChatTurnState.AwaitingPill(
+                    messageId = "a2",
+                    options = listOf(
+                        PillOption(
+                            ChatPill("keep", "Keep as task"),
+                            PillContext.KeepAsTask("x")
+                        )
+                    ),
+                    turnItems = listOf(
+                        TurnItem(
+                            TurnItemKind.TASK, "t2", "Live task", null
+                        )
+                    ),
+                    undo = UndoAction(createdTaskIds = listOf("t2"))
+                ),
+                chatEngineV2 = true,
+                expandedHistoryMessageId = expanded,
+                onToggleHistoryMessage = { id ->
+                    expanded = if (expanded == id) null else id
+                }
+            )
+        }
+        composeRule.onNodeWithTag("chat_engine_card").assertExists()
+        composeRule.onNodeWithText("Live task").assertExists()
+        composeRule.onNodeWithTag("chat_history_toggle_a1").assertExists()
+        composeRule.onNodeWithTag("chat_history_toggle_a2")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("Call mom").assertDoesNotExist()
+
+        // Semantics OnClick, not performClick: the past bubble
+        // sits above the fold in Robolectric's small viewport
+        // and a coordinate click lands outside it silently (the
+        // brain-dump remove lesson above; performScrollTo hangs
+        // this harness).
+        composeRule.onNodeWithTag("chat_history_toggle_a1")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("chat_history_card").assertExists()
+        composeRule.onNodeWithText("Call mom").assertExists()
+        // History is rows only: the live pill+Undo stay single.
+        composeRule.onAllNodesWithTag("chat_engine_undo_button")
+            .assertCountEquals(1)
+        composeRule.onAllNodesWithTag("chat_engine_pill")
+            .assertCountEquals(1)
+    }
+
+    // Chat UX PR-3 (U7) — flag off: no history menu at all, even
+    // on a message that somehow carries stored rows (the rollback
+    // path is untouched).
+    @Test
+    fun `flag off shows no history toggle`() {
+        val messages = listOf(
+            ChatMessage(
+                id = "a1", senderIsUser = false, text = "Done.",
+                turnItems = listOf(
+                    TurnItem(TurnItemKind.TASK, "t1", "Call mom", null)
+                )
+            )
+        )
+        composeRule.setContent {
+            val chatUser by viewModel.user.collectAsState()
+            ChatScreen(
+                user = chatUser,
+                messages = messages,
+                isListening = false,
+                isSpeaking = false,
+                isThinking = false,
+                onSendMessage = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                chatEngineV2 = false,
+                expandedHistoryMessageId = "a1"
+            )
+        }
+        composeRule.onNodeWithTag("chat_history_toggle_a1")
+            .assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_history_card")
+            .assertDoesNotExist()
+        composeRule.onNodeWithText("Call mom").assertDoesNotExist()
+    }
 }

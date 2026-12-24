@@ -118,6 +118,9 @@
     <!-- Batch 4 PR-1 — Quick Add create-only mode (spec §6.1/§6.4). -->
     <string name="chat_engine_say_in_chat">I can\'t do that from Quick Add — say it in Chat.</string>
     <string name="chat_engine_open_chat_pill">Open Chat</string>
+    <string name="chat_history_show">Show tasks from this reply</string>
+    <string name="chat_history_hide">Hide tasks from this reply</string>
+    <string name="chat_history_task_gone">That task no longer exists.</string>
     <string name="quick_add_guest">Sign in to add this with the time and date understood — or keep the text as a task as it is.</string>
     <string name="quick_add_cap_done">Today\'s free answers are done — keep the text as a task, or try again tomorrow.</string>
     <string name="quick_add_added">Added.</string>

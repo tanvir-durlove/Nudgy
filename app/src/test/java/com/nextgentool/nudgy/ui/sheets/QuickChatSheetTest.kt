@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasSetTextAction
@@ -42,6 +43,7 @@ import com.nextgentool.nudgy.data.repository.ChatRepository
 import com.nextgentool.nudgy.data.repository.MemoryRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.usecase.PlanDayUseCase
+import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import com.nextgentool.nudgy.ui.viewmodel.ChatViewModel
 import org.junit.After
@@ -390,5 +392,81 @@ class QuickChatSheetTest {
             .performClick()
         assertEquals(1, confirmTaps)
         assertEquals(1, discardTaps)
+    }
+
+    // Chat UX PR-3 (U6) — the sheet re-opens a past turn's stored
+    // rows with the same three-dot toggle as full Chat (rows
+    // only, no pill/Undo).
+    @Test
+    fun `sheet history toggle shows past turn rows`() {
+        composeRule.setContent {
+            var expanded by remember { mutableStateOf<String?>(null) }
+            QuickChatSheetContent(
+                messages = listOf(
+                    ChatMessage(
+                        id = "a1", senderIsUser = false, text = "Done.",
+                        turnItems = listOf(
+                            TurnItem(
+                                TurnItemKind.TASK, "t1", "Call mom", null
+                            )
+                        )
+                    ),
+                    ChatMessage(
+                        id = "u1", senderIsUser = true, text = "thanks"
+                    )
+                ),
+                isThinking = false,
+                isListening = false,
+                onSendMessage = {},
+                onExpandToFullChat = {},
+                onDismiss = {},
+                onStartVoice = {},
+                onStopVoice = {},
+                chatEngineV2 = true,
+                expandedHistoryMessageId = expanded,
+                onToggleHistoryMessage = { id ->
+                    expanded = if (expanded == id) null else id
+                }
+            )
+        }
+        composeRule.onNodeWithText("Call mom").assertDoesNotExist()
+        composeRule.onNodeWithTag("chat_history_toggle_a1")
+            .performClick()
+        composeRule.onNodeWithTag("chat_history_card").assertExists()
+        composeRule.onNodeWithText("Call mom").assertExists()
+        composeRule.onNodeWithTag("chat_engine_undo_button")
+            .assertDoesNotExist()
+    }
+
+    // Chat UX PR-3 (CodeRabbit PR #276) — the sheet is its own
+    // dialog window: the missing-task toast must render INSIDE
+    // it, not only on the app-level host behind the sheet.
+    @Test
+    fun `sheet shows toast inside the sheet`() {
+        NudgyToast.show("That task no longer exists.")
+        try {
+            composeRule.setContent {
+                QuickChatSheetContent(
+                    messages = listOf(
+                        ChatMessage(
+                            id = "a1", senderIsUser = false,
+                            text = "Done."
+                        )
+                    ),
+                    isThinking = false,
+                    isListening = false,
+                    onSendMessage = {},
+                    onExpandToFullChat = {},
+                    onDismiss = {},
+                    onStartVoice = {},
+                    onStopVoice = {}
+                )
+            }
+            composeRule.onNodeWithTag("nudgy_toast").assertExists()
+            composeRule.onNodeWithText("That task no longer exists.")
+                .assertExists()
+        } finally {
+            NudgyToast.dismiss()
+        }
     }
 }

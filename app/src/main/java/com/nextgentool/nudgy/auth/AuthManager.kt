@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.auth
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import androidx.room.withTransaction
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
 import androidx.credentials.CustomCredential
@@ -389,11 +390,20 @@ class AuthManager(
         if (newUserId.isBlank() || newUserId == GUEST_USER_ID) return@withContext
         try {
             val db = NudgyDatabase.getInstance(context)
-            db.taskDao().reassignUser(GUEST_USER_ID, newUserId)
-            db.memoryDao().reassignUser(GUEST_USER_ID, newUserId)
-            db.chatDao().reassignUser(GUEST_USER_ID, newUserId)
-            db.calendarDao().reassignUser(GUEST_USER_ID, newUserId)
-            db.dailyBriefDao().reassignUser(GUEST_USER_ID, newUserId)
+            // ONE transaction (CodeRabbit PR #276): chat rows now
+            // carry stored task snapshots (turnItemsRaw), so the
+            // transfer must never split linked rows from their
+            // tasks. Interrupted mid-transfer, everything stays
+            // under the guest id together and the next sign-in
+            // adopts the whole set — never tasks under account A
+            // with their chat snapshots left for account B.
+            db.withTransaction {
+                db.taskDao().reassignUser(GUEST_USER_ID, newUserId)
+                db.memoryDao().reassignUser(GUEST_USER_ID, newUserId)
+                db.chatDao().reassignUser(GUEST_USER_ID, newUserId)
+                db.calendarDao().reassignUser(GUEST_USER_ID, newUserId)
+                db.dailyBriefDao().reassignUser(GUEST_USER_ID, newUserId)
+            }
             Log.d(TAG, "Migrated all local guest data to user $newUserId")
         } catch (e: Exception) {
             Log.e(TAG, "Error migrating guest data", e)
