@@ -14,8 +14,10 @@ import com.nextgentool.nudgy.ai.LlmConnectivity
 import com.nextgentool.nudgy.ai.ChatPill
 import com.nextgentool.nudgy.ai.PillContext
 import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.ProxyCap
 import com.nextgentool.nudgy.ai.ProxyChatClient
 import com.nextgentool.nudgy.ai.ProxyHttpResponse
+import com.nextgentool.nudgy.ai.ServerCapHolder
 import com.nextgentool.nudgy.ai.ProxyTransport
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
@@ -198,7 +200,8 @@ class QuickAddViewModelTest {
         transport: FakeTransport,
         groupAuth: FakeGroupAuth? = null,
         engine: ChatEngine = newEngine(transport),
-        rewarded: FakeRewarded? = null
+        rewarded: FakeRewarded? = null,
+        capHolder: ServerCapHolder = ServerCapHolder()
     ): QuickAddViewModel {
         val configProvider = LlmConfigProvider {
             LlmConfig(
@@ -219,7 +222,8 @@ class QuickAddViewModelTest {
             llmConfigProvider = configProvider,
             groupAuth = groupAuth,
             settingsPreferences = settings,
-            rewardedAdGateway = rewarded
+            rewardedAdGateway = rewarded,
+            capHolder = capHolder
         ).also { viewModelStore.put("quickadd-${System.nanoTime()}", it) }
     }
 
@@ -802,6 +806,43 @@ class QuickAddViewModelTest {
             viewModel.onRewardedEarned()
             val claimed = viewModel.state.first { it.capRemaining == 1 }
             assertTrue(claimed.replyText.contains("যোগ হয়েছে"))
+        } finally {
+            resetMainAfterDrain()
+        }
+    }
+
+    @Test
+    fun `retained card cap survives temporary holder clear`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            // U8/CodeRabbit PR #274: a flag off/on cycle clears
+            // the shared holder; the retained engine card must
+            // show the number again when a snapshot returns,
+            // not stay blank until the next turn.
+            val holder = ServerCapHolder()
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
+                        )
+                    )
+                )
+            )
+            val viewModel = newViewModel(transport, capHolder = holder)
+            assertTrue(viewModel.submit("কাল মাকে কল", QuickAddEntry.TODAY))
+            val result = viewModel.awaitResult()
+            assertEquals(4, result.capRemaining)
+            holder.clear()
+            viewModel.state.first { it.capRemaining == null }
+            holder.update(
+                ProxyCap(
+                    used = 3, freeLimit = 5, rewardedGranted = 0,
+                    remaining = 2, rewardedAvailable = true
+                )
+            )
+            val restored = viewModel.state.first { it.capRemaining == 2 }
+            assertEquals(QuickAddPhase.RESULT, restored.phase)
         } finally {
             resetMainAfterDrain()
         }

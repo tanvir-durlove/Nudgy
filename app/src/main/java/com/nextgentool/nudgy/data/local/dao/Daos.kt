@@ -393,6 +393,19 @@ interface ChatDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertMessage(message: ChatMessageEntity)
 
+    /**
+     * Chat UX PR-1 (U4) — welcome seed insert: the deterministic
+     * `welcome_msg_<uid>` id plus IGNORE makes the seed race-proof
+     * (a second concurrent seed is dropped, never a second row).
+     * Returns the row id, or -1 when ignored.
+     */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertMessageIgnore(message: ChatMessageEntity): Long
+
+    /** Chat UX PR-1 (U4) — duplicate-welcome cleanup deletes by id. */
+    @Query("DELETE FROM chat_messages WHERE id IN (:ids)")
+    suspend fun deleteMessagesByIds(ids: List<String>)
+
     @Query("UPDATE chat_messages SET focusActionCompleted = 1 WHERE id = :messageId")
     suspend fun markFocusActionCompleted(messageId: String)
 

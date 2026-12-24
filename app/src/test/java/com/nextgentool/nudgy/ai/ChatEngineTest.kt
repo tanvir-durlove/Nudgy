@@ -492,7 +492,98 @@ class ChatEngineTest {
     }
 
     @Test
-    fun `clash with pre-existing keeps stated time and names both`() = runTest {
+    fun `multi create first keeps stated time and rest spread past pre-existing`() =
+        runTest {
+            // U9: a pre-existing job at the stated time used to
+            // block spreading for every create in the turn.
+            calendarRepository.addEvent(
+                uid, "মিটিং", millis(tomorrow, 9), millis(tomorrow, 10),
+                locationOrLink = null, eventType = "EVENT"
+            )
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"},""" +
+                                """{"type":"CREATE_TASK","title":"রাহুলকে ফোন","date":"$tomorrow","time":"09:00"}]"""
+                        )
+                    )
+                )
+            )
+            val outcome = engine(transport).send("কাল সকাল ৯টায় মা আর রাহুলকে ফোন")
+            // First create keeps the stated time (D7); the second
+            // spreads past the meeting to the next free slot.
+            val tasks = taskRepository.getAllTasksOnce(uid)
+                .sortedBy { it.dueDateEpochMillis }
+            assertEquals(2, tasks.size)
+            assertEquals("মাকে ফোন", tasks[0].title)
+            assertEquals(millis(tomorrow, 9), tasks[0].dueDateEpochMillis)
+            assertEquals("রাহুলকে ফোন", tasks[1].title)
+            assertEquals(millis(tomorrow, 10), tasks[1].dueDateEpochMillis)
+            // Exactly one conflict note for the turn: the summary
+            // line naming the existing job; no "ধাক্কা".
+            val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+            assertEquals(1, notes.size)
+            assertTrue(notes.single().contains("মিটিং"))
+            assertTrue(notes.single().contains("9:00 AM"))
+            assertTrue(notes.single().contains("বাকিগুলো"))
+            assertTrue(outcome.cardLines.none { it.contains("ধাক্কা") })
+            // The move pill belongs to the first clash.
+            val move = outcome.pills.first {
+                it.context is PillContext.ConflictMoveCreated
+            }
+            assertEquals(
+                tasks[0].id,
+                (move.context as PillContext.ConflictMoveCreated).taskId
+            )
+        }
+
+    @Test
+    fun `three creates with pre-existing at stated time spread with one note`() =
+        runTest {
+            // The device case (U9): "মাকে কল" already sits at
+            // 09:00 from an earlier turn; three new creates at
+            // 09:00 stacked there with three conflict notes.
+            taskRepository.createTask(
+                uid, "মাকে কল",
+                dueEpochMillis = millis(tomorrow, 9),
+                estimatedMinutes = 30
+            )
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"CREATE_TASK","title":"তাসনিমকে কল","date":"$tomorrow","time":"09:00"},""" +
+                                """{"type":"CREATE_TASK","title":"রাহুলকে কল","date":"$tomorrow","time":"09:00"},""" +
+                                """{"type":"CREATE_TASK","title":"বাবাকে কল","date":"$tomorrow","time":"09:00"}]"""
+                        )
+                    )
+                )
+            )
+            val outcome = engine(transport).send(
+                "কাল সকাল ৯টায় তাসনিম, রাহুল আর বাবাকে কল"
+            )
+            val created = taskRepository.getAllTasksOnce(uid)
+                .filter { it.title != "মাকে কল" }
+                .sortedBy { it.dueDateEpochMillis }
+            assertEquals(3, created.size)
+            assertEquals(
+                listOf(
+                    millis(tomorrow, 9),
+                    millis(tomorrow, 9, 30),
+                    millis(tomorrow, 10)
+                ),
+                created.map { it.dueDateEpochMillis }
+            )
+            val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
+            assertEquals(1, notes.size)
+            assertTrue(notes.single().contains("মাকে কল"))
+        }
+
+    @Test
+    fun `single create clashing with pre-existing does not spread`() = runTest {
+        // U9 boundary: spreading past a pre-existing clash is a
+        // multi-create rule only; a single create keeps D7.
         calendarRepository.addEvent(
             uid, "মিটিং", millis(tomorrow, 9), millis(tomorrow, 10),
             locationOrLink = null, eventType = "EVENT"
@@ -501,28 +592,21 @@ class ChatEngineTest {
             ArrayDeque(
                 listOf(
                     success(
-                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"},""" +
-                            """{"type":"CREATE_TASK","title":"রাহুলকে ফোন","date":"$tomorrow","time":"09:00"}]"""
+                        """[{"type":"CREATE_TASK","title":"মাকে ফোন","date":"$tomorrow","time":"09:00"}]"""
                     )
                 )
             )
         )
-        val outcome = engine(transport).send("কাল সকাল ৯টায় মা আর রাহুলকে ফোন")
-        // D7 boundary: the clash is with something that existed
-        // before the turn, so the stated time is honoured exactly
-        // for both — no spreading away from a real appointment.
-        val tasks = taskRepository.getAllTasksOnce(uid)
-        assertEquals(2, tasks.size)
-        assertTrue(tasks.all { it.dueDateEpochMillis == millis(tomorrow, 9) })
-        // Each note names the new job AND the existing one with
-        // times, in plain words; no "ধাক্কা", no duplicate note.
+        val outcome = engine(transport).send("কাল সকাল ৯টায় মাকে ফোন")
+        val task = taskRepository.getAllTasksOnce(uid).single()
+        assertEquals(millis(tomorrow, 9), task.dueDateEpochMillis)
         val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
-        assertEquals(2, notes.size)
-        assertEquals(2, notes.distinct().size)
-        assertTrue(notes.any { it.contains("মাকে ফোন") && it.contains("মিটিং") })
-        assertTrue(notes.any { it.contains("রাহুলকে ফোন") && it.contains("মিটিং") })
-        assertTrue(notes.all { it.contains("9:00 AM") })
-        assertTrue(outcome.cardLines.none { it.contains("ধাক্কা") })
+        assertEquals(1, notes.size)
+        assertTrue(notes.single().contains("মাকে ফোন"))
+        assertTrue(notes.single().contains("মিটিং"))
+        assertTrue(
+            outcome.pills.any { it.context is PillContext.ConflictMoveCreated }
+        )
     }
 
     @Test
@@ -547,8 +631,18 @@ class ChatEngineTest {
         val outcome = engine(transport).send("কাল ৯টায় মা আর রাহুলকে ফোন")
         val created = taskRepository.getAllTasksOnce(uid)
             .filter { it.title != "লম্বা কাজ" }
+            .sortedBy { it.dueDateEpochMillis }
         assertEquals(2, created.size)
-        assertTrue(created.all { it.dueDateEpochMillis == millis(tomorrow, 9) })
+        // U9: the first create keeps 09:00 inside the long task's
+        // span; the second spreads past its end — the overlapping
+        // interval is seen. Expected end is elapsed-span math
+        // (20:00 + 900 min), not local 11:00, so a DST switch
+        // that night cannot break the pin (CodeRabbit PR #274).
+        assertEquals(millis(tomorrow, 9), created[0].dueDateEpochMillis)
+        assertEquals(
+            millis(today, 20) + 900 * 60_000L,
+            created[1].dueDateEpochMillis
+        )
         assertTrue(outcome.cardLines.any { it.contains("লম্বা কাজ") })
     }
 
@@ -569,8 +663,16 @@ class ChatEngineTest {
             )
         )
         val outcome = engine(transport).send("কাল ৯টায় মাকে ফোন")
+        // U9: one note for the turn, and the second identical
+        // create spreads past the meeting instead of stacking.
         val notes = outcome.cardLines.filter { it.contains("খেয়াল করো") }
         assertEquals(1, notes.size)
+        val tasks = taskRepository.getAllTasksOnce(uid)
+            .sortedBy { it.dueDateEpochMillis }
+        assertEquals(
+            listOf(millis(tomorrow, 9), millis(tomorrow, 10)),
+            tasks.map { it.dueDateEpochMillis }
+        )
     }
 
     @Test

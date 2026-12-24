@@ -23,6 +23,7 @@ import com.nextgentool.nudgy.ai.ProxyChatClient
 import com.nextgentool.nudgy.ai.ProxyHttpResponse
 import com.nextgentool.nudgy.ai.ProxyTransport
 import com.nextgentool.nudgy.ai.ReplySoundPlayer
+import com.nextgentool.nudgy.ai.ServerCapHolder
 import com.nextgentool.nudgy.ai.VoiceInput
 import com.nextgentool.nudgy.ai.VoiceInputError
 import com.nextgentool.nudgy.data.local.NudgyDatabase
@@ -42,6 +43,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -197,7 +199,8 @@ class ChatViewModelEngineTest {
         replySound: ReplySoundPlayer = object : ReplySoundPlayer {
             override fun playReplySound() = Unit
         },
-        injectedEngine: ChatEngine? = null
+        injectedEngine: ChatEngine? = null,
+        capHolder: ServerCapHolder = ServerCapHolder()
     ): ChatViewModel {
         val configProvider = LlmConfigProvider {
             LlmConfig(
@@ -247,7 +250,8 @@ class ChatViewModelEngineTest {
             ),
             null,
             LlmConnectivity { online },
-            injectedEngine
+            injectedEngine,
+            capHolder
         ).also { viewModelStore.put("chat", it) }
     }
 
@@ -315,6 +319,142 @@ class ChatViewModelEngineTest {
             resetMainAfterDrain()
         }
     }
+
+    @Test
+    fun `quick add spend updates chat cap through shared holder and flip clears`() =
+        runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            try {
+                engineV2 = true
+                val tomorrow = LocalDate.now().plusDays(1)
+                val cap5 =
+                    """{"used":0,"freeLimit":5,"rewardedGranted":0,"remaining":5,"rewardedAvailable":true}"""
+                val cap1 =
+                    """{"used":4,"freeLimit":5,"rewardedGranted":0,"remaining":1,"rewardedAvailable":true}"""
+                val cap2 =
+                    """{"used":3,"freeLimit":5,"rewardedGranted":0,"remaining":2,"rewardedAvailable":true}"""
+                // Chat transport: init fetch, flip fetch, the
+                // Chat-entry backstop fetch, then a failed fetch
+                // after the final account flip.
+                val chatTransport = FakeTransport(
+                    ArrayDeque(
+                        listOf(
+                            ProxyHttpResponse(200, """{"cap":$cap5}"""),
+                            ProxyHttpResponse(200, """{"cap":$cap5}"""),
+                            ProxyHttpResponse(200, """{"cap":$cap1}"""),
+                            ProxyHttpResponse(500, """{"error":"boom"}""")
+                        )
+                    )
+                )
+                val authFlow =
+                    MutableStateFlow<com.nextgentool.nudgy.auth.NudgyUser?>(
+                        com.nextgentool.nudgy.auth.NudgyUser(
+                            uid, "A", "a@example.com"
+                        )
+                    )
+                val fakeAuth = object : com.nextgentool.nudgy.auth.GroupAuth {
+                    override val userState = authFlow
+                    override fun signIn(
+                        activity: Activity,
+                        scope: kotlinx.coroutines.CoroutineScope,
+                        onSuccess: () -> Unit,
+                        onError: (String) -> Unit
+                    ) = Unit
+                    override fun attemptSilentSignIn(
+                        scope: kotlinx.coroutines.CoroutineScope
+                    ) = Unit
+                }
+                val holder = ServerCapHolder()
+                val chatViewModel = newViewModel(
+                    chatTransport, groupAuth = fakeAuth, capHolder = holder
+                )
+                // Quick Add on its own engine/transport, the SAME
+                // holder — the production singleton wiring.
+                val quickTransport = FakeTransport(
+                    ArrayDeque(
+                        listOf(
+                            ProxyHttpResponse(
+                                200,
+                                """{"promptVersion":"v4","language":"bn","reply":"ঠিক আছে।",""" +
+                                    """"actions":[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}],""" +
+                                    """"clarify":null,"suggestions":[],"cap":$cap2}"""
+                            )
+                        )
+                    )
+                )
+                val configProvider = LlmConfigProvider {
+                    LlmConfig(
+                        centralEnabled = false,
+                        freeTurnsPerDay = 5L,
+                        maxRewardedTurnsPerDay = 3L,
+                        modelVersion = "gemini-3.5-flash-lite",
+                        adsEnabled = false,
+                        chatEngineV2 = true
+                    )
+                }
+                val settings = SettingsPreferences.from(context)
+                settings.setLanguage(SettingsPreferences.LANGUAGE_BENGALI)
+                val quickAddViewModel = QuickAddViewModel(
+                    context = context,
+                    taskRepository = taskRepository,
+                    chatEngine = ChatEngine(
+                        context = context,
+                        taskRepository = taskRepository,
+                        calendarRepository = CalendarRepository(context, db),
+                        proxyClient = ProxyChatClient(
+                            tokenProvider = object : IdTokenProvider {
+                                override suspend fun idToken(
+                                    forceRefresh: Boolean
+                                ) = "token"
+                            },
+                            transport = quickTransport,
+                            baseUrl = "https://proxy.example",
+                            rateLimitRetryDelayMs = 0L,
+                            sleeper = { }
+                        ),
+                        connectivity = LlmConnectivity { online }
+                    ),
+                    llmConfigProvider = configProvider,
+                    groupAuth = fakeAuth,
+                    settingsPreferences = settings,
+                    rewardedAdGateway = null,
+                    capHolder = holder
+                ).also { viewModelStore.put("quickadd", it) }
+
+                chatViewModel.serverCapState.first { it?.remaining == 5 }
+                // Spend in Quick Add: Chat's number moves at once
+                // (the U8 bug showed Chat stuck at the old 5).
+                assertTrue(
+                    quickAddViewModel.submit(
+                        "কাল মাকে কল", QuickAddEntry.TODAY
+                    )
+                )
+                val quickState = quickAddViewModel.state.first {
+                    it.phase == QuickAddPhase.RESULT
+                }
+                assertEquals(2, quickState.capRemaining)
+                assertEquals(2, holder.cap.value?.remaining)
+                assertEquals(
+                    2, chatViewModel.serverCapState.value?.remaining
+                )
+                // Chat-entry backstop: a fresh server fetch
+                // reconciles both surfaces to the server truth.
+                chatViewModel.refreshCapState()
+                chatViewModel.serverCapState.first { it?.remaining == 1 }
+                quickAddViewModel.state.first { it.capRemaining == 1 }
+                // Account flip clears the shared snapshot; the new
+                // account's failed fetch leaves it empty, not stale.
+                authFlow.value = com.nextgentool.nudgy.auth.NudgyUser(
+                    "other-user", "B", "b@example.com"
+                )
+                testScheduler.advanceUntilIdle()
+                assertNull(holder.cap.value)
+                assertNull(chatViewModel.serverCapState.value)
+                assertNull(quickAddViewModel.state.value.capRemaining)
+            } finally {
+                resetMainAfterDrain()
+            }
+        }
 
     @Test
     fun `flag on clarify pill answers as a second proxy turn`() = runTest {

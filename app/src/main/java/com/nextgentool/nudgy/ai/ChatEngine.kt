@@ -478,6 +478,14 @@ class ChatEngine(
     // Action execution (§2.5)
     // ------------------------------------------------------------------
 
+    /** The turn's first clash, for the one conflict note (U9). */
+    private data class ConflictInfo(
+        val newTitle: String,
+        val newStart: Long,
+        val clashTitle: String,
+        val clashStart: Long
+    )
+
     /**
      * Mutable per-turn accumulator; folded into one [UndoAction].
      * Every committed write is journaled the moment it lands (insert
@@ -509,9 +517,24 @@ class ChatEngine(
         var lastCreatedTask: TaskEntity? = null
         var lastCreatedAction: ProxyAction? = null
         var conflictPillsAdded = false
-        // Device test 2026-12-22: the same clash was reported twice
-        // in one turn. One note per (new item, existing item) pair.
-        val reportedConflicts = mutableSetOf<String>()
+        // Chat UX PR-1 (U9) — multi-create spread bookkeeping:
+        // how many CREATE_TASK actions the turn carries, how many
+        // have executed, how many later creates actually spread
+        // to a free slot, and how many later creates still clash
+        // at their final time (no slot / unreadable timeline).
+        var createTaskActionCount = 0
+        var executedCreateCount = 0
+        var spreadCreateCount = 0
+        var unspreadLaterClashCount = 0
+        // U9: at most ONE conflict note per turn — the first
+        // clash is recorded here and flushed as a single line
+        // (summary wording when later creates spread) at the end
+        // of the turn, instead of one note per clashing create.
+        var firstConflict: ConflictInfo? = null
+        // Whether that clash was recorded before any spread — the
+        // summary wording ("so I placed the rest…") is only true
+        // when the clash came first.
+        var firstConflictBeforeSpread = false
 
         fun journalCreatedTask(id: String) {
             if (id !in createdTaskIds) createdTaskIds += id
@@ -616,6 +639,8 @@ class ChatEngine(
         // else the only create, else the first create. Unrelated
         // creates in the same response execute normally.
         val creates = actions.filter { it.type == "CREATE_TASK" }
+        // U9: the spread rule keys on the turn being multi-create.
+        accum.createTaskActionCount = creates.size
         val duplicateCreate = if (duplicateSuggestion == null) {
             null
         } else {
@@ -767,6 +792,9 @@ class ChatEngine(
                 pills = listOf(keepAsTaskPill(lang, message))
             )
         }
+        // U9: the turn's single conflict note lands here, once
+        // the spread outcome is known (summary vs plain wording).
+        flushConflictNote(accum, lang)
         // Batch 4 §6.1: refused actions get one note. When nothing
         // at all executed, the note IS the reply — the model's own
         // text may claim the delete/edit happened, and Quick Add
@@ -984,25 +1012,58 @@ class ChatEngine(
     }
 
     /**
-     * Conflict note (device test 2026-12-22): both jobs named with
-     * their times, in plain words — the old note named only the
-     * existing job, so the user could not tell WHICH new job clashed,
-     * and two creates clashing with the same existing job produced
-     * the identical note twice. Deduped per pair within the turn.
+     * Records the turn's first clash (U9). Later clashes in the
+     * same turn add no further note — the device test that
+     * prompted this showed three conflict notes for one breath
+     * of three creates.
      */
-    private fun addConflictNote(
+    /** Returns true when this clash became the recorded first one. */
+    private fun recordConflict(
         accum: Accum,
-        lang: ChatReplyLanguage,
         newTitle: String,
         newStart: Long,
         clash: Busy
-    ) {
-        val key = "$newTitle|$newStart|${clash.third}|${clash.first}"
-        if (!accum.reportedConflicts.add(key)) return
-        accum.notes += text(
-            lang, R.string.chat_engine_conflict_note,
-            newTitle, timeLabel(newStart), clash.third, timeLabel(clash.first)
+    ): Boolean {
+        if (accum.firstConflict != null) return false
+        accum.firstConflictBeforeSpread = accum.spreadCreateCount == 0
+        accum.firstConflict = ConflictInfo(
+            newTitle = newTitle,
+            newStart = newStart,
+            clashTitle = clash.third,
+            clashStart = clash.first
         )
+        return true
+    }
+
+    /**
+     * Flushes the turn's ONE conflict note (U9), once the spread
+     * outcome is known. Multi-create turn where the later creates
+     * all spread to free slots: one summary line naming the
+     * existing job at the stated time. Anything else (single
+     * create, a later create still clashing, a schedule clash):
+     * the plain note naming both jobs with their times, in plain
+     * words (device test 2026-12-22 — never "ধাক্কা").
+     */
+    private fun flushConflictNote(accum: Accum, lang: ChatReplyLanguage) {
+        val conflict = accum.firstConflict ?: return
+        accum.firstConflict = null
+        accum.notes += if (
+            accum.executedCreateCount >= 2 &&
+            accum.spreadCreateCount > 0 &&
+            accum.unspreadLaterClashCount == 0 &&
+            accum.firstConflictBeforeSpread
+        ) {
+            text(
+                lang, R.string.chat_engine_conflict_spread_note,
+                timeLabel(conflict.clashStart), conflict.clashTitle
+            )
+        } else {
+            text(
+                lang, R.string.chat_engine_conflict_note,
+                conflict.newTitle, timeLabel(conflict.newStart),
+                conflict.clashTitle, timeLabel(conflict.clashStart)
+            )
+        }
     }
 
     private suspend fun createTaskAction(
@@ -1011,7 +1072,24 @@ class ChatEngine(
         accum: Accum,
         lang: ChatReplyLanguage
     ): TaskEntity {
-        val task = createTaskFromAction(uid, action, accum)
+        // U9: in a multi-create turn the first executed create
+        // keeps its stated time (D7 note+pill on a pre-existing
+        // clash); every later create spreads past any clash.
+        val createOrdinal = accum.executedCreateCount++
+        val multiCreateLater =
+            accum.createTaskActionCount >= 2 && createOrdinal >= 1
+        val task = createTaskFromAction(
+            uid, action, accum, spreadOnAnyClash = multiCreateLater
+        )
+        // An untimed later create that found no free slot was
+        // not placed either — it blocks the summary wording the
+        // same way a still-clashing timed create does
+        // (CodeRabbit PR #274).
+        if (action.time == null && multiCreateLater &&
+            task.plannedStartEpochMillis == null
+        ) {
+            accum.unspreadLaterClashCount++
+        }
         accum.journalCreatedTask(task.id)
         markExpectedCreatedTask(accum, task.id)
         accum.lastCreatedTask = task
@@ -1027,8 +1105,17 @@ class ChatEngine(
             val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeTaskId = task.id)
                 .firstOrNull { it.first < start + duration * 60_000L && it.second > start }
             if (clash != null) {
-                addConflictNote(accum, lang, task.title, start, clash)
-                if (!accum.conflictPillsAdded) {
+                // The move pills bind to the recorded first clash
+                // (the one the note names) — a schedule clash
+                // recorded earlier means this task clash gets
+                // neither note nor pills (CodeRabbit PR #274).
+                val recorded = recordConflict(accum, task.title, start, clash)
+                // A later create still clashing at its final time
+                // (no free slot, unreadable timeline) blocks the
+                // summary wording — it would claim a spread that
+                // did not fully happen.
+                if (multiCreateLater) accum.unspreadLaterClashCount++
+                if (recorded && !accum.conflictPillsAdded) {
                     accum.conflictPillsAdded = true
                     accum.pills += PillOption(
                         ChatPill(
@@ -1078,11 +1165,21 @@ class ChatEngine(
      * that existed before the turn keeps the stated time exactly
      * (D7 — created anyway, conflict note + move pills). Schedules
      * never spread: a meeting time is fixed by other people.
+     *
+     * Chat UX PR-1 (U9) refines the boundary for multi-create
+     * turns: when a pre-existing job sat at the stated time, the
+     * only-same-turn condition failed for EVERY create, so three
+     * creates stacked at 09:00 with three conflict notes. Now
+     * [spreadOnAnyClash] (a later create in a ≥2-create turn)
+     * spreads past any clash, pre-existing included; the first
+     * create keeps the stated time with the note + pill (D7), and
+     * a single create is unchanged.
      */
     private suspend fun createTaskFromAction(
         uid: String,
         action: ProxyAction,
-        accum: Accum? = null
+        accum: Accum? = null,
+        spreadOnAnyClash: Boolean = false
     ): TaskEntity {
         val date = parseDate(action.date) ?: today()
         val time = parseTime(action.time)
@@ -1094,7 +1191,7 @@ class ChatEngine(
                 .toInstant().toEpochMilli()
             plannedStart = due
             val sameTurnIds = accum?.createdTaskIds.orEmpty()
-            if (sameTurnIds.isNotEmpty()) {
+            if (sameTurnIds.isNotEmpty() || spreadOnAnyClash) {
                 val dayStart = dayStartMillis(date)
                 // Null = a read failed; never rewrite a stated time
                 // on a partial timeline (see busyIntervalsOrNull).
@@ -1105,7 +1202,7 @@ class ChatEngine(
                 val onlySameTurn = clashes.isNotEmpty() && clashes.all {
                     it.fourth?.second == false && it.fourth?.first in sameTurnIds
                 }
-                if (onlySameTurn) {
+                if (clashes.isNotEmpty() && (onlySameTurn || spreadOnAnyClash)) {
                     val slot = nextFreeSlot(
                         due, duration,
                         busy.map { it.first to it.second },
@@ -1114,6 +1211,7 @@ class ChatEngine(
                     if (slot != null && slot != due) {
                         due = slot
                         plannedStart = slot
+                        accum?.let { it.spreadCreateCount++ }
                     }
                 }
             }
@@ -1186,7 +1284,7 @@ class ChatEngine(
         val clash = busyIntervals(uid, dayStartMillis(dateOf(start)), excludeEventId = event.id)
             .firstOrNull { it.first < event.endEpochMillis && it.second > start }
         if (clash != null) {
-            addConflictNote(accum, lang, event.title, start, clash)
+            recordConflict(accum, event.title, start, clash)
         }
     }
 
@@ -1540,6 +1638,7 @@ class ChatEngine(
                 val accum = Accum()
                 try {
                     val task = createTaskAction(uid, context.action, accum, lang)
+                    flushConflictNote(accum, lang)
                     ChatEngineOutcome(
                         replyText = text(lang, R.string.chat_engine_duplicate_added),
                         cardLines = accum.cardLines + accum.notes,
@@ -2361,6 +2460,8 @@ class ChatEngine(
             R.string.chat_engine_conflict_move_other_pill -> "Ager ta shorao"
             R.string.chat_engine_conflict_note ->
                 "Kheyal koro: “%1\$s” %2\$s-e boshiyechi, kintu oi shomoye “%3\$s”o (%4\$s) ache."
+            R.string.chat_engine_conflict_spread_note ->
+                "Kheyal koro: %1\$s-e “%2\$s”o ache, tai bakigulo porer faka shomoye boshiyechi."
             R.string.chat_engine_moved -> "%1\$s-e shoriyechi."
             R.string.chat_engine_move_failed -> "Aj ar faka slot nei."
             R.string.chat_engine_time_set -> "Shomoy %1\$s boshiyechi."

@@ -790,6 +790,10 @@ fun NudgyNavHost(
         // NudgyApp and the approved restyle is in ChatScreen.
         composable(NudgyRoute.Chat.route) {
             val viewModel = chatViewModel
+            // Chat UX PR-1 (U8) backstop: entering Chat re-fetches
+            // the server cap once (guest/flag-off fetch nothing),
+            // so a cap spent on any other path reconciles here.
+            LaunchedEffect(Unit) { viewModel.refreshCapState() }
             val messages by viewModel.messages.collectAsState()
             val isThinking by viewModel.isThinking.collectAsState()
             val isSpeaking by viewModel.isSpeaking.collectAsState()
