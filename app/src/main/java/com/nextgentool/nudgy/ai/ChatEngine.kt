@@ -1418,6 +1418,16 @@ class ChatEngine(
             )
         }
         // Deleted by this turn: snapshot row, nothing to open.
+        // An earlier row for the same task in this turn (a QUERY
+        // or CREATE before the CANCEL) loses its id too — its
+        // chevron would promise a task this turn deleted
+        // (CodeRabbit PR #275).
+        for (index in accum.turnItems.indices) {
+            val item = accum.turnItems[index]
+            if (item.kind == TurnItemKind.TASK && item.id == task.id) {
+                accum.turnItems[index] = item.copy(id = null)
+            }
+        }
         accum.turnItems += taskItem(task, task.dueDateEpochMillis, openable = false)
     }
 

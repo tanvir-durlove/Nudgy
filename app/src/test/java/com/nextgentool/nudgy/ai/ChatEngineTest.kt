@@ -888,6 +888,74 @@ class ChatEngineTest {
     }
 
     @Test
+    fun `merged undo does not absorb an independent edit`() {
+        // CodeRabbit PR #275: the receipt row opens Tasks; a
+        // rename saved there, then a Time pill on the still-live
+        // card, must not fold the renamed row into the creation
+        // Undo's expected state — Undo would delete the renamed
+        // task and report success.
+        val created = TaskEntity(id = "x", userId = uid, title = "X")
+        val turn = UndoAction(
+            createdTaskIds = listOf("x"),
+            expectedCreatedTasks = listOf(created)
+        )
+        val renamed = created.copy(title = "X renamed in Tasks")
+        val pillAfterRename = UndoAction(
+            editedTaskSnapshots = listOf(renamed),
+            expectedEditedTasks = listOf(
+                renamed.copy(dueDateEpochMillis = 123L)
+            )
+        )
+        val merged = turn.mergedWith(pillAfterRename)
+        // Expected state stays the turn's own: Undo will refuse
+        // the delete piece instead of absorbing the rename.
+        assertEquals(
+            listOf(created), merged.expectedCreatedTasks
+        )
+        // Control: a pill edit that began from the created state
+        // still updates the expected state, as before.
+        val pillFromCreated = UndoAction(
+            editedTaskSnapshots = listOf(created),
+            expectedEditedTasks = listOf(
+                created.copy(dueDateEpochMillis = 123L)
+            )
+        )
+        assertEquals(
+            123L,
+            turn.mergedWith(pillFromCreated)
+                .expectedCreatedTasks.single().dueDateEpochMillis
+        )
+    }
+
+    @Test
+    fun `query then cancel leaves no openable row for the deleted task`() =
+        runTest {
+            // CodeRabbit PR #275: the QUERY row for a task the
+            // same turn then cancels must lose its id/chevron.
+            val task = taskRepository.createTask(
+                uid, "রিপোর্ট", dueEpochMillis = millis(today, 10)
+            )
+            val transport = FakeTransport(
+                ArrayDeque(
+                    listOf(
+                        success(
+                            """[{"type":"QUERY","title":"আজ","date":"$today"},""" +
+                                """{"type":"CANCEL_TASK","title":"রিপোর্ট","targetTaskId":"${task.id}"}]"""
+                        )
+                    )
+                )
+            )
+            val outcome = engine(transport).send("আজকের কাজ দেখাও, রিপোর্ট বাতিল")
+            assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
+            val rows = outcome.turnItems.filter {
+                it.kind == TurnItemKind.TASK
+            }
+            assertTrue(rows.isNotEmpty())
+            assertTrue(rows.none { it.openable })
+            assertTrue(rows.all { it.id == null })
+        }
+
+    @Test
     fun `error messages mirror language and cap pill needs ads`() = runTest {
         val capBody = """{"error":"cap_exceeded","cap":""" +
             """{"used":8,"freeLimit":5,"rewardedGranted":3,"remaining":0,"rewardedAvailable":true}}"""

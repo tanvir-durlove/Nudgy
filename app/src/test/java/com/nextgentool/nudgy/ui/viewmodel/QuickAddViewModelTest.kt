@@ -757,8 +757,10 @@ class QuickAddViewModelTest {
             val dated = viewModel.state.first {
                 it.createdTask?.dueDateEpochMillis == millis(tomorrow, 9)
             }
-            // A date-only due shows no false clock time on the row.
+            // A date-only due shows no false clock time on the
+            // row, but the date itself survives as its note.
             assertNull(dated.turnItems.single().startMillis)
+            assertNotNull(dated.turnItems.single().note)
             assertNotNull(dated.createdTask)
             // Renamed elsewhere, then a priority chip tap: only the
             // priority field applies, the new title survives, and

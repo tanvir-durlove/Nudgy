@@ -152,7 +152,14 @@ data class UndoAction(
      * Folds a follow-up local edit (suggestion pill, time pick) into
      * the originating turn's Undo, so one Undo still reverses the
      * whole turn plus the pill edit. Earliest pre-turn snapshot wins
-     * per task/event; the latest expected state wins.
+     * per task/event; the latest expected state wins — but only when
+     * the pill edit began from the state this turn left behind.
+     * Chat UX PR-2 made the receipt row a door into Tasks: a rename
+     * saved there is independent work, and a later pill tap must not
+     * absorb it into this turn's expected state, or Undo would
+     * delete/restore over it and report success (CodeRabbit PR
+     * #275). A mismatched pill edit keeps the turn's own expected
+     * state, so Undo refuses that piece honestly instead.
      */
     fun mergedWith(other: UndoAction?): UndoAction {
         if (other == null || other.isEmpty) return this
@@ -171,6 +178,31 @@ data class UndoAction(
         // post-edit row the pill captured, and the edit piece is
         // subsumed by the restore.
         val editedById = editedTaskSnapshots.associateBy { it.id }
+        // The pill's expected state is adoptable only when its
+        // pre-edit snapshot matches what this turn left behind
+        // (created or edited). No snapshot / first touch: adopt.
+        val ownedTaskById =
+            (expectedEditedTasks + expectedCreatedTasks)
+                .associateBy { it.id }
+        val pillTaskBeforeById =
+            other.editedTaskSnapshots.associateBy { it.id }
+        val adoptableTaskExpected = other.expectedEditedTasks.filter {
+            val before = pillTaskBeforeById[it.id]
+            val owned = ownedTaskById[it.id]
+            before == null || owned == null ||
+                sameVisibleTask(before, owned)
+        }
+        val ownedEventById =
+            (expectedEditedEvents + expectedCreatedEvents)
+                .associateBy { it.id }
+        val pillEventBeforeById =
+            other.editedEventSnapshots.associateBy { it.id }
+        val adoptableEventExpected = other.expectedEditedEvents.filter {
+            val before = pillEventBeforeById[it.id]
+            val owned = ownedEventById[it.id]
+            before == null || owned == null ||
+                sameVisibleEvent(before, owned)
+        }
         val restoredIds = other.restoreTasks.map { it.id }.toSet()
         val mergedRestoreTasks = earliestFirst(
             restoreTasks,
@@ -193,21 +225,22 @@ data class UndoAction(
             ) { it.id },
             groupItems = (groupItems + other.groupItems).distinct(),
             // A pill edit of a just-created task updates the state
-            // Undo expects that created row to be in.
+            // Undo expects that created row to be in — when it
+            // started from that state (see above).
             expectedCreatedTasks = latestLast(
                 expectedCreatedTasks,
-                other.expectedEditedTasks.filter {
+                adoptableTaskExpected.filter {
                     it.id in createdTaskIds || it.id in other.createdTaskIds
                 } + other.expectedCreatedTasks
             ) { it.id },
             expectedEditedTasks = latestLast(
-                expectedEditedTasks, other.expectedEditedTasks
+                expectedEditedTasks, adoptableTaskExpected
             ) { it.id }.filter { it.id !in restoredIds },
             expectedCreatedEvents = latestLast(
                 expectedCreatedEvents, other.expectedCreatedEvents
             ) { it.id },
             expectedEditedEvents = latestLast(
-                expectedEditedEvents, other.expectedEditedEvents
+                expectedEditedEvents, adoptableEventExpected
             ) { it.id }
         )
         // Create-then-delete inside one combined Undo scope (a
@@ -240,6 +273,33 @@ data class UndoAction(
             }
         )
     }
+
+    /** User-visible equality, mirroring the engine's Undo check. */
+    private fun sameVisibleTask(a: TaskEntity, b: TaskEntity): Boolean =
+        a.userId == b.userId && a.title == b.title &&
+            a.description == b.description &&
+            a.dueDateEpochMillis == b.dueDateEpochMillis &&
+            a.priority == b.priority && a.category == b.category &&
+            a.status == b.status && a.isCompleted == b.isCompleted &&
+            a.reminderSet == b.reminderSet &&
+            a.reminderEpochMillis == b.reminderEpochMillis &&
+            a.recurrenceRule == b.recurrenceRule &&
+            a.parentTaskId == b.parentTaskId && a.groupId == b.groupId &&
+            a.templateId == b.templateId &&
+            a.estimatedMinutes == b.estimatedMinutes &&
+            a.plannedStartEpochMillis == b.plannedStartEpochMillis &&
+            a.plannedDate == b.plannedDate && a.isSample == b.isSample
+
+    private fun sameVisibleEvent(
+        a: CalendarEventEntity,
+        b: CalendarEventEntity
+    ): Boolean =
+        a.userId == b.userId && a.title == b.title &&
+            a.startEpochMillis == b.startEpochMillis &&
+            a.endEpochMillis == b.endEpochMillis &&
+            a.locationOrLink == b.locationOrLink &&
+            a.eventType == b.eventType && a.groupId == b.groupId &&
+            a.isAllDay == b.isAllDay
 }
 
 /**

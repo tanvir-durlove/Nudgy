@@ -504,13 +504,24 @@ class QuickAddViewModel @Inject constructor(
      * Chat UX PR-2 — the simple create's snapshot row. The start
      * is the placed slot when there is one; a date-only due (the
      * Today entry stamps midnight) shows no clock time rather
-     * than a false 12:00 AM, and no date at all shows neither.
+     * than a false 12:00 AM, but the date itself is preserved as
+     * the row's muted note (the old card line showed it —
+     * CodeRabbit PR #275). No date at all shows neither.
      */
     private fun simpleTurnItem(task: TaskEntity): TurnItem = TurnItem(
         kind = TurnItemKind.TASK,
         id = task.id,
         title = task.title,
-        startMillis = task.plannedStartEpochMillis
+        startMillis = task.plannedStartEpochMillis,
+        note = if (
+            task.plannedStartEpochMillis == null &&
+            task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE
+        ) {
+            SimpleDateFormat("EEE, MMM d", Locale.getDefault())
+                .format(Date(task.dueDateEpochMillis))
+        } else {
+            null
+        }
     )
 
     /** One create-only engine turn (§6.1), clarify history included. */
