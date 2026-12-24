@@ -10,6 +10,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -56,6 +58,7 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ui.components.NudgyLogoMark
 import com.nextgentool.nudgy.ui.screens.PRIVACY_POLICY_URL
 import com.nextgentool.nudgy.ui.screens.PrivacyPolicyScreen
+import com.nextgentool.nudgy.ui.screens.TERMS_OF_SERVICE_URL
 import com.nextgentool.nudgy.ui.theme.NudgyCanvas
 import com.nextgentool.nudgy.ui.theme.NudgyCard
 import com.nextgentool.nudgy.ui.theme.NudgyCardBorder
@@ -74,14 +77,15 @@ import kotlinx.coroutines.CoroutineScope
  * SignInScreen — Design fix 10: the prototype sign-in is ONE centred
  * column (scr-signin), not a hero + bottom sheet. Logo mark +
  * "Welcome to Nudgy" + sub-copy, then the two buttons, the guest
- * footnote, and the Terms line whose "Privacy Policy" is a real
- * link (it opens the in-app Privacy screen as a local overlay —
- * this screen lives outside the NavHost, so there is no route to
- * navigate to). No mascot, no floating chips (Sprint 7 spec §3.1),
+ * footnote, and the Terms line: "Terms of Service" opens the
+ * hosted terms page in the browser, "Privacy Policy" opens the
+ * in-app Privacy screen as a local overlay (this screen lives
+ * outside the NavHost, so there is no route to navigate to). No mascot, no floating chips (Sprint 7 spec §3.1),
  * no entrance animation — the prototype is static.
  * Copy uses planner framing only — Nudgy is a daily planner.
  * All copy lives in strings.xml (EN + bn), never hardcoded.
  */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SignInScreen(
     authManager: AuthManager,
@@ -297,21 +301,50 @@ fun SignInScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                // Terms line: only "Privacy Policy" is a link (teal,
-                // opens the in-app Privacy screen overlay above).
-                // The gap between the prefix and the link is an
-                // explicit Spacer: a trailing space inside a string
-                // resource is stripped by aapt, so the copy must not
-                // rely on one (the same holds for the bn prefix).
-                Row(
+                // Terms line: "Terms of Service" opens the hosted
+                // terms page in the browser (same ACTION_VIEW
+                // pattern as the privacy web link); "Privacy
+                // Policy" opens the in-app Privacy screen overlay
+                // above. Both links teal. FlowRow, not Row, so the
+                // line wraps cleanly on narrow screens / large
+                // fonts instead of clipping. The gaps between the
+                // pieces are explicit Spacers: edge spaces inside
+                // string resources are stripped by aapt, so the
+                // copy must not rely on them (EN + bn alike).
+                FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.Center,
+                    verticalArrangement = Arrangement.Center
                 ) {
                     Text(
                         text = stringResource(R.string.signin_terms_prefix),
+                        style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                        color = NudgyMuted
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.signin_terms_of_service),
+                        style = MaterialTheme.typography.bodySmall.copy(
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        color = NudgyPrimary,
+                        modifier = Modifier
+                            .testTag("signin_terms_link")
+                            .clickable(role = Role.Button) {
+                                context.startActivity(
+                                    Intent(
+                                        Intent.ACTION_VIEW,
+                                        Uri.parse(TERMS_OF_SERVICE_URL)
+                                    )
+                                )
+                            }
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = stringResource(R.string.signin_terms_and),
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
                         color = NudgyMuted
                     )

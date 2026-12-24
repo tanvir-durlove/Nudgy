@@ -5,7 +5,7 @@ package com.nextgentool.nudgy.ui.screens
  *
  * This is the FULL published policy
  * (https://tanvir-durlove.github.io/nudgy/privacy-policy.html,
- * last updated December 13, 2026), transcribed verbatim — NOT the
+ * last updated December 24, 2026), transcribed verbatim — NOT the
  * prototype's abbreviated summary. The prototype's privacy card
  * omits the ads / analytics / crash-reports sections entirely and
  * invents an "attachments up to 25 MB per file, up to 10 per task"
@@ -22,6 +22,11 @@ package com.nextgentool.nudgy.ui.screens
  * excluded from export/backup/transfer) — added in-app in the
  * 2026-12-13 attachment fix and to the hosted page the same day,
  * with the last-updated date bumped on both.
+ *
+ * 2026-12-24: §1's last paragraph and §5 rewritten for the new
+ * chat engine (signed-in chat goes to our Cloudflare chat
+ * service; guests stay local-only; the older Gemini path and
+ * bring-your-own-key remain), date bumped on both copies.
  *
  * Shape decision: a versioned Kotlin data file, not strings.xml.
  * The policy is a document with a last-updated date, not UI copy;
@@ -42,7 +47,7 @@ data class PrivacyPolicySection(
 )
 
 /** The "Last updated" date of the published policy this copy tracks. */
-const val PRIVACY_POLICY_LAST_UPDATED = "December 13, 2026"
+const val PRIVACY_POLICY_LAST_UPDATED = "December 24, 2026"
 
 /** Header line: app identity + developer, as on the published page. */
 const val PRIVACY_POLICY_HEADER =
@@ -64,7 +69,7 @@ val PRIVACY_POLICY_SECTIONS: List<PrivacyPolicySection> = listOf(
             "• Files you attach to tasks: stored only in the app's private storage on this device — never synced, never included in data exports, and excluded from Android backup and device transfer",
             "• App settings and preferences",
             "Guest Mode needs no account, and your tasks, reminders and settings stay on your device.",
-            "Chat is the exception: messages handled on your device stay on your device, but messages sent to Gemini for a reply are processed in the cloud by Google (see section 5).",
+            "Chat is the exception: if you are signed in, chat messages that need a reply are sent to our chat service, which runs on Cloudflare, together with a small amount of context from the app (see section 5 for exactly what is sent). Guests' chat is handled entirely on the device and nothing is sent.",
         ),
     ),
     PrivacyPolicySection(
@@ -100,9 +105,10 @@ val PRIVACY_POLICY_SECTIONS: List<PrivacyPolicySection> = listOf(
     PrivacyPolicySection(
         heading = "5. AI features",
         paragraphs = listOf(
-            "Common commands (\"add task…\", \"plan my day\", Bengali equivalents) are handled entirely on your device.",
-            "Other chat messages may be sent to Google's Gemini API to generate a reply. We do not sell your data or use it for advertising.",
-            "When a message is sent to Gemini, it goes through Firebase AI Logic using a key held by us on Google's servers — our key is never stored in the app. The message is sent together with your recent chat history (the last 6 turns) so the reply has context. If you have signed in, a per-user daily usage counter is stored in Firestore (free and bonus turns used today) to enforce the free daily limit; guests have a local-only cap on their device and no counter is stored for them. Requests are accompanied by an App Check attestation (Play Integrity) so Google can verify they come from a genuine copy of the app. Google processes these messages under Google's Privacy Policy.",
+            "Common commands (\"add task…\", \"plan my day\", Bengali equivalents) are handled entirely on your device. If you use the app as a guest, chat is handled entirely on your device too — nothing is sent anywhere.",
+            "When you are signed in and a chat message needs a reply from the chat service, exactly this is sent: your message; the names and times of your tasks and schedules for today and tomorrow; up to the last 4 messages of the current conversation, so the reply has context; the names of your groups and your role in each; and the names of your templates.",
+            "The chat service runs on Cloudflare, which processes this data on our behalf to produce the reply. Your messages are not stored. We keep only a daily usage count per user for up to 90 days, to enforce the free daily limit, and a short technical record of each request for up to 7 days, to keep the service running and prevent abuse. We do not sell your data or use it for advertising.",
+            "An older chat path may still handle some messages: those are sent to Google's Gemini API through Firebase AI Logic, using a key held by us on Google's servers — our key is never stored in the app — together with your recent chat history so the reply has context, and a per-user daily usage counter may be stored in Firestore to enforce the free daily limit. Requests are accompanied by an App Check attestation (Play Integrity) so Google can verify they come from a genuine copy of the app. Google processes these messages under Google's Privacy Policy.",
             "If you prefer, you may enter your own Gemini API key in the app's settings instead. Your key is stored only on your device and is used only to send your chat messages to Gemini.",
         ),
     ),

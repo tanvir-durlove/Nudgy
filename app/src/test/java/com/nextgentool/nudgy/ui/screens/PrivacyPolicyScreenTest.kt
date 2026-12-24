@@ -138,6 +138,26 @@ class PrivacyPolicyScreenTest {
         composeRule.onNodeWithTag("privacy_header").assertExists()
     }
 
+    /**
+     * 2026-12-24 privacy rollout — the in-app copy tracks the
+     * published policy: new date, and §5 states the Cloudflare
+     * chat service, what is sent, and that messages are not
+     * stored. Content pins, not layout.
+     */
+    @Test
+    fun `policy date and chat-service disclosure are current`() {
+        assertEquals("December 24, 2026", PRIVACY_POLICY_LAST_UPDATED)
+        val section5 = PRIVACY_POLICY_SECTIONS[4].paragraphs.joinToString("\n")
+        assertTrue(section5.contains("exactly this is sent"))
+        assertTrue(section5.contains("Cloudflare"))
+        assertTrue(section5.contains("Your messages are not stored"))
+        assertTrue(section5.contains("90 days"))
+        assertTrue(section5.contains("7 days"))
+        val section1 = PRIVACY_POLICY_SECTIONS[0].paragraphs.joinToString("\n")
+        assertTrue(section1.contains("Cloudflare"))
+        assertTrue(section1.contains("Guests' chat is handled entirely on the device"))
+    }
+
     @Test
     fun `web link row fires its callback`() {
         // The footer row sits below the fold in the scrollable
