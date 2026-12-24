@@ -17,7 +17,8 @@ export { PROMPT_VERSION };
 export const MODEL = "@cf/google/gemma-4-26b-a4b-it";
 export const MODEL_TIMEOUT_MS = 15_000; // spec §1.6
 // Eval-measured average when the API reports no usage (spec §4).
-export const ESTIMATED_NEURONS_PER_CALL = 29.9;
+// v4 prompt targeted run 2026-12-22: 1725.8 neurons / 49 calls.
+export const ESTIMATED_NEURONS_PER_CALL = 35.2;
 
 const LANGUAGES = new Set(["bn", "banglish", "en"]);
 const ACTION_TYPES = new Set([
@@ -39,7 +40,7 @@ const REQUEST_FIELDS = new Set([
 ]);
 const GROUP_FIELDS = new Set(["name", "role"]);
 const TASK_FIELDS = new Set(["id", "title", "date", "time", "kind", "recurrenceRule"]);
-// Prompt v3 recurrence vocabulary (also the eval context shape: eval
+// Prompt v4 recurrence vocabulary (also the eval context shape: eval
 // tasks carried kind + recurrenceRule, and the prompt's cancel rule
 // keys on "context shows recurrence" — stripping them would silently
 // bypass the scope clarification).
@@ -256,7 +257,7 @@ function validAction(action, knownTaskIds) {
     if (!ACTION_FIELDS.has(key)) return false;
   }
   if (!ACTION_TYPES.has(action.type)) return false;
-  // Title mandatory on every action (prompt v3 rule, spec §1.5).
+  // Title mandatory on every action (prompt v4 rule, spec §1.5).
   if (typeof action.title !== "string" || action.title.trim().length === 0 ||
       action.title.length > 200) return false;
   if (action.date !== null && action.date !== undefined &&
