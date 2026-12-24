@@ -17,7 +17,6 @@ import androidx.lifecycle.ViewModelStore
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextClearance
@@ -1516,15 +1515,14 @@ class ChatScreenSmokeTest {
             .assertDoesNotExist()
         composeRule.onNodeWithText("Call mom").assertDoesNotExist()
 
-        // Scroll the past bubble into view first: expanding it
-        // grows the oldest item upward, out of the reversed
-        // list's viewport, and an uncomposed card has no node.
+        // Semantics OnClick, not performClick: the past bubble
+        // sits above the fold in Robolectric's small viewport
+        // and a coordinate click lands outside it silently (the
+        // brain-dump remove lesson above; performScrollTo hangs
+        // this harness).
         composeRule.onNodeWithTag("chat_history_toggle_a1")
-            .performScrollTo()
-            .performClick()
-        composeRule.onNodeWithTag("chat_history_card")
-            .performScrollTo()
-            .assertExists()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithTag("chat_history_card").assertExists()
         composeRule.onNodeWithText("Call mom").assertExists()
         // History is rows only: the live pill+Undo stay single.
         composeRule.onAllNodesWithTag("chat_engine_undo_button")
