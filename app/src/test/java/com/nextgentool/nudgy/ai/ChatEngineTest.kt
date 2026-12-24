@@ -171,7 +171,7 @@ class ChatEngineTest {
     }
 
     @Test
-    fun `create task executes before reply, cap lands, undo deletes, notice once`() = runTest {
+    fun `create task executes before reply, cap lands, undo deletes, no privacy notice`() = runTest {
         val transport = FakeTransport(
             ArrayDeque(
                 listOf(
@@ -189,11 +189,9 @@ class ChatEngineTest {
         assertEquals(Priority.HIGH, tasks.single().priority)
         assertEquals(millis(tomorrow, 9), tasks.single().dueDateEpochMillis)
         assertEquals(4, outcome.cap?.remaining)
-        // B11: the one-time privacy notice rides the first reply only.
-        assertTrue(outcome.replyText.contains("chat service"))
-        assertTrue(outcome.replyText.contains("group"))
-        assertTrue(outcome.replyText.contains("template"))
-        assertTrue(outcome.replyText.contains("history"))
+        // No first-use privacy notice in chat (Tanvir 2026-12-24);
+        // disclosure lives in the privacy policy / Data safety.
+        assertFalse(outcome.replyText.contains("chat service"))
         assertTrue(engine.undo(uid, outcome.undo!!))
         assertEquals(0, taskRepository.getAllTasksOnce(uid).size)
         val second = engine.send("হ্যালো")

@@ -111,11 +111,10 @@ class ChatEngine(
             pills = listOf(keepAsTaskPill(lang, message))
         )
         val request = buildRequest(uid, message, historyBefore, appLanguage)
-        val notice = consumePrivacyNotice(lang)
         return when (val result = client.chat(request)) {
             is ProxyChatResult.Failure -> errorOutcome(
                 kind = result.kind, cap = result.cap, message = message,
-                lang = lang, adsEnabled = adsEnabled, notice = notice,
+                lang = lang, adsEnabled = adsEnabled,
                 mode = mode
             )
             is ProxyChatResult.Success -> {
@@ -150,7 +149,7 @@ class ChatEngine(
                     null
                 }
                 outcome.copy(
-                    replyText = listOfNotNull(notice, outcome.replyText, cappedNote)
+                    replyText = listOfNotNull(outcome.replyText, cappedNote)
                         .joinToString("\n"),
                     cap = response.cap,
                     proxyTurnCompleted = true
@@ -397,7 +396,6 @@ class ChatEngine(
         message: String,
         lang: ChatReplyLanguage,
         adsEnabled: Boolean,
-        notice: String?,
         mode: ChatEngineMode = ChatEngineMode.CHAT
     ): ChatEngineOutcome {
         val quickAdd = mode == ChatEngineMode.QUICK_ADD
@@ -453,7 +451,7 @@ class ChatEngine(
                 R.string.chat_engine_network to keep
         }
         return ChatEngineOutcome(
-            replyText = listOfNotNull(notice, text(lang, replyRes)).joinToString("\n"),
+            replyText = text(lang, replyRes),
             pills = pills.take(3),
             cap = cap
         )
@@ -2475,8 +2473,6 @@ class ChatEngine(
     /** Banglish is not a resource locale — constants in code (§3.3). */
     private fun banglish(resId: Int, args: Array<out Any>): String {
         val template = when (resId) {
-            R.string.chat_engine_privacy_notice ->
-                "Ekta kotha: tomar message bujhte chat service-e jay message-er lekha, aj-kalker kaj ar schedule-er naam o shomoy, recent chat history, tomar group-er naam o role, ar template-er naam."
             R.string.chat_engine_guest ->
                 "Amar sathe chat korte sign in koro — guest hishebeo “আজকের কাজ দেখাও”-er moto nirdishto command cholbe."
             R.string.chat_engine_sign_in_pill -> "Sign in koro"
@@ -2569,18 +2565,12 @@ class ChatEngine(
     }
 
     // ------------------------------------------------------------------
-    // Local prefs: privacy notice (B11), suggestion ignore (B4),
+    // Local prefs: suggestion ignore (B4),
     // first-turn-of-day for the §4.3 hook
     // ------------------------------------------------------------------
 
     private val prefs
         get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-
-    private fun consumePrivacyNotice(lang: ChatReplyLanguage): String? {
-        if (prefs.getBoolean(KEY_PRIVACY_NOTICE_SHOWN, false)) return null
-        prefs.edit().putBoolean(KEY_PRIVACY_NOTICE_SHOWN, true).apply()
-        return text(lang, R.string.chat_engine_privacy_notice)
-    }
 
     private fun signalTurnCompleted() {
         val todayKey = today().toString()
@@ -2612,7 +2602,6 @@ class ChatEngine(
 
     companion object {
         private const val PREFS = "nudgy_chat_engine"
-        private const val KEY_PRIVACY_NOTICE_SHOWN = "privacy_notice_shown"
         private const val KEY_LAST_PROXY_TURN_DATE = "last_proxy_turn_date"
         private const val KEY_SUGGESTION_IGNORE_COUNT = "suggestion_ignores_"
         private const val KEY_SUGGESTION_MUTED_UNTIL = "suggestion_muted_until_"
