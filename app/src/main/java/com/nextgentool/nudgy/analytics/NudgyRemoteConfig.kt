@@ -3,7 +3,11 @@ package com.nextgentool.nudgy.analytics
 import android.os.SystemClock
 import android.util.Log
 import com.google.firebase.Firebase
+import com.google.firebase.remoteconfig.ConfigUpdate
+import com.google.firebase.remoteconfig.ConfigUpdateListener
+import com.google.firebase.remoteconfig.ConfigUpdateListenerRegistration
 import com.google.firebase.remoteconfig.FirebaseRemoteConfig
+import com.google.firebase.remoteconfig.FirebaseRemoteConfigException
 import com.google.firebase.remoteconfig.remoteConfig
 import com.google.firebase.remoteconfig.remoteConfigSettings
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -64,12 +68,24 @@ class NudgyRemoteConfig {
     // splash timeout is measured from app start, not from Activity creation.
     val fetchStartElapsedRealtime: Long = SystemClock.elapsedRealtime()
 
+    // Realtime listener registration, held for the app's lifetime: this
+    // class is an Application-owned singleton, so the listener is never
+    // removed — a publish in the console must reach the running app
+    // (e.g. flipping chat_engine_v2 during a device test, or rolling it
+    // back) without waiting for the next cold start.
+    private var configUpdateRegistration: ConfigUpdateListenerRegistration? = null
+
     init {
         // If Firebase is unavailable (no google-services.json), keep the default values.
         remoteConfig?.let { rc ->
             try {
                 val configSettings = remoteConfigSettings {
-                    minimumFetchIntervalInSeconds = 3600
+                    // 5 minutes, all builds: device tests run the release
+                    // APK (DEBUG=false), so a debug-only short interval
+                    // would never apply where flag flips are verified.
+                    // The realtime listener below is the primary path;
+                    // this bounds staleness when it is unavailable.
+                    minimumFetchIntervalInSeconds = MINIMUM_FETCH_INTERVAL_SECONDS
                 }
                 rc.setConfigSettingsAsync(configSettings)
 
@@ -91,29 +107,41 @@ class NudgyRemoteConfig {
 
                 rc.fetchAndActivate().addOnCompleteListener { task ->
                     if (task.isSuccessful) {
-                        val fetchedModel = rc.getString(KEY_MODEL_VERSION)
-                        val sanitizedModel = when {
-                            fetchedModel.isEmpty() || fetchedModel.contains("1.5") || fetchedModel.contains("2.0") || fetchedModel.contains("3.1") -> "gemini-3.5-flash-lite"
-                            else -> fetchedModel
-                        }
-                        _configState.value = RemoteConfigValues(
-                            adsEnabled = rc.getBoolean(KEY_ADS_ENABLED),
-                            adFrequencyTasks = rc.getLong(KEY_AD_FREQUENCY).takeIf { it > 0 } ?: 5L,
-                            adInterstitialUnitId = rc.getString(KEY_AD_INTERSTITIAL_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/1033173712" },
-                            adRewardedUnitId = rc.getString(KEY_AD_REWARDED_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/5224354917" },
-                            chatFreeTurnsPerDay = rc.getLong(KEY_CHAT_FREE_TURNS_PER_DAY).takeIf { it > 0 } ?: 5L,
-                            adRewardedMaxTurnsPerDay = rc.getLong(KEY_AD_REWARDED_MAX_TURNS_PER_DAY).takeIf { it > 0 } ?: 3L,
-                            llmCentralEnabled = rc.getBoolean(KEY_LLM_CENTRAL_ENABLED),
-                            chatEngineV2 = rc.getBoolean(KEY_CHAT_ENGINE_V2),
-                            promoCardEnabled = rc.getBoolean(KEY_PROMO_CARD_ENABLED),
-                            promoHeadline = rc.getString(KEY_PROMO_HEADLINE).ifEmpty { "Invite friends to Nudgy" },
-                            promoSubtitle = rc.getString(KEY_PROMO_SUBTITLE).ifEmpty { "Share daily rhythms & achieve streaks together." },
-                            geminiModelVersion = sanitizedModel
-                        )
+                        publishValues(readValues(rc))
                     }
                     // Success or failure: the fetch is done either way.
                     _fetchCompleted.value = true
                 }
+
+                // Realtime updates: when a new template version is
+                // published, Firebase fetches it and calls onUpdate;
+                // the fetched values only become visible after
+                // activate(), so publish to configState from its
+                // completion — the same read+publish path as the
+                // initial fetch. onError (e.g. realtime API disabled,
+                // no connection) only logs: the fetch interval above
+                // still bounds staleness, and defaults/cached values
+                // keep applying.
+                configUpdateRegistration = rc.addOnConfigUpdateListener(
+                    object : ConfigUpdateListener {
+                        override fun onUpdate(configUpdate: ConfigUpdate) {
+                            rc.activate().addOnCompleteListener { task ->
+                                if (task.isSuccessful) {
+                                    publishValues(readValues(rc))
+                                } else {
+                                    Log.w(
+                                        TAG,
+                                        "Realtime config activate failed: ${task.exception?.message}"
+                                    )
+                                }
+                            }
+                        }
+
+                        override fun onError(error: FirebaseRemoteConfigException) {
+                            Log.w(TAG, "Realtime config listener error: ${error.message}")
+                        }
+                    }
+                )
             } catch (e: Exception) {
                 Log.w(TAG, "Remote Config initialization warning: ${e.message}")
                 _fetchCompleted.value = true
@@ -125,8 +153,41 @@ class NudgyRemoteConfig {
         }
     }
 
+    // The single publish path into configState, shared by the initial
+    // fetchAndActivate and the realtime listener. Internal so tests can
+    // drive a realtime-style update without a live Firebase backend.
+    internal fun publishValues(values: RemoteConfigValues) {
+        _configState.value = values
+    }
+
+    private fun readValues(rc: FirebaseRemoteConfig): RemoteConfigValues {
+        val fetchedModel = rc.getString(KEY_MODEL_VERSION)
+        val sanitizedModel = when {
+            fetchedModel.isEmpty() || fetchedModel.contains("1.5") || fetchedModel.contains("2.0") || fetchedModel.contains("3.1") -> "gemini-3.5-flash-lite"
+            else -> fetchedModel
+        }
+        return RemoteConfigValues(
+            adsEnabled = rc.getBoolean(KEY_ADS_ENABLED),
+            adFrequencyTasks = rc.getLong(KEY_AD_FREQUENCY).takeIf { it > 0 } ?: 5L,
+            adInterstitialUnitId = rc.getString(KEY_AD_INTERSTITIAL_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/1033173712" },
+            adRewardedUnitId = rc.getString(KEY_AD_REWARDED_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/5224354917" },
+            chatFreeTurnsPerDay = rc.getLong(KEY_CHAT_FREE_TURNS_PER_DAY).takeIf { it > 0 } ?: 5L,
+            adRewardedMaxTurnsPerDay = rc.getLong(KEY_AD_REWARDED_MAX_TURNS_PER_DAY).takeIf { it > 0 } ?: 3L,
+            llmCentralEnabled = rc.getBoolean(KEY_LLM_CENTRAL_ENABLED),
+            chatEngineV2 = rc.getBoolean(KEY_CHAT_ENGINE_V2),
+            promoCardEnabled = rc.getBoolean(KEY_PROMO_CARD_ENABLED),
+            promoHeadline = rc.getString(KEY_PROMO_HEADLINE).ifEmpty { "Invite friends to Nudgy" },
+            promoSubtitle = rc.getString(KEY_PROMO_SUBTITLE).ifEmpty { "Share daily rhythms & achieve streaks together." },
+            geminiModelVersion = sanitizedModel
+        )
+    }
+
     companion object {
         private const val TAG = "NudgyRemoteConfig"
+
+        // 5 minutes (was 3600). Applies to every build type — see the
+        // configSettings comment in init. Pinned by test.
+        const val MINIMUM_FETCH_INTERVAL_SECONDS = 300L
         const val KEY_ADS_ENABLED = "ads_enabled"
         const val KEY_AD_FREQUENCY = "ad_interstitial_task_frequency"
         const val KEY_AD_INTERSTITIAL_UNIT_ID = "ad_interstitial_unit_id"
