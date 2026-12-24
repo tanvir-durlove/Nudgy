@@ -432,6 +432,9 @@ class ChatViewModelEngineTest {
             )
             val viewModel = newViewModel(transport)
             viewModel.messages.first { it.isNotEmpty() }
+            // The init cap fetch must consume its response first,
+            // or the proxy turn can eat it and never produce rows.
+            viewModel.serverCapState.first { it?.remaining == 4 }
             viewModel.sendMessage("কাল সকাল ৯টায় মাকে কল")
             // Rollback lands after the send accepted the turn
             // flag-on (snapshotted synchronously) but before the
