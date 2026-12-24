@@ -5,6 +5,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +47,7 @@ import com.nextgentool.nudgy.ui.components.NudgyPillButton
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonSize
 import com.nextgentool.nudgy.ui.components.NudgyPillButtonVariant
 import com.nextgentool.nudgy.ui.components.NudgySheet
+import com.nextgentool.nudgy.ui.components.NudgyToastHost
 import com.nextgentool.nudgy.ui.components.NudgyTimePickerDialog
 import com.nextgentool.nudgy.ui.screens.ChatBubble
 import com.nextgentool.nudgy.ui.screens.ChatConfirmCardShell
@@ -191,6 +193,12 @@ internal fun QuickChatSheetContent(
     // imePadding stays on the inner column; the ime+nav interaction
     // in the sheet dialog window is a device check (keyboard-gap
     // banked item, not reworked here).
+    // Chat UX PR-3 (CodeRabbit PR #276): the sheet is its own
+    // dialog window, so the app-level toast host sits BEHIND it —
+    // a deleted-task history tap would toast invisibly. A second
+    // host inside the sheet (same flow, above the input bar)
+    // shows it here; full Chat keeps the app-level one.
+    Box {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -496,6 +504,12 @@ internal fun QuickChatSheetContent(
             onToggleVoiceLanguage = onToggleVoiceLanguage,
             placeholderRes = R.string.quick_chat_input_hint
         )
+    }
+    NudgyToastHost(
+        modifier = Modifier
+            .align(Alignment.BottomCenter)
+            .padding(bottom = 84.dp)
+    )
     }
 }
 

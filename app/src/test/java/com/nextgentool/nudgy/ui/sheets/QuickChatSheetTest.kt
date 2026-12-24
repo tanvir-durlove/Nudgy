@@ -43,6 +43,7 @@ import com.nextgentool.nudgy.data.repository.ChatRepository
 import com.nextgentool.nudgy.data.repository.MemoryRepository
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.domain.usecase.PlanDayUseCase
+import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.screens.ChatMessage
 import com.nextgentool.nudgy.ui.viewmodel.ChatViewModel
 import org.junit.After
@@ -435,5 +436,37 @@ class QuickChatSheetTest {
         composeRule.onNodeWithText("Call mom").assertExists()
         composeRule.onNodeWithTag("chat_engine_undo_button")
             .assertDoesNotExist()
+    }
+
+    // Chat UX PR-3 (CodeRabbit PR #276) — the sheet is its own
+    // dialog window: the missing-task toast must render INSIDE
+    // it, not only on the app-level host behind the sheet.
+    @Test
+    fun `sheet shows toast inside the sheet`() {
+        NudgyToast.show("That task no longer exists.")
+        try {
+            composeRule.setContent {
+                QuickChatSheetContent(
+                    messages = listOf(
+                        ChatMessage(
+                            id = "a1", senderIsUser = false,
+                            text = "Done."
+                        )
+                    ),
+                    isThinking = false,
+                    isListening = false,
+                    onSendMessage = {},
+                    onExpandToFullChat = {},
+                    onDismiss = {},
+                    onStartVoice = {},
+                    onStopVoice = {}
+                )
+            }
+            composeRule.onNodeWithTag("nudgy_toast").assertExists()
+            composeRule.onNodeWithText("That task no longer exists.")
+                .assertExists()
+        } finally {
+            NudgyToast.dismiss()
+        }
     }
 }

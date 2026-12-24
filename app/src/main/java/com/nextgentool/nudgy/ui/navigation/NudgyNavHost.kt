@@ -377,6 +377,11 @@ fun NudgyApp(
             val sheetEngineV2 by chatViewModel.chatEngineV2.collectAsState()
             val sheetExpandedHistoryId by
                 chatViewModel.expandedHistoryMessageId.collectAsState()
+            // CodeRabbit PR #276: refresh the flag snapshot on
+            // sheet entry (same backstop as the Chat route), so a
+            // Remote Config flip since the last refresh is what
+            // the history menu obeys — rollback hides it at once.
+            LaunchedEffect(Unit) { chatViewModel.refreshCapState() }
             val sheetPlanDrafts by chatViewModel.pendingPlanDrafts.collectAsState()
             val sheetPlanMessageId by chatViewModel.pendingPlanMessageId.collectAsState()
             val sheetTimePickTaskId by chatViewModel.timePickTaskId.collectAsState()

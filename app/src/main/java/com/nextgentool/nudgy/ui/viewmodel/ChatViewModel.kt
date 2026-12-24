@@ -1146,11 +1146,19 @@ class ChatViewModel @Inject constructor(
         val mergedUndo = preserveUndo?.mergedWith(outcome.undo) ?: outcome.undo
         // Chat UX PR-3 (U5): the rows are stored WITH the message,
         // so this turn stays re-openable after the live card is
-        // gone. This path only runs flag-on (the router's engine
-        // branch, pill and time-pick follow-ups), so a flag-off
-        // turn never writes turnItems (U7 rollback untouched).
+        // gone. The flag is re-checked at WRITE time, not only at
+        // send start: a turn accepted flag-on (or a queued voice
+        // transcript) that lands after a rollback flip still
+        // finishes and keeps its Undo, but writes no turnItems —
+        // flag-off means no durable history write (U7; CodeRabbit
+        // PR #276). Same gate as the plan receipt below.
         val messageId = postAssistantMessage(
-            outcome.replyText, uid = uid, turnItems = outcome.turnItems
+            outcome.replyText, uid = uid,
+            turnItems = if (engineV2Snapshot()) {
+                outcome.turnItems
+            } else {
+                emptyList()
+            }
         )
         if (generation != accountGeneration) {
             chatEngine.discardUndo(mergedUndo)
