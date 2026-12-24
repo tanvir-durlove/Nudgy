@@ -420,6 +420,7 @@ class ChatViewModelEngineTest {
         try {
             engineV2 = true
             val tomorrow = LocalDate.now().plusDays(1)
+            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
             val transport = FakeTransport(
                 ArrayDeque(
                     listOf(
@@ -430,17 +431,18 @@ class ChatViewModelEngineTest {
                     )
                 )
             )
+            // The busy-guard test's gate pattern: the proxy turn
+            // (call 1, after the init cap fetch) cannot complete
+            // until the gate opens.
+            transport.gate = gate
+            transport.gateOnCall = 1
             val viewModel = newViewModel(transport)
             viewModel.messages.first { it.isNotEmpty() }
-            // The init cap fetch must consume its response first,
-            // or the proxy turn can eat it and never produce rows.
-            viewModel.serverCapState.first { it?.remaining == 4 }
             viewModel.sendMessage("কাল সকাল ৯টায় মাকে কল")
-            // Rollback lands after the send accepted the turn
-            // flag-on (snapshotted synchronously) but before the
-            // outcome is written — the write-time recheck is what
-            // this pins, in every interleaving.
+            // Rollback lands while the accepted turn is in flight;
+            // only then does the proxy answer arrive.
             engineV2 = false
+            gate.complete(Unit)
             viewModel.chatTurnState.first {
                 it is ChatTurnState.AwaitingPill ||
                     it is ChatTurnState.Undoable
