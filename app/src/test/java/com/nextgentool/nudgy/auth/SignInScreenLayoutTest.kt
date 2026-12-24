@@ -88,7 +88,8 @@ class SignInScreenLayoutTest {
     fun `terms link opens the hosted terms page in the browser`() {
         setContent()
         composeRule.onNodeWithTag("signin_terms_link").performClick()
-        val intent = shadowOf(composeRule.activity).nextStartedActivity
+        val app = ApplicationProvider.getApplicationContext<android.app.Application>()
+        val intent = shadowOf(app).nextStartedActivity
         assertEquals(android.content.Intent.ACTION_VIEW, intent.action)
         assertEquals(
             "https://tanvir-durlove.github.io/nudgy/terms.html",
