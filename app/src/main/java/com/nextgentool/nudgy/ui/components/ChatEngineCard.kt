@@ -262,6 +262,7 @@ private fun TurnItemRow(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
+            .testTag("chat_turn_item_row")
             .then(
                 if (onClick != null) {
                     Modifier.clickable(role = Role.Button) { onClick() }
@@ -270,7 +271,6 @@ private fun TurnItemRow(
                 }
             )
             .padding(vertical = 7.dp)
-            .testTag("chat_turn_item_row")
     ) {
         Box(
             modifier = Modifier

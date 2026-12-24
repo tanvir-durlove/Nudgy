@@ -1,6 +1,12 @@
 package com.nextgentool.nudgy.ui.components
 
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -84,17 +90,17 @@ class ChatEngineCardTest {
         )
         assertEquals(
             2,
-            composeRule.onAllNodesWithTag("chat_turn_item_dot")
+            composeRule.onAllNodesWithTag("chat_turn_item_dot", useUnmergedTree = true)
                 .fetchSemanticsNodes().size
         )
         assertEquals(
             2,
-            composeRule.onAllNodesWithTag("chat_turn_item_time")
+            composeRule.onAllNodesWithTag("chat_turn_item_time", useUnmergedTree = true)
                 .fetchSemanticsNodes().size
         )
         assertEquals(
             2,
-            composeRule.onAllNodesWithTag("chat_turn_item_chevron")
+            composeRule.onAllNodesWithTag("chat_turn_item_chevron", useUnmergedTree = true)
                 .fetchSemanticsNodes().size
         )
         // One hairline between the two rows; the NOTE is a muted
@@ -143,7 +149,7 @@ class ChatEngineCardTest {
         }
         assertEquals(
             0,
-            composeRule.onAllNodesWithTag("chat_turn_item_chevron")
+            composeRule.onAllNodesWithTag("chat_turn_item_chevron", useUnmergedTree = true)
                 .fetchSemanticsNodes().size
         )
         composeRule.onAllNodesWithTag("chat_turn_item_row")[0]
@@ -155,7 +161,10 @@ class ChatEngineCardTest {
 
     @Test
     fun `action pill is 32dp, selectable chip stays 36dp`() {
+        var density by mutableStateOf(Density(1f))
         composeRule.setContent {
+            val localDensity = LocalDensity.current
+            SideEffect { density = localDensity }
             Column {
                 ChatEngineCard(
                     turnItems = emptyList(),
@@ -178,7 +187,6 @@ class ChatEngineCardTest {
                 )
             }
         }
-        val density = composeRule.density
         val pillHeight = with(density) {
             composeRule.onNodeWithTag("chat_engine_pill")
                 .fetchSemanticsNode().boundsInRoot.height.toDp()

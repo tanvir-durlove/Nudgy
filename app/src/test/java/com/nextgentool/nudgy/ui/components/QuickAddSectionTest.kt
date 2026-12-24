@@ -132,10 +132,13 @@ class QuickAddSectionTest {
         // Chat UX PR-2: thin row — title, muted time, chevron,
         // teal bar; tapping the row opens the task.
         composeRule.onNodeWithText("মাকে কল").assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_turn_item_time")
-            .assertIsDisplayed()
-        composeRule.onNodeWithTag("chat_turn_item_chevron")
-            .assertIsDisplayed()
+        // Inside the row's merged clickable semantics: unmerged.
+        composeRule.onNodeWithTag(
+            "chat_turn_item_time", useUnmergedTree = true
+        ).assertExists()
+        composeRule.onNodeWithTag(
+            "chat_turn_item_chevron", useUnmergedTree = true
+        ).assertExists()
         composeRule.onNodeWithTag("chat_engine_card_teal_bar")
             .assertExists()
         composeRule.onNodeWithTag("chat_turn_item_row").performClick()
