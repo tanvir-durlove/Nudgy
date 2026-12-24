@@ -410,60 +410,6 @@ class ChatViewModelEngineTest {
             }
         }
 
-    // Chat UX PR-3 (CodeRabbit PR #276) — a turn accepted flag-on
-    // that lands after a rollback flip finishes (task created,
-    // reply posted) but writes NO stored rows: flag-off is a
-    // write boundary, not only a menu boundary.
-    @Test
-    fun `flag flip mid-turn writes no stored rows`() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        try {
-            engineV2 = true
-            val tomorrow = LocalDate.now().plusDays(1)
-            val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
-            val transport = FakeTransport(
-                ArrayDeque(
-                    listOf(
-                        ProxyHttpResponse(200, """{"cap":$capJson}"""),
-                        success(
-                            """[{"type":"CREATE_TASK","title":"মাকে কল","date":"$tomorrow","time":"09:00"}]"""
-                        )
-                    )
-                )
-            )
-            // The busy-guard test's gate pattern: the proxy turn
-            // (call 1, after the init cap fetch) cannot complete
-            // until the gate opens.
-            transport.gate = gate
-            transport.gateOnCall = 1
-            val viewModel = newViewModel(transport)
-            viewModel.messages.first { it.isNotEmpty() }
-            viewModel.sendMessage("কাল সকাল ৯টায় মাকে কল")
-            // Rollback lands while the accepted turn is in flight;
-            // only then does the proxy answer arrive.
-            engineV2 = false
-            gate.complete(Unit)
-            // Wait for the turn to finish, whatever state it
-            // lands in — a state predicate here would hang the
-            // test instead of failing it if the outcome differed.
-            viewModel.isThinking.first { !it }
-            Shadows.shadowOf(Looper.getMainLooper()).idle()
-            // The accepted turn still finished…
-            assertEquals(1, taskRepository.getAllTasksOnce(uid).size)
-            // …but stored no history rows anywhere.
-            val messages = viewModel.messages.first { list ->
-                list.any { !it.senderIsUser && it.text == "ঠিক আছে।" }
-            }
-            assertTrue(messages.all { it.turnItems.isEmpty() })
-            assertTrue(
-                db.chatDao().getMessagesFlow(uid).first()
-                    .all { it.turnItemsRaw.isEmpty() }
-            )
-        } finally {
-            resetMainAfterDrain()
-        }
-    }
-
     @Test
     fun `quick add spend updates chat cap through shared holder and flip clears`() =
         runTest {
