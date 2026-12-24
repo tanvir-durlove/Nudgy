@@ -16,6 +16,8 @@ import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.ai.ChatPill
 import com.nextgentool.nudgy.ai.PillContext
 import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.TurnItem
+import com.nextgentool.nudgy.ai.TurnItemKind
 import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import com.nextgentool.nudgy.data.repository.TaskRepository
 import com.nextgentool.nudgy.settings.AppLocale
@@ -85,16 +87,26 @@ class QuickAddSectionTest {
     }
 
     @Test
-    fun `created card shows reply lines conflict pill undo and cap`() {
+    fun `created card shows reply row conflict pill undo and cap`() {
         var pillTaps = 0
         var undoTaps = 0
         var dismissTaps = 0
+        var openedTaskId: String? = null
         composeRule.setContent {
             QuickAddContent(
                 state = QuickAddUiState(
                     phase = QuickAddPhase.RESULT,
                     replyText = "যোগ করেছি।",
-                    cardLines = listOf("• মাকে কল — Fri, Dec 25 · 9:00 AM"),
+                    turnItems = listOf(
+                        TurnItem(
+                            TurnItemKind.TASK, "t9", "মাকে কল",
+                            // Fri, Dec 25 2026, 9:00 AM local.
+                            java.util.Calendar.getInstance().apply {
+                                set(2026, 11, 25, 9, 0, 0)
+                                set(java.util.Calendar.MILLISECOND, 0)
+                            }.timeInMillis
+                        )
+                    ),
                     pills = listOf(
                         pill(
                             "move",
@@ -112,12 +124,22 @@ class QuickAddSectionTest {
                 placeholder = "Add a task for today…",
                 onPillTap = { _, _ -> pillTaps++ },
                 onUndoTap = { undoTaps++ },
-                onDismiss = { dismissTaps++ }
+                onDismiss = { dismissTaps++ },
+                onOpenTask = { openedTaskId = it }
             )
         }
         composeRule.onNodeWithText("যোগ করেছি।").assertIsDisplayed()
-        composeRule.onNodeWithText("• মাকে কল — Fri, Dec 25 · 9:00 AM")
+        // Chat UX PR-2: thin row — title, muted time, chevron,
+        // teal bar; tapping the row opens the task.
+        composeRule.onNodeWithText("মাকে কল").assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_turn_item_time")
             .assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_turn_item_chevron")
+            .assertIsDisplayed()
+        composeRule.onNodeWithTag("chat_engine_card_teal_bar")
+            .assertExists()
+        composeRule.onNodeWithTag("chat_turn_item_row").performClick()
+        assertEquals("t9", openedTaskId)
         composeRule.onNodeWithText("4 chat answers left today")
             .assertIsDisplayed()
         composeRule.onNodeWithText("Move to 9:30 AM").performClick()
@@ -255,7 +277,9 @@ class QuickAddSectionTest {
                 state = QuickAddUiState(
                     phase = QuickAddPhase.RESULT,
                     replyText = "Added.",
-                    cardLines = listOf("• বাজার"),
+                    turnItems = listOf(
+                        TurnItem(TurnItemKind.TASK, "t1", "বাজার", null)
+                    ),
                     hasUndo = true,
                     createdTask = TaskEntity(
                         id = "t1",
@@ -272,7 +296,7 @@ class QuickAddSectionTest {
             )
         }
         composeRule.onNodeWithText("Added.").assertIsDisplayed()
-        composeRule.onNodeWithText("• বাজার").assertIsDisplayed()
+        composeRule.onNodeWithText("বাজার").assertIsDisplayed()
         // Q6: date/priority refinement stays for simple creates.
         composeRule.onNodeWithText("Set due date").assertIsDisplayed()
         composeRule.onNodeWithTag("chat_engine_undo_button")
@@ -321,7 +345,11 @@ class QuickAddSectionTest {
                     state = QuickAddUiState(
                         phase = QuickAddPhase.RESULT,
                         replyText = "যোগ করেছি।",
-                        cardLines = listOf("• মাকে কল"),
+                        turnItems = listOf(
+                            TurnItem(
+                                TurnItemKind.TASK, "t1", "মাকে কল", null
+                            )
+                        ),
                         hasUndo = true,
                         capRemaining = 4,
                         engineV2 = true

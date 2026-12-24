@@ -24,6 +24,8 @@ import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.DraftKind
 import com.nextgentool.nudgy.ai.PillContext
 import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.TurnItem
+import com.nextgentool.nudgy.ai.TurnItemKind
 import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.ai.GeminiClient
 import com.nextgentool.nudgy.ai.LlmConfig
@@ -332,7 +334,11 @@ class QuickChatSheetTest {
                 chatTurnState = ChatTurnState.AwaitingPill(
                     messageId = "a1",
                     options = listOf(option),
-                    cardLines = listOf("• বাজারে যাওয়া"),
+                    turnItems = listOf(
+                        TurnItem(
+                            TurnItemKind.TASK, "t1", "বাজারে যাওয়া", null
+                        )
+                    ),
                     undo = UndoAction(createdTaskIds = listOf("t1"))
                 ),
                 onChatPillTap = { _, _ -> pillTaps++ },

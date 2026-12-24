@@ -316,7 +316,11 @@ class QuickAddViewModelTest {
             assertEquals(startOfTodayMillis(), task.dueDateEpochMillis)
             assertEquals(millis(today, 9, 30), task.plannedStartEpochMillis)
             assertEquals(today.toString(), task.plannedDate)
-            assertTrue(state.cardLines.single().contains("মাকে কল"))
+            assertEquals("মাকে কল", state.turnItems.single().title)
+            assertEquals(
+                millis(today, 9, 30),
+                state.turnItems.single().startMillis
+            )
 
             viewModel.onUndoTap()
             val undone = viewModel.awaitResult()
@@ -740,18 +744,21 @@ class QuickAddViewModelTest {
     }
 
     @Test
-    fun `refinement preserves external rename and refreshes card line`() = runTest {
+    fun `refinement preserves external rename and refreshes card row`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
             val transport = FakeTransport(ArrayDeque())
             val viewModel = newViewModel(transport)
             assertTrue(viewModel.submit("মাকে কল", QuickAddEntry.TASKS))
             val created = viewModel.awaitResult()
-            assertEquals("• মাকে কল", created.cardLines.single())
+            assertEquals("মাকে কল", created.turnItems.single().title)
+            assertNull(created.turnItems.single().startMillis)
             viewModel.setLastCreatedDue(millis(tomorrow, 9))
             val dated = viewModel.state.first {
-                it.cardLines.singleOrNull()?.contains("—") == true
+                it.createdTask?.dueDateEpochMillis == millis(tomorrow, 9)
             }
+            // A date-only due shows no false clock time on the row.
+            assertNull(dated.turnItems.single().startMillis)
             assertNotNull(dated.createdTask)
             // Renamed elsewhere, then a priority chip tap: only the
             // priority field applies, the new title survives, and

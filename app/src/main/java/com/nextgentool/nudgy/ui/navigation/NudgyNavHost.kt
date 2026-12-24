@@ -405,6 +405,7 @@ fun NudgyApp(
                     chatViewModel.onChatPillTap(option, pillActivity)
                 },
                 onChatUndoTap = { chatViewModel.onChatUndoTap() },
+                onTurnItemClick = { chatViewModel.onTurnItemClick(it) },
                 pendingPlanDrafts = sheetPlanDrafts,
                 pendingPlanMessageId = sheetPlanMessageId,
                 onConfirmPlan = { chatViewModel.confirmPlan() },
@@ -565,6 +566,12 @@ fun NudgyNavHost(
                     // Chat pill lands on the full chat.
                     onOpenChatClick = {
                         navigateTo(navController, NudgyRoute.Chat)
+                    },
+                    // Chat UX PR-2: Quick Add result row tap —
+                    // same deep link as Chat's task tap.
+                    onOpenTaskClick = { taskId ->
+                        searchOpenTaskId = taskId
+                        navController.navigate(NudgyRoute.Tasks.route)
                     }
                 )
             }
@@ -907,6 +914,7 @@ fun NudgyNavHost(
                     viewModel.onChatPillTap(option, pillActivity)
                 },
                 onChatUndoTap = { viewModel.onChatUndoTap() },
+                onTurnItemClick = { viewModel.onTurnItemClick(it) },
                 timePickTaskId = timePickTaskId,
                 onEngineTimePicked = { hour, minute ->
                     viewModel.onEngineTimePicked(hour, minute)

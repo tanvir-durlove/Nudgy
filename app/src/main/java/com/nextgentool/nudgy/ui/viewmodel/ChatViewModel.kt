@@ -22,6 +22,8 @@ import com.nextgentool.nudgy.ai.ProxyCapResult
 import com.nextgentool.nudgy.ai.ProxyChatClient
 import com.nextgentool.nudgy.ai.ProxyErrorKind
 import com.nextgentool.nudgy.ai.ServerCapHolder
+import com.nextgentool.nudgy.ai.TurnItem
+import com.nextgentool.nudgy.ai.TurnItemKind
 import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.ai.ClientIntentPreFilter
 import com.nextgentool.nudgy.ai.ChatGuardrails
@@ -1062,7 +1064,7 @@ class ChatViewModel @Inject constructor(
         }
         outcome.cap?.let { applyServerCap(it) }
         val planOnly = outcome.planRequested && outcome.undo == null &&
-            outcome.cardLines.isEmpty() && outcome.pills.isEmpty()
+            outcome.turnItems.isEmpty() && outcome.pills.isEmpty()
         if (planOnly) {
             // Exact PLAN_DAY and proxy PLAN_DAY both land in the
             // existing day-plan flow (apply card = the apply pill).
@@ -1119,15 +1121,15 @@ class ChatViewModel @Inject constructor(
             return
         }
         _chatTurnState.value = when {
-            outcome.pills.isNotEmpty() || outcome.cardLines.isNotEmpty() ->
+            outcome.pills.isNotEmpty() || outcome.turnItems.isNotEmpty() ->
                 ChatTurnState.AwaitingPill(
                     messageId = messageId,
                     options = outcome.pills,
-                    cardLines = outcome.cardLines,
+                    turnItems = outcome.turnItems,
                     undo = mergedUndo
                 )
             mergedUndo != null ->
-                ChatTurnState.Undoable(messageId, mergedUndo, outcome.cardLines)
+                ChatTurnState.Undoable(messageId, mergedUndo, outcome.turnItems)
             else -> ChatTurnState.Idle
         }
     }
@@ -1248,6 +1250,32 @@ class ChatViewModel @Inject constructor(
 
     fun clearOpenTaskRequest() {
         _openTaskRequest.value = null
+    }
+
+    /**
+     * Chat UX PR-2 — a result-card row tap: open the live task
+     * through the same [openTaskRequest] path the CREATE_SUBTASK
+     * pill uses (the NavHost navigates to Tasks and opens its
+     * detail sheet, where edit/delete live). The row is a
+     * snapshot; the task is re-read here, and only this account's
+     * personal task opens — a row whose task has since been
+     * deleted simply does not navigate (no crash, no fake detail).
+     */
+    fun onTurnItemClick(item: TurnItem) {
+        if (!item.openable) return
+        val taskId = item.id ?: return
+        val generation = accountGeneration
+        val uid = currentUserId
+        viewModelScope.launch {
+            val task = runCatching {
+                taskRepository.getTaskById(taskId)
+            }.getOrNull()?.takeIf {
+                it.userId == uid && it.groupId == null
+            }
+            if (generation == accountGeneration && task != null) {
+                _openTaskRequest.value = task
+            }
+        }
     }
 
     /** Undo tap: reverses the whole turn, locally, no cap (§2.1). */
@@ -2480,6 +2508,7 @@ class ChatViewModel @Inject constructor(
             var created = 0
             var failed = 0
             val createdLines = mutableListOf<String>()
+            val createdItems = mutableListOf<TurnItem>()
             // Batch 3 PR-3 plan undo (§2.5): the created focus-event
             // ids are captured so the receipt can offer Undo.
             val createdEventIds = mutableListOf<String>()
@@ -2496,6 +2525,16 @@ class ChatViewModel @Inject constructor(
                     val end = draft.endEpochMillis
                         ?: (draft.startEpochMillis + draft.focusDurationMinutes * 60 * 1000L)
                     createdLines += "${draft.title} (${timeFormat.format(java.util.Date(draft.startEpochMillis))} – ${timeFormat.format(java.util.Date(end))})"
+                    // Chat UX PR-2: the receipt card rows are
+                    // structured like every other turn's; the
+                    // range rides as the row's muted note.
+                    createdItems += TurnItem(
+                        kind = TurnItemKind.EVENT,
+                        id = result.createdEvent?.id,
+                        title = draft.title,
+                        startMillis = draft.startEpochMillis,
+                        note = "${timeFormat.format(java.util.Date(draft.startEpochMillis))} – ${timeFormat.format(java.util.Date(end))}"
+                    )
                 } else {
                     failed++
                 }
@@ -2533,7 +2572,7 @@ class ChatViewModel @Inject constructor(
                 _chatTurnState.value = ChatTurnState.Undoable(
                     messageId = receiptId,
                     undo = mergedUndo,
-                    cardLines = createdLines.toList()
+                    turnItems = createdItems.toList()
                 )
             }
           } finally {
@@ -2558,7 +2597,7 @@ class ChatViewModel @Inject constructor(
             // PLAN_DAY after creations) stays undoable on the same
             // message instead of being dropped with the card.
             _chatTurnState.value = state.undo?.let {
-                ChatTurnState.Undoable(state.messageId, it, state.cardLines)
+                ChatTurnState.Undoable(state.messageId, it, state.turnItems)
             } ?: ChatTurnState.Idle
         }
     }

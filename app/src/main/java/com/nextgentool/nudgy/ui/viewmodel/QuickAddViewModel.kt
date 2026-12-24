@@ -18,6 +18,8 @@ import com.nextgentool.nudgy.ai.ProxyErrorKind
 import com.nextgentool.nudgy.ai.QuickAddHint
 import com.nextgentool.nudgy.ai.QuickAddHintDetector
 import com.nextgentool.nudgy.ai.ServerCapHolder
+import com.nextgentool.nudgy.ai.TurnItem
+import com.nextgentool.nudgy.ai.TurnItemKind
 import com.nextgentool.nudgy.ai.UndoAction
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.auth.GroupAuth
@@ -65,7 +67,7 @@ data class QuickAddUiState(
     /** The submitted text while [phase] is THINKING ("বুঝছি…" card). */
     val thinkingText: String? = null,
     val replyText: String = "",
-    val cardLines: List<String> = emptyList(),
+    val turnItems: List<TurnItem> = emptyList(),
     val pills: List<PillOption> = emptyList(),
     val hasUndo: Boolean = false,
     val capRemaining: Int? = null,
@@ -469,7 +471,7 @@ class QuickAddViewModel @Inject constructor(
                     replyText = chatEngine.text(
                         lang, R.string.quick_add_added
                     ),
-                    cardLines = listOf(simpleCardLine(placed)),
+                    turnItems = listOf(simpleTurnItem(placed)),
                     hasUndo = true,
                     createdTask = placed,
                     engineV2 = true
@@ -498,23 +500,18 @@ class QuickAddViewModel @Inject constructor(
         }
     }
 
-    /** "• title — EEE, MMM d · h:mm a"; no time when none was placed. */
-    private fun simpleCardLine(task: TaskEntity): String {
-        val start = task.plannedStartEpochMillis
-        if (start != null) {
-            val date = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
-                .format(Date(start))
-            val time = SimpleDateFormat("h:mm a", Locale.getDefault())
-                .format(Date(start))
-            return "• ${task.title} — $date · $time"
-        }
-        if (task.dueDateEpochMillis != TaskRepository.NO_DUE_DATE) {
-            val date = SimpleDateFormat("EEE, MMM d", Locale.getDefault())
-                .format(Date(task.dueDateEpochMillis))
-            return "• ${task.title} — $date"
-        }
-        return "• ${task.title}"
-    }
+    /**
+     * Chat UX PR-2 — the simple create's snapshot row. The start
+     * is the placed slot when there is one; a date-only due (the
+     * Today entry stamps midnight) shows no clock time rather
+     * than a false 12:00 AM, and no date at all shows neither.
+     */
+    private fun simpleTurnItem(task: TaskEntity): TurnItem = TurnItem(
+        kind = TurnItemKind.TASK,
+        id = task.id,
+        title = task.title,
+        startMillis = task.plannedStartEpochMillis
+    )
 
     /** One create-only engine turn (§6.1), clarify history included. */
     private suspend fun runEngineTurn(
@@ -564,7 +561,7 @@ class QuickAddViewModel @Inject constructor(
             _state.value = QuickAddUiState(
                 phase = QuickAddPhase.RESULT,
                 replyText = outcome.replyText,
-                cardLines = outcome.cardLines,
+                turnItems = outcome.turnItems,
                 pills = pills.take(3),
                 hasUndo = outcome.undo != null,
                 capRemaining = outcome.cap?.remaining,
@@ -734,7 +731,7 @@ class QuickAddViewModel @Inject constructor(
                         _state.value = QuickAddUiState(
                             phase = QuickAddPhase.RESULT,
                             replyText = outcome.replyText,
-                            cardLines = outcome.cardLines,
+                            turnItems = outcome.turnItems,
                             pills = outcome.pills.take(3),
                             hasUndo = mergedUndo != null,
                             capRemaining = outcome.cap?.remaining
@@ -790,7 +787,7 @@ class QuickAddViewModel @Inject constructor(
                 _state.value = QuickAddUiState(
                     phase = QuickAddPhase.RESULT,
                     replyText = outcome.replyText,
-                    cardLines = outcome.cardLines,
+                    turnItems = outcome.turnItems,
                     pills = outcome.pills.take(3),
                     hasUndo = mergedUndo != null,
                     capRemaining = retainedCapRemaining(
@@ -861,7 +858,7 @@ class QuickAddViewModel @Inject constructor(
                     replyText = chatEngine.text(
                         lang, R.string.chat_engine_undo_failed
                     ),
-                    cardLines = priorState.cardLines,
+                    turnItems = priorState.turnItems,
                     hasUndo = remaining != null,
                     capRemaining = retainedCapRemaining(
                         priorState.capRemaining
@@ -1082,10 +1079,10 @@ class QuickAddViewModel @Inject constructor(
                     createdTask = fresh,
                     // The flag-on card line follows the saved row;
                     // flag off keeps today's Saved card (no lines).
-                    cardLines = if (_state.value.engineV2) {
-                        listOf(simpleCardLine(fresh))
+                    turnItems = if (_state.value.engineV2) {
+                        listOf(simpleTurnItem(fresh))
                     } else {
-                        _state.value.cardLines
+                        _state.value.turnItems
                     }
                 )
             }

@@ -21,14 +21,14 @@ sealed interface ChatTurnState {
     data class AwaitingPill(
         val messageId: String,
         val options: List<PillOption>,
-        val cardLines: List<String> = emptyList(),
+        val turnItems: List<TurnItem> = emptyList(),
         val undo: UndoAction? = null
     ) : ChatTurnState
 
     data class Undoable(
         val messageId: String,
         val undo: UndoAction,
-        val cardLines: List<String> = emptyList()
+        val turnItems: List<TurnItem> = emptyList()
     ) : ChatTurnState
 }
 
@@ -253,6 +253,34 @@ data class UndoResult(val success: Boolean, val remaining: UndoAction?)
 /** Reply language for app-side messages (spec §3.3, B8). */
 enum class ChatReplyLanguage { BN, EN, BANGLISH }
 
+/** What one row of a turn's result card is (Chat UX PR-2, U1–U3). */
+enum class TurnItemKind { TASK, EVENT, NOTE }
+
+/**
+ * Chat UX PR-2 — one structured result of a turn, replacing the old
+ * pre-formatted card-line strings. [title] and [startMillis] are a
+ * snapshot of the moment the turn ran: the card is the receipt, so
+ * a later edit does not rewrite it — tapping the row opens the
+ * live task. [id] is the task/event id when there is a row to open;
+ * it is null for a NOTE, for a row whose task this same turn
+ * deleted (nothing left to open), and for a group task (no personal
+ * detail path) — those rows render without a chevron and do not
+ * take taps. A NOTE carries its text in [title] and renders as a
+ * muted line, never a row. [note] is an optional muted line under
+ * a TASK/EVENT row.
+ */
+data class TurnItem(
+    val kind: TurnItemKind,
+    val id: String?,
+    val title: String,
+    val startMillis: Long?,
+    val note: String? = null
+) {
+    /** True when tapping this row can open a live task. */
+    val openable: Boolean
+        get() = kind == TurnItemKind.TASK && id != null
+}
+
 /**
  * What one engine turn produced. The ViewModel posts [replyText] as
  * the assistant message and folds the rest into [ChatTurnState].
@@ -261,7 +289,7 @@ enum class ChatReplyLanguage { BN, EN, BANGLISH }
  */
 data class ChatEngineOutcome(
     val replyText: String,
-    val cardLines: List<String> = emptyList(),
+    val turnItems: List<TurnItem> = emptyList(),
     val pills: List<PillOption> = emptyList(),
     val undo: UndoAction? = null,
     val cap: ProxyCap? = null,

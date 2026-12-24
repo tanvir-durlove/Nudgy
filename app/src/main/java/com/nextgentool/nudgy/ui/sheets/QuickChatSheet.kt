@@ -33,6 +33,7 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ai.ChatDraft
 import com.nextgentool.nudgy.ai.ChatTurnState
 import com.nextgentool.nudgy.ai.PillOption
+import com.nextgentool.nudgy.ai.TurnItem
 import com.nextgentool.nudgy.ui.components.ChatEngineCard
 import com.nextgentool.nudgy.ui.components.ChatInputBar
 import com.nextgentool.nudgy.ui.components.NudgyIcons
@@ -85,6 +86,8 @@ fun QuickChatSheet(
     chatTurnState: ChatTurnState = ChatTurnState.Idle,
     onChatPillTap: (PillOption, Activity?) -> Unit = { _, _ -> },
     onChatUndoTap: () -> Unit = {},
+    // Chat UX PR-2 — result-card row tap (same card as full Chat).
+    onTurnItemClick: (TurnItem) -> Unit = {},
     pendingPlanDrafts: List<ChatDraft> = emptyList(),
     pendingPlanMessageId: String? = null,
     onConfirmPlan: () -> Unit = {},
@@ -119,6 +122,7 @@ fun QuickChatSheet(
             chatTurnState = chatTurnState,
             onChatPillTap = onChatPillTap,
             onChatUndoTap = onChatUndoTap,
+            onTurnItemClick = onTurnItemClick,
             pendingPlanDrafts = pendingPlanDrafts,
             pendingPlanMessageId = pendingPlanMessageId,
             onConfirmPlan = onConfirmPlan,
@@ -153,6 +157,8 @@ internal fun QuickChatSheetContent(
     chatTurnState: ChatTurnState = ChatTurnState.Idle,
     onChatPillTap: (PillOption, Activity?) -> Unit = { _, _ -> },
     onChatUndoTap: () -> Unit = {},
+    // Chat UX PR-2 — result-card row tap (same card as full Chat).
+    onTurnItemClick: (TurnItem) -> Unit = {},
     pendingPlanDrafts: List<ChatDraft> = emptyList(),
     pendingPlanMessageId: String? = null,
     onConfirmPlan: () -> Unit = {},
@@ -273,39 +279,40 @@ internal fun QuickChatSheetContent(
         // latest turn, when that turn's message is among the recent
         // bubbles shown. Same components/pattern as the full chat.
         val recentIds = messages.takeLast(RECENT_MESSAGE_COUNT).map { it.id }
-        val engineCardLines: List<String>
+        val engineTurnItems: List<TurnItem>
         val enginePills: List<PillOption>
         val engineHasUndo: Boolean
         when (val turnState = chatTurnState) {
             is ChatTurnState.AwaitingPill -> {
                 val mine = turnState.messageId in recentIds
-                engineCardLines = if (mine) turnState.cardLines else emptyList()
+                engineTurnItems = if (mine) turnState.turnItems else emptyList()
                 enginePills = if (mine) turnState.options else emptyList()
                 engineHasUndo = mine && turnState.undo != null
             }
             is ChatTurnState.Undoable -> {
                 val mine = turnState.messageId in recentIds
-                engineCardLines = if (mine) turnState.cardLines else emptyList()
+                engineTurnItems = if (mine) turnState.turnItems else emptyList()
                 enginePills = emptyList()
                 engineHasUndo = mine
             }
             else -> {
-                engineCardLines = emptyList()
+                engineTurnItems = emptyList()
                 enginePills = emptyList()
                 engineHasUndo = false
             }
         }
-        if (engineCardLines.isNotEmpty() || enginePills.isNotEmpty() ||
+        if (engineTurnItems.isNotEmpty() || enginePills.isNotEmpty() ||
             engineHasUndo
         ) {
             Spacer(modifier = Modifier.height(10.dp))
             ChatEngineCard(
-                cardLines = engineCardLines,
+                turnItems = engineTurnItems,
                 pills = enginePills,
                 hasUndo = engineHasUndo,
                 isThinking = isThinking,
                 onPillTap = onChatPillTap,
-                onUndoTap = onChatUndoTap
+                onUndoTap = onChatUndoTap,
+                onTurnItemClick = onTurnItemClick
             )
         }
         if (pendingPlanDrafts.isNotEmpty() &&

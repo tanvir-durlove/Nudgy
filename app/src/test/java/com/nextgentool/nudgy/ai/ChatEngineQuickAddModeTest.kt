@@ -139,7 +139,7 @@ class ChatEngineQuickAddModeTest {
         val outcome = engine(transport).quickAdd("আজকের কাজ দেখাও")
         assertEquals(0, transport.calls.size)
         assertTrue(outcome.replyText.contains("Chat-এ বলো"))
-        assertTrue(outcome.cardLines.isEmpty())
+        assertTrue(outcome.turnItems.isEmpty())
         assertTrue(outcome.pills.single().context is PillContext.OpenChat)
         assertNull(outcome.undo)
     }
@@ -257,8 +257,8 @@ class ChatEngineQuickAddModeTest {
         val outcome = engine(transport).quickAdd("কাল মাকে কল আর পুরনোটা বাদ")
         val titles = taskRepository.getAllTasksOnce(uid).map { it.title }
         assertEquals(setOf("পুরনো কাজ", "মাকে কল"), titles.toSet())
-        assertTrue(outcome.cardLines.any { it.contains("মাকে কল") })
-        assertTrue(outcome.cardLines.any { it.contains("Chat-এ বলো") })
+        assertTrue(outcome.turnItems.any { it.title.contains("মাকে কল") })
+        assertTrue(outcome.turnItems.any { it.title.contains("Chat-এ বলো") })
         assertNotNull(outcome.undo)
     }
 
@@ -305,7 +305,7 @@ class ChatEngineQuickAddModeTest {
         assertTrue(
             outcome.pills.none { it.context is PillContext.BulkDeleteConfirm }
         )
-        assertTrue(outcome.cardLines.any { it.contains("Chat-এ বলো") })
+        assertTrue(outcome.turnItems.any { it.title.contains("Chat-এ বলো") })
         assertTrue(outcome.pills.single().context is PillContext.OpenChat)
     }
 

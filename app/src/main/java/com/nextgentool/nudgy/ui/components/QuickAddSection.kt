@@ -49,7 +49,7 @@ import com.nextgentool.nudgy.ui.viewmodel.QuickAddViewModel
  * - thinking (flag on): "বুঝছি…" + the submitted line small; the
  *   field is already empty, the next line can be typed, Save
  *   no-ops (Q9 — no double submit, no double cap), no cancel.
- * - result: reply + cardLines + at most 3 pills + Undo + dismiss
+ * - result: reply + turn-item rows + at most 3 pills + Undo + dismiss
  *   on the shared [ChatEngineCard]; the cap-left count small,
  *   engine turns only; a simple create keeps its date/priority
  *   refinement row in the card footer (Q6), engine results carry
@@ -71,6 +71,9 @@ fun QuickAddSection(
     entry: QuickAddEntry,
     placeholder: String,
     onOpenChat: () -> Unit,
+    // Chat UX PR-2 — a result row tap opens that task; the host
+    // screen owns where its detail lives (Tasks sheet / navigate).
+    onOpenTask: (String) -> Unit = {},
     autofocus: Boolean = false,
     onAutofocusConsumed: () -> Unit = {},
     onEmptySubmit: (() -> Unit)? = null,
@@ -130,6 +133,7 @@ fun QuickAddSection(
         onPillTap = { option, activity ->
             viewModel.onPillTap(option, activity)
         },
+        onOpenTask = onOpenTask,
         onUndoTap = { viewModel.onUndoTap() },
         onDismiss = { viewModel.dismiss() },
         onRefineDue = { viewModel.setLastCreatedDue(it) },
@@ -171,6 +175,7 @@ internal fun QuickAddContent(
     onEmptySubmit: (() -> Unit)? = null,
     onPillTap: (PillOption, Activity?) -> Unit = { _, _ -> },
     onUndoTap: () -> Unit = {},
+    onOpenTask: (String) -> Unit = {},
     onDismiss: () -> Unit = {},
     onRefineDue: (Long) -> Unit = {},
     onRefinePriority: (Priority) -> Unit = {},
@@ -228,13 +233,13 @@ internal fun QuickAddContent(
                         onDismiss = onDismiss
                     )
                 } else if (state.replyText.isNotEmpty() ||
-                    state.cardLines.isNotEmpty() ||
+                    state.turnItems.isNotEmpty() ||
                     state.pills.isNotEmpty() || state.hasUndo ||
                     state.capRemaining != null || createdTask != null
                 ) {
                     Spacer(modifier = Modifier.height(8.dp))
                     ChatEngineCard(
-                        cardLines = state.cardLines,
+                        turnItems = state.turnItems,
                         pills = state.pills.take(3),
                         hasUndo = state.hasUndo,
                         isThinking = false,
@@ -243,6 +248,9 @@ internal fun QuickAddContent(
                         replyText = state.replyText,
                         capRemaining = state.capRemaining,
                         onDismiss = onDismiss,
+                        onTurnItemClick = { item ->
+                            item.id?.let(onOpenTask)
+                        },
                         // Q6: simple creates keep the refinement
                         // row; engine results (no createdTask)
                         // carry pills only.

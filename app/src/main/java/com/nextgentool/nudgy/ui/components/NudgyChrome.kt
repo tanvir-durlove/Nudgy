@@ -95,6 +95,9 @@ val NudgyDialogScrimAlpha = 0.45f
 val NudgyDialogRadius = 24.dp
 val NudgyDialogPadding = 22.dp
 val NudgyChipMinHeight = 36.dp
+
+/** Chat UX PR-2 (U1): the chat action pill is shorter than a filter chip. */
+val NudgyActionChipMinHeight = 32.dp
 val NudgyPillButtonMinHeight = 44.dp
 val NudgyPillButtonSmallMinHeight = 38.dp
 
@@ -444,6 +447,12 @@ fun NudgyDialog(
  * Role.Button clickable semantics instead of selectable, and a
  * disabled alpha of 0.45 while a reply is pending. Selectable
  * rendering is unchanged (chipSpecimen golden must not diff).
+ *
+ * Chat UX PR-2 (U1): an [action] pill is for tapping, a bubble is
+ * for reading — they must not share a face. The action variant
+ * alone takes the teal-soft tint background with teal-dark text,
+ * no border, and a 32dp min-height; selectable/filter chips keep
+ * the white 36dp prototype spec exactly.
  */
 @Composable
 fun NudgyChip(
@@ -458,13 +467,25 @@ fun NudgyChip(
 ) {
     Box(
         modifier = modifier
-            .heightIn(min = NudgyChipMinHeight)
+            .heightIn(
+                min = if (action) {
+                    NudgyActionChipMinHeight
+                } else {
+                    NudgyChipMinHeight
+                }
+            )
             .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
             .then(if (action && !enabled) Modifier.alpha(0.45f) else Modifier)
             .clip(CircleShape)
-            .background(if (selected) NudgyPrimary else NudgyCard)
+            .background(
+                when {
+                    selected -> NudgyPrimary
+                    action -> NudgyTealSoft
+                    else -> NudgyCard
+                }
+            )
             .then(
-                if (selected) {
+                if (selected || action) {
                     Modifier
                 } else {
                     Modifier.border(1.dp, NudgyCardBorder, CircleShape)
@@ -478,7 +499,10 @@ fun NudgyChip(
                     Modifier.selectable(selected = selected, enabled = enabled, role = role) { onClick() }
                 }
             )
-            .padding(horizontal = 13.dp, vertical = 7.dp),
+            .padding(
+                horizontal = 13.dp,
+                vertical = if (action) 5.dp else 7.dp
+            ),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -488,10 +512,12 @@ fun NudgyChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onPrimary
-                } else {
-                    NudgyCharcoal
+                color = when {
+                    selected -> MaterialTheme.colorScheme.onPrimary
+                    // Teal text on the teal tint (the documented
+                    // soft pair, 6.75:1) — never coral.
+                    action -> NudgyTealDark
+                    else -> NudgyCharcoal
                 },
                 textAlign = TextAlign.Center
             )

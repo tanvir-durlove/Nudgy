@@ -148,23 +148,17 @@ class ChatRepository(
             val firstName = displayName.trim().split(" ").firstOrNull()
                 ?.takeIf { it.isNotBlank() && !it.equals("Guest", ignoreCase = true) }
             // i18n follow-up PR-2 (D-8) — seed in the current app
-            // locale: the greeting + chips are persisted to Room, so
-            // a later language switch never re-translates them
-            // (accepted limit, same as user content). The 4 seeded
-            // chips are the hero pills' subset — they share the same
-            // keys, so the seed adds no new strings.
+            // locale: the greeting is persisted to Room, so a later
+            // language switch never re-translates it (accepted
+            // limit, same as user content). Chat UX PR-2 (U3): the
+            // seed stores no quickSuggestions — the hero quick
+            // prompts are the first screen's one pill row.
             val localeContext = AppLocale.wrap(context, AppLocale.storedCode(context))
             val welcomeText = if (firstName != null) {
                 localeContext.getString(R.string.chat_welcome_named, firstName)
             } else {
                 localeContext.getString(R.string.chat_welcome)
             }
-            val suggestions = listOf(
-                localeContext.getString(R.string.today_plan_my_day),
-                localeContext.getString(R.string.chat_chip_show_tasks),
-                localeContext.getString(R.string.chat_chip_free_time),
-                localeContext.getString(R.string.chat_chip_remember)
-            )
             // Deterministic per user (U4): the IGNORE insert drops
             // any racing second seed. One collision is not a race:
             // guest sign-in migrates the guest welcome row to the
@@ -186,8 +180,7 @@ class ChatRepository(
                 val welcome = ChatMessage(
                     id = id,
                     senderIsUser = false,
-                    text = welcomeText,
-                    quickSuggestions = suggestions
+                    text = welcomeText
                 )
                 if (chatDao.insertMessageIgnore(
                         welcome.toEntity(userId)
@@ -232,7 +225,13 @@ class ChatRepository(
     }
 
     companion object {
-        private const val WELCOME_ID_PREFIX = "welcome_msg_"
+        /**
+         * The seeded welcome row's id prefix. Public so the chat
+         * UI can recognise the welcome message (Chat UX PR-2 U3:
+         * its suggestion row is not rendered) without duplicating
+         * the string.
+         */
+        const val WELCOME_ID_PREFIX = "welcome_msg_"
 
         /** The one deterministic welcome row id for [userId] (U4). */
         fun welcomeMessageId(userId: String): String =

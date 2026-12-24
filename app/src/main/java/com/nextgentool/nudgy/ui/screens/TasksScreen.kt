@@ -590,6 +590,9 @@ fun TasksScreen(
                             QuickAddSection(
                                 viewModel = quickAddViewModel,
                                 entry = QuickAddEntry.TASKS,
+                                // Chat UX PR-2: result row tap opens
+                                // the task's detail sheet right here.
+                                onOpenTask = { viewModel.selectTask(it) },
                                 placeholder = stringResource(
                                     R.string.tasks_new_task_placeholder
                                 ),
