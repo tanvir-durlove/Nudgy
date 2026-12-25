@@ -282,6 +282,32 @@ class GroupOfflineLocalFirstTest {
     }
 
     @Test
+    fun `offline delete shared list item syncs on reconnect`() = runTest {
+        val group = createTestGroup()
+        val list = (repo.createSharedList(
+            group.groupId, "user-1", "Creator", "Shopping"
+        ) as GroupResult.Ok).value
+        val item = (repo.addSharedListItem(
+            group.groupId, list.id, "user-1", "Creator", "Milk"
+        ) as GroupResult.Ok).value
+
+        goOffline()
+        assertTrue(
+            repo.deleteSharedListItem(group.groupId, list.id, "user-1", item.id) is GroupResult.Ok
+        )
+        assertNull(db.sharedListItemDao().getItemById(item.id))
+        assertTrue(
+            repo.observePendingWrites().first().any {
+                it.op == GroupPendingOp.DELETE_LIST_ITEM && it.itemId == item.id
+            }
+        )
+
+        reconnect()
+        awaitCondition { repo.observePendingWrites().first().isEmpty() }
+        assertTrue(fake.sharedItems[group.groupId]?.get(list.id).isNullOrEmpty())
+    }
+
+    @Test
     fun `pending writes survive a new repository instance`() = runTest {
         val group = createTestGroup()
         fake.failWritesWith = RuntimeException("network down")

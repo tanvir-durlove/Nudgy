@@ -458,7 +458,11 @@ class GroupRepository(
      */
     private fun dropPendingWritesForItem(itemId: String) {
         pendingWrites()
-            .filter { it.itemId == itemId && it.op != GroupPendingOp.DELETE_ITEM }
+            .filter {
+                it.itemId == itemId &&
+                    it.op != GroupPendingOp.DELETE_ITEM &&
+                    it.op != GroupPendingOp.DELETE_LIST_ITEM
+            }
             .forEach { pendingFlow.value = pendingStore.remove(it.key) }
     }
 
