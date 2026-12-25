@@ -4,7 +4,6 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -15,9 +14,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -121,7 +118,11 @@ fun CoachMarkTourOverlay(
     anchorInRoot: Rect?,
     onNext: () -> Unit,
     onSkip: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Step 1 teaches the timed-sentence example only while the
+    // chat engine actually parses it; flag off, Quick Add saves
+    // the whole line as today's title, so the copy stays plain.
+    quickAddEngineV2: Boolean = true
 ) {
     val teal = colorResource(R.color.nudgy_teal)
     var overlayOrigin by remember { mutableStateOf(Offset.Zero) }
@@ -223,10 +224,10 @@ fun CoachMarkTourOverlay(
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp
         ) {
-            // Only the step text scrolls; the counter and the
-            // Next/Skip row are always on screen, even on a small
-            // display at fontScale 1.3 (CI caught the buttons
-            // below the fold when the whole card scrolled).
+            // Counter, text and the Next/Skip row are all fixed;
+            // the text is line-capped so a small display at
+            // fontScale 1.3 cannot push the buttons off the card
+            // (CI caught exactly that with a scrolling card).
             Column(
                 modifier = Modifier
                     .padding(20.dp)
@@ -244,22 +245,24 @@ fun CoachMarkTourOverlay(
                     modifier = Modifier.testTag("coach_tour_counter")
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Box(
-                    modifier = Modifier
-                        .heightIn(
-                            max = (cardMaxHeight - 150.dp)
-                                .coerceAtLeast(48.dp)
-                        )
-                        .verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = stringResource(step.textRes),
-                        fontSize = 16.sp,
-                        lineHeight = 23.sp,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier.testTag("coach_tour_text")
-                    )
-                }
+                Text(
+                    text = stringResource(
+                        if (step == CoachTourStep.QUICK_ADD &&
+                            !quickAddEngineV2
+                        ) {
+                            R.string.coach_tour_step_quick_add_plain
+                        } else {
+                            step.textRes
+                        }
+                    ),
+                    fontSize = 16.sp,
+                    lineHeight = 23.sp,
+                    maxLines = 6,
+                    overflow = androidx.compose.ui.text.style
+                        .TextOverflow.Ellipsis,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.testTag("coach_tour_text")
+                )
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),

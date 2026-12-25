@@ -310,6 +310,10 @@ class MainActivity : FragmentActivity() {
             // installs (SettingsPreferences eligibility rule); the
             // overlay itself lives in NudgyApp over Today.
             val hasSeenCoachTour by settingsPreferences.hasSeenCoachTour.collectAsState()
+            // Coach tour step, hoisted above the gates so an
+            // app-lock cycle mid-tour keeps the step.
+            var coachStepOrdinal by androidx.compose.runtime.saveable
+                .rememberSaveable { mutableStateOf(0) }
             // Sprint 6-6 (step 4a) — the app lock sits ABOVE every
             // other gate: a locked phone shows only the opaque
             // overlay, never the sign-in screen, the tutorial, or
@@ -394,7 +398,9 @@ class MainActivity : FragmentActivity() {
                         },
                         onCoachTourReplay = {
                             settingsPreferences.setHasSeenCoachTour(false)
-                        }
+                        },
+                        coachStepOrdinal = coachStepOrdinal,
+                        onCoachStepChange = { coachStepOrdinal = it }
                     )
                 }
             }

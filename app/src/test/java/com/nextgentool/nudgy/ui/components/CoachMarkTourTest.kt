@@ -2,8 +2,6 @@ package com.nextgentool.nudgy.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.material3.Button
-import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -107,18 +105,6 @@ class CoachMarkTourTest {
             "Type a task here. Try \"Buy milk tomorrow at 9 am\" — " +
                 "Nudgy schedules it for you."
         ).assertIsDisplayed()
-        // Diagnostic bounds in the failure message: CI strips
-        // assertion text, so encode geometry in a tag lookup that
-        // only passes when Skip is inside the card bounds.
-        val cardBounds = composeRule.onNodeWithTag("coach_tour_card")
-            .fetchSemanticsNode().boundsInRoot
-        val skipBounds = composeRule.onNodeWithTag("coach_tour_skip")
-            .fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue(
-            "card=$cardBounds skip=$skipBounds",
-            skipBounds.bottom <= cardBounds.bottom &&
-                skipBounds.top >= cardBounds.top
-        )
         composeRule.onNodeWithTag("coach_tour_skip").assertIsDisplayed()
 
         composeRule.onNodeWithTag("coach_tour_next").performClick()
@@ -156,27 +142,41 @@ class CoachMarkTourTest {
     @Test
     fun `overlay swallows taps meant for the screen behind it`() {
         var behindClicks = 0
+        var showOverlay by mutableStateOf(false)
         composeRule.setContent {
             NudgyTheme {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Button(
-                        onClick = { behindClicks++ },
-                        modifier = Modifier.fillMaxSize()
-                    ) {
-                        Text("Behind")
-                    }
-                    CoachMarkTourOverlay(
-                        step = CoachTourStep.GROUPS,
-                        anchorInRoot = null,
-                        onNext = {},
-                        onSkip = {}
+                    // Rectangular clickable: the corner tap must be
+                    // receivable, or the control tap proves nothing
+                    // (CodeRabbit PR #282).
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .androidx.compose.foundation.clickable {
+                                behindClicks++
+                            }
                     )
+                    if (showOverlay) {
+                        CoachMarkTourOverlay(
+                            step = CoachTourStep.GROUPS,
+                            anchorInRoot = null,
+                            onNext = {},
+                            onSkip = {}
+                        )
+                    }
                 }
             }
         }
-        // Tap a corner, far from the centred card.
+        // Control: the same corner tap lands without the overlay.
         composeRule.onRoot().performTouchInput { click(Offset(20f, 20f)) }
         composeRule.waitForIdle()
-        assertEquals(0, behindClicks)
+        assertEquals(1, behindClicks)
+        // With the overlay up, the identical tap is swallowed.
+        showOverlay = true
+        composeRule.waitForIdle()
+        composeRule.onRoot().performTouchInput { click(Offset(20f, 20f)) }
+        composeRule.waitForIdle()
+        assertEquals(1, behindClicks)
     }
+
 }

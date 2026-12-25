@@ -189,7 +189,12 @@ fun NudgyApp(
     // keep previews/tests tour-free.
     hasSeenCoachTour: Boolean = true,
     onCoachTourFinished: () -> Unit = {},
-    onCoachTourReplay: () -> Unit = {}
+    onCoachTourReplay: () -> Unit = {},
+    // Hoisted to MainActivity (above the app-lock gate) so a
+    // lock/unlock cycle mid-tour keeps the step instead of
+    // restarting at Quick Add.
+    coachStepOrdinal: Int = 0,
+    onCoachStepChange: (Int) -> Unit = {}
 ) {
     val navController = rememberNavController()
     // Sprint 2-3 — share-to-task (Feature 12): the Activity-scoped
@@ -308,7 +313,7 @@ fun NudgyApp(
         val coachAnchors = remember {
             mutableStateMapOf<CoachTourStep, androidx.compose.ui.geometry.Rect>()
         }
-        var coachStepOrdinal by rememberSaveable { mutableStateOf(0) }
+        // Step state itself is hoisted (see the params above).
         val coachBackStackEntry by navController.currentBackStackEntryAsState()
         val coachCurrentRoute =
             NudgyRoute.fromRoute(coachBackStackEntry?.destination?.route)
@@ -379,9 +384,17 @@ fun NudgyApp(
                 // re-view (no sample offer, no re-seed).
                 onShowOnboardingClick = { showOnboarding = true },
                 onShowCoachTourClick = {
-                    coachStepOrdinal = 0
+                    onCoachStepChange(0)
                     onCoachTourReplay()
-                    navigateTo(navController, NudgyRoute.Today)
+                    // Pop to the Today root itself: navigateTo would
+                    // restore a saved stack (e.g. Tasks opened from
+                    // Today), and the tour only shows on Today.
+                    if (!navController.popBackStack(
+                            NudgyRoute.Today.route, false
+                        )
+                    ) {
+                        navigateTo(navController, NudgyRoute.Today)
+                    }
                 },
                 onCoachAnchor = { step, rect ->
                     if (coachAnchors[step] != rect) coachAnchors[step] = rect
@@ -497,22 +510,25 @@ fun NudgyApp(
                 coachStepOrdinal.coerceIn(0, CoachTourStep.entries.lastIndex)
             ]
             BackHandler { /* modal tour: Next/Skip are the exits */ }
+            val coachEngineV2 by quickAddViewModel.hintEngineV2
+                .collectAsState()
             CoachMarkTourOverlay(
                 step = coachStep,
+                quickAddEngineV2 = coachEngineV2,
                 anchorInRoot = coachAnchors[coachStep],
                 onNext = {
                     val next = coachStep.next()
                     if (next == null) {
-                        coachStepOrdinal = 0
+                        onCoachStepChange(0)
                         onCoachTourFinished()
                     } else {
-                        coachStepOrdinal = next.ordinal
+                        onCoachStepChange(next.ordinal)
                     }
                 },
                 onSkip = {
-                    coachStepOrdinal = 0
+                    onCoachStepChange(0)
                     onCoachTourFinished()
-                }
+                },
             )
         }
         val share = pendingShare
