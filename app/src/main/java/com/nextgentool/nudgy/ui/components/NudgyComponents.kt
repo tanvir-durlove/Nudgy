@@ -158,36 +158,53 @@ fun NudgyLogoMark(
 
 /**
  * Design fix 1 — the prototype's persistent app bar (index.html:371-378):
- * cascade logo mark + "Nudgy" brand name + sync pill + search icon.
+ * cascade logo mark + "Nudgy" brand name + status pill + search icon.
  * Replaces the dead mascot top bar (bell + avatar, never called):
  * the prototype has no bell/avatar — the logo mark, the brand name,
- * the sync pill and the search entry are the whole bar.
+ * the status pill and the search entry are the whole bar.
  *
  * Layout (prototype `.appbar` — flex, gap 10px, padding 10px 18px 8px):
  * logo drawn 20x9 (Batch 8a D1 proto-exact: the prototype's 30px
  * logo box draws the mark at ~20.4x8.9, P:372 — the old 55x24 was
  * ~2.7x; the mark reads small beside the 21sp wordmark, as drawn),
  * brand name 21sp/ExtraBold,
- * grow spacer, sync pill (white card bg, 1px line border, radius 999,
+ * grow spacer, status pill (white card bg, 1px line border, radius 999,
  * 12sp/Medium sub text, 8dp dot), search IconButton 40dp.
  *
- * Sync pill (prototype `.syncpill`, JS index.html:2219-2224): the
- * pill is network online/offline — online shows "Synced" + teal dot,
- * offline shows "Offline" + coral dot. The state comes from the
- * caller's NetworkCallback observation ([isOnline]); this composable
- * only renders it.
+ * Status pill (prototype `.syncpill`, JS index.html:2219-2224):
+ * the prototype labelled the online state "Synced", but the pill
+ * only ever knew the network — a guest (nothing leaves the device)
+ * and a failed sync both read "Synced". The pill now claims only
+ * what it can prove ([topBarPillState]): guest → "On this device"
+ * (muted dot, online or not — guest data never syncs, so "Offline"
+ * would promise a later sync that never comes), signed-in online →
+ * "Online" (teal dot), signed-in offline → "Offline" (coral dot,
+ * the approved offline-dot exception). The inputs come from the
+ * caller ([isOnline] NetworkCallback observation, [isGuest] auth
+ * state); this composable only renders them.
  *
  * Placement: NudgyApp's Scaffold topBar slot — visible on every
  * screen inside NudgyApp. Onboarding and Sign-in live in MainActivity
  * (outside NudgyApp), so the prototype's hide rule
  * (chromeScreens = {onboarding, signin}) holds structurally.
  */
+enum class TopBarPillState { ONLINE, OFFLINE, ON_THIS_DEVICE }
+
+/** Guest wins over network: guest data is local-only either way. */
+fun topBarPillState(isOnline: Boolean, isGuest: Boolean): TopBarPillState = when {
+    isGuest -> TopBarPillState.ON_THIS_DEVICE
+    isOnline -> TopBarPillState.ONLINE
+    else -> TopBarPillState.OFFLINE
+}
+
 @Composable
 fun NudgyTopBar(
     isOnline: Boolean,
     onSearchClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isGuest: Boolean = false
 ) {
+    val pillState = topBarPillState(isOnline = isOnline, isGuest = isGuest)
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -206,10 +223,10 @@ fun NudgyTopBar(
             color = NudgyCharcoal
         )
         Spacer(modifier = Modifier.weight(1f))
-        // Sync pill — prototype `.syncpill`: white pill, 1px line
+        // Status pill — prototype `.syncpill`: white pill, 1px line
         // border, radius 999, min-height 28, 12sp/Medium, 8dp dot
-        // (teal when online, coral when offline; Batch 8a D9 —
-        // offline copy unchanged, approved deviation).
+        // (teal online, coral offline — Batch 8a D9 approved
+        // deviation — muted for guest local-only).
         Row(
             modifier = Modifier
                 .defaultMinSize(minHeight = 28.dp)
@@ -226,19 +243,22 @@ fun NudgyTopBar(
                     .size(8.dp)
                     .clip(CircleShape)
                     .background(
-                        color = if (isOnline) {
-                            colorResource(R.color.nudgy_teal)
-                        } else {
-                            colorResource(R.color.nudgy_coral)
+                        color = when (pillState) {
+                            TopBarPillState.ONLINE ->
+                                colorResource(R.color.nudgy_teal)
+                            TopBarPillState.OFFLINE ->
+                                colorResource(R.color.nudgy_coral)
+                            TopBarPillState.ON_THIS_DEVICE -> NudgyMuted
                         }
                     )
             )
             Text(
                 text = stringResource(
-                    if (isOnline) {
-                        R.string.topbar_synced
-                    } else {
-                        R.string.topbar_offline
+                    when (pillState) {
+                        TopBarPillState.ONLINE -> R.string.topbar_online
+                        TopBarPillState.OFFLINE -> R.string.topbar_offline
+                        TopBarPillState.ON_THIS_DEVICE ->
+                            R.string.topbar_on_this_device
                     }
                 ),
                 fontSize = 12.sp,

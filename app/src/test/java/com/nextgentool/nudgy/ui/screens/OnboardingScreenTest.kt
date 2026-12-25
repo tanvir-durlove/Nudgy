@@ -145,7 +145,7 @@ class OnboardingScreenTest {
         render()
         composeRule.onNodeWithText("Step 1 of 3 · Chat").assertIsDisplayed()
         composeRule.onNodeWithText(
-            "Speak or type in English or Bangla. Nudgy turns it into tasks and reminders, and asks before it saves anything."
+            "Speak or type in English or Bangla. Nudgy turns it into tasks and reminders, saves them right away, and lets you undo."
         ).assertExists()
         composeRule.onNodeWithTag("onboarding_animation").assertExists()
     }

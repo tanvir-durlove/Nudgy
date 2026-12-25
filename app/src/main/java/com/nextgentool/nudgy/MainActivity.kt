@@ -400,7 +400,10 @@ class MainActivity : FragmentActivity() {
                             settingsPreferences.setHasSeenCoachTour(false)
                         },
                         coachStepOrdinal = coachStepOrdinal,
-                        onCoachStepChange = { coachStepOrdinal = it }
+                        onCoachStepChange = { coachStepOrdinal = it },
+                        // Status-pill honesty: guest data is
+                        // local-only, the pill says so.
+                        isGuest = user?.isGuest == true
                     )
                 }
             }
