@@ -205,7 +205,10 @@ fun TodayScreen(
     // Coach-mark tour (spec §2 step 1): reports the Quick Add
     // card's real boundsInRoot so the tour ring can sit on it.
     // Default no-op keeps older call sites/tests unchanged.
-    onQuickAddAnchor: (androidx.compose.ui.geometry.Rect) -> Unit = {}
+    onQuickAddAnchor: (androidx.compose.ui.geometry.Rect) -> Unit = {},
+    // Coach-mark tour (Plan step): reports the hero Plan
+    // button's real boundsInRoot, same pattern as Quick Add.
+    onPlanAnchor: (androidx.compose.ui.geometry.Rect) -> Unit = {}
 ) {
     val uiState by todayViewModel.uiState.collectAsState()
     val tasksUiState by tasksViewModel.uiState.collectAsState()
@@ -288,7 +291,8 @@ fun TodayScreen(
             dateLine = heroDateLine,
             percent = percent,
             onPlanClick = onPlanClick,
-            onStatisticsClick = onStatisticsClick
+            onStatisticsClick = onStatisticsClick,
+            onPlanAnchor = onPlanAnchor
         )
         // Plan nudge (Q7) — after My Day (prototype order), not
         // above the quick-add. See below.
@@ -830,7 +834,8 @@ internal fun TodayHeroCard(
     dateLine: String,
     percent: Int,
     onPlanClick: () -> Unit,
-    onStatisticsClick: () -> Unit
+    onStatisticsClick: () -> Unit,
+    onPlanAnchor: (androidx.compose.ui.geometry.Rect) -> Unit = {}
 ) {
     // Hero card (prototype scr-today): title + date + Plan in
     // the left column, the 104px donut on the right, flex gap
@@ -878,7 +883,11 @@ internal fun TodayHeroCard(
                         horizontal = 20.dp,
                         vertical = 10.dp
                     ),
-                    modifier = Modifier.defaultMinSize(minHeight = 44.dp)
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 44.dp)
+                        .onGloballyPositioned {
+                            onPlanAnchor(it.boundsInRoot())
+                        }
                 ) {
                     Icon(
                         imageVector = NudgyIcons.Calendar,

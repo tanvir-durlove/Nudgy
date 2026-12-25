@@ -278,6 +278,7 @@
     <string name="coach_tour_step_quick_add">Type a task here. Try \"Buy milk tomorrow at 9 am\" — Nudgy schedules it for you.</string>
     <string name="coach_tour_step_quick_add_plain">Type a task here, like \"Buy milk\", and tap Save — it lands in today\'s list right away.</string>
     <string name="coach_tour_step_chat">Or just say it. Tap here and tell Nudgy what to do.</string>
+    <string name="coach_tour_step_plan">Plan your day here — pick today\'s tasks and Nudgy lines them up in My Day with start times.</string>
     <string name="coach_tour_step_groups">Plan together — join a group with a code and tasks reach everyone.</string>
     <string name="coach_tour_step_settings">Language, reminders and more live here.</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->

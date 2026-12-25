@@ -53,8 +53,8 @@ import com.nextgentool.nudgy.R
 
 /**
  * Coach-mark tour (2026-12-24, hints-tour spec §2, T1–T6 approved):
- * four steps over the real Today screen — Quick Add, the centre
- * Chat button, Groups, Settings. The onboarding slides stay (T4);
+ * five steps over the real Today screen — Quick Add, the centre
+ * Chat button, the Plan button, Groups, Settings. The onboarding slides stay (T4);
  * this runs once, on the first Today after sign-in/guest, for new
  * installs only (the eligibility rule lives in SettingsPreferences).
  *
@@ -67,6 +67,7 @@ import com.nextgentool.nudgy.R
 enum class CoachTourStep(val textRes: Int) {
     QUICK_ADD(R.string.coach_tour_step_quick_add),
     CHAT(R.string.coach_tour_step_chat),
+    PLAN(R.string.coach_tour_step_plan),
     GROUPS(R.string.coach_tour_step_groups),
     SETTINGS(R.string.coach_tour_step_settings);
 
