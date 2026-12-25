@@ -3,10 +3,10 @@
 
     <!-- Night variant of the launch splash (androidx core-splashscreen):
          same icon, animation and post-splash theme as values/themes.xml —
-         the background stays cream (#FFF1E8) here too, so the splash is
-         always light even in dark mode. -->
+         the background stays teal (#0F766E) here too, so the splash is
+         teal in both modes even in dark mode. -->
     <style name="Theme.Nudgy.Splash" parent="Theme.SplashScreen">
-        <item name="windowSplashScreenBackground">#FFF1E8</item>
+        <item name="windowSplashScreenBackground">#0F766E</item>
         <item name="windowSplashScreenAnimatedIcon">@mipmap/ic_launcher</item>
         <item name="windowSplashScreenAnimationDuration">1000</item>
         <item name="postSplashScreenTheme">@style/Theme.MyApplication</item>

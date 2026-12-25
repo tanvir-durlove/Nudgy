@@ -1,6 +1,6 @@
 package com.nextgentool.nudgy.ui.components
 
-import com.nextgentool.nudgy.ui.theme.NudgyCream
+import com.nextgentool.nudgy.ui.theme.NudgyPrimary
 
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.animateFloatAsState
@@ -16,8 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -25,51 +23,55 @@ import kotlinx.coroutines.delay
 
 /**
  * Animated launch splash, shown after the system splash is dismissed.
- * Cream background (always light, matching the launcher icon), the big
- * brand logo mark (NudgyLogoMark at 220x96 — ~4x the 55x24 top-bar
- * mark) scaling in at the centre. Takes ~950ms, then [onFinished]
- * hands over to the main flow.
+ * Teal background (option B, Tanvir 2026-12-24 — same teal as the
+ * launcher icon and the system splash, both modes), the big brand
+ * logo mark (coral bar + two white bars) at the centre. Takes
+ * ~950ms, then [onFinished] hands over to the main flow.
  *
- * Step 5a-wire (polish, Tanvir's decision) — the bear is GONE: no
- * mascot on the splash, only the logo mark, big and centred. The
- * "NUDGY" text is NOT back. The entrance is one stage now (the old
- * two-stage bear-then-wordmark shape collapsed with the bear): the
- * mark scales/fades in over 450ms, holds, then onFinished fires at
- * ~950ms total. Wired into the launch flow by MainActivity
- * (once per cold start — see shouldShowSplash).
+ * Entrance: the three bars rise into place one after another —
+ * coral, tilted, upright — staggered 120ms apart, each rising over
+ * 360ms, so the whole mark settles in ~600ms; then a short hold.
+ * The "NUDGY" text is NOT here (step 5a-wire decision stands).
+ * Wired into the launch flow by MainActivity (once per cold start —
+ * see shouldShowSplash).
  */
 @Composable
 fun NudgySplashScreen(
     onFinished: () -> Unit
 ) {
     var started by remember { mutableStateOf(false) }
-    val logoScale by animateFloatAsState(
-        targetValue = if (started) 1f else 0.85f,
-        animationSpec = tween(durationMillis = 450, easing = FastOutSlowInEasing)
-    )
-    val logoAlpha by animateFloatAsState(
-        targetValue = if (started) 1f else 0f,
-        animationSpec = tween(durationMillis = 400)
-    )
+    // One progress per bar, staggered by tween delay: bar i starts
+    // at i*120ms and rises over 360ms (last bar settles at 600ms).
+    val barProgress = List(3) { index ->
+        val progress by animateFloatAsState(
+            targetValue = if (started) 1f else 0f,
+            animationSpec = tween(
+                durationMillis = 360,
+                delayMillis = index * 120,
+                easing = FastOutSlowInEasing
+            ),
+            label = "splash_bar_$index"
+        )
+        progress
+    }
     LaunchedEffect(Unit) {
         started = true
-        delay(450)
-        delay(500)
+        delay(600)
+        delay(350)
         onFinished()
     }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(NudgyCream)
+            .background(NudgyPrimary)
             .testTag("splash_screen"),
         contentAlignment = Alignment.Center
     ) {
         NudgyLogoMark(
             width = 220.dp,
             height = 96.dp,
-            modifier = Modifier
-                .scale(logoScale)
-                .alpha(logoAlpha)
+            barColor = Color.White,
+            barProgress = barProgress
         )
     }
 }
