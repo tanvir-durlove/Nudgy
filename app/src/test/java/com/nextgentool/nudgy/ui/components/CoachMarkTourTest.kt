@@ -37,7 +37,7 @@ import org.robolectric.annotation.Config
  * ring sits exactly on each element.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [36])
+@Config(sdk = [36], qualifiers = "w360dp-h800dp")
 class CoachMarkTourTest {
 
     @get:Rule
@@ -94,7 +94,7 @@ class CoachMarkTourTest {
             NudgyTheme {
                 CoachMarkTourOverlay(
                     step = step,
-                    anchorInRoot = Rect(16f, 60f, 304f, 140f),
+                    anchorInRoot = Rect(16f, 120f, 344f, 240f),
                     onNext = { step = step.next() ?: step },
                     onSkip = { skips++ }
                 )
@@ -126,7 +126,7 @@ class CoachMarkTourTest {
             NudgyTheme {
                 CoachMarkTourOverlay(
                     step = CoachTourStep.SETTINGS,
-                    anchorInRoot = Rect(230f, 380f, 304f, 450f),
+                    anchorInRoot = Rect(270f, 700f, 344f, 780f),
                     onNext = { nexts++ },
                     onSkip = {}
                 )
