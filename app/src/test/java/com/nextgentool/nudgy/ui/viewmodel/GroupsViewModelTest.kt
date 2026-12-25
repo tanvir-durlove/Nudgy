@@ -568,6 +568,10 @@ class GroupsViewModelTest {
         val entity = (created as GroupResult.Ok).value
         val (listId, itemId) = seedSharedListWithItem(entity.groupId)
         val viewModel = buildViewModel()
+        // Seeded item visible first, so the empty-flow await below
+        // cannot return on the pre-seed emission before the delete
+        // coroutine runs.
+        viewModel.observeSharedListItems(listId).first { it.isNotEmpty() }
 
         viewModel.deleteSharedListItem(entity.groupId, listId, itemId)
 
