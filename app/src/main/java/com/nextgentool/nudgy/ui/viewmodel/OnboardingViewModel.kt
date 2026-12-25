@@ -1,12 +1,17 @@
 package com.nextgentool.nudgy.ui.viewmodel
 
+import android.content.Context
+import androidx.annotation.StringRes
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.TaskRepository
+import com.nextgentool.nudgy.settings.AppLocale
 import com.nextgentool.nudgy.settings.SettingsPreferences
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -35,6 +40,7 @@ import kotlinx.coroutines.launch
  */
 @HiltViewModel
 class OnboardingViewModel @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val taskRepository: TaskRepository,
     private val settingsPreferences: SettingsPreferences
 ) : ViewModel() {
@@ -59,10 +65,14 @@ class OnboardingViewModel @Inject constructor(
         val existing = taskRepository.getAllTasksOnce(userId)
         if (existing.any { it.isSample }) return
         val now = System.currentTimeMillis()
+        // Sample titles follow the app language (hints spec H4):
+        // the application context is not locale-wrapped, so wrap it
+        // with the stored language the same way MainActivity does.
+        val localized = AppLocale.wrap(context, settingsPreferences.language.value)
         ONBOARDING_SAMPLE_TASKS.forEach { sample ->
             taskRepository.createTask(
                 userId = userId,
-                title = sample.title,
+                title = localized.getString(sample.titleRes),
                 dueEpochMillis = now + sample.dueOffsetMillis,
                 priority = Priority.MEDIUM,
                 category = TaskCategory.PERSONAL,
@@ -78,15 +88,15 @@ class OnboardingViewModel @Inject constructor(
          * and are offered in Plan. No reminder on any of them.
          */
         val ONBOARDING_SAMPLE_TASKS: List<OnboardingSampleTask> = listOf(
-            OnboardingSampleTask("Morning walk", 2 * 60 * 60 * 1000L),
-            OnboardingSampleTask("Drink a glass of water", 4 * 60 * 60 * 1000L),
-            OnboardingSampleTask("Read 10 pages", 6 * 60 * 60 * 1000L)
+            OnboardingSampleTask(R.string.onboarding_sample_task_walk, 2 * 60 * 60 * 1000L),
+            OnboardingSampleTask(R.string.onboarding_sample_task_water, 4 * 60 * 60 * 1000L),
+            OnboardingSampleTask(R.string.onboarding_sample_task_read, 6 * 60 * 60 * 1000L)
         )
     }
 }
 
-/** One sample task: its title + how far after the seed it is due. */
+/** One sample task: its title string + how far after the seed it is due. */
 data class OnboardingSampleTask(
-    val title: String,
+    @StringRes val titleRes: Int,
     val dueOffsetMillis: Long
 )

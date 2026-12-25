@@ -124,7 +124,7 @@
     <string name="quick_add_added">যোগ করেছি।</string>
     <!-- Batch 4 PR-2 — Quick Add UI wiring (spec §6.2/§7, Q4/Q9). -->
     <string name="quick_add_thinking">বুঝছি…</string>
-    <string name="quick_add_engine_hint">“কাল সকাল ৯টায় মাকে কল” লিখে দেখো — সময়সহ লেখায় আজকের free chat উত্তরের একটা খরচ হয়।</string>
+    <string name="quick_add_engine_hint">“কাল সকাল ৯টায় দুধ কিনতে হবে” লিখে দেখো — সময়সহ লেখায় আজকের free chat উত্তরের একটা খরচ হয়।</string>
     <string name="chat_edit_draft">খসড়া বদলাও</string>
     <string name="common_title">শিরোনাম</string>
     <string name="chat_welcome">হাই! আজ কী করতে সাহায্য করব?</string>
@@ -303,6 +303,9 @@
     <string name="onboarding_slide3_body">কোড দিয়ে ক্লাস গ্রুপে যোগ দাও। তোমার অ্যাডমিন টাস্ক দিলে সেটা সবার লিস্টে পৌঁছে যায়।</string>
     <string name="onboarding_sample_title">নমুনা টাস্ক দিয়ে শুরু করি</string>
     <string name="onboarding_sample_sub">৩টা স্পষ্ট চিহ্নিত নমুনা টাস্ক — এক ট্যাপে মুছে ফেলা যায়।</string>
+    <string name="onboarding_sample_task_walk">সকালের হাঁটা</string>
+    <string name="onboarding_sample_task_water">এক গ্লাস পানি খাও</string>
+    <string name="onboarding_sample_task_read">১০ পৃষ্ঠা পড়ো</string>
 
     <string name="settings_guest_user">গেস্ট</string>
     <string name="settings_guest_subtitle">ডেটা এই ডিভাইসেই থাকে</string>
