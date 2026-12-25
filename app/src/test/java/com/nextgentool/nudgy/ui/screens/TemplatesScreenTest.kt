@@ -127,6 +127,29 @@ class TemplatesScreenTest {
         }
         val freshViewModel = TemplatesViewModel(repository)
         viewModelStore.put("templates-fresh", freshViewModel)
+        // Root-cause fix for the recurring pump timeout (merge run
+        // 51758700570, three attempts): the diagnostic proved the
+        // data HAD arrived (freshViewModel.templates.size=3) and the
+        // main looper was idle, yet the "কাজ" semantics node never
+        // appeared in 10s. The race is the post-composition
+        // recomposition: when the Flow emission lands after
+        // setContent's initial composition (empty list), rendering
+        // the cards depends on a frame-driven recomposition that
+        // this harness sometimes never delivers, no matter how long
+        // the pump advances the looper and the test clock. Waiting
+        // for the emission BEFORE setContent removes that race
+        // entirely: collectAsState seeds from the StateFlow's
+        // current value, so the initial composition already
+        // contains the cards and no recomposition is needed for
+        // the first render. Assertions below are unchanged.
+        pumpMainLooperUntil(
+            diagnostic = {
+                "pre-setContent freshViewModel.templates.size=" +
+                    freshViewModel.templates.value.size
+            }
+        ) {
+            freshViewModel.templates.value.any { it.name == "কাজ" }
+        }
         if (bn) {
             val context: Context = ApplicationProvider.getApplicationContext()
             val bnContext = AppLocale.wrap(context, SettingsPreferences.LANGUAGE_BENGALI)
@@ -144,7 +167,20 @@ class TemplatesScreenTest {
             composeRule = composeRule,
             diagnostic = {
                 "freshViewModel.templates.size=" +
-                    freshViewModel.templates.value.size
+                    freshViewModel.templates.value.size +
+                    "; templatesListNodes=" +
+                    composeRule.onAllNodesWithTag("templates_list")
+                        .fetchSemanticsNodes().size +
+                    "; introNodes=" +
+                    composeRule.onAllNodesWithText(
+                        "Ready-made task sets for days that repeat. " +
+                            "Using a template copies its tasks — " +
+                            "you pick the date."
+                    ).fetchSemanticsNodes().size +
+                    "; mainClock.currentTime=" +
+                    composeRule.mainClock.currentTime +
+                    "; mainClock.autoAdvance=" +
+                    composeRule.mainClock.autoAdvance
             }
         ) {
             composeRule.onAllNodesWithText("কাজ")
