@@ -356,3 +356,82 @@ test("callModel: beforeRetry=false stops second spend (kill-switch)", async () =
   assert.equal(ai.calls.length, 1);
   assert.equal(result.neurons, 30);
 });
+
+test("nested action is flattened before validation (device fail 2026-12-24)", () => {
+  const { type, ...fields } = goodOutput.actions[0];
+  const nested = { ...goodOutput, actions: [{ [type]: fields }] };
+  const v = validateModelOutput(nested, new Set(["t1"]));
+  assert.equal(v.ok, true);
+  assert.deepEqual(v.value.actions, goodOutput.actions);
+  assert.deepEqual(v.normalized, ["nested-action"]);
+  // Mixed flat + nested in one turn, and a still-bad nested action
+  // (invented target id) is rejected after unwrapping, not waved in.
+  const mixed = validateModelOutput(
+    { ...goodOutput, actions: [goodOutput.actions[0], { CREATE_TASK: fields }] },
+    new Set(["t1"]),
+  );
+  assert.equal(mixed.ok, true);
+  assert.equal(mixed.value.actions.length, 2);
+  const bad = validateModelOutput(
+    { ...goodOutput, actions: [{ CANCEL_TASK: { ...fields, targetTaskId: "invented" } }] },
+    new Set(["t1"]),
+  );
+  assert.equal(bad.ok, false);
+  assert.equal(bad.category, "invalid-action-field");
+});
+
+test("clarify nested inside an action is lifted to the top level", () => {
+  const clarify = {
+    question: "কোন কলটা বাদ দেব?",
+    options: [{ label: "মাকে কল", value: "t1" }, { label: "রাহুলকে কল", value: "t2" }],
+    targetTaskId: null,
+  };
+  const flat = {
+    ...goodOutput,
+    actions: [{ ...goodOutput.actions[0], type: "CLARIFY", clarify }],
+    clarify: null,
+  };
+  const v = validateModelOutput(flat, new Set(["t1", "t2"]));
+  assert.equal(v.ok, true);
+  assert.deepEqual(v.value.clarify, clarify);
+  assert.equal("clarify" in v.value.actions[0], false);
+  assert.deepEqual(v.normalized, ["nested-clarify"]);
+  // Both slips at once: clarify inside a nested action.
+  const { type, ...fields } = goodOutput.actions[0];
+  const both = {
+    ...goodOutput,
+    actions: [{ CLARIFY: { ...fields, clarify } }],
+    clarify: null,
+  };
+  const v2 = validateModelOutput(both, new Set(["t1", "t2"]));
+  assert.equal(v2.ok, true);
+  assert.deepEqual(v2.value.clarify, clarify);
+  assert.equal(v2.value.actions[0].type, "CLARIFY");
+  assert.deepEqual(v2.normalized.sort(), ["nested-action", "nested-clarify"]);
+});
+
+test("clarify option value accepts a 36-char UUID task id (cap 64)", () => {
+  const uuid = "123e4567-e89b-12d3-a456-426614174000";
+  assert.equal(uuid.length, 36);
+  const v = validateModelOutput({
+    ...goodOutput,
+    actions: [{ ...goodOutput.actions[0], type: "CLARIFY" }],
+    clarify: {
+      question: "কোনটা?",
+      options: [{ label: "মাকে কল", value: uuid }],
+      targetTaskId: null,
+    },
+  }, new Set([uuid]));
+  assert.equal(v.ok, true);
+  // The cap still exists: 65 chars is rejected.
+  const tooLong = validateModelOutput({
+    ...goodOutput,
+    clarify: {
+      question: "কোনটা?",
+      options: [{ label: "x", value: "x".repeat(65) }],
+      targetTaskId: null,
+    },
+  }, new Set());
+  assert.equal(tooLong.ok, false);
+  assert.equal(tooLong.category, "invalid-clarify");
+});
