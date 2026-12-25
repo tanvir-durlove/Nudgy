@@ -25,7 +25,8 @@ enum class InterstitialDecision {
     SKIP_GAP,
     DEFERRED_DETAIL,
     SKIP_NOT_READY,
-    SKIP_SHOW_IN_FLIGHT
+    SKIP_SHOW_IN_FLIGHT,
+    SKIP_NOT_FIRST_CHAT
 }
 
 /**
@@ -93,6 +94,14 @@ class SharedAdsPrefs(context: Context) : AdsPrefs {
  * decision, NavHost delays ~900 ms (completion feedback first),
  * re-checks the activity is resumed, then calls [attemptShow] —
  * or [onShowDropped] when it cannot, which keeps the counter.
+ *
+ * Second placement (PO decision 2026-12-21): one interstitial
+ * after the day's first completed chat turn — work first, ad
+ * after, never on the first message. [onChatTurnCompleted] runs
+ * the same ads-off / first-session / session-cap / gap / ready
+ * guards; a blocked first chat does not retry on later turns
+ * (they are not the first), and a shown chat ad resets the
+ * completion counter like any shown interstitial.
  */
 class InterstitialTrigger(
     private val prefs: AdsPrefs,
@@ -144,15 +153,8 @@ class InterstitialTrigger(
         if (count < frequency) return InterstitialDecision.COUNTED
 
         // Due. Every block below keeps the counter at the threshold.
-        if (showInFlight) return InterstitialDecision.SKIP_SHOW_IN_FLIGHT
-        if (!config.sessionCapRelaxed && prefs.getBoolean(KEY_SESSION_SHOWN, false)) {
-            return InterstitialDecision.SKIP_SESSION_CAP
-        }
         val now = clock()
-        val lastShownAt = prefs.getLong(KEY_LAST_SHOWN_AT, 0L)
-        if (lastShownAt > 0L && now - lastShownAt < GAP_MILLIS) {
-            return InterstitialDecision.SKIP_GAP
-        }
+        capGapBlock(config, now)?.let { return it }
         if (event.source == CompletionSource.UI_DETAIL) {
             // The detail sheet is open — never show over it. The
             // next non-detail counted completion shows instead;
@@ -160,17 +162,55 @@ class InterstitialTrigger(
             prefs.putBoolean(KEY_PENDING_DETAIL, true)
             return InterstitialDecision.DEFERRED_DETAIL
         }
+        readyOrEmit(now)
+    }
+
+    /**
+     * The day's first completed chat turn (engine hook, after the
+     * reply executed) → one interstitial, same guards as a due
+     * completion. Later turns never trigger; a blocked first turn
+     * is not retried — the completion placement still applies.
+     */
+    fun onChatTurnCompleted(firstToday: Boolean): InterstitialDecision =
+        synchronized(lock) {
+            if (!firstToday) return InterstitialDecision.SKIP_NOT_FIRST_CHAT
+            val config = configProvider()
+            if (!config.adsEnabled) return InterstitialDecision.SKIP_ADS_OFF
+            if (isFirstSession) return InterstitialDecision.SKIP_FIRST_SESSION
+            val now = clock()
+            capGapBlock(config, now)?.let { return it }
+            readyOrEmit(now)
+        }
+
+    /** In-flight / session-cap / gap blocks shared by both placements. */
+    private fun capGapBlock(
+        config: AdsTriggerConfig,
+        now: Long
+    ): InterstitialDecision? {
+        if (showInFlight) return InterstitialDecision.SKIP_SHOW_IN_FLIGHT
+        if (!config.sessionCapRelaxed && prefs.getBoolean(KEY_SESSION_SHOWN, false)) {
+            return InterstitialDecision.SKIP_SESSION_CAP
+        }
+        val lastShownAt = prefs.getLong(KEY_LAST_SHOWN_AT, 0L)
+        if (lastShownAt > 0L && now - lastShownAt < GAP_MILLIS) {
+            return InterstitialDecision.SKIP_GAP
+        }
+        return null
+    }
+
+    /** Ready ad → SHOW event; otherwise skip silently and reload. */
+    private fun readyOrEmit(now: Long): InterstitialDecision {
         val loadedAt = gateway.loadedAtMillis()
         val stale = loadedAt != null && now - loadedAt > MAX_AD_AGE_MILLIS
         if (!gateway.isReady.value || stale) {
             // No ad (consent declined, still loading) or an expired
-            // preload: skip silently, reload, retry next completion.
+            // preload: skip silently, reload, retry next trigger.
             gateway.reload()
             return InterstitialDecision.SKIP_NOT_READY
         }
         showInFlight = true
         _showEvents.tryEmit(Unit)
-        InterstitialDecision.SHOW
+        return InterstitialDecision.SHOW
     }
 
     /**

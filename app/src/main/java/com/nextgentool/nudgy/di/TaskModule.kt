@@ -288,7 +288,8 @@ object TaskModule {
         calendarRepository: CalendarRepository,
         groupRepository: GroupRepository,
         proxyChatClient: ProxyChatClient,
-        llmConnectivity: LlmConnectivity
+        llmConnectivity: LlmConnectivity,
+        interstitialTrigger: InterstitialTrigger
     ): ChatEngine = ChatEngine(
         context = context,
         taskRepository = taskRepository,
@@ -296,8 +297,11 @@ object TaskModule {
         groupRepository = groupRepository,
         proxyClient = proxyChatClient,
         connectivity = llmConnectivity,
-        // §4.3 hook: signalled per successful proxy turn; the
-        // interstitial batch subscribes later. No ad here.
-        onTurnCompleted = { /* no-op until the ads batch */ }
+        // §4.3 hook (2026-12-21 ads decision): one interstitial
+        // after the day's first completed chat turn. The trigger
+        // applies ads-off / first-session / session-cap / gap.
+        onTurnCompleted = { firstToday ->
+            interstitialTrigger.onChatTurnCompleted(firstToday)
+        }
     )
 }
