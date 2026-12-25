@@ -1,5 +1,6 @@
 package com.nextgentool.nudgy.ui.components
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -152,7 +153,7 @@ class CoachMarkTourTest {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .androidx.compose.foundation.clickable {
+                            .clickable {
                                 behindClicks++
                             }
                     )
