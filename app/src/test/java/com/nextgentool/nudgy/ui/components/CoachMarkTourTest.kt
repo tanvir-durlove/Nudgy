@@ -11,6 +11,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -108,17 +109,17 @@ class CoachMarkTourTest {
         // inside the root (measured 2026-12-25: root 360x800,
         // card 16,118-344,303, text 36,181-113,216). Counter and
         // buttons below keep assertIsDisplayed.
-        composeRule.onNodeWithText(
+        composeRule.onNodeWithTag("coach_tour_text").assertTextEquals(
             "Type a task here. Try \"Buy milk tomorrow at 9 am\" — " +
                 "Nudgy schedules it for you."
-        ).assertExists()
+        )
         composeRule.onNodeWithTag("coach_tour_skip").assertIsDisplayed()
 
         composeRule.onNodeWithTag("coach_tour_next").performClick()
         composeRule.onNodeWithText("2 of 4").assertIsDisplayed()
-        composeRule.onNodeWithText(
+        composeRule.onNodeWithTag("coach_tour_text").assertTextEquals(
             "Or just say it. Tap here and tell Nudgy what to do."
-        ).assertExists()
+        )
 
         composeRule.onNodeWithTag("coach_tour_skip").performClick()
         assertEquals(1, skips)
@@ -138,9 +139,9 @@ class CoachMarkTourTest {
             }
         }
         composeRule.onNodeWithText("4 of 4").assertIsDisplayed()
-        composeRule.onNodeWithText(
+        composeRule.onNodeWithTag("coach_tour_text").assertTextEquals(
             "Language, reminders and more live here."
-        ).assertExists()
+        )
         composeRule.onNodeWithTag("coach_tour_skip").assertIsDisplayed()
         composeRule.onNodeWithTag("coach_tour_next").performClick()
         assertEquals(1, nexts)
