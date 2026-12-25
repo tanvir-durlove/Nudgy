@@ -227,6 +227,7 @@ test("output validation rejects invented ids, bad types, bad dates", () => {
     o.suggestions = Array(4).fill({ kind: "TIME", label: "৯টা?" });
   }), false);
   assert.equal(mutate((o) => {
+    o.actions[0].type = "CLARIFY";
     o.clarify = { question: "কোনটা?", options: [{ label: "মাকে কল" }] };
   }), true);
   assert.equal(mutate((o) => {
@@ -434,4 +435,41 @@ test("clarify option value accepts a 36-char UUID task id (cap 64)", () => {
   }, new Set());
   assert.equal(tooLong.ok, false);
   assert.equal(tooLong.category, "invalid-clarify");
+});
+
+test("normalization rejects conflicts instead of silently picking a value", () => {
+  const { type, ...fields } = goodOutput.actions[0];
+  // Twice-nested same-type wrapper unwraps fully.
+  const twice = validateModelOutput(
+    { ...goodOutput, actions: [{ CREATE_TASK: { CREATE_TASK: fields } }] },
+    new Set(["t1"]),
+  );
+  assert.equal(twice.ok, true);
+  assert.deepEqual(twice.value.actions, goodOutput.actions);
+  // Conflicting wrapper types stay malformed.
+  assert.equal(validateModelOutput(
+    { ...goodOutput, actions: [{ CREATE_TASK: { CANCEL_TASK: fields } }] },
+    new Set(["t1"]),
+  ).ok, false);
+  // Sibling field disagreeing with the inner action (incl. null).
+  assert.equal(validateModelOutput(
+    { ...goodOutput, actions: [{ CREATE_TASK: fields, time: null }] },
+    new Set(["t1"]),
+  ).ok, false);
+  // Nested clarify differing from the top-level one is not discarded.
+  const clarify = {
+    question: "কোনটা?", options: [{ label: "মাকে কল", value: "t1" }],
+    targetTaskId: null,
+  };
+  assert.equal(validateModelOutput({
+    ...goodOutput,
+    actions: [{ ...goodOutput.actions[0], type: "CLARIFY",
+      clarify: { ...clarify, question: "অন্য প্রশ্ন?" } }],
+    clarify,
+  }, new Set(["t1"])).ok, false);
+  // Clarify paired with an executable action violates the contract:
+  // the client must not create the task before the user answers.
+  assert.equal(validateModelOutput(
+    { ...goodOutput, clarify }, new Set(["t1"]),
+  ).ok, false);
 });

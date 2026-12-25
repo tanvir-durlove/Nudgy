@@ -329,25 +329,52 @@ export function normalizeModelOutput(output) {
   const actions = output.actions.map((raw) => {
     let action = raw;
     // Unwrap {"CREATE_TASK": {...}} (possibly twice-nested), keeping
-    // any sibling fields the model put next to the wrapper.
+    // any sibling fields the model put next to the wrapper. The type
+    // is only stamped on after the loop, so a second wrapper is not
+    // mistaken for a flat action; conflicting wrappers or sibling
+    // fields that disagree with the inner action stay malformed and
+    // validation rejects them (never silently pick one value).
+    let wrapperType = null;
     for (let depth = 0; depth < 3 && isPlainObject(action); depth++) {
       const wrappers = Object.keys(action).filter(
         (k) => ACTION_TYPES.has(k) && isPlainObject(action[k]),
       );
       if (wrappers.length !== 1 || ACTION_TYPES.has(action.type)) break;
       const [type] = wrappers;
+      if (wrapperType !== null && wrapperType !== type) break;
       const { [type]: inner, ...siblings } = action;
-      action = { ...inner, ...siblings, type };
+      const conflict = Object.keys(siblings).some(
+        (k) => k !== "clarify" &&
+          inner[k] !== undefined && inner[k] !== siblings[k],
+      );
+      if (conflict) break;
+      wrapperType = type;
+      action = { ...inner, ...siblings };
       categories.add("nested-action");
     }
-    // Lift a clarify nested inside the action to the top level.
+    if (wrapperType !== null && isPlainObject(action) &&
+        !Object.keys(action).some(
+          (k) => ACTION_TYPES.has(k) && isPlainObject(action[k]),
+        )) {
+      action = { ...action, type: wrapperType };
+    }
+    // Lift a clarify nested inside the action to the top level. A
+    // nested clarify that differs from an existing top-level one is
+    // left in place, so validation rejects the turn instead of
+    // silently discarding an unvalidated object.
     if (isPlainObject(action) && "clarify" in action) {
       const { clarify: nested, ...rest } = action;
-      if (clarify === null && nested !== null && nested !== undefined) {
+      if (nested === null || nested === undefined) {
+        action = rest;
+        categories.add("nested-clarify");
+      } else if (clarify === null) {
         clarify = nested;
+        action = rest;
+        categories.add("nested-clarify");
+      } else if (JSON.stringify(nested) === JSON.stringify(clarify)) {
+        action = rest;
+        categories.add("nested-clarify");
       }
-      action = rest;
-      categories.add("nested-clarify");
     }
     return action;
   });
@@ -377,6 +404,14 @@ export function validateModelOutput(output, knownTaskIds) {
     }
   }
   if (!validClarify(output.clarify, knownTaskIds)) {
+    return fail("invalid-clarify");
+  }
+  // Prompt contract: clarify non-null ⇔ exactly one CLARIFY action.
+  // Without this, a clarify lifted out of a CREATE_TASK would let the
+  // client execute the task before the user answers the question.
+  if (output.clarify !== null && output.clarify !== undefined &&
+      (output.actions.length !== 1 ||
+       output.actions[0].type !== "CLARIFY")) {
     return fail("invalid-clarify");
   }
   const suggestions = output.suggestions ?? [];
