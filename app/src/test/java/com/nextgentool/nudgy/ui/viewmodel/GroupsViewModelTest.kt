@@ -346,6 +346,7 @@ class GroupsViewModelTest {
         val state = viewModel.awaitGroupTask(entity.groupId)
         val task = state.allTasks.single { it.groupId == entity.groupId }
         assertEquals("Homework", task.title)
+        awaitPendingEmpty()
         assertEquals("TASK", fake.items[entity.groupId]?.get(task.id)?.get("kind"))
     }
 
@@ -518,6 +519,7 @@ class GroupsViewModelTest {
 
         val flipped = viewModel.observeSharedListItems(listId).first { it.single().done }
         assertEquals(itemId, flipped.single().id)
+        awaitPendingEmpty()
         assertEquals(
             true,
             fake.sharedItems[entity.groupId]?.get(listId)?.get(itemId)?.get("done")

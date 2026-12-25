@@ -259,11 +259,16 @@ class GroupRepository(
      * entry stays for the next drain (sync start, next write, manual
      * retry). Returns true only when the ack arrived inside the wait.
      */
-    private suspend fun enqueueAndSync(
+    private suspend fun enqueueLocalAndSync(
         entry: GroupPendingWrite,
-        waitMs: Long = syncWaitMs
+        waitMs: Long = syncWaitMs,
+        localApply: suspend () -> Unit
     ): Boolean {
+        // Outbox first, local row second: an observer who sees the
+        // row (Room flow) always sees the pending entry too — the
+        // not-yet-synced state can never lag behind the visible row.
         pendingFlow.value = pendingStore.put(entry)
+        localApply()
         // First attempt inline, oldest-first, inside the wait
         // budget: online the ack lands before the caller returns
         // (the pre-local-first observable behaviour), offline the
@@ -300,11 +305,29 @@ class GroupRepository(
     // item lands after its list.
     private val pendingDrainMutex = Mutex()
 
+    private var pendingDrainAgain = false
+
     private fun launchDrainLoop() {
         synchronized(pendingDrainLock) {
-            if (pendingDrainJob?.isActive == true) return
+            if (pendingDrainJob?.isActive == true) {
+                // A pass is already running and may have marked the
+                // entry failed-this-pass before this trigger arrived
+                // (manual retry racing the background pass): queue
+                // one more pass instead of dropping the trigger.
+                pendingDrainAgain = true
+                return
+            }
             pendingDrainJob = repoScope.launch {
-                pendingDrainMutex.withLock { drainPass(stopAfterKey = null) }
+                while (true) {
+                    pendingDrainMutex.withLock { drainPass(stopAfterKey = null) }
+                    synchronized(pendingDrainLock) {
+                        if (!pendingDrainAgain) {
+                            pendingDrainJob = null
+                            return@launch
+                        }
+                        pendingDrainAgain = false
+                    }
+                }
             }
         }
     }
@@ -744,10 +767,7 @@ class GroupRepository(
         // Local-first: the creator sees the task in their own list
         // at once, online or not; the outbox entry carries the
         // remote write until the server acks it.
-        taskDao.insertTask(task)
-        scheduleGroupTaskAlarm(task)
-        onLocalCreated(task)
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_ITEM, groupId, itemId = itemId
@@ -757,7 +777,11 @@ class GroupRepository(
                 itemId = itemId,
                 fields = encodePendingFields(payload)
             )
-        )
+        ) {
+            taskDao.insertTask(task)
+            scheduleGroupTaskAlarm(task)
+            onLocalCreated(task)
+        }
         recordActivity(
             groupId,
             GroupActivityType.TASK_CREATED,
@@ -809,8 +833,7 @@ class GroupRepository(
             isFromGoogleCalendar = false,
             groupId = groupId
         )
-        calendarDao.insertEvent(event)
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_ITEM, groupId, itemId = itemId
@@ -820,7 +843,9 @@ class GroupRepository(
                 itemId = itemId,
                 fields = encodePendingFields(payload)
             )
-        )
+        ) {
+            calendarDao.insertEvent(event)
+        }
         recordActivity(
             groupId,
             GroupActivityType.SCHEDULE_CREATED,
@@ -879,9 +904,7 @@ class GroupRepository(
                 isSyncedToCloud = true,
                 updatedAtEpochMillis = System.currentTimeMillis()
             )
-            taskDao.insertTask(merged)
-            scheduleGroupTaskAlarm(merged)
-            enqueueAndSync(
+            enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.WRITE_ITEM, groupId,
@@ -893,7 +916,10 @@ class GroupRepository(
                     merge = true,
                     fields = encodePendingFields(payload)
                 )
-            )
+            ) {
+                taskDao.insertTask(merged)
+                scheduleGroupTaskAlarm(merged)
+            }
             recordActivity(
                 groupId,
                 GroupActivityType.TASK_EDITED,
@@ -920,14 +946,7 @@ class GroupRepository(
             // before the local row is deleted below.
             val title = if (isTask) taskDao.getTaskById(itemId)?.title
             else calendarDao.getEventById(itemId)?.title
-            if (isTask) {
-                taskDao.deleteTaskByIdForUser(userId, itemId)
-                reminderManager.cancelReminder(itemId)
-            } else {
-                calendarDao.deleteEventByIdForUser(userId, itemId)
-            }
-            dropPendingWritesForItem(itemId)
-            enqueueAndSync(
+            enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.DELETE_ITEM, groupId, itemId = itemId
@@ -936,7 +955,15 @@ class GroupRepository(
                     groupId = groupId,
                     itemId = itemId
                 )
-            )
+            ) {
+                if (isTask) {
+                    taskDao.deleteTaskByIdForUser(userId, itemId)
+                    reminderManager.cancelReminder(itemId)
+                } else {
+                    calendarDao.deleteEventByIdForUser(userId, itemId)
+                }
+                dropPendingWritesForItem(itemId)
+            }
             recordActivity(
                 groupId,
                 if (isTask) GroupActivityType.TASK_DELETED else GroupActivityType.SCHEDULE_DELETED,
@@ -994,14 +1021,11 @@ class GroupRepository(
                 else local.status,
                 updatedAtEpochMillis = now
             )
-            taskDao.insertTask(merged)
-            scheduleGroupTaskAlarm(merged)
             val optimistic = toggleCompletion(
                 completionFlow.value[itemId] ?: GroupCompletion(),
                 userId, completed
             )
-            completionFlow.update { it + (itemId to optimistic) }
-            enqueueAndSync(
+            enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.COMPLETION, groupId,
@@ -1013,7 +1037,11 @@ class GroupRepository(
                     uid = userId,
                     completed = completed
                 )
-            )
+            ) {
+                taskDao.insertTask(merged)
+                scheduleGroupTaskAlarm(merged)
+                completionFlow.update { it + (itemId to optimistic) }
+            }
             // The drain may have landed the server truth in the flow
             // already; report whichever is current.
             val updated = completionFlow.value[itemId] ?: optimistic
@@ -1074,11 +1102,7 @@ class GroupRepository(
                 text = text,
                 createdAtEpochMillis = System.currentTimeMillis()
             )
-            noticesFlow.update { current ->
-                val existing = current[groupId] ?: emptyList()
-                current + (groupId to listOf(notice) + existing.filter { it.id != id })
-            }
-            enqueueAndSync(
+            enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.NOTICE, groupId, itemId = id
@@ -1090,7 +1114,12 @@ class GroupRepository(
                         noticeToFields(authorUid, authorName, text)
                     )
                 )
-            )
+            ) {
+                noticesFlow.update { current ->
+                    val existing = current[groupId] ?: emptyList()
+                    current + (groupId to listOf(notice) + existing.filter { it.id != id })
+                }
+            }
             recordActivity(
                 groupId,
                 GroupActivityType.NOTICE_SENT,
@@ -1218,11 +1247,7 @@ class GroupRepository(
             assigneeName = assigneeName,
             createdAtEpochMillis = System.currentTimeMillis()
         )
-        activityFlow.update { current ->
-            val existing = current[groupId] ?: emptyList()
-            current + (groupId to listOf(entry) + existing.filter { it.id != id })
-        }
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.ACTIVITY, groupId, itemId = id
@@ -1238,7 +1263,12 @@ class GroupRepository(
                 )
             ),
             waitMs = minOf(syncWaitMs, ACTIVITY_SYNC_WAIT_MS)
-        )
+        ) {
+            activityFlow.update { current ->
+                val existing = current[groupId] ?: emptyList()
+                current + (groupId to listOf(entry) + existing.filter { it.id != id })
+            }
+        }
     }
 
     /**
@@ -1292,14 +1322,7 @@ class GroupRepository(
             payload["assigneeUid"] = assigneeUid
             payload["assigneeName"] = assigneeName ?: ""
         }
-        taskDao.insertTask(
-            local.copy(
-                assigneeUid = assigneeUid,
-                assigneeName = assigneeName,
-                updatedAtEpochMillis = System.currentTimeMillis()
-            )
-        )
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_ITEM, groupId,
@@ -1311,7 +1334,15 @@ class GroupRepository(
                 merge = true,
                 fields = encodePendingFields(payload)
             )
-        )
+        ) {
+            taskDao.insertTask(
+                local.copy(
+                    assigneeUid = assigneeUid,
+                    assigneeName = assigneeName,
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+        }
         recordActivity(
             groupId = groupId,
             type = if (assigneeUid == null) GroupActivityType.TASK_UNASSIGNED
@@ -2104,8 +2135,7 @@ class GroupRepository(
             createdByName = displayName,
             createdAtEpochMillis = now
         )
-        sharedListDao.insertList(entity)
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST, groupId, listId = listId
@@ -2117,7 +2147,9 @@ class GroupRepository(
                     sharedListToFields(name, userId, displayName)
                 )
             )
-        )
+        ) {
+            sharedListDao.insertList(entity)
+        }
         recordActivity(
             groupId,
             GroupActivityType.LIST_CREATED,
@@ -2159,8 +2191,7 @@ class GroupRepository(
         }
         // @Update, not insertList: REPLACE on the existing row would
         // delete it and CASCADE-wipe the list's items + comments.
-        sharedListDao.updateList(local.copy(name = name))
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST, groupId,
@@ -2172,7 +2203,9 @@ class GroupRepository(
                 merge = true,
                 fields = encodePendingFields(mapOf("name" to name))
             )
-        )
+        ) {
+            sharedListDao.updateList(local.copy(name = name))
+        }
         GroupResult.Ok(Unit)
     }
 
@@ -2201,9 +2234,7 @@ class GroupRepository(
         // The name is needed for the history entry — read it before
         // the local row is deleted below.
         val title = local.name
-        sharedListDao.deleteListById(listId)
-        dropPendingWritesForList(listId)
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.DELETE_LIST, groupId, listId = listId
@@ -2212,7 +2243,10 @@ class GroupRepository(
                 groupId = groupId,
                 listId = listId
             )
-        )
+        ) {
+            sharedListDao.deleteListById(listId)
+            dropPendingWritesForList(listId)
+        }
         recordActivity(
             groupId,
             GroupActivityType.LIST_DELETED,
@@ -2260,8 +2294,7 @@ class GroupRepository(
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
         )
-        sharedListItemDao.insertItem(entity)
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST_ITEM, groupId,
@@ -2273,7 +2306,9 @@ class GroupRepository(
                 itemId = itemId,
                 fields = encodePendingFields(payload)
             )
-        )
+        ) {
+            sharedListItemDao.insertItem(entity)
+        }
         recordActivity(
             groupId,
             GroupActivityType.LIST_ITEM_ADDED,
@@ -2313,14 +2348,7 @@ class GroupRepository(
         else payload["doneByUid"] = PendingDelete
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
-        sharedListItemDao.updateItem(
-            local.copy(
-                done = done,
-                doneByUid = if (done) userId else null,
-                updatedAtEpochMillis = System.currentTimeMillis()
-            )
-        )
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST_ITEM, groupId,
@@ -2334,7 +2362,15 @@ class GroupRepository(
                 merge = true,
                 fields = encodePendingFields(payload)
             )
-        )
+        ) {
+            sharedListItemDao.updateItem(
+                local.copy(
+                    done = done,
+                    doneByUid = if (done) userId else null,
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+        }
         recordActivity(
             groupId,
             if (done) GroupActivityType.LIST_ITEM_COMPLETED
@@ -2399,14 +2435,7 @@ class GroupRepository(
         }
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
-        sharedListItemDao.updateItem(
-            local.copy(
-                assigneeUid = assigneeUid,
-                assigneeName = assigneeName,
-                updatedAtEpochMillis = System.currentTimeMillis()
-            )
-        )
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST_ITEM, groupId,
@@ -2420,7 +2449,15 @@ class GroupRepository(
                 merge = true,
                 fields = encodePendingFields(payload)
             )
-        )
+        ) {
+            sharedListItemDao.updateItem(
+                local.copy(
+                    assigneeUid = assigneeUid,
+                    assigneeName = assigneeName,
+                    updatedAtEpochMillis = System.currentTimeMillis()
+                )
+            )
+        }
         if (assigneeUid != null) {
             recordActivity(
                 groupId = groupId,
@@ -2459,9 +2496,7 @@ class GroupRepository(
         if (local.addedByUid != userId && group?.creatorUid != userId) {
             return@withContext GroupResult.Err(GroupError.DELETE_ITEM_NOT_ALLOWED)
         }
-        sharedListItemDao.deleteItemById(itemId)
-        dropPendingWritesForItem(itemId)
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.DELETE_LIST_ITEM, groupId,
@@ -2472,7 +2507,10 @@ class GroupRepository(
                 listId = listId,
                 itemId = itemId
             )
-        )
+        ) {
+            sharedListItemDao.deleteItemById(itemId)
+            dropPendingWritesForItem(itemId)
+        }
         GroupResult.Ok(Unit)
     }
 
@@ -2507,8 +2545,7 @@ class GroupRepository(
             text = text,
             createdAtEpochMillis = System.currentTimeMillis()
         )
-        sharedListCommentDao.insertComment(entity)
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_COMMENT, groupId,
@@ -2523,7 +2560,9 @@ class GroupRepository(
                     sharedListCommentToFields(userId, displayName, text)
                 )
             )
-        )
+        ) {
+            sharedListCommentDao.insertComment(entity)
+        }
         recordActivity(
             groupId,
             GroupActivityType.LIST_ITEM_COMMENTED,
@@ -2558,11 +2597,7 @@ class GroupRepository(
         if (local.authorUid != userId && group?.creatorUid != userId) {
             return@withContext GroupResult.Err(GroupError.DELETE_COMMENT_NOT_ALLOWED)
         }
-        sharedListCommentDao.deleteCommentById(commentId)
-        pendingWrites()
-            .filter { it.commentId == commentId && it.op == GroupPendingOp.WRITE_COMMENT }
-            .forEach { pendingFlow.value = pendingStore.remove(it.key) }
-        enqueueAndSync(
+        enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.DELETE_COMMENT, groupId,
@@ -2574,7 +2609,12 @@ class GroupRepository(
                 itemId = itemId,
                 commentId = commentId
             )
-        )
+        ) {
+            sharedListCommentDao.deleteCommentById(commentId)
+            pendingWrites()
+                .filter { it.commentId == commentId && it.op == GroupPendingOp.WRITE_COMMENT }
+                .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+        }
         GroupResult.Ok(Unit)
     }
 
