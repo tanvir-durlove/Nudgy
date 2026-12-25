@@ -93,7 +93,7 @@ class CoachMarkTourTest {
             NudgyTheme {
                 CoachMarkTourOverlay(
                     step = step,
-                    anchorInRoot = Rect(16f, 120f, 344f, 240f),
+                    anchorInRoot = Rect(16f, 40f, 344f, 100f),
                     onNext = { step = step.next() ?: step },
                     onSkip = { skips++ }
                 )
@@ -125,7 +125,7 @@ class CoachMarkTourTest {
             NudgyTheme {
                 CoachMarkTourOverlay(
                     step = CoachTourStep.SETTINGS,
-                    anchorInRoot = Rect(270f, 700f, 344f, 780f),
+                    anchorInRoot = Rect(270f, 380f, 344f, 450f),
                     onNext = { nexts++ },
                     onSkip = {}
                 )
