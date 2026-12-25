@@ -444,7 +444,7 @@
          claims a sync it cannot prove. -->
     <string name="topbar_online">অনলাইন</string>
     <string name="topbar_offline">অফলাইন</string>
-    <string name="topbar_on_this_device">এই ডিভাইসেই</string>
+    <string name="topbar_not_synced">সিঙ্ক হয় না</string>
     <string name="search_hint">টাস্ক, শিডিউল, নোট, গ্রুপ খুঁজুন…</string>
     <string name="search_section_tasks">টাস্ক</string>
     <string name="search_section_schedules">শিডিউল</string>

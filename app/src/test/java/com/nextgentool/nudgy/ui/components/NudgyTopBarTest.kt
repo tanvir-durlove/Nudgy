@@ -55,11 +55,11 @@ class NudgyTopBarTest {
     @Test
     fun `pill state - guest wins over network, signed-in follows network`() {
         assertEquals(
-            TopBarPillState.ON_THIS_DEVICE,
+            TopBarPillState.NOT_SYNCED,
             topBarPillState(isOnline = true, isGuest = true)
         )
         assertEquals(
-            TopBarPillState.ON_THIS_DEVICE,
+            TopBarPillState.NOT_SYNCED,
             topBarPillState(isOnline = false, isGuest = true)
         )
         assertEquals(
@@ -96,21 +96,21 @@ class NudgyTopBarTest {
     }
 
     @Test
-    fun `guest top bar shows On this device even when online`() {
+    fun `guest top bar shows Not synced even when online`() {
         setTopBarContent(isOnline = true, isGuest = true)
 
         composeRule.onNodeWithTag("sync_pill").assertIsDisplayed()
-        composeRule.onNodeWithText("On this device").assertIsDisplayed()
+        composeRule.onNodeWithText("Not synced").assertIsDisplayed()
         composeRule.onNodeWithText("Online").assertDoesNotExist()
         composeRule.onNodeWithText("Synced").assertDoesNotExist()
     }
 
     @Test
-    fun `guest top bar shows On this device even when offline`() {
+    fun `guest top bar shows Not synced even when offline`() {
         setTopBarContent(isOnline = false, isGuest = true)
 
         composeRule.onNodeWithTag("sync_pill").assertIsDisplayed()
-        composeRule.onNodeWithText("On this device").assertIsDisplayed()
+        composeRule.onNodeWithText("Not synced").assertIsDisplayed()
         composeRule.onNodeWithText("Offline").assertDoesNotExist()
     }
 

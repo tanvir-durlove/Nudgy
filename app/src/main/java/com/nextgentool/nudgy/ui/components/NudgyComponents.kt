@@ -175,9 +175,12 @@ fun NudgyLogoMark(
  * the prototype labelled the online state "Synced", but the pill
  * only ever knew the network — a guest (nothing leaves the device)
  * and a failed sync both read "Synced". The pill now claims only
- * what it can prove ([topBarPillState]): guest → "On this device"
+ * what it can prove ([topBarPillState]): guest → "Not synced"
  * (muted dot, online or not — guest data never syncs, so "Offline"
- * would promise a later sync that never comes), signed-in online →
+ * would promise a later sync that never comes; not "On this
+ * device" either, because Android cloud backup / device transfer
+ * can still copy the task database — the pill describes app sync,
+ * not physical confinement), signed-in online →
  * "Online" (teal dot), signed-in offline → "Offline" (coral dot,
  * the approved offline-dot exception). The inputs come from the
  * caller ([isOnline] NetworkCallback observation, [isGuest] auth
@@ -188,11 +191,11 @@ fun NudgyLogoMark(
  * (outside NudgyApp), so the prototype's hide rule
  * (chromeScreens = {onboarding, signin}) holds structurally.
  */
-enum class TopBarPillState { ONLINE, OFFLINE, ON_THIS_DEVICE }
+enum class TopBarPillState { ONLINE, OFFLINE, NOT_SYNCED }
 
 /** Guest wins over network: guest data is local-only either way. */
 fun topBarPillState(isOnline: Boolean, isGuest: Boolean): TopBarPillState = when {
-    isGuest -> TopBarPillState.ON_THIS_DEVICE
+    isGuest -> TopBarPillState.NOT_SYNCED
     isOnline -> TopBarPillState.ONLINE
     else -> TopBarPillState.OFFLINE
 }
@@ -248,7 +251,7 @@ fun NudgyTopBar(
                                 colorResource(R.color.nudgy_teal)
                             TopBarPillState.OFFLINE ->
                                 colorResource(R.color.nudgy_coral)
-                            TopBarPillState.ON_THIS_DEVICE -> NudgyMuted
+                            TopBarPillState.NOT_SYNCED -> NudgyMuted
                         }
                     )
             )
@@ -257,8 +260,8 @@ fun NudgyTopBar(
                     when (pillState) {
                         TopBarPillState.ONLINE -> R.string.topbar_online
                         TopBarPillState.OFFLINE -> R.string.topbar_offline
-                        TopBarPillState.ON_THIS_DEVICE ->
-                            R.string.topbar_on_this_device
+                        TopBarPillState.NOT_SYNCED ->
+                            R.string.topbar_not_synced
                     }
                 ),
                 fontSize = 12.sp,
