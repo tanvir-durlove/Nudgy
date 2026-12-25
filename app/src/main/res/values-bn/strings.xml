@@ -274,8 +274,8 @@
     <string name="coach_tour_step_counter">%1$d / %2$d</string>
     <string name="coach_tour_next">পরেরটা</string>
     <string name="coach_tour_skip">এড়িয়ে যাও</string>
-    <string name="coach_tour_step_quick_add">এখানে কাজ লেখো। "কাল সকাল ৯টায় দুধ কিনতে হবে" লিখে দেখো — Nudgy নিজে সাজিয়ে দেবে।</string>
-    <string name="coach_tour_step_quick_add_plain">এখানে কাজ লেখো, যেমন "দুধ কিনতে হবে", তারপর Save চাপো — আজকের তালিকায় সঙ্গে সঙ্গে চলে আসবে।</string>
+    <string name="coach_tour_step_quick_add">এখানে কাজ লেখো। \"কাল সকাল ৯টায় দুধ কিনতে হবে\" লিখে দেখো — Nudgy নিজে সাজিয়ে দেবে।</string>
+    <string name="coach_tour_step_quick_add_plain">এখানে কাজ লেখো, যেমন \"দুধ কিনতে হবে\", তারপর Save চাপো — আজকের তালিকায় সঙ্গে সঙ্গে চলে আসবে।</string>
     <string name="coach_tour_step_chat">অথবা শুধু বলো। এখানে চেপে Nudgy-কে বলো কী করতে হবে।</string>
     <string name="coach_tour_step_groups">একসাথে পরিকল্পনা — কোড দিয়ে group-এ যোগ দাও, কাজ সবার কাছে পৌঁছাবে।</string>
     <string name="coach_tour_step_settings">ভাষা, reminder আর বাকি সব এখানে।</string>
