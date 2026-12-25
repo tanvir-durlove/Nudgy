@@ -673,6 +673,8 @@
     <string name="group_sign_in_needed_body">Groups need a signed-in account. Sign in from your profile to create a group or join one with a code.</string>
     <string name="group_sign_in">Sign in</string>
     <string name="group_intro">Tasks and schedules shared with your group — anything added here appears in every member\'s own list, with a group badge so you know where it came from.</string>
+    <string name="group_pending_writes">%1$d group change(s) saved on this phone — not synced yet. They will send when you are back online.</string>
+    <string name="group_pending_retry">Retry</string>
     <string name="group_back_to_groups">Back to groups</string>
     <string name="group_back_to_group">Back to group</string>
     <string name="group_tasks_schedules">Group tasks &amp; schedules</string>

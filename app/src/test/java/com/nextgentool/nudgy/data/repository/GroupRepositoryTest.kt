@@ -54,6 +54,10 @@ class GroupRepositoryTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        // Offline local-first outbox is prefs-backed; start empty so
+        // a previous test's pending writes cannot leak into this one.
+        context.getSharedPreferences("nudgy_group_pending_writes", Context.MODE_PRIVATE)
+            .edit().clear().commit()
         db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()
             .build()

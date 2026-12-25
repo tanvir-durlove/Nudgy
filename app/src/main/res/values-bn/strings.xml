@@ -654,6 +654,8 @@
     <string name="group_sign_in_needed_body">গ্রুপের জন্য সাইন-ইন করা অ্যাকাউন্ট লাগে। গ্রুপ বানাতে বা কোড দিয়ে যোগ দিতে প্রোফাইল থেকে সাইন ইন করো।</string>
     <string name="group_sign_in">সাইন ইন</string>
     <string name="group_intro">গ্রুপের সঙ্গে ভাগ করা টাস্ক আর শিডিউল — এখানে যোগ করা যেকোনো কিছু সবার নিজের তালিকায় যায়, গ্রুপ ব্যাজসহ, যাতে বোঝো কোথা থেকে এসেছে।</string>
+    <string name="group_pending_writes">%1$dটি গ্রুপ পরিবর্তন এই ফোনে সেভ আছে — এখনো সিঙ্ক হয়নি। অনলাইনে ফিরলেই পাঠিয়ে দেওয়া হবে।</string>
+    <string name="group_pending_retry">আবার চেষ্টা করো</string>
     <string name="group_back_to_groups">গ্রুপগুলোতে ফিরে যাও</string>
     <string name="group_back_to_group">গ্রুপে ফিরে যাও</string>
     <string name="group_tasks_schedules">গ্রুপের টাস্ক ও শিডিউল</string>

@@ -20,19 +20,21 @@ import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.model.TaskStatus
 import com.nextgentool.nudgy.reminders.ReminderManager
 import com.nextgentool.nudgy.work.GroupPollWorker
-import com.google.firebase.firestore.FieldValue
 import java.security.SecureRandom
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Group repository (Phase 1 group core + Phase 3 delete/leave/member list + Sprint 5-0 foundation).
@@ -147,7 +149,14 @@ class GroupRepository(
     // Ads placement — optional seam (TaskRepository precedent):
     // manual constructions emit nowhere; Hilt supplies the
     // InterstitialTrigger so group completions count (D2 amended).
-    private val completionListener: CompletionListener = CompletionListener.NoOp
+    private val completionListener: CompletionListener = CompletionListener.NoOp,
+    // Offline local-first: how long a content write waits for the
+    // server ack before returning with the write still pending.
+    // Online acks land well inside this; offline the local row +
+    // outbox entry are already durable, so returning is honest —
+    // the pending flow/banner carries the not-yet-synced state.
+    // Tests inject a small budget for the offline paths.
+    private val syncWaitMs: Long = DEFAULT_SYNC_WAIT_MS
 ) {
     private val groupDao = database.groupDao()
     private val groupMemberDao = database.groupMemberDao()
@@ -218,8 +227,270 @@ class GroupRepository(
 
     private val activityListeners = mutableMapOf<String, () -> Unit>()
 
+    // ---------------------------------------------------------------- offline local-first outbox
+
+    /**
+     * Durable pending remote writes (see [GroupPendingWriteStore]).
+     * Content writes apply locally first, enqueue here, then attempt
+     * the sync; the entry leaves only on server ack. The flow is the
+     * honest not-yet-synced state the Groups banner + retry read.
+     */
+    private val pendingStore = GroupPendingWriteStore(context)
+    private val pendingFlow = MutableStateFlow(pendingStore.all())
+    private val pendingDrainLock = Any()
+
+    /** Pending (not yet server-acked) group writes, oldest first. */
+    fun observePendingWrites(): Flow<List<GroupPendingWrite>> = pendingFlow
+
+    /** Snapshot for guards (reconcile/listener must not wipe pending rows). */
+    private fun pendingWrites(): List<GroupPendingWrite> = pendingFlow.value
+
+    private fun hasPendingForItem(itemId: String): Boolean =
+        pendingWrites().any { it.itemId == itemId }
+
+    /**
+     * Enqueues [entry] (coalescing any older write to the same doc)
+     * and attempts the sync, waiting up to [waitMs] for the ack. The
+     * drain itself runs in [repoScope], so a wait-budget timeout does
+     * not cancel it: offline, the Firestore mutation stays queued in
+     * the SDK and the entry clears itself when the ack lands on
+     * reconnect. A failed attempt records attempts/lastError and the
+     * entry stays for the next drain (sync start, next write, manual
+     * retry). Returns true only when the ack arrived inside the wait.
+     */
+    private suspend fun enqueueAndSync(
+        entry: GroupPendingWrite,
+        waitMs: Long = syncWaitMs
+    ): Boolean {
+        pendingFlow.value = pendingStore.put(entry)
+        launchDrainLoop()
+        if (waitMs <= 0L) return false
+        // Wait for this entry's ack inside the budget. The drain
+        // loop runs in repoScope, so a timeout does not cancel it:
+        // offline, the Firestore mutation stays queued in the SDK
+        // and the entry clears itself when the ack lands.
+        withTimeoutOrNull(waitMs) {
+            pendingFlow.first { entries -> entries.none { it.key == entry.key } }
+        }
+        return pendingWrites().none { it.key == entry.key }
+    }
+
+    /** Manual retry (Groups banner): drain every pending write now. */
+    suspend fun retryPendingGroupWrites() {
+        launchDrainLoop()
+        withTimeoutOrNull(syncWaitMs) {
+            pendingFlow.first { it.isEmpty() }
+        }
+    }
+
+    /** Fire-and-forget drain of everything pending (sync start, listener arrival). */
+    private fun drainPendingInBackground() {
+        if (pendingWrites().isNotEmpty()) launchDrainLoop()
+    }
+
+    private var pendingDrainJob: Job? = null
+
+    /**
+     * One FIFO drain loop for the whole outbox, oldest entry first —
+     * a delete enqueued after a create for the same doc lands after
+     * it, and a list item lands after its list. A failed entry stays
+     * pending and the loop moves on (dependent writes fail on their
+     * own and stay pending too); the next trigger retries.
+     */
+    private fun launchDrainLoop() {
+        synchronized(pendingDrainLock) {
+            if (pendingDrainJob?.isActive == true) return
+            pendingDrainJob = repoScope.launch {
+                val failedThisPass = mutableSetOf<String>()
+                while (true) {
+                    // Pick + retire under the lock so an enqueue
+                    // racing the loop's exit either sees this job
+                    // active (and its entry gets picked) or starts a
+                    // fresh loop — never neither.
+                    val entry = synchronized(pendingDrainLock) {
+                        val next = pendingWrites()
+                            .firstOrNull { it.key !in failedThisPass }
+                        if (next == null) pendingDrainJob = null
+                        next
+                    } ?: break
+                    if (!drainOne(entry)) {
+                        // Still pending (failed) or acked-and-gone:
+                        // either way do not spin on it this pass.
+                        if (pendingWrites().any { it.key == entry.key }) {
+                            failedThisPass += entry.key
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /** One drain attempt. True = acked, check for a coalesced newer entry. */
+    private suspend fun drainOne(entry: GroupPendingWrite): Boolean {
+        val key = entry.key
+        try {
+            when (entry.op) {
+                GroupPendingOp.WRITE_ITEM -> remote.writeGroupItem(
+                    entry.groupId, entry.itemId!!,
+                    decodePendingFields(entry.fields), entry.merge
+                )
+                GroupPendingOp.DELETE_ITEM -> {
+                    // A create/edit that failed earlier must not land
+                    // after this delete and resurrect the doc.
+                    dropPendingWritesForItem(entry.itemId!!)
+                    remote.deleteGroupItem(entry.groupId, entry.itemId!!)
+                }
+                GroupPendingOp.COMPLETION -> {
+                    val updated = remote.runCompletionToggle(
+                        entry.groupId, entry.itemId!!, entry.uid!!,
+                        entry.completed ?: false
+                    )
+                    if (updated != null) {
+                        completionFlow.update { it + (entry.itemId to updated) }
+                    }
+                    // updated == null: the item doc is gone remotely
+                    // (deleted by the creator while this toggle was
+                    // queued). Nothing left to sync — drop the entry
+                    // instead of retrying a dead doc forever.
+                }
+                GroupPendingOp.NOTICE -> remote.createNotice(
+                    entry.groupId, entry.itemId!!,
+                    decodePendingFields(entry.fields)
+                )
+                GroupPendingOp.ACTIVITY -> remote.addActivity(
+                    entry.groupId, entry.itemId!!,
+                    decodePendingFields(entry.fields)
+                )
+                GroupPendingOp.WRITE_LIST -> remote.writeSharedList(
+                    entry.groupId, entry.listId!!,
+                    decodePendingFields(entry.fields), entry.merge
+                )
+                GroupPendingOp.DELETE_LIST -> {
+                    dropPendingWritesForList(entry.listId!!)
+                    remote.deleteSharedListDocs(entry.groupId, entry.listId!!)
+                }
+                GroupPendingOp.WRITE_LIST_ITEM -> remote.writeSharedListItem(
+                    entry.groupId, entry.listId!!, entry.itemId!!,
+                    decodePendingFields(entry.fields), entry.merge
+                )
+                GroupPendingOp.DELETE_LIST_ITEM -> {
+                    dropPendingWritesForItem(entry.itemId!!)
+                    remote.deleteSharedListItemDocs(
+                        entry.groupId, entry.listId!!, entry.itemId!!
+                    )
+                }
+                GroupPendingOp.WRITE_COMMENT -> remote.writeSharedListComment(
+                    entry.groupId, entry.listId!!, entry.itemId!!,
+                    entry.commentId!!, decodePendingFields(entry.fields)
+                )
+                GroupPendingOp.DELETE_COMMENT -> {
+                    pendingWrites()
+                        .filter {
+                            it.commentId == entry.commentId &&
+                                it.op == GroupPendingOp.WRITE_COMMENT
+                        }
+                        .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                    remote.deleteSharedListComment(
+                        entry.groupId, entry.listId!!, entry.itemId!!, entry.commentId!!
+                    )
+                }
+            }
+            // Ack: drop the entry — unless a newer coalesced write
+            // replaced it while this drain was in flight (its
+            // createdAt/fields differ); that newer state still needs
+            // its own ack, so re-drain instead of dropping.
+            val current = pendingWrites().firstOrNull { it.key == key }
+            if (current != null && current != entry) return true
+            pendingFlow.value = pendingStore.remove(key)
+            return false
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "pending group write ${entry.op} ${entry.itemId} failed: ${e.message}")
+            val current = pendingWrites().firstOrNull { it.key == key }
+            if (current != null && current == entry) {
+                pendingFlow.value = pendingStore.put(
+                    current.copy(
+                        attempts = current.attempts + 1,
+                        lastError = e.message
+                    )
+                )
+            }
+            // A newer coalesced entry arrived during the failed
+            // attempt: drain that state now rather than waiting for
+            // the next trigger.
+            return current != null && current != entry
+        }
+    }
+
+    /**
+     * Drops queued writes for one doc that a delete supersedes
+     * (create/update/completion/notice for the same id). Without
+     * this, a create retry landing after the delete ack would
+     * resurrect the doc. The delete entry itself is enqueued after.
+     */
+    private fun dropPendingWritesForItem(itemId: String) {
+        pendingWrites()
+            .filter { it.itemId == itemId && it.op != GroupPendingOp.DELETE_ITEM }
+            .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+    }
+
+    /** Drops queued writes under one shared list that its delete supersedes. */
+    private fun dropPendingWritesForList(listId: String) {
+        pendingWrites()
+            .filter { it.listId == listId && it.op != GroupPendingOp.DELETE_LIST }
+            .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+    }
+
+    /**
+     * Snapshot lists replace the flow wholesale; a notice still in
+     * the outbox is not in the snapshot yet and must not vanish from
+     * the author's screen until its ack lands it there.
+     */
+    private fun mergePendingNotices(
+        groupId: String,
+        snapshot: List<GroupNotice>
+    ): List<GroupNotice> {
+        val pending = pendingWrites()
+            .filter { it.op == GroupPendingOp.NOTICE && it.groupId == groupId }
+            .mapNotNull { entry ->
+                noticeFromDoc(entry.itemId ?: return@mapNotNull null, groupId, entry.fields)
+                    ?.copy(createdAtEpochMillis = entry.createdAtEpochMillis)
+            }
+            .filter { p -> snapshot.none { it.id == p.id } }
+        return (pending + snapshot)
+            .sortedByDescending { it.createdAtEpochMillis }
+    }
+
+    /** Same snapshot guard as [mergePendingNotices], for history entries. */
+    private fun mergePendingActivity(
+        groupId: String,
+        snapshot: List<GroupActivityEntry>
+    ): List<GroupActivityEntry> {
+        val pending = pendingWrites()
+            .filter { it.op == GroupPendingOp.ACTIVITY && it.groupId == groupId }
+            .mapNotNull { entry ->
+                activityFromDoc(entry.itemId ?: return@mapNotNull null, groupId, entry.fields)
+                    ?.copy(createdAtEpochMillis = entry.createdAtEpochMillis)
+            }
+            .filter { p -> snapshot.none { it.id == p.id } }
+        return (pending + snapshot)
+            .sortedByDescending { it.createdAtEpochMillis }
+    }
+
+    /** Drops a group's pending writes (purge/delete/leave: the group is gone). */
+    private fun clearPendingForGroup(groupId: String) {
+        pendingFlow.value = pendingStore.removeForGroup(groupId)
+    }
+
     companion object {
         private const val TAG = "GroupRepository"
+        const val DEFAULT_SYNC_WAIT_MS = 3_000L
+        // Activity entries are history, not user content: a shorter
+        // wait so an offline content write does not pay two full
+        // budgets back to back. The entry stays pending and drains
+        // in the background either way.
+        private const val ACTIVITY_SYNC_WAIT_MS = 500L
         private const val CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
         private const val CODE_LENGTH = 6
         private const val MAX_CODE_ATTEMPTS = 5
@@ -406,14 +677,6 @@ class GroupRepository(
         return GroupResult.Ok(Unit)
     }
 
-    private suspend fun writeGroupItem(groupId: String, itemId: String, payload: Map<String, Any>) {
-        remote.writeGroupItem(groupId, itemId, payload, merge = false)
-    }
-
-    private suspend fun updateGroupItem(groupId: String, itemId: String, payload: Map<String, Any>) {
-        remote.writeGroupItem(groupId, itemId, payload, merge = true)
-    }
-
     /**
      * Creator-only (Q3=(b)): creates a group task — the shared item doc
      * plus the creator's own local row. Members see it arrive through
@@ -443,19 +706,11 @@ class GroupRepository(
             "category" to category.name,
             "reminderSet" to reminderSet,
             "createdBy" to creatorUid,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
+            "createdAt" to PendingServerTimestamp,
+            "updatedAt" to PendingServerTimestamp
         )
         if (!description.isNullOrBlank()) payload["description"] = description
         if (reminderSet) payload["reminderEpochMillis"] = ReminderManager.dueReminderTriggerMillis(null, dueDateEpochMillis)
-        try {
-            writeGroupItem(groupId, itemId, payload)
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "createGroupTask failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.POST_TASK_FAILED)
-        }
         val now = System.currentTimeMillis()
         // S1-4g: a new group row appends at the END of its column (TODO)
         // — a default boardOrder of 0 would collide with the column's
@@ -478,8 +733,22 @@ class GroupRepository(
             groupId = groupId,
             boardOrder = boardOrder
         )
+        // Local-first: the creator sees the task in their own list
+        // at once, online or not; the outbox entry carries the
+        // remote write until the server acks it.
         taskDao.insertTask(task)
         scheduleGroupTaskAlarm(task)
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_ITEM, groupId, itemId = itemId
+                ),
+                op = GroupPendingOp.WRITE_ITEM,
+                groupId = groupId,
+                itemId = itemId,
+                fields = encodePendingFields(payload)
+            )
+        )
         recordActivity(
             groupId,
             GroupActivityType.TASK_CREATED,
@@ -514,16 +783,10 @@ class GroupRepository(
             "endEpochMillis" to endEpochMillis,
             "eventType" to eventType,
             "createdBy" to creatorUid,
-            "createdAt" to FieldValue.serverTimestamp(),
-            "updatedAt" to FieldValue.serverTimestamp()
+            "createdAt" to PendingServerTimestamp,
+            "updatedAt" to PendingServerTimestamp
         )
         if (!locationOrLink.isNullOrBlank()) payload["locationOrLink"] = locationOrLink
-        try {
-            writeGroupItem(groupId, itemId, payload)
-        } catch (e: Exception) {
-            Log.w(TAG, "createGroupSchedule failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.POST_SCHEDULE_FAILED)
-        }
         val event = CalendarEventEntity(
             id = itemId,
             userId = creatorUid,
@@ -538,6 +801,17 @@ class GroupRepository(
             groupId = groupId
         )
         calendarDao.insertEvent(event)
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_ITEM, groupId, itemId = itemId
+                ),
+                op = GroupPendingOp.WRITE_ITEM,
+                groupId = groupId,
+                itemId = itemId,
+                fields = encodePendingFields(payload)
+            )
+        )
         recordActivity(
             groupId,
             GroupActivityType.SCHEDULE_CREATED,
@@ -576,18 +850,12 @@ class GroupRepository(
                 "priority" to task.priority.name,
                 "category" to task.category.name,
                 "reminderSet" to task.reminderSet,
-                "updatedAt" to FieldValue.serverTimestamp()
+                "updatedAt" to PendingServerTimestamp
             )
             if (!task.description.isNullOrBlank()) payload["description"] = task.description!!
-            else payload["description"] = FieldValue.delete()
+            else payload["description"] = PendingDelete
             if (task.reminderSet) payload["reminderEpochMillis"] = ReminderManager.dueReminderTriggerMillis(task.reminderEpochMillis, task.dueDateEpochMillis)
-            else payload["reminderEpochMillis"] = FieldValue.delete()
-            try {
-                updateGroupItem(groupId, task.id, payload)
-            } catch (e: Exception) {
-                Log.w(TAG, "updateGroupTask failed: ${e.message}")
-                return@withContext GroupResult.Err(GroupError.SAVE_TASK_FAILED)
-            }
+            else payload["reminderEpochMillis"] = PendingDelete
             val existing = taskDao.getTaskById(task.id)
             val merged = task.copy(
                 isCompleted = existing?.isCompleted ?: task.isCompleted,
@@ -604,6 +872,19 @@ class GroupRepository(
             )
             taskDao.insertTask(merged)
             scheduleGroupTaskAlarm(merged)
+            enqueueAndSync(
+                GroupPendingWrite(
+                    key = GroupPendingWrite.keyFor(
+                        GroupPendingOp.WRITE_ITEM, groupId,
+                        itemId = task.id, merge = true, variant = "edit"
+                    ),
+                    op = GroupPendingOp.WRITE_ITEM,
+                    groupId = groupId,
+                    itemId = task.id,
+                    merge = true,
+                    fields = encodePendingFields(payload)
+                )
+            )
             recordActivity(
                 groupId,
                 GroupActivityType.TASK_EDITED,
@@ -630,20 +911,23 @@ class GroupRepository(
             // before the local row is deleted below.
             val title = if (isTask) taskDao.getTaskById(itemId)?.title
             else calendarDao.getEventById(itemId)?.title
-            try {
-                remote.deleteGroupItem(groupId, itemId)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "deleteGroupItem failed: ${e.message}")
-                return@withContext GroupResult.Err(GroupError.DELETE_ITEM_FAILED)
-            }
             if (isTask) {
                 taskDao.deleteTaskByIdForUser(userId, itemId)
                 reminderManager.cancelReminder(itemId)
             } else {
                 calendarDao.deleteEventByIdForUser(userId, itemId)
             }
+            dropPendingWritesForItem(itemId)
+            enqueueAndSync(
+                GroupPendingWrite(
+                    key = GroupPendingWrite.keyFor(
+                        GroupPendingOp.DELETE_ITEM, groupId, itemId = itemId
+                    ),
+                    op = GroupPendingOp.DELETE_ITEM,
+                    groupId = groupId,
+                    itemId = itemId
+                )
+            )
             recordActivity(
                 groupId,
                 if (isTask) GroupActivityType.TASK_DELETED else GroupActivityType.SCHEDULE_DELETED,
@@ -678,62 +962,70 @@ class GroupRepository(
             if (userId == AuthManager.GUEST_USER_ID) {
                 return@withContext GroupResult.Err(GroupError.SIGN_IN_UPDATE_TASK)
             }
-            // Ads placement — THIS member's pre-write state, captured
-            // before the remote toggle: the local flag is the member's
-            // own completion state (preserved on every upsert); the
-            // shared completedBy map is the fallback when no local row
-            // exists yet. Only a real not-done → done transition emits.
-            val localBefore = taskDao.getTaskById(itemId)
+            // Local-first: the member's own row is the thing being
+            // toggled, so a missing local row is the honest Err (the
+            // UI only ever toggles rows it can see). The shared count
+            // updates optimistically from the flow; the outbox drain
+            // replaces it with the server truth on ack.
+            val local = taskDao.getTaskById(itemId)
                 ?.takeIf { it.groupId == groupId }
-            val wasCompleted = localBefore?.isCompleted
-                ?: (userId in (completionFlow.value[itemId]?.completedBy ?: emptyList()))
-            try {
-                val updated = remote.runCompletionToggle(groupId, itemId, userId, completed)
-                    ?: return@withContext GroupResult.Err(GroupError.TASK_UNAVAILABLE)
-                // S5-2: the shared count updates here too, so the
-                // detail shows the new count without waiting for the
-                // listener round-trip (the listener re-fires the same
-                // values, so this is idempotent).
-                completionFlow.update { it + (itemId to updated) }
-                val now = System.currentTimeMillis()
-                val local = taskDao.getTaskById(itemId)
-                if (local != null && local.groupId == groupId) {
-                    val merged = local.copy(
-                        isCompleted = completed,
-                        completedAtEpochMillis = if (completed) now else null,
-                        // DONE ⇔ isCompleted; an IN_PROGRESS row that is
-                        // un-completed keeps IN_PROGRESS, it never drops
-                        // to TODO through a completion toggle.
-                        status = if (completed) TaskStatus.DONE
-                        else if (local.status == TaskStatus.DONE) TaskStatus.TODO
-                        else local.status,
-                        updatedAtEpochMillis = now
-                    )
-                    taskDao.insertTask(merged)
-                    scheduleGroupTaskAlarm(merged)
-                }
-                recordActivity(
-                    groupId,
-                    if (completed) GroupActivityType.TASK_COMPLETED
-                    else GroupActivityType.TASK_REOPENED,
-                    userId,
-                    resolveMemberName(groupId, userId),
+                ?: return@withContext GroupResult.Err(GroupError.TASK_UNAVAILABLE)
+            // Ads placement — THIS member's pre-write state. Only a
+            // real not-done → done transition emits.
+            val wasCompleted = local.isCompleted
+            val now = System.currentTimeMillis()
+            val merged = local.copy(
+                isCompleted = completed,
+                completedAtEpochMillis = if (completed) now else null,
+                // DONE ⇔ isCompleted; an IN_PROGRESS row that is
+                // un-completed keeps IN_PROGRESS, it never drops
+                // to TODO through a completion toggle.
+                status = if (completed) TaskStatus.DONE
+                else if (local.status == TaskStatus.DONE) TaskStatus.TODO
+                else local.status,
+                updatedAtEpochMillis = now
+            )
+            taskDao.insertTask(merged)
+            scheduleGroupTaskAlarm(merged)
+            val optimistic = toggleCompletion(
+                completionFlow.value[itemId] ?: GroupCompletion(),
+                userId, completed
+            )
+            completionFlow.update { it + (itemId to optimistic) }
+            enqueueAndSync(
+                GroupPendingWrite(
+                    key = GroupPendingWrite.keyFor(
+                        GroupPendingOp.COMPLETION, groupId,
+                        itemId = itemId, uid = userId
+                    ),
+                    op = GroupPendingOp.COMPLETION,
+                    groupId = groupId,
                     itemId = itemId,
-                    itemTitle = local?.title
+                    uid = userId,
+                    completed = completed
                 )
-                // Ads placement (D2 amended): group completions count
-                // like personal ones — this member's transition only.
-                // Un-complete emits nothing and never decrements.
-                if (completed && !wasCompleted) {
-                    completionListener.onTaskCompleted(
-                        CompletionEvent(source = source, groupId = groupId)
-                    )
-                }
-                GroupResult.Ok(updated)
-            } catch (e: Exception) {
-                Log.w(TAG, "setGroupTaskCompleted failed: ${e.message}")
-                GroupResult.Err(GroupError.UPDATE_TASK_FAILED)
+            )
+            // The drain may have landed the server truth in the flow
+            // already; report whichever is current.
+            val updated = completionFlow.value[itemId] ?: optimistic
+            recordActivity(
+                groupId,
+                if (completed) GroupActivityType.TASK_COMPLETED
+                else GroupActivityType.TASK_REOPENED,
+                userId,
+                resolveMemberName(groupId, userId),
+                itemId = itemId,
+                itemTitle = local.title
+            )
+            // Ads placement (D2 amended): group completions count
+            // like personal ones — this member's transition only.
+            // Un-complete emits nothing and never decrements.
+            if (completed && !wasCompleted) {
+                completionListener.onTaskCompleted(
+                    CompletionEvent(source = source, groupId = groupId)
+                )
             }
+            GroupResult.Ok(updated)
         }
 
     /**
@@ -762,39 +1054,42 @@ class GroupRepository(
             if (local.creatorUid != authorUid) {
                 return@withContext GroupResult.Err(GroupError.ONLY_CREATOR_SEND_NOTICE)
             }
-            try {
-                val id = remote.createNotice(
-                    groupId,
-                    noticeToFields(authorUid, authorName, text)
-                )
-                val notice = GroupNotice(
-                    id = id,
-                    groupId = groupId,
-                    authorUid = authorUid,
-                    authorName = authorName,
-                    text = text,
-                    createdAtEpochMillis = System.currentTimeMillis()
-                )
-                // Sprint 5-3: the detail shows the new notice without
-                // waiting for the listener round-trip (the listener
-                // re-fires the same list, so this is idempotent — the
-                // snapshot replaces the whole list, never appends).
-                noticesFlow.update { current ->
-                    val existing = current[groupId] ?: emptyList()
-                    current + (groupId to listOf(notice) + existing.filter { it.id != id })
-                }
-                recordActivity(
-                    groupId,
-                    GroupActivityType.NOTICE_SENT,
-                    authorUid,
-                    authorName,
-                    itemTitle = text
-                )
-                GroupResult.Ok(notice)
-            } catch (e: Exception) {
-                Log.w(TAG, "createGroupNotice failed: ${e.message}")
-                GroupResult.Err(GroupError.SEND_NOTICE_FAILED)
+            // Local-first with a client id: the notice shows at once
+            // and a sync retry re-sends the same doc, never a copy.
+            val id = UUID.randomUUID().toString()
+            val notice = GroupNotice(
+                id = id,
+                groupId = groupId,
+                authorUid = authorUid,
+                authorName = authorName,
+                text = text,
+                createdAtEpochMillis = System.currentTimeMillis()
+            )
+            noticesFlow.update { current ->
+                val existing = current[groupId] ?: emptyList()
+                current + (groupId to listOf(notice) + existing.filter { it.id != id })
             }
+            enqueueAndSync(
+                GroupPendingWrite(
+                    key = GroupPendingWrite.keyFor(
+                        GroupPendingOp.NOTICE, groupId, itemId = id
+                    ),
+                    op = GroupPendingOp.NOTICE,
+                    groupId = groupId,
+                    itemId = id,
+                    fields = encodePendingFields(
+                        noticeToFields(authorUid, authorName, text)
+                    )
+                )
+            )
+            recordActivity(
+                groupId,
+                GroupActivityType.NOTICE_SENT,
+                authorUid,
+                authorName,
+                itemTitle = text
+            )
+            GroupResult.Ok(notice)
         }
 
     /** Notices of a group, newest first. A failed read returns empty — never throws. */
@@ -820,7 +1115,9 @@ class GroupRepository(
         withContext(Dispatchers.IO) {
             val fresh = getGroupNotices(groupId)
             if (fresh.isNotEmpty()) {
-                noticesFlow.update { it + (groupId to fresh) }
+                noticesFlow.update {
+                    it + (groupId to mergePendingNotices(groupId, fresh))
+                }
             }
             fresh
         }
@@ -859,7 +1156,9 @@ class GroupRepository(
         withContext(Dispatchers.IO) {
             val fresh = getGroupActivity(groupId)
             if (fresh.isNotEmpty()) {
-                activityFlow.update { it + (groupId to fresh) }
+                activityFlow.update {
+                    it + (groupId to mergePendingActivity(groupId, fresh))
+                }
             }
             fresh
         }
@@ -892,30 +1191,45 @@ class GroupRepository(
         assigneeUid: String? = null,
         assigneeName: String? = null
     ) {
-        try {
-            val id = remote.addActivity(
-                groupId,
-                activityToFields(actorUid, actorName, type, itemId, itemTitle, assigneeUid, assigneeName)
-            )
-            val entry = GroupActivityEntry(
-                id = id,
-                groupId = groupId,
-                actorUid = actorUid,
-                actorName = actorName,
-                type = type,
-                itemId = itemId,
-                itemTitle = itemTitle,
-                assigneeUid = assigneeUid,
-                assigneeName = assigneeName,
-                createdAtEpochMillis = System.currentTimeMillis()
-            )
-            activityFlow.update { current ->
-                val existing = current[groupId] ?: emptyList()
-                current + (groupId to listOf(entry) + existing.filter { it.id != id })
-            }
-        } catch (e: Exception) {
-            Log.w(TAG, "recordActivity $type failed: ${e.message}")
+        // Local-first like every content write, but with the short
+        // activity wait budget: history must never fail or stall the
+        // action it records. The entry shows at once; the outbox
+        // carries the remote copy until ack (client id, so a retry
+        // never duplicates the history entry).
+        val id = UUID.randomUUID().toString()
+        val entry = GroupActivityEntry(
+            id = id,
+            groupId = groupId,
+            actorUid = actorUid,
+            actorName = actorName,
+            type = type,
+            itemId = itemId,
+            itemTitle = itemTitle,
+            assigneeUid = assigneeUid,
+            assigneeName = assigneeName,
+            createdAtEpochMillis = System.currentTimeMillis()
+        )
+        activityFlow.update { current ->
+            val existing = current[groupId] ?: emptyList()
+            current + (groupId to listOf(entry) + existing.filter { it.id != id })
         }
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.ACTIVITY, groupId, itemId = id
+                ),
+                op = GroupPendingOp.ACTIVITY,
+                groupId = groupId,
+                itemId = id,
+                fields = encodePendingFields(
+                    activityToFields(
+                        actorUid, actorName, type, itemId, itemTitle,
+                        assigneeUid, assigneeName
+                    )
+                )
+            ),
+            waitMs = minOf(syncWaitMs, ACTIVITY_SYNC_WAIT_MS)
+        )
     }
 
     /**
@@ -960,26 +1274,33 @@ class GroupRepository(
                 ?: return@withContext GroupResult.Err(GroupError.MEMBER_NOT_IN_GROUP)
         }
         val payload = mutableMapOf<String, Any>(
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to PendingServerTimestamp
         )
         if (assigneeUid == null) {
-            payload["assigneeUid"] = FieldValue.delete()
-            payload["assigneeName"] = FieldValue.delete()
+            payload["assigneeUid"] = PendingDelete
+            payload["assigneeName"] = PendingDelete
         } else {
             payload["assigneeUid"] = assigneeUid
             payload["assigneeName"] = assigneeName ?: ""
-        }
-        try {
-            updateGroupItem(groupId, itemId, payload)
-        } catch (e: Exception) {
-            Log.w(TAG, "assignGroupTask failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.ASSIGN_TASK_FAILED)
         }
         taskDao.insertTask(
             local.copy(
                 assigneeUid = assigneeUid,
                 assigneeName = assigneeName,
                 updatedAtEpochMillis = System.currentTimeMillis()
+            )
+        )
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_ITEM, groupId,
+                    itemId = itemId, merge = true, variant = "assign"
+                ),
+                op = GroupPendingOp.WRITE_ITEM,
+                groupId = groupId,
+                itemId = itemId,
+                merge = true,
+                fields = encodePendingFields(payload)
             )
         )
         recordActivity(
@@ -1108,6 +1429,13 @@ class GroupRepository(
      */
     suspend fun purgeLocalGroup(userId: String, groupId: String) {
         withContext(Dispatchers.IO) {
+            // The group is gone (deleted/left/purged): its queued
+            // writes are moot and must go first, or the reconcile
+            // guard below would keep pending rows alive. (Leave's
+            // MEMBER_LEFT activity entry is acked before this in the
+            // online path; leave itself is server-first, so there is
+            // no offline leave to lose it from.)
+            clearPendingForGroup(groupId)
             // S5-2: drop this group's shared completions from the flow
             // before the rows go (a later rejoin re-fires the listener
             // snapshot and repopulates them — never a stale count).
@@ -1185,6 +1513,9 @@ class GroupRepository(
             completionFlow.update { emptyMap() }
             noticesFlow.update { emptyMap() }
             activityFlow.update { emptyMap() }
+            // Sign-out: the next account must not inherit (or sync)
+            // the previous account's queued writes.
+            pendingFlow.value = pendingStore.clear()
         }
     }
 
@@ -1483,6 +1814,9 @@ class GroupRepository(
     fun startGroupSync(userId: String) {
         if (userId == AuthManager.GUEST_USER_ID) return
         stopGroupSync()
+        // Offline local-first: anything still pending from a previous
+        // session (app killed offline, ack lost) drains now.
+        drainPendingInBackground()
         repoScope.launch {
             val groupIds = groupDao.getGroupIdsOnce()
             for (groupId in groupIds) {
@@ -1495,6 +1829,12 @@ class GroupRepository(
     }
 
     fun stopGroupSync() {
+        // In-flight drains stop with sync; their entries stay in the
+        // outbox and re-drain on the next startGroupSync.
+        synchronized(pendingDrainLock) {
+            pendingDrainJob?.cancel()
+            pendingDrainJob = null
+        }
         groupListeners.values.forEach { it() }
         groupListeners.clear()
         groupDocListeners.values.forEach { it() }
@@ -1522,7 +1862,9 @@ class GroupRepository(
     private fun attachNoticesListener(groupId: String) {
         try {
             val remove = remote.addNoticesListener(groupId) { notices ->
-                noticesFlow.update { it + (groupId to notices) }
+                noticesFlow.update {
+                    it + (groupId to mergePendingNotices(groupId, notices))
+                }
             }
             noticeListeners[groupId] = remove
         } catch (e: Exception) {
@@ -1539,7 +1881,9 @@ class GroupRepository(
     private fun attachActivityListener(groupId: String) {
         try {
             val remove = remote.addActivityListener(groupId) { entries ->
-                activityFlow.update { it + (groupId to entries) }
+                activityFlow.update {
+                    it + (groupId to mergePendingActivity(groupId, entries))
+                }
             }
             activityListeners[groupId] = remove
         } catch (e: Exception) {
@@ -1579,6 +1923,12 @@ class GroupRepository(
                             }
                             is GroupItemChange.Removed -> {
                                 val id = change.id
+                                // Deleted remotely: a queued edit for
+                                // this doc must not resurrect it on
+                                // drain. (An offline-created doc has
+                                // no remote copy, so it never gets a
+                                // Removed event.)
+                                dropPendingWritesForItem(id)
                                 if (taskDao.getTaskById(id) != null) {
                                     taskDao.deleteTaskById(id)
                                     reminderManager.cancelReminder(id)
@@ -1597,6 +1947,14 @@ class GroupRepository(
     }
 
     private suspend fun applyGroupTaskDoc(userId: String, groupId: String, doc: GroupItemDoc) {
+        // A pending local write is newer than this snapshot: applying
+        // the stale doc would revert the user's offline edit (and
+        // the optimistic completion count). Skip until ack; the
+        // post-ack snapshot then applies cleanly.
+        if (hasPendingForItem(doc.id)) {
+            drainPendingInBackground()
+            return
+        }
         val priority = try {
             Priority.valueOf(doc.priority ?: "MEDIUM")
         } catch (e: Exception) {
@@ -1661,6 +2019,10 @@ class GroupRepository(
     }
 
     private suspend fun applyGroupScheduleDoc(userId: String, groupId: String, doc: GroupItemDoc) {
+        if (hasPendingForItem(doc.id)) {
+            drainPendingInBackground()
+            return
+        }
         val event = CalendarEventEntity(
             id = doc.id,
             userId = userId,
@@ -1705,9 +2067,9 @@ class GroupRepository(
     // ---------------------------------------------------------------- Shared lists (micro-task 2)
 
     /**
-     * Any member may create a list (Q1=(a)). Remote-first, then the
-     * local row, then the history entry — a remote failure writes
-     * nothing locally. The list doc carries no updatedAt (the rules
+     * Any member may create a list (Q1=(a)). Local-first: the local
+     * row lands at once and the outbox carries the remote write
+     * until ack (offline local-first). The list doc carries no updatedAt (the rules
      * allow a list update to change only the name), so the local row
      * stamps its own createdAt.
      */
@@ -1724,16 +2086,6 @@ class GroupRepository(
             return@withContext GroupResult.Err(GroupError.ENTER_LIST_NAME)
         }
         val listId = UUID.randomUUID().toString()
-        try {
-            remote.writeSharedList(
-                groupId, listId,
-                sharedListToFields(name, userId, displayName),
-                merge = false
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "createSharedList failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.CREATE_LIST_FAILED)
-        }
         val now = System.currentTimeMillis()
         val entity = SharedListEntity(
             id = listId,
@@ -1744,6 +2096,19 @@ class GroupRepository(
             createdAtEpochMillis = now
         )
         sharedListDao.insertList(entity)
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_LIST, groupId, listId = listId
+                ),
+                op = GroupPendingOp.WRITE_LIST,
+                groupId = groupId,
+                listId = listId,
+                fields = encodePendingFields(
+                    sharedListToFields(name, userId, displayName)
+                )
+            )
+        )
         recordActivity(
             groupId,
             GroupActivityType.LIST_CREATED,
@@ -1783,15 +2148,22 @@ class GroupRepository(
         if (local.createdByUid != userId && group?.creatorUid != userId) {
             return@withContext GroupResult.Err(GroupError.RENAME_LIST_NOT_ALLOWED)
         }
-        try {
-            remote.writeSharedList(groupId, listId, mapOf("name" to name), merge = true)
-        } catch (e: Exception) {
-            Log.w(TAG, "renameSharedList failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.RENAME_LIST_FAILED)
-        }
         // @Update, not insertList: REPLACE on the existing row would
         // delete it and CASCADE-wipe the list's items + comments.
         sharedListDao.updateList(local.copy(name = name))
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_LIST, groupId,
+                    listId = listId, merge = true, variant = "rename"
+                ),
+                op = GroupPendingOp.WRITE_LIST,
+                groupId = groupId,
+                listId = listId,
+                merge = true,
+                fields = encodePendingFields(mapOf("name" to name))
+            )
+        )
         GroupResult.Ok(Unit)
     }
 
@@ -1820,13 +2192,18 @@ class GroupRepository(
         // The name is needed for the history entry — read it before
         // the local row is deleted below.
         val title = local.name
-        try {
-            remote.deleteSharedListDocs(groupId, listId)
-        } catch (e: Exception) {
-            Log.w(TAG, "deleteSharedList failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.DELETE_LIST_FAILED)
-        }
         sharedListDao.deleteListById(listId)
+        dropPendingWritesForList(listId)
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.DELETE_LIST, groupId, listId = listId
+                ),
+                op = GroupPendingOp.DELETE_LIST,
+                groupId = groupId,
+                listId = listId
+            )
+        )
         recordActivity(
             groupId,
             GroupActivityType.LIST_DELETED,
@@ -1859,14 +2236,8 @@ class GroupRepository(
         }
         val itemId = UUID.randomUUID().toString()
         val payload = sharedListItemToFields(text, userId, displayName).toMutableMap()
-        payload["createdAt"] = FieldValue.serverTimestamp()
-        payload["updatedAt"] = FieldValue.serverTimestamp()
-        try {
-            remote.writeSharedListItem(groupId, listId, itemId, payload, merge = false)
-        } catch (e: Exception) {
-            Log.w(TAG, "addSharedListItem failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.ADD_ITEM_FAILED)
-        }
+        payload["createdAt"] = PendingServerTimestamp
+        payload["updatedAt"] = PendingServerTimestamp
         val now = System.currentTimeMillis()
         val entity = SharedListItemEntity(
             id = itemId,
@@ -1881,6 +2252,19 @@ class GroupRepository(
             updatedAtEpochMillis = now
         )
         sharedListItemDao.insertItem(entity)
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_LIST_ITEM, groupId,
+                    listId = listId, itemId = itemId
+                ),
+                op = GroupPendingOp.WRITE_LIST_ITEM,
+                groupId = groupId,
+                listId = listId,
+                itemId = itemId,
+                fields = encodePendingFields(payload)
+            )
+        )
         recordActivity(
             groupId,
             GroupActivityType.LIST_ITEM_ADDED,
@@ -1914,16 +2298,10 @@ class GroupRepository(
         }
         val payload = mutableMapOf<String, Any>(
             "done" to done,
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to PendingServerTimestamp
         )
         if (done) payload["doneByUid"] = userId
-        else payload["doneByUid"] = FieldValue.delete()
-        try {
-            remote.writeSharedListItem(groupId, listId, itemId, payload, merge = true)
-        } catch (e: Exception) {
-            Log.w(TAG, "setSharedListItemDone failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.UPDATE_ITEM_FAILED)
-        }
+        else payload["doneByUid"] = PendingDelete
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
         sharedListItemDao.updateItem(
@@ -1931,6 +2309,21 @@ class GroupRepository(
                 done = done,
                 doneByUid = if (done) userId else null,
                 updatedAtEpochMillis = System.currentTimeMillis()
+            )
+        )
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_LIST_ITEM, groupId,
+                    listId = listId, itemId = itemId,
+                    merge = true, variant = "done"
+                ),
+                op = GroupPendingOp.WRITE_LIST_ITEM,
+                groupId = groupId,
+                listId = listId,
+                itemId = itemId,
+                merge = true,
+                fields = encodePendingFields(payload)
             )
         )
         recordActivity(
@@ -1986,20 +2379,14 @@ class GroupRepository(
                 ?: return@withContext GroupResult.Err(GroupError.MEMBER_NOT_IN_GROUP)
         }
         val payload = mutableMapOf<String, Any>(
-            "updatedAt" to FieldValue.serverTimestamp()
+            "updatedAt" to PendingServerTimestamp
         )
         if (assigneeUid == null) {
-            payload["assigneeUid"] = FieldValue.delete()
-            payload["assigneeName"] = FieldValue.delete()
+            payload["assigneeUid"] = PendingDelete
+            payload["assigneeName"] = PendingDelete
         } else {
             payload["assigneeUid"] = assigneeUid
             payload["assigneeName"] = assigneeName ?: ""
-        }
-        try {
-            remote.writeSharedListItem(groupId, listId, itemId, payload, merge = true)
-        } catch (e: Exception) {
-            Log.w(TAG, "assignSharedListItem failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.ASSIGN_ITEM_FAILED)
         }
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
@@ -2008,6 +2395,21 @@ class GroupRepository(
                 assigneeUid = assigneeUid,
                 assigneeName = assigneeName,
                 updatedAtEpochMillis = System.currentTimeMillis()
+            )
+        )
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_LIST_ITEM, groupId,
+                    listId = listId, itemId = itemId,
+                    merge = true, variant = "assign"
+                ),
+                op = GroupPendingOp.WRITE_LIST_ITEM,
+                groupId = groupId,
+                listId = listId,
+                itemId = itemId,
+                merge = true,
+                fields = encodePendingFields(payload)
             )
         )
         if (assigneeUid != null) {
@@ -2048,13 +2450,20 @@ class GroupRepository(
         if (local.addedByUid != userId && group?.creatorUid != userId) {
             return@withContext GroupResult.Err(GroupError.DELETE_ITEM_NOT_ALLOWED)
         }
-        try {
-            remote.deleteSharedListItemDocs(groupId, listId, itemId)
-        } catch (e: Exception) {
-            Log.w(TAG, "deleteSharedListItem failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.DELETE_ITEM_FAILED)
-        }
         sharedListItemDao.deleteItemById(itemId)
+        dropPendingWritesForItem(itemId)
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.DELETE_LIST_ITEM, groupId,
+                    listId = listId, itemId = itemId
+                ),
+                op = GroupPendingOp.DELETE_LIST_ITEM,
+                groupId = groupId,
+                listId = listId,
+                itemId = itemId
+            )
+        )
         GroupResult.Ok(Unit)
     }
 
@@ -2079,15 +2488,6 @@ class GroupRepository(
             return@withContext GroupResult.Err(GroupError.ITEM_NOT_IN_LIST)
         }
         val commentId = UUID.randomUUID().toString()
-        try {
-            remote.writeSharedListComment(
-                groupId, listId, itemId, commentId,
-                sharedListCommentToFields(userId, displayName, text)
-            )
-        } catch (e: Exception) {
-            Log.w(TAG, "addSharedListComment failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.SEND_COMMENT_FAILED)
-        }
         val entity = SharedListCommentEntity(
             id = commentId,
             itemId = itemId,
@@ -2099,6 +2499,22 @@ class GroupRepository(
             createdAtEpochMillis = System.currentTimeMillis()
         )
         sharedListCommentDao.insertComment(entity)
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.WRITE_COMMENT, groupId,
+                    listId = listId, itemId = itemId, commentId = commentId
+                ),
+                op = GroupPendingOp.WRITE_COMMENT,
+                groupId = groupId,
+                listId = listId,
+                itemId = itemId,
+                commentId = commentId,
+                fields = encodePendingFields(
+                    sharedListCommentToFields(userId, displayName, text)
+                )
+            )
+        )
         recordActivity(
             groupId,
             GroupActivityType.LIST_ITEM_COMMENTED,
@@ -2133,13 +2549,23 @@ class GroupRepository(
         if (local.authorUid != userId && group?.creatorUid != userId) {
             return@withContext GroupResult.Err(GroupError.DELETE_COMMENT_NOT_ALLOWED)
         }
-        try {
-            remote.deleteSharedListComment(groupId, listId, itemId, commentId)
-        } catch (e: Exception) {
-            Log.w(TAG, "deleteSharedListComment failed: ${e.message}")
-            return@withContext GroupResult.Err(GroupError.DELETE_COMMENT_FAILED)
-        }
         sharedListCommentDao.deleteCommentById(commentId)
+        pendingWrites()
+            .filter { it.commentId == commentId && it.op == GroupPendingOp.WRITE_COMMENT }
+            .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+        enqueueAndSync(
+            GroupPendingWrite(
+                key = GroupPendingWrite.keyFor(
+                    GroupPendingOp.DELETE_COMMENT, groupId,
+                    listId = listId, itemId = itemId, commentId = commentId
+                ),
+                op = GroupPendingOp.DELETE_COMMENT,
+                groupId = groupId,
+                listId = listId,
+                itemId = itemId,
+                commentId = commentId
+            )
+        )
         GroupResult.Ok(Unit)
     }
 
@@ -2236,6 +2662,8 @@ class GroupRepository(
         comments: List<SharedListCommentDoc>
     ): Int = withContext(Dispatchers.IO) {
         for (doc in lists) {
+            // Pending local write is newer than the polled doc.
+            if (pendingWrites().any { it.listId == doc.id && it.itemId == null }) continue
             val existing = sharedListDao.getListById(doc.id)
             val entity = SharedListEntity(
                 id = doc.id,
@@ -2255,6 +2683,7 @@ class GroupRepository(
         }
         var newCount = 0
         for (doc in items) {
+            if (hasPendingForItem(doc.id)) continue
             if (sharedListDao.getListById(doc.listId) == null) {
                 // Cross-call race (the list doc vanished between the
                 // lists fetch and this items fetch): skip, never
@@ -2289,6 +2718,7 @@ class GroupRepository(
             }
         }
         for (doc in comments) {
+            if (pendingWrites().any { it.commentId == doc.id }) continue
             if (sharedListItemDao.getItemById(doc.itemId) == null) {
                 Log.w(TAG, "applyPolledSharedListDocs: skipping comment ${doc.id} — item ${doc.itemId} missing locally")
                 continue
@@ -2317,9 +2747,16 @@ class GroupRepository(
     suspend fun reconcileSharedLists(groupId: String, remoteIds: Set<String>) {
         withContext(Dispatchers.IO) {
             for (list in sharedListDao.getListsOnce(groupId)) {
-                if (list.id !in remoteIds) {
-                    sharedListDao.deleteListById(list.id)
+                if (list.id in remoteIds) continue
+                // Offline-created list not yet acked: keep it. A
+                // pending rename of a list missing remotely means it
+                // was deleted elsewhere — drop the queue + row.
+                val pending = pendingWrites().filter { it.listId == list.id }
+                if (pending.any { it.op == GroupPendingOp.WRITE_LIST && !it.merge }) {
+                    continue
                 }
+                pending.forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                sharedListDao.deleteListById(list.id)
             }
         }
     }
@@ -2328,9 +2765,13 @@ class GroupRepository(
     suspend fun reconcileSharedListItems(listId: String, remoteIds: Set<String>) {
         withContext(Dispatchers.IO) {
             for (item in sharedListItemDao.getItemsOnce(listId)) {
-                if (item.id !in remoteIds) {
-                    sharedListItemDao.deleteItemById(item.id)
+                if (item.id in remoteIds) continue
+                val pending = pendingWrites().filter { it.itemId == item.id }
+                if (pending.any { it.op == GroupPendingOp.WRITE_LIST_ITEM && !it.merge }) {
+                    continue
                 }
+                pending.forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                sharedListItemDao.deleteItemById(item.id)
             }
         }
     }
@@ -2339,9 +2780,10 @@ class GroupRepository(
     suspend fun reconcileSharedListComments(itemId: String, remoteIds: Set<String>) {
         withContext(Dispatchers.IO) {
             for (comment in sharedListCommentDao.getCommentsOnce(itemId)) {
-                if (comment.id !in remoteIds) {
-                    sharedListCommentDao.deleteCommentById(comment.id)
-                }
+                if (comment.id in remoteIds) continue
+                // A pending comment create is not remotely visible yet.
+                if (pendingWrites().any { it.commentId == comment.id }) continue
+                sharedListCommentDao.deleteCommentById(comment.id)
             }
         }
     }
@@ -2402,14 +2844,27 @@ class GroupRepository(
         remoteIds: Set<String>
     ) {
         withContext(Dispatchers.IO) {
+            // Offline-created items (pending non-merge write) are not
+            // remotely visible yet — reconcile must not wipe them.
+            // A pending edit/completion on a doc missing remotely
+            // means it was deleted elsewhere: drop queue + row so
+            // the drain cannot resurrect it.
+            fun keepPending(id: String): Boolean {
+                val pending = pendingWrites().filter { it.itemId == id }
+                if (pending.any { it.op == GroupPendingOp.WRITE_ITEM && !it.merge }) {
+                    return true
+                }
+                pending.forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                return false
+            }
             for (id in taskDao.getTaskIdsByGroupId(userId, groupId)) {
-                if (id !in remoteIds) {
+                if (id !in remoteIds && !keepPending(id)) {
                     taskDao.deleteTaskById(id)
                     reminderManager.cancelReminder(id)
                 }
             }
             for (id in calendarDao.getEventIdsByGroupId(userId, groupId)) {
-                if (id !in remoteIds) {
+                if (id !in remoteIds && !keepPending(id)) {
                     calendarDao.deleteEventById(id)
                 }
             }

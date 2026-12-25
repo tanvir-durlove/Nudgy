@@ -1085,6 +1085,8 @@ fun NudgyNavHost(
                 groups = groupsUiState.groups,
                 allTasks = groupsUiState.allTasks,
                 allEvents = groupsUiState.allEvents,
+                pendingWriteCount = groupsUiState.pendingWriteCount,
+                onRetryPendingWrites = { groupsViewModel.retryPendingWrites() },
                 onCreateGroup = { name -> groupsViewModel.createGroup(name) },
                 onJoinGroup = { code -> groupsViewModel.joinGroup(code) },
                 onSignInClick = {

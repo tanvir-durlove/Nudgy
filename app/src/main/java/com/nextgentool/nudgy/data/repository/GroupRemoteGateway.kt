@@ -178,8 +178,13 @@ interface GroupRemoteGateway {
 
     // ---- notices (text-only, spec §6) ----
 
-    /** Adds a notice doc; returns its id. */
-    suspend fun createNotice(groupId: String, fields: Map<String, Any>): String
+    /**
+     * Writes a notice doc at the client-generated [noticeId] (offline
+     * local-first: a retry re-sends the same set against the same id,
+     * so it can never duplicate — the old `.add()` minted a fresh
+     * server id per attempt).
+     */
+    suspend fun createNotice(groupId: String, noticeId: String, fields: Map<String, Any>)
 
     /** Every notice of a group as (doc id, fields) pairs, newest first. */
     suspend fun getNotices(groupId: String): List<Pair<String, Map<String, Any?>>>
@@ -194,8 +199,8 @@ interface GroupRemoteGateway {
 
     // ---- activity history (Sprint 5-5, feature 36, Q10=(a)) ----
 
-    /** Adds an activity doc; returns its id. */
-    suspend fun addActivity(groupId: String, fields: Map<String, Any>): String
+    /** Writes an activity doc at the client-generated [activityId] (idempotent retry, same reason as [createNotice]). */
+    suspend fun addActivity(groupId: String, activityId: String, fields: Map<String, Any>)
 
     /** Every activity entry of a group as (doc id, fields) pairs, newest first. */
     suspend fun getActivity(groupId: String): List<Pair<String, Map<String, Any?>>>
@@ -646,6 +651,24 @@ class FirestoreGroupRemoteGateway(
         val fs = firestore()
         val itemRef = fs.collection("groups").document(groupId)
             .collection("items").document(itemId)
+        // Offline local-first retry guard: the increment is the one
+        // non-idempotent part of this write. If a previous attempt
+        // already landed (its ack was lost, or the outbox is draining
+        // a write the SDK queue also carried), the doc already shows
+        // the desired state — re-sending would move the count a second
+        // time and break count == array size. Read first (the cache
+        // holds queued mutations, so this also sees an offline-queued
+        // toggle) and skip the write when the state already matches.
+        // A failed read (doc never cached, offline) falls through to
+        // the write, which queues in the SDK as before.
+        try {
+            val before = itemRef.get().await()
+            if (!before.exists()) return null
+            val current = completionFromFields(normalizeFields(before.data ?: emptyMap()))
+            if ((uid in current.completedBy) == completed) return current
+        } catch (e: Exception) {
+            Log.w(TAG, "runCompletionToggle pre-read failed, writing anyway: ${e.message}")
+        }
         // Array ops (not a transaction — S5-2, Q7=(a)): arrayUnion /
         // arrayRemove are idempotent and resolve against the local
         // cache while offline; increment moves the count with the
@@ -666,11 +689,16 @@ class FirestoreGroupRemoteGateway(
 
     // ---- notices ----
 
-    override suspend fun createNotice(groupId: String, fields: Map<String, Any>): String =
+    override suspend fun createNotice(
+        groupId: String,
+        noticeId: String,
+        fields: Map<String, Any>
+    ) {
         firestore().collection("groups").document(groupId)
-            .collection("notices")
-            .add(fields + timestampFields("createdAt"))
-            .await().id
+            .collection("notices").document(noticeId)
+            .set(fields + timestampFields("createdAt"))
+            .await()
+    }
 
     override suspend fun getNotices(groupId: String): List<Pair<String, Map<String, Any?>>> =
         firestore().collection("groups").document(groupId)
@@ -693,11 +721,16 @@ class FirestoreGroupRemoteGateway(
 
     // ---- activity history ----
 
-    override suspend fun addActivity(groupId: String, fields: Map<String, Any>): String =
+    override suspend fun addActivity(
+        groupId: String,
+        activityId: String,
+        fields: Map<String, Any>
+    ) {
         firestore().collection("groups").document(groupId)
-            .collection("activity")
-            .add(fields + timestampFields("createdAt"))
-            .await().id
+            .collection("activity").document(activityId)
+            .set(fields + timestampFields("createdAt"))
+            .await()
+    }
 
     override suspend fun getActivity(groupId: String): List<Pair<String, Map<String, Any?>>> =
         firestore().collection("groups").document(groupId)
