@@ -44,18 +44,20 @@ class CoachMarkTourTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `steps run quick add, chat, groups, settings then end`() {
+    fun `steps run quick add, chat, plan, groups, settings then end`() {
         assertEquals(
             listOf(
                 CoachTourStep.QUICK_ADD,
                 CoachTourStep.CHAT,
+                CoachTourStep.PLAN,
                 CoachTourStep.GROUPS,
                 CoachTourStep.SETTINGS
             ),
             CoachTourStep.entries.toList()
         )
         assertEquals(CoachTourStep.CHAT, CoachTourStep.QUICK_ADD.next())
-        assertEquals(CoachTourStep.GROUPS, CoachTourStep.CHAT.next())
+        assertEquals(CoachTourStep.PLAN, CoachTourStep.CHAT.next())
+        assertEquals(CoachTourStep.GROUPS, CoachTourStep.PLAN.next())
         assertEquals(CoachTourStep.SETTINGS, CoachTourStep.GROUPS.next())
         assertNull(CoachTourStep.SETTINGS.next())
     }
@@ -102,7 +104,7 @@ class CoachMarkTourTest {
         }
         composeRule.onNodeWithTag("coach_tour_counter")
             .assertIsDisplayed()
-        composeRule.onNodeWithText("1 of 4").assertIsDisplayed()
+        composeRule.onNodeWithText("1 of 5").assertIsDisplayed()
         // Copy pinned with assertExists, not assertIsDisplayed:
         // the step Text's semantics node reports not-displayed in
         // Robolectric even though its bounds sit inside the card
@@ -116,9 +118,18 @@ class CoachMarkTourTest {
         composeRule.onNodeWithTag("coach_tour_skip").assertIsDisplayed()
 
         composeRule.onNodeWithTag("coach_tour_next").performClick()
-        composeRule.onNodeWithText("2 of 4").assertIsDisplayed()
+        composeRule.onNodeWithText("2 of 5").assertIsDisplayed()
         composeRule.onNodeWithTag("coach_tour_text").assertTextEquals(
             "Or just say it. Tap here and tell Nudgy what to do."
+        )
+
+        // Plan step (added 2026-12-25, Tanvir: Plan is a core
+        // function, the tour must show how to plan).
+        composeRule.onNodeWithTag("coach_tour_next").performClick()
+        composeRule.onNodeWithText("3 of 5").assertIsDisplayed()
+        composeRule.onNodeWithTag("coach_tour_text").assertTextEquals(
+            "Plan your day here — pick today's tasks, set their " +
+                "times, and they land in My Day."
         )
 
         composeRule.onNodeWithTag("coach_tour_skip").performClick()
@@ -138,7 +149,7 @@ class CoachMarkTourTest {
                 )
             }
         }
-        composeRule.onNodeWithText("4 of 4").assertIsDisplayed()
+        composeRule.onNodeWithText("5 of 5").assertIsDisplayed()
         composeRule.onNodeWithTag("coach_tour_text").assertTextEquals(
             "Language, reminders and more live here."
         )

@@ -681,6 +681,9 @@ fun NudgyNavHost(
                     },
                     onQuickAddAnchor = { rect ->
                         onCoachAnchor(CoachTourStep.QUICK_ADD, rect)
+                    },
+                    onPlanAnchor = { rect ->
+                        onCoachAnchor(CoachTourStep.PLAN, rect)
                     }
                 )
             }
