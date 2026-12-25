@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -130,6 +131,24 @@ class GroupsViewModelTest {
      */
     private suspend fun awaitPendingEmpty() {
         groupRepository.observePendingWrites().first { it.isEmpty() }
+    }
+
+    /**
+     * Real-time poll for a remote-side condition. The delete tests
+     * cannot rely on the local flow + pending-empty: the flow's
+     * first emission can be the pre-seed empty list, before the
+     * delete coroutine has even enqueued its pending entry.
+     */
+    private suspend fun awaitRemote(check: () -> Boolean) {
+        withContext(Dispatchers.IO) {
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (!check()) {
+                if (System.currentTimeMillis() > deadline) {
+                    error("remote condition not met within 5000ms")
+                }
+                Thread.sleep(25)
+            }
+        }
     }
 
     private suspend fun GroupsViewModel.awaitGroup(name: String): GroupsUiState =
@@ -553,7 +572,7 @@ class GroupsViewModelTest {
         viewModel.deleteSharedListItem(entity.groupId, listId, itemId)
 
         viewModel.observeSharedListItems(listId).first { it.isEmpty() }
-        awaitPendingEmpty()
+        awaitRemote { fake.sharedItems[entity.groupId]?.get(listId).isNullOrEmpty() }
         assertTrue(fake.sharedItems[entity.groupId]?.get(listId).isNullOrEmpty())
     }
 
@@ -629,7 +648,11 @@ class GroupsViewModelTest {
         viewModel.deleteSharedList(entity.groupId, listId)
 
         viewModel.observeSharedLists(entity.groupId).first { it.isEmpty() }
-        awaitPendingEmpty()
+        awaitRemote {
+            fake.sharedLists[entity.groupId].isNullOrEmpty() &&
+                fake.activity[entity.groupId]?.values
+                    ?.any { it["type"] == "list_deleted" } == true
+        }
         assertTrue(fake.sharedLists[entity.groupId].isNullOrEmpty())
         assertTrue(
             fake.activity[entity.groupId]?.values?.any { it["type"] == "list_deleted" } == true
