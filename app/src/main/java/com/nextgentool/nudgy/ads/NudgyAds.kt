@@ -28,6 +28,16 @@ import kotlinx.coroutines.flow.asStateFlow
  * Flow: UMP consent first (legally required before requesting ads in
  * EEA/UK and good practice everywhere), then the Mobile Ads SDK, then
  * preloaded full-screen ads that reload after every show/failure.
+ * Every load and every show passes the [AdsConsentGate]: while
+ * `canRequestAds()` is false (consent flow still running, or the
+ * user declined) no load starts and nothing is shown — a fed unit
+ * id stays stored and its load replays when consent arrives, and a
+ * preloaded ad is dropped rather than shown after a decline. This
+ * object is the only caller of the SDK load/show APIs, so gating
+ * here gates every path (feeds, reloads, dismiss/failure reloads,
+ * both placements). Debug test ads pass the same gate: the test-id
+ * feed is deferred until consent allows requests, then loads and
+ * shows exactly as before — no debug bypass.
  * Whether an ad is actually SHOWN is decided by the caller using Remote
  * Config (ads_enabled, default OFF, and the task-completion frequency),
  * so this object never shows anything on its own — except the rewarded
@@ -66,7 +76,19 @@ object NudgyAds {
             fallback
         }
 
-    /** True once UMP consent allows ad requests (SDK start gate). */
+    // Rewarded load-error marker while the consent gate blocks the
+    // load. Never displayed as text (the Chat UI only checks for
+    // non-null to offer its retry affordance instead of stranding
+    // the button on "Loading ad…" when no load can complete).
+    private const val CONSENT_NOT_GRANTED = "Consent not granted"
+
+    /**
+     * True only while UMP consent allows ad requests. This is the
+     * gate for SDK start AND for every load/show (see
+     * [AdsConsentGate]) — false covers both "consent flow not
+     * finished yet" and "user declined", and both mean no ad.
+     * Fail-closed: any UMP error reads as no consent.
+     */
     fun canRequestAds(context: Context): Boolean {
         return try {
             UserMessagingPlatform.getConsentInformation(context).canRequestAds()
@@ -128,7 +150,18 @@ object NudgyAds {
             {
                 UserMessagingPlatform.loadAndShowConsentFormIfRequired(activity) { _ ->
                     if (consentInformation.canRequestAds()) {
+                        // Consent arrived: startSdk replays the
+                        // loads the gate deferred while the form
+                        // was running.
                         startSdk(activity)
+                    } else {
+                        // Declined (or the form failed without
+                        // consent): no ad may load or show. Drop
+                        // anything preloaded under an earlier
+                        // consent; the stored unit ids stay, but
+                        // the load/show gate keeps blocking while
+                        // canRequestAds() is false.
+                        dropPreloadedAds()
                     }
                 }
             },
@@ -137,6 +170,11 @@ object NudgyAds {
                 Log.w(TAG, "Consent update failed: ${error.message}")
                 if (consentInformation.canRequestAds()) {
                     startSdk(activity)
+                } else {
+                    // No prior consent to fall back on: no ads
+                    // this session. The next launch retries the
+                    // consent update.
+                    dropPreloadedAds()
                 }
             }
         )
@@ -149,20 +187,68 @@ object NudgyAds {
     private fun startSdk(context: Context) {
         try {
             MobileAds.initialize(context.applicationContext) {
+                // Consent-arrival replay: MainActivity feeds both
+                // unit ids immediately after initialize(), before
+                // the UMP flow finishes, so those first loads are
+                // deferred by the consent gate with the ids stored.
+                // Now that consent allows requests, load them.
+                // Consent is re-checked here (not just at startSdk
+                // call time) and again inside each load, so a
+                // consent change in between still blocks the load.
+                //
                 // Ads placement — preload ONLY ids the feeds accepted
                 // (real ids in production; test ids only when a debug
                 // build fed them explicitly). The RC defaults ARE the
                 // test ids, so with nothing fed the first load waits
                 // for the MainActivity RC feed — a test ad must never
                 // load in production.
-                currentUnitId?.let { loadInterstitial(context, it) }
-                if (rewardedIdFed) {
+                val consent = canRequestAds(context)
+                currentUnitId
+                    ?.takeIf {
+                        AdsConsentGate.shouldReplayInterstitial(consent, it)
+                    }
+                    ?.let { loadInterstitial(context, it) }
+                if (AdsConsentGate.shouldReplayRewarded(consent, rewardedIdFed)) {
                     loadRewarded(context, currentRewardedUnitId)
                 }
             }
         } catch (e: Exception) {
             Log.w(TAG, "MobileAds init failed: ${e.message}")
         }
+    }
+
+    /**
+     * Drops both preloaded ads and clears both ready flows. Used
+     * when consent does not allow ad requests: a preloaded ad must
+     * never survive into a show after a decline. Stored unit ids
+     * and the rewarded fed flag are kept — they are only ever
+     * loaded through the consent gate, so keeping them lets a
+     * later consent replay the load without a new feed.
+     */
+    private fun dropPreloadedAds() {
+        dropPreloadedInterstitial()
+        dropPreloadedRewarded()
+    }
+
+    private fun dropPreloadedInterstitial() {
+        interstitial = null
+        loadedUnitId = null
+        interstitialLoadedAt = null
+        _interstitialReady.value = false
+        // The newest stored id supersedes any queued mid-load id;
+        // clearing the queue stops a stale pending id from
+        // overwriting it when the in-flight load finishes.
+        pendingUnitId = null
+    }
+
+    private fun dropPreloadedRewarded() {
+        rewardedAd = null
+        loadedRewardedUnitId = null
+        _rewardedReady.value = false
+        // No load can complete while consent blocks it: surface
+        // the retry affordance instead of "Loading ad…" forever.
+        // A later consent replay clears this when its load starts.
+        _rewardedLoadError.value = CONSENT_NOT_GRANTED
     }
 
     /**
@@ -194,7 +280,10 @@ object NudgyAds {
      *
      * Ads placement (D6): [allowTestId] is true only in debug builds
      * (AdsDebugOverride), where the test id is fed on purpose for
-     * device verification.
+     * device verification. Either way the load passes the consent
+     * gate in [loadRewarded]: fed before consent completes, it is
+     * deferred and replayed when consent arrives; declined, it
+     * never loads — debug test ads included.
      */
     fun feedRewardedUnitId(context: Context, unitId: String, allowTestId: Boolean = false) {
         if (!isRealRewardedUnitId(unitId) &&
@@ -242,6 +331,12 @@ object NudgyAds {
      * in-flight load finishes. A stale preload (same ID, loaded over
      * [InterstitialTrigger.MAX_AD_AGE_MILLIS] ago) is dropped and
      * reloaded — interstitials expire ~1 h after load.
+     *
+     * Consent gate: while UMP consent does not allow ad requests
+     * (flow still running, or declined) no load starts. The id is
+     * stored first, so [startSdk] replays this load the moment
+     * consent arrives; any ad preloaded under an earlier consent
+     * is dropped so it cannot be shown after a decline.
      */
     fun loadInterstitial(context: Context, unitId: String) {
         if (!UNIT_ID_REGEX.matches(unitId)) {
@@ -250,6 +345,13 @@ object NudgyAds {
         }
         val effectiveId = unitId
         currentUnitId = effectiveId
+        if (AdsConsentGate.loadDecision(canRequestAds(context)) ==
+            AdsConsentGate.LoadDecision.DEFER_UNTIL_CONSENT
+        ) {
+            Log.w(TAG, "Interstitial load deferred: consent does not allow ad requests yet")
+            dropPreloadedInterstitial()
+            return
+        }
         if (interstitial != null) {
             val loadedAt = interstitialLoadedAt
             val stale = loadedAt != null &&
@@ -287,12 +389,22 @@ object NudgyAds {
                             return
                         }
                         pendingUnitId = null
+                        loading = false
+                        loadingUnitId = null
+                        if (AdsConsentGate.loadDecision(canRequestAds(context)) ==
+                            AdsConsentGate.LoadDecision.DEFER_UNTIL_CONSENT
+                        ) {
+                            // Consent was withdrawn while this load
+                            // was in flight: the ad must not become
+                            // ready to show.
+                            Log.w(TAG, "Interstitial loaded after consent withdrawn — dropping")
+                            dropPreloadedInterstitial()
+                            return
+                        }
                         interstitial = ad
                         loadedUnitId = effectiveId
                         interstitialLoadedAt = System.currentTimeMillis()
                         _interstitialReady.value = true
-                        loading = false
-                        loadingUnitId = null
                     }
 
                     override fun onAdFailedToLoad(error: LoadAdError) {
@@ -323,8 +435,21 @@ object NudgyAds {
         }
     }
 
-    /** Shows the preloaded interstitial if one is ready. True when shown. */
+    /**
+     * Shows the preloaded interstitial if one is ready. True when
+     * shown. Consent gate: while UMP consent does not allow ad
+     * requests (still running, or declined after the ad loaded)
+     * nothing is shown, the preloaded ad is dropped, and no reload
+     * is triggered — a blocked show is never queued for later.
+     */
     fun showInterstitial(activity: Activity): Boolean {
+        if (AdsConsentGate.showDecision(canRequestAds(activity)) ==
+            AdsConsentGate.ShowDecision.BLOCK_NO_CONSENT
+        ) {
+            Log.w(TAG, "Interstitial show blocked: consent does not allow ad requests")
+            dropPreloadedInterstitial()
+            return false
+        }
         val ad = interstitial ?: run {
             reloadInterstitial(activity)
             return false
@@ -390,10 +515,25 @@ object NudgyAds {
      * back to the test ID (logged, never a crash). If an ad is already
      * preloaded for this ID, this is a no-op; a load already in flight is
      * left alone (the caller retries on show if nothing is ready).
+     *
+     * Consent gate: while UMP consent does not allow ad requests
+     * (flow still running, or declined) no load starts. The id is
+     * stored first, so [startSdk] replays this load the moment
+     * consent arrives (only for a fed id — see
+     * [AdsConsentGate.shouldReplayRewarded]); any ad preloaded
+     * under an earlier consent is dropped so it cannot be shown
+     * after a decline.
      */
     fun loadRewarded(context: Context, unitId: String = TEST_REWARDED_UNIT_ID) {
         val effectiveId = validatedUnitId(unitId, TEST_REWARDED_UNIT_ID)
         currentRewardedUnitId = effectiveId
+        if (AdsConsentGate.loadDecision(canRequestAds(context)) ==
+            AdsConsentGate.LoadDecision.DEFER_UNTIL_CONSENT
+        ) {
+            Log.w(TAG, "Rewarded load deferred: consent does not allow ad requests yet")
+            dropPreloadedRewarded()
+            return
+        }
         if (rewardedAd != null) {
             if (loadedRewardedUnitId == effectiveId) return
             // Preloaded ad is for a stale ID — drop it and reload.
@@ -411,9 +551,19 @@ object NudgyAds {
                 AdRequest.Builder().build(),
                 object : RewardedAdLoadCallback() {
                     override fun onAdLoaded(ad: RewardedAd) {
+                        rewardedLoading = false
+                        if (AdsConsentGate.loadDecision(canRequestAds(context)) ==
+                            AdsConsentGate.LoadDecision.DEFER_UNTIL_CONSENT
+                        ) {
+                            // Consent was withdrawn while this load
+                            // was in flight: the ad must not become
+                            // ready to show.
+                            Log.w(TAG, "Rewarded loaded after consent withdrawn — dropping")
+                            dropPreloadedRewarded()
+                            return
+                        }
                         rewardedAd = ad
                         loadedRewardedUnitId = effectiveId
-                        rewardedLoading = false
                         _rewardedReady.value = true
                         _rewardedLoadError.value = null
                     }
@@ -453,8 +603,21 @@ object NudgyAds {
      * click, dismiss, or failure. Returns true when an ad was shown.
      * After the ad closes (or fails to show) a fresh ad is preloaded.
      * Callers must grant the reward only inside [onRewardEarned].
+     *
+     * Consent gate: while UMP consent does not allow ad requests
+     * (still running, or declined after the ad loaded) nothing is
+     * shown, [onRewardEarned] never fires, the preloaded ad is
+     * dropped, and no reload is triggered — a blocked show is
+     * never queued for later.
      */
     fun showRewarded(activity: Activity, onRewardEarned: () -> Unit): Boolean {
+        if (AdsConsentGate.showDecision(canRequestAds(activity)) ==
+            AdsConsentGate.ShowDecision.BLOCK_NO_CONSENT
+        ) {
+            Log.w(TAG, "Rewarded show blocked: consent does not allow ad requests")
+            dropPreloadedRewarded()
+            return false
+        }
         val ad = rewardedAd ?: run {
             loadRewarded(activity, currentRewardedUnitId)
             return false
