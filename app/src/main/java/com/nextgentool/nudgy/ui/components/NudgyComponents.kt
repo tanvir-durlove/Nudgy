@@ -98,7 +98,13 @@ import com.nextgentool.nudgy.ui.theme.NudgySwitchOff
 fun NudgyLogoMark(
     modifier: Modifier = Modifier,
     width: Dp = 55.dp,
-    height: Dp = 24.dp
+    height: Dp = 24.dp,
+    // Colour of the two upright bars (coral bar never changes).
+    // White on the teal splash; teal everywhere else (default).
+    barColor: Color = NudgyPrimary,
+    // Per-bar entrance progress 0..1 (coral, tilted, upright):
+    // each bar rises into place and fades in. Default = settled.
+    barProgress: List<Float> = listOf(1f, 1f, 1f)
 ) {
     val logoDescription = stringResource(R.string.nudgy_logo_cd)
     Canvas(
@@ -114,30 +120,38 @@ fun NudgyLogoMark(
         fun px(x: Float) = (x + 249.2f) * s
         fun py(y: Float) = (y - 106.9f) * s
 
+        // Rise distance for the entrance: bars start this far below
+        // their place (design units) and settle at progress 1.
+        fun rise(progress: Float) = (1f - progress.coerceIn(0f, 1f)) * 36f * s
+        fun fade(progress: Float) = progress.coerceIn(0f, 1f)
+
         // Coral bar, tilted 56° about its bottom pivot.
         rotate(degrees = 56f, pivot = Offset(px(-220.13f), py(216f))) {
             drawRoundRect(
                 color = NudgyCoral,
-                topLeft = Offset(px(-272.13f), py(120f)),
+                topLeft = Offset(px(-272.13f), py(120f) + rise(barProgress[0])),
                 size = Size(52f * s, 96f * s),
-                cornerRadius = CornerRadius(14f * s, 14f * s)
+                cornerRadius = CornerRadius(14f * s, 14f * s),
+                alpha = fade(barProgress[0])
             )
         }
-        // First teal bar, tilted 26° about its bottom pivot.
+        // First bar, tilted 26° about its bottom pivot.
         rotate(degrees = 26f, pivot = Offset(px(-101.08f), py(216f))) {
             drawRoundRect(
-                color = NudgyPrimary,
-                topLeft = Offset(px(-153.08f), py(120f)),
+                color = barColor,
+                topLeft = Offset(px(-153.08f), py(120f) + rise(barProgress[1])),
                 size = Size(52f * s, 96f * s),
-                cornerRadius = CornerRadius(14f * s, 14f * s)
+                cornerRadius = CornerRadius(14f * s, 14f * s),
+                alpha = fade(barProgress[1])
             )
         }
-        // Second teal bar, upright.
+        // Second bar, upright.
         drawRoundRect(
-            color = NudgyPrimary,
-            topLeft = Offset(px(-52f), py(120f)),
+            color = barColor,
+            topLeft = Offset(px(-52f), py(120f) + rise(barProgress[2])),
             size = Size(52f * s, 96f * s),
-            cornerRadius = CornerRadius(14f * s, 14f * s)
+            cornerRadius = CornerRadius(14f * s, 14f * s),
+            alpha = fade(barProgress[2])
         )
     }
 }

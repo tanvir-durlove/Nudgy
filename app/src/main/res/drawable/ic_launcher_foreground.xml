@@ -7,10 +7,10 @@
             <path android:fillColor="#F97360" android:pathData="M-258.13 120.00 H-234.13 A14 14 0 0 1 -220.13 134.00 V202.00 A14 14 0 0 1 -234.13 216.00 H-258.13 A14 14 0 0 1 -272.13 202.00 V134.00 A14 14 0 0 1 -258.13 120.00 Z"/>
         </group>
         <group android:pivotX="-101.08" android:pivotY="216" android:rotation="26">
-            <path android:fillColor="#0F766E" android:pathData="M-139.08 120.00 H-115.08 A14 14 0 0 1 -101.08 134.00 V202.00 A14 14 0 0 1 -115.08 216.00 H-139.08 A14 14 0 0 1 -153.08 202.00 V134.00 A14 14 0 0 1 -139.08 120.00 Z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M-139.08 120.00 H-115.08 A14 14 0 0 1 -101.08 134.00 V202.00 A14 14 0 0 1 -115.08 216.00 H-139.08 A14 14 0 0 1 -153.08 202.00 V134.00 A14 14 0 0 1 -139.08 120.00 Z"/>
         </group>
         <group android:pivotX="0.00" android:pivotY="216" android:rotation="0">
-            <path android:fillColor="#0F766E" android:pathData="M-38.00 120.00 H-14.00 A14 14 0 0 1 0.00 134.00 V202.00 A14 14 0 0 1 -14.00 216.00 H-38.00 A14 14 0 0 1 -52.00 202.00 V134.00 A14 14 0 0 1 -38.00 120.00 Z"/>
+            <path android:fillColor="#FFFFFF" android:pathData="M-38.00 120.00 H-14.00 A14 14 0 0 1 0.00 134.00 V202.00 A14 14 0 0 1 -14.00 216.00 H-38.00 A14 14 0 0 1 -52.00 202.00 V134.00 A14 14 0 0 1 -38.00 120.00 Z"/>
         </group>
     </group>
 </vector>
