@@ -223,9 +223,12 @@ fun CoachMarkTourOverlay(
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = 8.dp
         ) {
+            // Only the step text scrolls; the counter and the
+            // Next/Skip row are always on screen, even on a small
+            // display at fontScale 1.3 (CI caught the buttons
+            // below the fold when the whole card scrolled).
             Column(
                 modifier = Modifier
-                    .verticalScroll(rememberScrollState())
                     .padding(20.dp)
                     .semantics { liveRegion = LiveRegionMode.Polite }
             ) {
@@ -241,13 +244,22 @@ fun CoachMarkTourOverlay(
                     modifier = Modifier.testTag("coach_tour_counter")
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(step.textRes),
-                    fontSize = 16.sp,
-                    lineHeight = 23.sp,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("coach_tour_text")
-                )
+                Box(
+                    modifier = Modifier
+                        .heightIn(
+                            max = (cardMaxHeight - 150.dp)
+                                .coerceAtLeast(48.dp)
+                        )
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = stringResource(step.textRes),
+                        fontSize = 16.sp,
+                        lineHeight = 23.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.testTag("coach_tour_text")
+                    )
+                }
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
