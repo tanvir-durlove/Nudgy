@@ -547,7 +547,9 @@ class ProxyChatClient(
             val label = option.optString("label")
             if (label.isEmpty() || label.length > 80) return null
             val value = option.optStringOrNull("value")
-            if (value != null && value.length > 32) return null
+            // 64 to match the proxy: values carry task ids, and real
+            // task ids are 36-char UUIDs (32 rejected every one).
+            if (value != null && value.length > 64) return null
             options.add(ProxyClarifyOption(label, value))
         }
         val targetTaskId = json.optStringOrNull("targetTaskId")

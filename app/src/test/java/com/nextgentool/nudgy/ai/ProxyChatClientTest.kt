@@ -270,6 +270,18 @@ class ProxyChatClientTest {
     }
 
     @Test
+    fun `clarify option value accepts a 36-char UUID task id`() = runTest {
+        val uuid = "123e4567-e89b-12d3-a456-426614174000"
+        val body = successBody(
+            actions = """[{"type":"CLARIFY","title":"মাকে কল","confidence":0.5}]""",
+            clarify = """{"question":"কোনটা?","options":[{"label":"মাকে কল","value":"$uuid"}],"targetTaskId":null}"""
+        )
+        val transport = FakeTransport(ArrayDeque(listOf(ProxyHttpResponse(200, body))))
+        val result = client(transport).chat(request()) as ProxyChatResult.Success
+        assertEquals(uuid, result.response.clarify!!.options.single().value)
+    }
+
+    @Test
     fun `response validation rejects what the proxy would never send`() = runTest {
         val badBodies = listOf(
             // unknown action type

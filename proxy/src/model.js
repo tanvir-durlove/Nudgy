@@ -296,8 +296,10 @@ function validClarify(clarify, knownTaskIds) {
     if (!isPlainObject(option)) return false;
     if (typeof option.label !== "string" || option.label.length === 0 ||
         option.label.length > 80) return false;
+    // 64, not 32: clarify values carry task ids, and real task ids are
+    // 36-char UUIDs — a 32 cap rejected every UUID-valued option.
     if (option.value !== undefined &&
-        (typeof option.value !== "string" || option.value.length > 32)) {
+        (typeof option.value !== "string" || option.value.length > 64)) {
       return false;
     }
   }
@@ -307,28 +309,119 @@ function validClarify(clarify, knownTaskIds) {
 }
 
 /**
+ * Unwrap the two shape slips the model makes in rich context
+ * (device-proven 2026-12-24, ~30% of rich-context turns): an action
+ * nested under its type name ({"CREATE_TASK": {...}} instead of
+ * {"type": "CREATE_TASK", ...}) and a clarify object nested inside
+ * an action instead of at the top level. Normalizing before
+ * validation turns those turns into successes; the retry rarely
+ * helps because the model repeats the same shape. Returns the
+ * normalized output plus the slip categories seen (for category-only
+ * logging — never message or title text). Anything still malformed
+ * after unwrapping is rejected by validation as before.
+ */
+export function normalizeModelOutput(output) {
+  const categories = new Set();
+  if (!isPlainObject(output) || !Array.isArray(output.actions)) {
+    return { output, categories };
+  }
+  let clarify = output.clarify ?? null;
+  const actions = output.actions.map((raw) => {
+    let action = raw;
+    // Unwrap {"CREATE_TASK": {...}} (possibly twice-nested), keeping
+    // any sibling fields the model put next to the wrapper. The type
+    // is only stamped on after the loop, so a second wrapper is not
+    // mistaken for a flat action; conflicting wrappers or sibling
+    // fields that disagree with the inner action stay malformed and
+    // validation rejects them (never silently pick one value).
+    let wrapperType = null;
+    for (let depth = 0; depth < 3 && isPlainObject(action); depth++) {
+      const wrappers = Object.keys(action).filter(
+        (k) => ACTION_TYPES.has(k) && isPlainObject(action[k]),
+      );
+      if (wrappers.length !== 1 || ACTION_TYPES.has(action.type)) break;
+      const [type] = wrappers;
+      if (wrapperType !== null && wrapperType !== type) break;
+      const { [type]: inner, ...siblings } = action;
+      const conflict = Object.keys(siblings).some(
+        (k) => k !== "clarify" &&
+          inner[k] !== undefined && inner[k] !== siblings[k],
+      );
+      if (conflict) break;
+      wrapperType = type;
+      action = { ...inner, ...siblings };
+      categories.add("nested-action");
+    }
+    if (wrapperType !== null && isPlainObject(action) &&
+        !Object.keys(action).some(
+          (k) => ACTION_TYPES.has(k) && isPlainObject(action[k]),
+        )) {
+      action = { ...action, type: wrapperType };
+    }
+    // Lift a clarify nested inside the action to the top level. A
+    // nested clarify that differs from an existing top-level one is
+    // left in place, so validation rejects the turn instead of
+    // silently discarding an unvalidated object.
+    if (isPlainObject(action) && "clarify" in action) {
+      const { clarify: nested, ...rest } = action;
+      if (nested === null || nested === undefined) {
+        action = rest;
+        categories.add("nested-clarify");
+      } else if (clarify === null) {
+        clarify = nested;
+        action = rest;
+        categories.add("nested-clarify");
+      } else if (JSON.stringify(nested) === JSON.stringify(clarify)) {
+        action = rest;
+        categories.add("nested-clarify");
+      }
+    }
+    return action;
+  });
+  return { output: { ...output, actions, clarify }, categories };
+}
+
+/**
  * Validate model output (spec §1.5). Returns { ok: true, value } with
- * the normalized response body (minus cap), or { ok: false }.
+ * the normalized response body (minus cap), or { ok: false, category }
+ * where category names the failure class for logging (no user text).
  * A bad reply alone does not invalidate good actions: the template
  * reply replaces it (D6, spec §1.6) and the turn still counts.
  */
 export function validateModelOutput(output, knownTaskIds) {
-  if (!isPlainObject(output)) return { ok: false };
-  if (!LANGUAGES.has(output.language)) return { ok: false };
+  if (!isPlainObject(output)) return { ok: false, category: "parse" };
+  const normalized = normalizeModelOutput(output);
+  output = normalized.output;
+  const fail = (category) => ({
+    ok: false, category, normalized: [...normalized.categories],
+  });
+  if (!LANGUAGES.has(output.language)) return fail("invalid-language");
   if (!Array.isArray(output.actions) || output.actions.length === 0 ||
-      output.actions.length > 10) return { ok: false };
+      output.actions.length > 10) return fail("invalid-actions");
   for (const action of output.actions) {
-    if (!validAction(action, knownTaskIds)) return { ok: false };
+    if (!validAction(action, knownTaskIds)) {
+      return fail("invalid-action-field");
+    }
   }
-  if (!validClarify(output.clarify, knownTaskIds)) return { ok: false };
+  if (!validClarify(output.clarify, knownTaskIds)) {
+    return fail("invalid-clarify");
+  }
+  // Prompt contract: clarify non-null ⇔ exactly one CLARIFY action.
+  // Without this, a clarify lifted out of a CREATE_TASK would let the
+  // client execute the task before the user answers the question.
+  if (output.clarify !== null && output.clarify !== undefined &&
+      (output.actions.length !== 1 ||
+       output.actions[0].type !== "CLARIFY")) {
+    return fail("invalid-clarify");
+  }
   const suggestions = output.suggestions ?? [];
   if (!Array.isArray(suggestions) || suggestions.length > 3) {
-    return { ok: false };
+    return fail("invalid-suggestions");
   }
   for (const s of suggestions) {
     if (!isPlainObject(s) || !SUGGESTION_KINDS.has(s.kind) ||
         typeof s.label !== "string" || s.label.length === 0 ||
-        s.label.length > 80) return { ok: false };
+        s.label.length > 80) return fail("invalid-suggestions");
   }
   const reply =
     typeof output.reply === "string" && output.reply.trim().length > 0 &&
@@ -337,6 +430,7 @@ export function validateModelOutput(output, knownTaskIds) {
       : TEMPLATE_REPLIES[output.language];
   return {
     ok: true,
+    normalized: [...normalized.categories],
     value: {
       promptVersion: PROMPT_VERSION,
       language: output.language,
@@ -385,7 +479,9 @@ async function attemptOnce(ai, messages, timeoutMs) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(
-      () => reject(Object.assign(new Error("model_timeout"), { quota: false })),
+      () => reject(Object.assign(
+        new Error("model_timeout"), { quota: false, timeout: true },
+      )),
       timeoutMs,
     );
   });
@@ -402,7 +498,7 @@ async function attemptOnce(ai, messages, timeoutMs) {
       timeout,
     ]);
   } catch (err) {
-    throw { quota: isQuotaError(err), cause: err };
+    throw { quota: isQuotaError(err), timeout: err?.timeout === true, cause: err };
   } finally {
     clearTimeout(timer);
   }
@@ -451,17 +547,40 @@ export async function callModel(
       outcome = await attemptOnce(ai, messages, timeoutMs);
     } catch (err) {
       addNeurons(null);
+      // Category only — never the user message or task titles.
+      console.log(JSON.stringify({
+        event: "model_attempt_failed",
+        category: err.quota ? "quota" : err.timeout ? "timeout" : "model-error",
+        attempt,
+      }));
       if (err.quota) {
         return { ok: false, error: "budget_exhausted", neurons, estimated };
       }
       continue;
     }
     addNeurons(outcome.neurons);
-    if (outcome.output !== null) {
+    if (outcome.output === null) {
+      console.log(JSON.stringify({
+        event: "model_attempt_failed", category: "parse", attempt,
+      }));
+    } else {
       const validated = validateModelOutput(outcome.output, knownTaskIds);
+      if (validated.normalized?.length) {
+        console.log(JSON.stringify({
+          event: "model_output_normalized",
+          categories: validated.normalized,
+          attempt,
+          accepted: validated.ok,
+        }));
+      }
       if (validated.ok) {
         return { ok: true, value: validated.value, neurons, estimated };
       }
+      console.log(JSON.stringify({
+        event: "model_attempt_failed",
+        category: validated.category ?? "invalid-output",
+        attempt,
+      }));
     }
     // Invalid output: fall through to the single retry (F1).
   }
