@@ -110,8 +110,8 @@ class CoachMarkTourTest {
             .fetchSemanticsNode().boundsInRoot
         org.junit.Assert.assertTrue(
             "root=$rootBounds card=$cardBounds text=$textBounds",
-            textBounds.bottom <= rootBounds.bottom &&
-                textBounds.top >= rootBounds.top
+            textBounds.width > 100f && textBounds.height > 20f &&
+                textBounds.bottom <= cardBounds.bottom
         )
         composeRule.onNodeWithText(
             "Type a task here. Try \"Buy milk tomorrow at 9 am\" — " +
