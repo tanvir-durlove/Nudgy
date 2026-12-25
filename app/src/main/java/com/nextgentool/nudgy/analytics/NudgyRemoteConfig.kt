@@ -17,8 +17,14 @@ import kotlinx.coroutines.flow.asStateFlow
 data class RemoteConfigValues(
     val adsEnabled: Boolean = false,
     val adFrequencyTasks: Long = 5L,
-    val adInterstitialUnitId: String = "ca-app-pub-3940256099942544/1033173712",
-    val adRewardedUnitId: String = "ca-app-pub-3940256099942544/5224354917",
+    // No unit id until Remote Config delivers a real one: the
+    // defaults are EMPTY, never Google's public test ids, so a
+    // pending/failed fetch (or a launch flip whose console values
+    // still hold test ids) can never load a zero-revenue test ad in
+    // production. Debug builds get the test ids from
+    // AdsDebugOverride instead.
+    val adInterstitialUnitId: String = "",
+    val adRewardedUnitId: String = "",
     // Free Gemini turns per local day (0 = unlimited is NOT allowed: a
     // non-positive fetched value falls back to the default, see below).
     val chatFreeTurnsPerDay: Long = 5L,
@@ -92,8 +98,8 @@ class NudgyRemoteConfig {
                 val defaults = mapOf<String, Any>(
                     KEY_ADS_ENABLED to false,
                     KEY_AD_FREQUENCY to 5L,
-                    KEY_AD_INTERSTITIAL_UNIT_ID to "ca-app-pub-3940256099942544/1033173712",
-                    KEY_AD_REWARDED_UNIT_ID to "ca-app-pub-3940256099942544/5224354917",
+                    KEY_AD_INTERSTITIAL_UNIT_ID to "",
+                    KEY_AD_REWARDED_UNIT_ID to "",
                     KEY_CHAT_FREE_TURNS_PER_DAY to 5L,
                     KEY_AD_REWARDED_MAX_TURNS_PER_DAY to 3L,
                     KEY_LLM_CENTRAL_ENABLED to false,
@@ -169,8 +175,10 @@ class NudgyRemoteConfig {
         return RemoteConfigValues(
             adsEnabled = rc.getBoolean(KEY_ADS_ENABLED),
             adFrequencyTasks = rc.getLong(KEY_AD_FREQUENCY).takeIf { it > 0 } ?: 5L,
-            adInterstitialUnitId = rc.getString(KEY_AD_INTERSTITIAL_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/1033173712" },
-            adRewardedUnitId = rc.getString(KEY_AD_REWARDED_UNIT_ID).ifEmpty { "ca-app-pub-3940256099942544/5224354917" },
+            // Empty stays empty — no test-id fallback (see the
+            // RemoteConfigValues defaults above).
+            adInterstitialUnitId = rc.getString(KEY_AD_INTERSTITIAL_UNIT_ID),
+            adRewardedUnitId = rc.getString(KEY_AD_REWARDED_UNIT_ID),
             chatFreeTurnsPerDay = rc.getLong(KEY_CHAT_FREE_TURNS_PER_DAY).takeIf { it > 0 } ?: 5L,
             adRewardedMaxTurnsPerDay = rc.getLong(KEY_AD_REWARDED_MAX_TURNS_PER_DAY).takeIf { it > 0 } ?: 3L,
             llmCentralEnabled = rc.getBoolean(KEY_LLM_CENTRAL_ENABLED),

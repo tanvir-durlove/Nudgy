@@ -15,6 +15,7 @@ import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
 import com.google.android.ump.ConsentRequestParameters
 import com.google.android.ump.UserMessagingPlatform
+import com.nextgentool.nudgy.BuildConfig
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -37,14 +38,17 @@ import kotlinx.coroutines.flow.asStateFlow
  * start, no ad requests).
  *
  * All unit IDs come from Remote Config (ad_interstitial_unit_id,
- * ad_rewarded_unit_id) through the real-ID-only feeds below: the
- * in-code defaults ARE Google's public TEST IDs, so a pending/failed
- * fetch must never trigger a test-ad load in production. The one
- * exception is a debug build, where AdsDebugOverride forces the
- * test IDs for device verification and the feeds accept them
- * explicitly. Swap the IDs in the Remote Config console — no app
- * update needed. The App ID in the manifest is separate and stays
- * hardcoded. Real unit IDs must NEVER be hardcoded here.
+ * ad_rewarded_unit_id) through the feeds below. There is NO test-ID
+ * fallback anywhere in this object: a pending/failed fetch, a blank
+ * or malformed ID, or a launch flip whose console values still hold
+ * Google's public TEST IDs loads NOTHING in a release build (the
+ * rewarded offer is hidden too — see RemoteConfigLlmConfigProvider),
+ * so a production user can never be shown a zero-revenue test ad.
+ * The one exception is a debug build, where AdsDebugOverride forces
+ * the test IDs for device verification and the feeds/loaders accept
+ * them explicitly. Swap the IDs in the Remote Config console — no
+ * app update needed. The App ID in the manifest is separate and
+ * stays hardcoded. Real unit IDs must NEVER be hardcoded here.
  */
 object NudgyAds {
     private const val TAG = "NudgyAds"
@@ -54,17 +58,11 @@ object NudgyAds {
     // AdMob unit IDs look like ca-app-pub-<16 digits>/<10 digits>.
     private val UNIT_ID_REGEX = Regex("^ca-app-pub-\\d{16}/\\d{10}$")
 
-    /**
-     * Validates an ad unit ID; an empty or malformed ID falls back to
-     * [fallback] (logged, never a crash).
-     */
-    fun validatedUnitId(unitId: String, fallback: String): String =
-        if (UNIT_ID_REGEX.matches(unitId)) {
-            unitId
-        } else {
-            Log.w(TAG, "Invalid ad unit id \"$unitId\" — falling back to test id")
-            fallback
-        }
+    // Every Google public test unit lives under this publisher id —
+    // not just the two constants above. A test unit of the WRONG
+    // format (or any other Google test unit) pasted into Remote
+    // Config is still a test ad, never a real id.
+    private const val TEST_PUBLISHER_PREFIX = "ca-app-pub-3940256099942544/"
 
     /** True once UMP consent allows ad requests (SDK start gate). */
     fun canRequestAds(context: Context): Boolean {
@@ -84,11 +82,11 @@ object NudgyAds {
     @Volatile
     private var initialized = false
 
-    // Last fed (validated) interstitial unit ID; null until
+    // Last fed (accepted) interstitial unit ID; null until
     // feedInterstitialUnitId accepts one. All internal reloads reuse
-    // it, so a shown real-ID ad is never reloaded with the test ID —
-    // and with nothing fed, nothing ever loads (the RC defaults are
-    // the test ids; a test ad must never load in production).
+    // it, so a shown real-ID ad is never reloaded with another ID —
+    // and with nothing fed, nothing ever loads: there is no test-ID
+    // fallback to strand production on.
     @Volatile
     private var currentUnitId: String? = null
 
@@ -151,14 +149,11 @@ object NudgyAds {
             MobileAds.initialize(context.applicationContext) {
                 // Ads placement — preload ONLY ids the feeds accepted
                 // (real ids in production; test ids only when a debug
-                // build fed them explicitly). The RC defaults ARE the
-                // test ids, so with nothing fed the first load waits
-                // for the MainActivity RC feed — a test ad must never
-                // load in production.
+                // build fed them explicitly). With nothing fed the
+                // first load waits for the MainActivity RC feed — a
+                // test ad must never load in production.
                 currentUnitId?.let { loadInterstitial(context, it) }
-                if (rewardedIdFed) {
-                    loadRewarded(context, currentRewardedUnitId)
-                }
+                currentRewardedUnitId?.let { loadRewarded(context, it) }
             }
         } catch (e: Exception) {
             Log.w(TAG, "MobileAds init failed: ${e.message}")
@@ -166,57 +161,76 @@ object NudgyAds {
     }
 
     /**
-     * Step 2-3 — true only for a real (non-test) rewarded unit id: a
-     * well-formed AdMob id that is NOT Google's public rewarded test
-     * id. The Remote Config defaults ARE the test ids, so this is how
-     * the production feed tells "fetch completed with a real id" from
-     * "fetch pending/failed, still on defaults". Pure function, unit
-     * tested (NudgyAdsTest).
+     * True only for a real (non-test) rewarded unit id: a well-formed
+     * AdMob id that is NOT under Google's public test publisher. This
+     * is how the production feed tells "fetch completed with a real
+     * id" from "fetch pending/failed, or the console still holds a
+     * test id". Pure function, unit tested (NudgyAdsTest).
      */
     fun isRealRewardedUnitId(unitId: String): Boolean =
-        UNIT_ID_REGEX.matches(unitId) && unitId != TEST_REWARDED_UNIT_ID
+        UNIT_ID_REGEX.matches(unitId) && !unitId.startsWith(TEST_PUBLISHER_PREFIX)
 
     /** Interstitial twin of [isRealRewardedUnitId]. Pure, unit tested. */
     fun isRealInterstitialUnitId(unitId: String): Boolean =
-        UNIT_ID_REGEX.matches(unitId) && unitId != TEST_INTERSTITIAL_UNIT_ID
+        UNIT_ID_REGEX.matches(unitId) && !unitId.startsWith(TEST_PUBLISHER_PREFIX)
 
     /**
-     * Step 2-3 — the Remote Config rewarded feed (called from
-     * MainActivity whenever the RC values change, and once at app
-     * start with the current value). Loads a rewarded ad ONLY for a
-     * real id: a test/blank/malformed id is skipped with a warning,
-     * never loaded — a test ad must never be shown in production, and
-     * a failed/pending RC fetch must never strand the app on a test
-     * load. The load itself is [loadRewarded]'s: a preloaded ad for
-     * the same id is a no-op, a stale id is dropped and reloaded.
-     * Retries after a failed load keep using the stored real id (see
-     * [reloadRewarded]), never the test fallback.
+     * The rewarded id a load may use, or null when nothing may load:
+     * a real id always; the exact rewarded TEST id only when
+     * [allowTestId] (a debug build verifying placement on device);
+     * blank/malformed/any other test id never. There is deliberately
+     * no fallback id — null means the rewarded path stays off.
+     * Pure decision seam so tests can pin both build flavours.
+     */
+    internal fun acceptedRewardedUnitId(unitId: String, allowTestId: Boolean): String? =
+        when {
+            isRealRewardedUnitId(unitId) -> unitId
+            allowTestId && unitId == TEST_REWARDED_UNIT_ID -> unitId
+            else -> null
+        }
+
+    /** Interstitial twin of [acceptedRewardedUnitId]. Pure, unit tested. */
+    internal fun acceptedInterstitialUnitId(unitId: String, allowTestId: Boolean): String? =
+        when {
+            isRealInterstitialUnitId(unitId) -> unitId
+            allowTestId && unitId == TEST_INTERSTITIAL_UNIT_ID -> unitId
+            else -> null
+        }
+
+    /**
+     * The Remote Config rewarded feed (called from MainActivity
+     * whenever the RC values change, and once at app start with the
+     * current value). Loads a rewarded ad ONLY for an accepted id
+     * (see [acceptedRewardedUnitId]): a test/blank/malformed id is
+     * skipped with a warning, never loaded — a test ad must never be
+     * shown in production, and a failed/pending RC fetch or a launch
+     * flip with test ids still in the console must never strand the
+     * app on a test load. The load itself is [loadRewarded]'s: a
+     * preloaded ad for the same id is a no-op, a stale id is dropped
+     * and reloaded. Retries after a failed load keep using the
+     * stored accepted id (see [reloadRewarded]).
      *
      * Ads placement (D6): [allowTestId] is true only in debug builds
      * (AdsDebugOverride), where the test id is fed on purpose for
      * device verification.
      */
     fun feedRewardedUnitId(context: Context, unitId: String, allowTestId: Boolean = false) {
-        if (!isRealRewardedUnitId(unitId) &&
-            !(allowTestId && unitId == TEST_REWARDED_UNIT_ID)
-        ) {
+        if (acceptedRewardedUnitId(unitId, allowTestId) == null) {
             Log.w(TAG, "Skipping rewarded preload: no real unit id yet (RC fetch pending/failed, or test id)")
             return
         }
-        rewardedIdFed = true
         loadRewarded(context, unitId)
     }
 
     /**
      * Ads placement — the Remote Config interstitial feed, mirroring
-     * [feedRewardedUnitId]: loads ONLY for a real id (or the test id
-     * in a debug build, [allowTestId]). MainActivity calls this only
-     * while ads_enabled is on, so OFF means no ad requests at all.
+     * [feedRewardedUnitId]: loads ONLY for an accepted id (a real id,
+     * or the test id in a debug build, [allowTestId]). MainActivity
+     * calls this only while ads_enabled is on, so OFF means no ad
+     * requests at all.
      */
     fun feedInterstitialUnitId(context: Context, unitId: String, allowTestId: Boolean = false) {
-        if (!isRealInterstitialUnitId(unitId) &&
-            !(allowTestId && unitId == TEST_INTERSTITIAL_UNIT_ID)
-        ) {
+        if (acceptedInterstitialUnitId(unitId, allowTestId) == null) {
             Log.w(TAG, "Skipping interstitial preload: no real unit id yet (RC fetch pending/failed, or test id)")
             return
         }
@@ -233,22 +247,22 @@ object NudgyAds {
     }
 
     /**
-     * Preloads an interstitial for [unitId] (already feed-validated:
-     * a real id, or the test id in a debug build). A malformed ID is
-     * skipped — there is deliberately no test-id fallback here. If an
-     * ad is already preloaded for this ID, this is a no-op; if one is
-     * preloaded for a different ID, it is dropped and reloaded. A
-     * different ID requested mid-load is queued and applied when the
-     * in-flight load finishes. A stale preload (same ID, loaded over
+     * Preloads an interstitial for [unitId]. The load layer itself
+     * re-checks acceptance (defense in depth behind the feed): in a
+     * release build only a real id loads — a test/blank/malformed ID
+     * is skipped, never replaced by a fallback. If an ad is already
+     * preloaded for this ID, this is a no-op; if one is preloaded
+     * for a different ID, it is dropped and reloaded. A different ID
+     * requested mid-load is queued and applied when the in-flight
+     * load finishes. A stale preload (same ID, loaded over
      * [InterstitialTrigger.MAX_AD_AGE_MILLIS] ago) is dropped and
      * reloaded — interstitials expire ~1 h after load.
      */
     fun loadInterstitial(context: Context, unitId: String) {
-        if (!UNIT_ID_REGEX.matches(unitId)) {
-            Log.w(TAG, "Invalid interstitial unit id \"$unitId\" — skipping load")
+        val effectiveId = acceptedInterstitialUnitId(unitId, BuildConfig.DEBUG) ?: run {
+            Log.w(TAG, "Refusing interstitial load: no real unit id (test/blank/malformed id in a release build)")
             return
         }
-        val effectiveId = unitId
         currentUnitId = effectiveId
         if (interstitial != null) {
             val loadedAt = interstitialLoadedAt
@@ -360,15 +374,14 @@ object NudgyAds {
     @Volatile
     private var rewardedLoading = false
 
-    // Last requested (validated) rewarded unit ID. All reloads reuse it.
+    // Last fed (accepted) rewarded unit ID; null until
+    // feedRewardedUnitId accepts one. All reloads reuse it, and with
+    // nothing fed nothing ever loads — mirroring the interstitial
+    // currentUnitId. (This used to default to the TEST id, so a
+    // show/retry tap before any real id was fed loaded a test ad in
+    // production; that fallback is gone.)
     @Volatile
-    private var currentRewardedUnitId: String = TEST_REWARDED_UNIT_ID
-
-    // True once feedRewardedUnitId accepted an id (real, or the test
-    // id in a debug build). startSdk preloads only then — the stored
-    // default above is the test id and must never load unfed.
-    @Volatile
-    private var rewardedIdFed = false
+    private var currentRewardedUnitId: String? = null
 
     // Unit ID of the currently preloaded rewarded ad, if any.
     @Volatile
@@ -386,13 +399,20 @@ object NudgyAds {
     val rewardedLoadError: StateFlow<String?> = _rewardedLoadError.asStateFlow()
 
     /**
-     * Preloads a rewarded ad for [unitId]. An empty or malformed ID falls
-     * back to the test ID (logged, never a crash). If an ad is already
-     * preloaded for this ID, this is a no-op; a load already in flight is
-     * left alone (the caller retries on show if nothing is ready).
+     * Preloads a rewarded ad for [unitId]. The load layer itself
+     * re-checks acceptance (defense in depth behind the feed): in a
+     * release build only a real id loads — a test/blank/malformed ID
+     * is refused (logged, never a crash) and never replaced by a
+     * test-ID fallback, and a refused id never overwrites the stored
+     * accepted one. If an ad is already preloaded for this ID, this
+     * is a no-op; a load already in flight is left alone (the caller
+     * retries on show if nothing is ready).
      */
-    fun loadRewarded(context: Context, unitId: String = TEST_REWARDED_UNIT_ID) {
-        val effectiveId = validatedUnitId(unitId, TEST_REWARDED_UNIT_ID)
+    fun loadRewarded(context: Context, unitId: String) {
+        val effectiveId = acceptedRewardedUnitId(unitId, BuildConfig.DEBUG) ?: run {
+            Log.w(TAG, "Refusing rewarded load: no real unit id (test/blank/malformed id in a release build)")
+            return
+        }
         currentRewardedUnitId = effectiveId
         if (rewardedAd != null) {
             if (loadedRewardedUnitId == effectiveId) return
@@ -437,26 +457,28 @@ object NudgyAds {
     }
 
     /**
-     * Retries the rewarded preload with the LAST requested (validated)
-     * unit id — the Chat screen's retry button. A plain loadRewarded()
-     * call with no id would fall back to the TEST id and overwrite the
-     * stored real id, so the retry must reuse the stored one.
+     * Retries the rewarded preload with the last fed (accepted) unit
+     * id — the Chat screen's retry button. A no-op when nothing was
+     * ever fed: there is no test-id fallback to strand production on.
      * Sprint 3-4 (rewarded entry wiring).
      */
     fun reloadRewarded(context: Context) {
-        loadRewarded(context, currentRewardedUnitId)
+        currentRewardedUnitId?.let { loadRewarded(context, it) }
     }
 
     /**
      * Shows the preloaded rewarded ad. [onRewardEarned] fires ONLY when
      * the user earns the reward (completed viewing) — never on load,
      * click, dismiss, or failure. Returns true when an ad was shown.
-     * After the ad closes (or fails to show) a fresh ad is preloaded.
-     * Callers must grant the reward only inside [onRewardEarned].
+     * With nothing preloaded (including "no real id was ever fed") it
+     * returns false and only re-requests the last fed id, if any —
+     * never a test id. After the ad closes (or fails to show) a fresh
+     * ad is preloaded. Callers must grant the reward only inside
+     * [onRewardEarned].
      */
     fun showRewarded(activity: Activity, onRewardEarned: () -> Unit): Boolean {
         val ad = rewardedAd ?: run {
-            loadRewarded(activity, currentRewardedUnitId)
+            reloadRewarded(activity)
             return false
         }
         rewardedAd = null
@@ -464,11 +486,11 @@ object NudgyAds {
         _rewardedReady.value = false
         ad.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
-                loadRewarded(activity, currentRewardedUnitId)
+                reloadRewarded(activity)
             }
 
             override fun onAdFailedToShowFullScreenContent(adError: AdError) {
-                loadRewarded(activity, currentRewardedUnitId)
+                reloadRewarded(activity)
             }
         }
         return try {
@@ -476,7 +498,7 @@ object NudgyAds {
             true
         } catch (e: Exception) {
             Log.w(TAG, "Rewarded show failed: ${e.message}")
-            loadRewarded(activity, currentRewardedUnitId)
+            reloadRewarded(activity)
             false
         }
     }
