@@ -229,9 +229,7 @@ fun CoachMarkTourOverlay(
             // fontScale 1.3 cannot push the buttons off the card
             // (CI caught exactly that with a scrolling card).
             Column(
-                modifier = Modifier
-                    .padding(20.dp)
-                    .semantics { liveRegion = LiveRegionMode.Polite }
+                modifier = Modifier.padding(20.dp)
             ) {
                 Text(
                     text = stringResource(
@@ -261,7 +259,11 @@ fun CoachMarkTourOverlay(
                     overflow = androidx.compose.ui.text.style
                         .TextOverflow.Ellipsis,
                     color = MaterialTheme.colorScheme.onSurface,
-                    modifier = Modifier.testTag("coach_tour_text")
+                    modifier = Modifier
+                        .testTag("coach_tour_text")
+                        .semantics {
+                            liveRegion = LiveRegionMode.Polite
+                        }
                 )
                 Spacer(modifier = Modifier.height(16.dp))
                 Row(

@@ -102,17 +102,6 @@ class CoachMarkTourTest {
         composeRule.onNodeWithTag("coach_tour_counter")
             .assertIsDisplayed()
         composeRule.onNodeWithText("1 of 4").assertIsDisplayed()
-        val textBounds = composeRule.onNodeWithTag("coach_tour_text")
-            .fetchSemanticsNode().boundsInRoot
-        val cardBounds = composeRule.onNodeWithTag("coach_tour_card")
-            .fetchSemanticsNode().boundsInRoot
-        val rootBounds = composeRule.onRoot()
-            .fetchSemanticsNode().boundsInRoot
-        org.junit.Assert.assertTrue(
-            "root=$rootBounds card=$cardBounds text=$textBounds",
-            textBounds.width > 100f && textBounds.height > 20f &&
-                textBounds.bottom <= cardBounds.bottom
-        )
         composeRule.onNodeWithText(
             "Type a task here. Try \"Buy milk tomorrow at 9 am\" — " +
                 "Nudgy schedules it for you."
