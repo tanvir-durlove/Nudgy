@@ -89,7 +89,7 @@ class OnboardingViewModelTest {
     }
 
     private fun buildViewModel(): OnboardingViewModel =
-        OnboardingViewModel(taskRepository, settingsPreferences)
+        OnboardingViewModel(context, taskRepository, settingsPreferences)
             .also { store.put("onboarding", it) }
 
     /**
@@ -120,7 +120,7 @@ class OnboardingViewModelTest {
         val samples = awaitSamples(3)
         assertEquals(3, samples.size)
         assertEquals(
-            OnboardingViewModel.ONBOARDING_SAMPLE_TASKS.map { it.title }.sorted(),
+            OnboardingViewModel.ONBOARDING_SAMPLE_TASKS.map { context.getString(it.titleRes) }.sorted(),
             samples.map { it.title }.sorted()
         )
         assertTrue(samples.all { it.isSample })
@@ -167,7 +167,7 @@ class OnboardingViewModelTest {
 
         // A fresh instance (e.g. after process death): the
         // already-has-samples query guards it.
-        val second = OnboardingViewModel(taskRepository, settingsPreferences)
+        val second = OnboardingViewModel(context, taskRepository, settingsPreferences)
             .also { store.put("onboarding-2", it) }
         second.finish(includeSamples = true)
         advanceUntilIdle()
@@ -208,5 +208,22 @@ class OnboardingViewModelTest {
         val all = taskRepository.getAllTasksOnce(guestUid)
         assertEquals(4, all.size)
         assertFalse(all.first { it.title == "Real task" }.isSample)
+    }
+
+    @Test
+    fun `finish with samples in Bengali seeds Bengali sample titles`() = vmTest {
+        // Hints spec H4: sample titles follow the app language, not
+        // the device locale — the stored "bn" must win here.
+        settingsPreferences.setLanguage(SettingsPreferences.LANGUAGE_BENGALI)
+        val viewModel = buildViewModel()
+
+        viewModel.finish(includeSamples = true)
+        advanceUntilIdle()
+
+        val samples = awaitSamples(3)
+        assertEquals(
+            listOf("এক গ্লাস পানি খাও", "সকালের হাঁটা", "১০ পৃষ্ঠা পড়ো").sorted(),
+            samples.map { it.title }.sorted()
+        )
     }
 }

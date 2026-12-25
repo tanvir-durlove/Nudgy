@@ -125,7 +125,7 @@
     <string name="quick_add_added">Added.</string>
     <!-- Batch 4 PR-2 — Quick Add UI wiring (spec §6.2/§7, Q4/Q9). -->
     <string name="quick_add_thinking">Understanding…</string>
-    <string name="quick_add_engine_hint">Try “Call Ma tomorrow at 9 am” — a line with a time uses one of today\'s free chat answers.</string>
+    <string name="quick_add_engine_hint">Try “Buy milk tomorrow at 9 am” — a line with a time uses one of today\'s free chat answers.</string>
     <string name="chat_edit_draft">Edit draft</string>
     <string name="common_title">Title</string>
     <string name="chat_welcome">Hi! What can I help you get done today?</string>
@@ -304,6 +304,9 @@
     <string name="onboarding_slide3_body">Join a class group with a code. When your admin posts a task, it lands in everyone\'s list.</string>
     <string name="onboarding_sample_title">Start with sample tasks</string>
     <string name="onboarding_sample_sub">3 clearly-marked sample tasks you can delete in one tap.</string>
+    <string name="onboarding_sample_task_walk">Morning walk</string>
+    <string name="onboarding_sample_task_water">Drink a glass of water</string>
+    <string name="onboarding_sample_task_read">Read 10 pages</string>
 
     <!-- Sprint 7 — Plan rebuilt to the prototype (scr-plan). -->
     <string name="plan_intro_body">Here is a draft of your day. Carry-overs come first, then tasks ordered by due time. Remove anything that does not fit — your call, always.</string>
@@ -727,7 +730,7 @@
     <string name="group_shared_list_intro">A shared list belongs to the whole group — for shopping, supplies, anything. Each item can be assigned to a member, and everyone can comment on it. Tap a list to open it.</string>
     <string name="group_list_meta">%1$d items · %2$d done · tap to open</string>
     <string name="group_new_shared_list">New shared list</string>
-    <string name="group_list_name_hint">List name, e.g. Eid shopping</string>
+    <string name="group_list_name_hint">List name, e.g. Weekend shopping</string>
     <string name="group_create_shared_list">Create shared list</string>
     <string name="group_shared_list_note">Everyone in the group can add items, assign them and comment.</string>
     <string name="group_code_note">Anyone with this code or the invite link can join. Members who leave can rejoin with the same code.</string>
