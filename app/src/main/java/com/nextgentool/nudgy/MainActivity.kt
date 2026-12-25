@@ -430,6 +430,11 @@ class MainActivity : FragmentActivity() {
      */
     override fun onResume() {
         super.onResume()
+        // Group poll wiring — stamp the app open the worker's
+        // 30-day inactive pause reads (its doc names this call
+        // site). Without it lastAppOpen stays 0, the pause fails
+        // open forever, and a long-abandoned install keeps polling.
+        GroupPollWorker.recordAppOpen(this)
         // Ads placement — foreground session tracking (30-min gap).
         interstitialTrigger.onForeground()
         lifecycleScope.launch { refreshTodayWidget(this@MainActivity) }
