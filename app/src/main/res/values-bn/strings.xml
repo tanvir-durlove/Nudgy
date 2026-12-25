@@ -265,8 +265,19 @@
     <string name="settings_section_memories_sub">Nudgy তোমার সম্পর্কে যা মনে রেখেছে</string>
     <string name="settings_section_delete_account">অ্যাকাউন্ট মুছে ফেলো</string>
     <string name="settings_section_weekly_review">সাপ্তাহিক পর্যালোচনা</string>
-    <string name="settings_section_onboarding">ট্যুরটি আবার দেখো</string>
+    <string name="settings_section_onboarding">পরিচয়টা আবার দেখো</string>
     <string name="settings_section_onboarding_sub">প্রথমবারের পরিচয় আবার দেখো</string>
+    <string name="settings_section_coach_tour">অ্যাপ ট্যুর আবার দেখো</string>
+    <string name="settings_section_coach_tour_sub">কোথায় কী আছে, ধাপে ধাপে হাইলাইট করে দেখো</string>
+
+    <!-- Coach-mark tour (2026-12-24, spec §2): 4 steps on Today. -->
+    <string name="coach_tour_step_counter">%1$d / %2$d</string>
+    <string name="coach_tour_next">পরেরটা</string>
+    <string name="coach_tour_skip">এড়িয়ে যাও</string>
+    <string name="coach_tour_step_quick_add">এখানে কাজ লেখো। "কাল সকাল ৯টায় দুধ কিনতে হবে" লিখে দেখো — Nudgy নিজে সাজিয়ে দেবে।</string>
+    <string name="coach_tour_step_chat">অথবা শুধু বলো। এখানে চেপে Nudgy-কে বলো কী করতে হবে।</string>
+    <string name="coach_tour_step_groups">একসাথে পরিকল্পনা — কোড দিয়ে group-এ যোগ দাও, কাজ সবার কাছে পৌঁছাবে।</string>
+    <string name="coach_tour_step_settings">ভাষা, reminder আর বাকি সব এখানে।</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->
     <string name="settings_section_app_lock">অ্যাপ লক</string>
     <string name="settings_app_lock_on_sub">লক আছে — ফিঙ্গারপ্রিন্ট, মুখ বা ডিভাইসের PIN</string>

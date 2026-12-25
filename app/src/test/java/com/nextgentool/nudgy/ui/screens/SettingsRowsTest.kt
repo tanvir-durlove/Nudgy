@@ -571,31 +571,41 @@ class SettingsRowsTest {
 
     /**
      * Design fix 24 (SE-12) — the tutorial row is
-     * "Replay the tour" (not "Tutorial") and fires; the former
+     * "Replay the introduction" (renamed 2026-12-24 so the slides
+     * and the coach-mark app tour read as two different rows,
+     * spec §2 T2) and fires; the former
      * footer is gone (PO order 2026-12-13). Below-fold: assertExists
      * for reads, performSemanticsAction(OnClick) on the merged row
      * node (via its title text) — no performScrollTo() in a new
      * test (hang).
      */
     @Test
-    fun `tutorial row shows Replay the tour and fires`() {
+    fun `tutorial row shows Replay the introduction and fires, coach tour row fires`() {
         var onboardingClicks = 0
+        var coachTourClicks = 0
         composeRule.setContent {
             NudgyTheme {
-                SettingsShell(onShowOnboardingClick = { onboardingClicks++ })
+                SettingsShell(
+                    onShowOnboardingClick = { onboardingClicks++ },
+                    onShowCoachTourClick = { coachTourClicks++ }
+                )
             }
         }
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Replay the tour").assertExists()
+        composeRule.onNodeWithText("Replay the introduction").assertExists()
+        composeRule.onNodeWithText("Replay the app tour").assertExists()
         composeRule.onNodeWithText("See the first-run tutorial again").assertExists()
         // Batch 3: the testTag sits on the clickable row itself
         // (merged node, carries OnClick). Click that node via its
         // title text — no scroll needed, and performClick() on a
         // below-fold row never lands (0 clicks in run 1220).
-        composeRule.onNodeWithText("Replay the tour")
+        composeRule.onNodeWithText("Replay the introduction")
             .performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(1, onboardingClicks)
+        composeRule.onNodeWithText("Replay the app tour")
+            .performSemanticsAction(SemanticsActions.OnClick)
+        assertEquals(1, coachTourClicks)
         // Footer removed 2026-12-13 (PO order): the "No ads" claim
         // would be false once ads ship.
         composeRule.onNodeWithText("Nudgy · No ads, no premium — just the planner.").assertDoesNotExist()

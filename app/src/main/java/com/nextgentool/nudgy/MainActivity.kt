@@ -306,6 +306,10 @@ class MainActivity : FragmentActivity() {
             // (same pattern as themeMode above: a value frozen at
             // construction would never follow the finish tap).
             val hasSeenOnboarding by settingsPreferences.hasSeenOnboarding.collectAsState()
+            // Coach-mark tour (spec §2): pending only for new
+            // installs (SettingsPreferences eligibility rule); the
+            // overlay itself lives in NudgyApp over Today.
+            val hasSeenCoachTour by settingsPreferences.hasSeenCoachTour.collectAsState()
             // Sprint 6-6 (step 4a) — the app lock sits ABOVE every
             // other gate: a locked phone shows only the opaque
             // overlay, never the sign-in screen, the tutorial, or
@@ -383,7 +387,14 @@ class MainActivity : FragmentActivity() {
                         onOpenQuickAddConsumed = { openQuickAdd = false },
                         openTaskId = openTaskId,
                         onOpenTaskIdConsumed = { openTaskId = null },
-                        interstitialTrigger = interstitialTrigger
+                        interstitialTrigger = interstitialTrigger,
+                        hasSeenCoachTour = hasSeenCoachTour,
+                        onCoachTourFinished = {
+                            settingsPreferences.setHasSeenCoachTour(true)
+                        },
+                        onCoachTourReplay = {
+                            settingsPreferences.setHasSeenCoachTour(false)
+                        }
                     )
                 }
             }

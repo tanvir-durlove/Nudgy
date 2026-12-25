@@ -266,8 +266,19 @@
     <string name="settings_section_memories_sub">Things Nudgy remembers about you</string>
     <string name="settings_section_delete_account">Delete account</string>
     <string name="settings_section_weekly_review">Weekly review</string>
-    <string name="settings_section_onboarding">Replay the tour</string>
+    <string name="settings_section_onboarding">Replay the introduction</string>
     <string name="settings_section_onboarding_sub">See the first-run tutorial again</string>
+    <string name="settings_section_coach_tour">Replay the app tour</string>
+    <string name="settings_section_coach_tour_sub">See where everything is, highlighted step by step</string>
+
+    <!-- Coach-mark tour (2026-12-24, spec §2): 4 steps on Today. -->
+    <string name="coach_tour_step_counter">%1$d of %2$d</string>
+    <string name="coach_tour_next">Next</string>
+    <string name="coach_tour_skip">Skip</string>
+    <string name="coach_tour_step_quick_add">Type a task here. Try "Buy milk tomorrow at 9 am" — Nudgy schedules it for you.</string>
+    <string name="coach_tour_step_chat">Or just say it. Tap here and tell Nudgy what to do.</string>
+    <string name="coach_tour_step_groups">Plan together — join a group with a code and tasks reach everyone.</string>
+    <string name="coach_tour_step_settings">Language, reminders and more live here.</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->
     <string name="settings_section_app_lock">App lock</string>
     <string name="settings_app_lock_on_sub">Locked — fingerprint, face or device PIN</string>

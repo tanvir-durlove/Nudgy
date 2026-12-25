@@ -9,6 +9,7 @@ import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.LocalIndication
@@ -45,6 +46,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -56,6 +58,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.semantics.Role
@@ -123,6 +127,8 @@ import com.nextgentool.nudgy.ui.viewmodel.SettingsViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import com.nextgentool.nudgy.ui.viewmodel.ShareIntentViewModel
+import com.nextgentool.nudgy.ui.components.CoachMarkTourOverlay
+import com.nextgentool.nudgy.ui.components.CoachTourStep
 import com.nextgentool.nudgy.ui.components.NudgyToast
 import com.nextgentool.nudgy.ui.components.NudgyToastHost
 import com.nextgentool.nudgy.ui.components.NudgyTopBar
@@ -177,7 +183,13 @@ fun NudgyApp(
     onOpenTaskIdConsumed: () -> Unit = {},
     // Ads placement — the interstitial trigger (Hilt singleton via
     // MainActivity). Null in previews/tests: no collector, no ads.
-    interstitialTrigger: InterstitialTrigger? = null
+    interstitialTrigger: InterstitialTrigger? = null,
+    // Coach-mark tour (spec §2): pending only for new installs
+    // (MainActivity/SettingsPreferences own the flag). Defaults
+    // keep previews/tests tour-free.
+    hasSeenCoachTour: Boolean = true,
+    onCoachTourFinished: () -> Unit = {},
+    onCoachTourReplay: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     // Sprint 2-3 — share-to-task (Feature 12): the Activity-scoped
@@ -285,6 +297,23 @@ fun NudgyApp(
         // already true). The first launch shows it from MainActivity
         // instead; this state only ever opens from Settings.
         var showOnboarding by rememberSaveable { mutableStateOf(false) }
+        // Coach-mark tour (spec §2): anchors measured from the real
+        // layout (Quick Add card in TodayScreen, centre/Groups/
+        // Settings in the bottom nav), keyed by step. The tour
+        // shows only on Today — first Today after sign-in/guest
+        // (T4), or after a Settings replay navigates back here
+        // (T2). Step is saveable so a mid-tour process death
+        // resumes the tour instead of losing it (T3); the flag is
+        // written only on finish/skip.
+        val coachAnchors = remember {
+            mutableStateMapOf<CoachTourStep, androidx.compose.ui.geometry.Rect>()
+        }
+        var coachStepOrdinal by rememberSaveable { mutableStateOf(0) }
+        val coachBackStackEntry by navController.currentBackStackEntryAsState()
+        val coachCurrentRoute =
+            NudgyRoute.fromRoute(coachBackStackEntry?.destination?.route)
+        val showCoachTour = !hasSeenCoachTour &&
+            coachCurrentRoute == NudgyRoute.Today && !showOnboarding
         // Q7(a): the bottom nav hides while the keyboard is open — the
         // chat gets the full height, one less inset layer in the
         // keyboard-gap equation (S3-8 diagnoses the gap itself).
@@ -309,7 +338,12 @@ fun NudgyApp(
                     NudgyBottomNav(
                         navController,
                         onCentreChatClick = { quickChatOpen = true },
-                        onGroupsReselect = { groupsResetSignal++ }
+                        onGroupsReselect = { groupsResetSignal++ },
+                        onCoachAnchor = { step, rect ->
+                            if (coachAnchors[step] != rect) {
+                                coachAnchors[step] = rect
+                            }
+                        }
                     )
                 }
             }
@@ -344,6 +378,14 @@ fun NudgyApp(
                 // Sprint 6-3 — the Settings row opens the tutorial
                 // re-view (no sample offer, no re-seed).
                 onShowOnboardingClick = { showOnboarding = true },
+                onShowCoachTourClick = {
+                    coachStepOrdinal = 0
+                    onCoachTourReplay()
+                    navigateTo(navController, NudgyRoute.Today)
+                },
+                onCoachAnchor = { step, rect ->
+                    if (coachAnchors[step] != rect) coachAnchors[step] = rect
+                },
                 groupsResetSignal = groupsResetSignal,
                 searchOpenTaskIdState = searchOpenTaskIdState
                 )
@@ -445,6 +487,34 @@ fun NudgyApp(
                 onFinish = { showOnboarding = false }
             )
         }
+        // Coach-mark tour overlay (spec §2): above the Scaffold
+        // (so the ring can sit on the bottom nav), modal — the
+        // overlay consumes every tap except Next/Skip, and Back is
+        // held while it runs. Finish (Next on step 4) and Skip are
+        // the only exits; both write the seen flag (T3).
+        if (showCoachTour) {
+            val coachStep = CoachTourStep.entries[
+                coachStepOrdinal.coerceIn(0, CoachTourStep.entries.lastIndex)
+            ]
+            BackHandler { /* modal tour: Next/Skip are the exits */ }
+            CoachMarkTourOverlay(
+                step = coachStep,
+                anchorInRoot = coachAnchors[coachStep],
+                onNext = {
+                    val next = coachStep.next()
+                    if (next == null) {
+                        coachStepOrdinal = 0
+                        onCoachTourFinished()
+                    } else {
+                        coachStepOrdinal = next.ordinal
+                    }
+                },
+                onSkip = {
+                    coachStepOrdinal = 0
+                    onCoachTourFinished()
+                }
+            )
+        }
         val share = pendingShare
         if (share != null) {
             CreateTaskSheet(
@@ -509,6 +579,11 @@ fun NudgyNavHost(
     // Sprint 6-3 — the Settings row opens the tutorial re-view
     // (NudgyApp owns the state; this route only reports the tap).
     onShowOnboardingClick: () -> Unit = {},
+    // Coach-mark tour (spec §2 T2): Settings replay row.
+    onShowCoachTourClick: () -> Unit = {},
+    // Coach-mark tour anchor reports (Quick Add card bounds).
+    onCoachAnchor: (CoachTourStep, androidx.compose.ui.geometry.Rect) -> Unit =
+        { _, _ -> },
     // Device findings 2026-12-13 (item 2): Groups-tab reselection
     // counter, forwarded to GroupsScreen (see NudgyApp).
     groupsResetSignal: Int = 0,
@@ -587,6 +662,9 @@ fun NudgyNavHost(
                     onOpenTaskClick = { taskId ->
                         searchOpenTaskId = taskId
                         navController.navigate(NudgyRoute.Tasks.route)
+                    },
+                    onQuickAddAnchor = { rect ->
+                        onCoachAnchor(CoachTourStep.QUICK_ADD, rect)
                     }
                 )
             }
@@ -1268,7 +1346,8 @@ fun NudgyNavHost(
                 onEditDisplayName = { name -> viewModel.updateDisplayName(name) },
                 // Sprint 6-3 — the tutorial re-view (spec §6): the
                 // row opens the same OnboardingScreen over the app.
-                onShowOnboardingClick = onShowOnboardingClick
+                onShowOnboardingClick = onShowOnboardingClick,
+                onShowCoachTourClick = onShowCoachTourClick
             )
         }
     }
@@ -1398,7 +1477,11 @@ fun NudgyBottomNav(
     // Sprint 3-1 — the centre + button opens the Quick Chat sheet; it
     // does not navigate (Q8(a)). The full chat is reached from the
     // sheet (first message / expand).
-    onCentreChatClick: () -> Unit = {}
+    onCentreChatClick: () -> Unit = {},
+    // Coach-mark tour (spec §2 steps 2–4): real boundsInRoot of
+    // the centre Chat button and the Groups/Settings tabs.
+    onCoachAnchor: (CoachTourStep, androidx.compose.ui.geometry.Rect) -> Unit =
+        { _, _ -> }
 ) {
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = NudgyRoute.fromRoute(navBackStackEntry?.destination?.route)
@@ -1437,6 +1520,11 @@ fun NudgyBottomNav(
                             .padding(horizontal = 4.dp)
                             .padding(bottom = 6.dp)
                             .size(58.dp)
+                            .onGloballyPositioned {
+                                onCoachAnchor(
+                                    CoachTourStep.CHAT, it.boundsInRoot()
+                                )
+                            }
                             .shadow(
                                 elevation = 8.dp,
                                 shape = CircleShape,
@@ -1470,6 +1558,20 @@ fun NudgyBottomNav(
                         verticalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier
                             .weight(1f)
+                            .onGloballyPositioned { coords ->
+                                // Coach-mark tour steps 3–4 anchors.
+                                when (entry.route) {
+                                    NudgyRoute.Groups -> onCoachAnchor(
+                                        CoachTourStep.GROUPS,
+                                        coords.boundsInRoot()
+                                    )
+                                    NudgyRoute.Settings -> onCoachAnchor(
+                                        CoachTourStep.SETTINGS,
+                                        coords.boundsInRoot()
+                                    )
+                                    else -> Unit
+                                }
+                            }
                             // Batch 9 (01-19): prototype nav item
                             // radius 14 — clip so the selectable
                             // ripple follows it instead of a rectangle.
