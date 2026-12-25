@@ -282,6 +282,90 @@ class InterstitialTriggerTest {
         assertEquals(NudgyAds.TEST_REWARDED_UNIT_ID, debug.adRewardedUnitId)
     }
 
+    // --- First-chat placement (2026-12-21 ads decision) ---
+
+    @Test
+    fun `first chat of the day shows, later turns never do`() {
+        val trigger = trigger()
+        assertEquals(
+            InterstitialDecision.SHOW,
+            trigger.onChatTurnCompleted(firstToday = true)
+        )
+        assertTrue(trigger.attemptShow(Mockito.mock(Activity::class.java)))
+        assertEquals(
+            InterstitialDecision.SKIP_NOT_FIRST_CHAT,
+            trigger.onChatTurnCompleted(firstToday = false)
+        )
+    }
+
+    @Test
+    fun `first chat respects ads off and first session`() {
+        config = AdsTriggerConfig(adsEnabled = false, frequency = 5)
+        assertEquals(
+            InterstitialDecision.SKIP_ADS_OFF,
+            trigger().onChatTurnCompleted(firstToday = true)
+        )
+        config = AdsTriggerConfig(adsEnabled = true, frequency = 5)
+        val firstPrefs = FakePrefs() // ads_first_session_done unset
+        val first = InterstitialTrigger(firstPrefs, gateway, { config }) { now }
+        first.onForeground()
+        assertEquals(
+            InterstitialDecision.SKIP_FIRST_SESSION,
+            first.onChatTurnCompleted(firstToday = true)
+        )
+    }
+
+    @Test
+    fun `first chat respects session cap and gap`() {
+        val trigger = trigger()
+        // Completion ad shown this session first.
+        assertEquals(InterstitialDecision.SHOW, completeTimes(trigger, 5))
+        assertTrue(trigger.attemptShow(Mockito.mock(Activity::class.java)))
+        assertEquals(
+            InterstitialDecision.SKIP_SESSION_CAP,
+            trigger.onChatTurnCompleted(firstToday = true)
+        )
+        // New session inside the 4-minute gap: still blocked.
+        prefs.booleans["ads_session_shown"] = false
+        now += 60_000L
+        gateway.loadedAt = now
+        assertEquals(
+            InterstitialDecision.SKIP_GAP,
+            trigger.onChatTurnCompleted(firstToday = true)
+        )
+    }
+
+    @Test
+    fun `first chat not ready skips and reloads without retry`() {
+        gateway.ready.value = false
+        val trigger = trigger()
+        assertEquals(
+            InterstitialDecision.SKIP_NOT_READY,
+            trigger.onChatTurnCompleted(firstToday = true)
+        )
+        assertTrue(gateway.reloadCalls > 0)
+        // Later turns are not the first — no retry from chat.
+        gateway.ready.value = true
+        gateway.loadedAt = now
+        assertEquals(
+            InterstitialDecision.SKIP_NOT_FIRST_CHAT,
+            trigger.onChatTurnCompleted(firstToday = false)
+        )
+    }
+
+    @Test
+    fun `shown first chat ad resets the completion counter`() {
+        val trigger = trigger()
+        assertEquals(InterstitialDecision.COUNTED, completeTimes(trigger, 4))
+        assertEquals(
+            InterstitialDecision.SHOW,
+            trigger.onChatTurnCompleted(firstToday = true)
+        )
+        assertTrue(trigger.attemptShow(Mockito.mock(Activity::class.java)))
+        // Counter back to zero (session cap aside): four counted.
+        assertEquals(InterstitialDecision.COUNTED, completeTimes(trigger, 4))
+    }
+
     @Test
     fun `interstitial test id is never a real id`() {
         assertFalse(NudgyAds.isRealInterstitialUnitId(NudgyAds.TEST_INTERSTITIAL_UNIT_ID))

@@ -47,8 +47,9 @@ import java.util.UUID
  * action and are accounted on the card, never hidden.
  *
  * [onTurnCompleted] is the §4.3 hook: signalled after every
- * successful proxy turn with whether it was the day's first. Nobody
- * listens yet (no-op default) — the interstitial batch will.
+ * successful proxy turn (reply executed) with whether it was the
+ * day's first. Production wires it to the interstitial trigger —
+ * one ad after the day's first chat, never on the first message.
  */
 class ChatEngine(
     private val context: Context,
@@ -119,12 +120,14 @@ class ChatEngine(
             )
             is ProxyChatResult.Success -> {
                 val response = result.response
-                signalTurnCompleted()
                 val outcome = executeResponse(
                     uid, message, response, lang,
                     contextTasks = request.todayTasks + request.tomorrowTasks,
                     mode = mode
                 )
+                // Work first, ad after: the §4.3 hook fires only
+                // once the reply has executed, never before it.
+                signalTurnCompleted()
                 // Brain-dump cap (D11/B6, spec §2.5): the proxy cuts
                 // a dump to the first 10 actions — the app says so
                 // itself instead of trusting the reply to mention

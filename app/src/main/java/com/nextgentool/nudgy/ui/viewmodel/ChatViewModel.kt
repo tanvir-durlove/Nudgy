@@ -655,9 +655,10 @@ class ChatViewModel @Inject constructor(
             groupRepository = groupRepository,
             proxyClient = proxyChatClient,
             connectivity = llmConnectivity,
-            // §4.3 hook: signalled per successful proxy turn; the
-            // interstitial batch subscribes later. No ad here.
-            onTurnCompleted = { /* no-op until the ads batch */ }
+            // §4.3 hook: production engine (TaskModule) wires this
+            // to the interstitial trigger; this fallback exists
+            // only when no engine is injected (tests), so no ad.
+            onTurnCompleted = { }
         )
     }
 
