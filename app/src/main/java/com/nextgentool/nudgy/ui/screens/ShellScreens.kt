@@ -208,7 +208,10 @@ fun SettingsShell(
     // Sprint 6-3 — the tutorial re-view (spec §6): opens the same
     // OnboardingScreen over the app; the row is inert in tests that
     // render the shell with no params (default no-op).
-    onShowOnboardingClick: () -> Unit = {}
+    onShowOnboardingClick: () -> Unit = {},
+    // Coach-mark tour (spec §2 T2): replay row under the
+    // introduction row; NudgyApp returns to Today and re-runs it.
+    onShowCoachTourClick: () -> Unit = {}
 ) {
     // Sprint 6-1 — dialog state lives in the shell; the dialogs
     // themselves are in SettingsDialogs.kt (v1 texts verbatim).
@@ -381,7 +384,7 @@ fun SettingsShell(
             )
         }
         // About: Privacy Policy (sub kept, D9), Help & feedback
-        // (sub is the email, D9), Replay the tour.
+        // (sub is the email, D9), Replay the introduction + app tour.
         SettingsGroupTitle(
             title = stringResource(R.string.settings_group_about),
             slug = "about"
@@ -409,6 +412,15 @@ fun SettingsShell(
                 subtitle = stringResource(R.string.settings_section_onboarding_sub),
                 icon = NudgyIcons.Book,
                 onClick = onShowOnboardingClick
+            )
+            SettingsRowDivider()
+            SettingsActionRow(
+                slug = "coach_tour",
+                title = stringResource(R.string.settings_section_coach_tour),
+                subtitle = stringResource(R.string.settings_section_coach_tour_sub),
+                icon = NudgyIcons.Sparkle,
+                rowTestTag = "settings_coach_tour",
+                onClick = onShowCoachTourClick
             )
         }
         // Sign-out ghost block (signed-in only; no confirm modal —

@@ -311,7 +311,7 @@ fun SettingsCalendarRow(
 
 /**
  * A tappable row with title + subtitle (Statistics, Widget,
- * Memories, Weekly review, Privacy, Help, Replay the tour).
+ * Memories, Weekly review, Privacy, Help, Replay the introduction + app tour).
  * [value] fills the prototype `.val` slot before the chevron
  * (Memories "N saved", Batch 3 D9). [rowTestTag] defaults to
  * `settings_row_<slug>`; Weekly review keeps its historical

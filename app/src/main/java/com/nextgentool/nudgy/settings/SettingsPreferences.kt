@@ -76,6 +76,37 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
     /** False until the S6-3 tutorial is shown once. */
     val hasSeenOnboarding: StateFlow<Boolean> = _hasSeenOnboarding.asStateFlow()
 
+    // Coach-mark tour (2026-12-24, spec §2 T1): only a NEW install
+    // gets the tour. The store is first built in MainActivity before
+    // any gate renders, so at construction the two cases are still
+    // distinguishable: onboarding already seen + no coach keys at
+    // all means an existing user updating to this version — mark the
+    // tour seen silently, they never get it. Onboarding not yet seen
+    // means a fresh install — write the eligibility marker NOW, so
+    // killing the app after finishing onboarding (before sign-in /
+    // first Today) still leaves the tour pending on the next launch
+    // instead of looking like an old user. The flag itself is only
+    // set true on tour finish/skip (T3), and Settings replay sets it
+    // false again (T2) — presence of the key then keeps it pending.
+    private val _hasSeenCoachTour = MutableStateFlow(
+        when {
+            prefs.contains(KEY_HAS_SEEN_COACH_TOUR) ->
+                prefs.getBoolean(KEY_HAS_SEEN_COACH_TOUR, true)
+            prefs.contains(KEY_COACH_TOUR_ELIGIBLE) -> false
+            _hasSeenOnboarding.value -> {
+                prefs.edit().putBoolean(KEY_HAS_SEEN_COACH_TOUR, true).apply()
+                true
+            }
+            else -> {
+                prefs.edit().putBoolean(KEY_COACH_TOUR_ELIGIBLE, true).apply()
+                false
+            }
+        }
+    )
+
+    /** False while the first-run coach-mark tour is still owed. */
+    val hasSeenCoachTour: StateFlow<Boolean> = _hasSeenCoachTour.asStateFlow()
+
     private val _hasSeenChatTip = MutableStateFlow(
         prefs.getBoolean(KEY_HAS_SEEN_CHAT_TIP, false)
     )
@@ -201,6 +232,15 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         prefs.edit().putBoolean(KEY_HAS_SEEN_ONBOARDING, seen).apply()
     }
 
+    fun setHasSeenCoachTour(seen: Boolean) {
+        // Always persist (no early return): Settings replay writes
+        // false over an already-false flow in edge cases, and the
+        // key's presence is what keeps a pending tour pending
+        // across launches (see the eligibility note above).
+        _hasSeenCoachTour.value = seen
+        prefs.edit().putBoolean(KEY_HAS_SEEN_COACH_TOUR, seen).apply()
+    }
+
     fun setHasSeenChatTip(seen: Boolean) {
         if (seen == _hasSeenChatTip.value) return
         _hasSeenChatTip.value = seen
@@ -214,6 +254,8 @@ class SettingsPreferences(private val prefs: SharedPreferences) {
         const val KEY_VOICE_LANGUAGE = "voice_language"
         const val KEY_HAS_SEEN_ONBOARDING = "has_seen_onboarding"
         const val KEY_HAS_SEEN_CHAT_TIP = "has_seen_chat_tip"
+        const val KEY_HAS_SEEN_COACH_TOUR = "has_seen_coach_tour"
+        const val KEY_COACH_TOUR_ELIGIBLE = "coach_tour_eligible"
         const val KEY_MORNING_BRIEF = "morning_brief_enabled"
         const val KEY_SOUND_ENABLED = "sound_enabled"
         const val KEY_TASK_REMINDERS = "task_reminders_enabled"

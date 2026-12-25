@@ -55,6 +55,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.colorResource
@@ -200,7 +201,11 @@ fun TodayScreen(
     onOpenChatClick: () -> Unit = {},
     // Chat UX PR-2 — a Quick Add result row tap opens that task
     // (the NavHost navigates to Tasks, detail sheet on entry).
-    onOpenTaskClick: (String) -> Unit = {}
+    onOpenTaskClick: (String) -> Unit = {},
+    // Coach-mark tour (spec §2 step 1): reports the Quick Add
+    // card's real boundsInRoot so the tour ring can sit on it.
+    // Default no-op keeps older call sites/tests unchanged.
+    onQuickAddAnchor: (androidx.compose.ui.geometry.Rect) -> Unit = {}
 ) {
     val uiState by todayViewModel.uiState.collectAsState()
     val tasksUiState by tasksViewModel.uiState.collectAsState()
@@ -293,7 +298,11 @@ fun TodayScreen(
         // group, never in My Day (Plan-picked only).
         Spacer(modifier = Modifier.height(14.dp))
         Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onGloballyPositioned {
+                    onQuickAddAnchor(it.boundsInRoot())
+                },
             shape = NudgyTokens.cardRadius,
             color = MaterialTheme.colorScheme.surface,
             shadowElevation = NudgyTokens.cardElevation,

@@ -227,4 +227,45 @@ class SettingsPreferencesTest {
             .putBoolean("repeat_until_done_enabled", true)
             .commit()
     }
+    // ---- Coach-mark tour (2026-12-24, spec §2 T1/T2/T3) ----
+
+    @Test
+    fun `fresh install owes the coach tour, even after onboarding`() {
+        // setUp built the store on cleared prefs (onboarding unseen):
+        // the eligibility marker is written at construction.
+        assertFalse(store.hasSeenCoachTour.value)
+        assertTrue(prefs.getBoolean("coach_tour_eligible", false))
+        // Finishing onboarding then killing the app before first
+        // Today: a rebuilt store must still owe the tour (T3/T4),
+        // not mistake this user for an old one.
+        store.setHasSeenOnboarding(true)
+        assertFalse(SettingsPreferences(prefs).hasSeenCoachTour.value)
+    }
+
+    @Test
+    fun `existing user updating never gets the coach tour`() {
+        // Old install: onboarding seen long ago, no coach keys at
+        // all. First store construction on the new version marks
+        // the tour seen silently (T1 — new installs only).
+        prefs.edit().clear()
+            .putBoolean("has_seen_onboarding", true)
+            .commit()
+        val updated = SettingsPreferences(prefs)
+        assertTrue(updated.hasSeenCoachTour.value)
+        assertTrue(prefs.getBoolean("has_seen_coach_tour", false))
+        assertTrue(SettingsPreferences(prefs).hasSeenCoachTour.value)
+    }
+
+    @Test
+    fun `coach tour flag only moves on finish skip or replay`() {
+        // Pending survives rebuilds until finish/skip writes true.
+        assertFalse(SettingsPreferences(prefs).hasSeenCoachTour.value)
+        store.setHasSeenCoachTour(true)
+        assertTrue(store.hasSeenCoachTour.value)
+        assertTrue(SettingsPreferences(prefs).hasSeenCoachTour.value)
+        // Settings replay (T2) writes false; it stays pending
+        // across launches until finished/skipped again.
+        store.setHasSeenCoachTour(false)
+        assertFalse(SettingsPreferences(prefs).hasSeenCoachTour.value)
+    }
 }
