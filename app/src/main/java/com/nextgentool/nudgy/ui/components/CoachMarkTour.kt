@@ -185,23 +185,30 @@ fun CoachMarkTourOverlay(
         // Explanation card. Placement is anchor-relative; the card
         // itself is width-capped and height-capped + scrollable, so
         // small screens and fontScale 1.3 keep Next/Skip reachable.
+        // The card's height cap is the space actually left on its
+        // side of the anchor, so on a small screen (or fontScale
+        // 1.3) it scrolls internally instead of running off the
+        // edge with Next/Skip unreachable.
+        var cardMaxHeight = maxHeight - 32.dp
         val cardModifier = when (placement) {
             CoachCardPlacement.BELOW_ANCHOR -> {
                 val topDp = with(density) {
                     ((anchor?.bottom ?: 0f) + 18.dp.toPx()).toDp()
-                }.coerceAtMost(maxHeight - 220.dp)
+                }.coerceIn(16.dp, (maxHeight - 220.dp).coerceAtLeast(16.dp))
+                cardMaxHeight = maxHeight - topDp - 16.dp
                 Modifier
                     .align(Alignment.TopCenter)
-                    .padding(top = topDp.coerceAtLeast(16.dp))
+                    .padding(top = topDp)
             }
             CoachCardPlacement.ABOVE_ANCHOR -> {
                 val bottomDp = with(density) {
                     (viewportPx.height - (anchor?.top ?: viewportPx.height) +
                         18.dp.toPx()).toDp()
-                }.coerceAtMost(maxHeight - 220.dp)
+                }.coerceIn(16.dp, (maxHeight - 220.dp).coerceAtLeast(16.dp))
+                cardMaxHeight = maxHeight - bottomDp - 16.dp
                 Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(bottom = bottomDp.coerceAtLeast(16.dp))
+                    .padding(bottom = bottomDp)
             }
             CoachCardPlacement.CENTERED -> Modifier.align(Alignment.Center)
         }
@@ -210,7 +217,7 @@ fun CoachMarkTourOverlay(
                 .padding(horizontal = 16.dp)
                 .widthIn(max = 380.dp)
                 .fillMaxWidth()
-                .heightIn(max = maxHeight - 32.dp)
+                .heightIn(max = cardMaxHeight)
                 .testTag("coach_tour_card"),
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surface,
