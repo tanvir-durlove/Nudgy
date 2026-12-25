@@ -277,7 +277,7 @@
     <string name="coach_tour_step_quick_add">এখানে কাজ লেখো। \"কাল সকাল ৯টায় দুধ কিনতে হবে\" লিখে দেখো — Nudgy নিজে সাজিয়ে দেবে।</string>
     <string name="coach_tour_step_quick_add_plain">এখানে কাজ লেখো, যেমন \"দুধ কিনতে হবে\", তারপর Save চাপো — আজকের তালিকায় সঙ্গে সঙ্গে চলে আসবে।</string>
     <string name="coach_tour_step_chat">অথবা শুধু বলো। এখানে চেপে Nudgy-কে বলো কী করতে হবে।</string>
-    <string name="coach_tour_step_plan">এখানে দিন সাজাও — আজকের কাজ বেছে সময় ঠিক করো, সেগুলো My Day-তে আসবে।</string>
+    <string name="coach_tour_step_plan">এখানে দিন সাজাও — আজকের কাজ বেছে নাও, Nudgy শুরুর সময়সহ My Day-তে সাজিয়ে দেবে।</string>
     <string name="coach_tour_step_groups">একসাথে পরিকল্পনা — কোড দিয়ে group-এ যোগ দাও, কাজ সবার কাছে পৌঁছাবে।</string>
     <string name="coach_tour_step_settings">ভাষা, reminder আর বাকি সব এখানে।</string>
     <!-- Sprint 6-6 (step 4d) — app lock + backup & restore (spec §2 Q6/Q7, §8) -->

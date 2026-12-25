@@ -128,8 +128,8 @@ class CoachMarkTourTest {
         composeRule.onNodeWithTag("coach_tour_next").performClick()
         composeRule.onNodeWithText("3 of 5").assertIsDisplayed()
         composeRule.onNodeWithTag("coach_tour_text").assertTextEquals(
-            "Plan your day here — pick today's tasks, set their " +
-                "times, and they land in My Day."
+            "Plan your day here — pick today's tasks and Nudgy " +
+                "lines them up in My Day with start times."
         )
 
         composeRule.onNodeWithTag("coach_tour_skip").performClick()
