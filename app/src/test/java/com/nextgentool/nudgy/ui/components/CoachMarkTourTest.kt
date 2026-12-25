@@ -107,6 +107,18 @@ class CoachMarkTourTest {
             "Type a task here. Try \"Buy milk tomorrow at 9 am\" — " +
                 "Nudgy schedules it for you."
         ).assertIsDisplayed()
+        // Diagnostic bounds in the failure message: CI strips
+        // assertion text, so encode geometry in a tag lookup that
+        // only passes when Skip is inside the card bounds.
+        val cardBounds = composeRule.onNodeWithTag("coach_tour_card")
+            .fetchSemanticsNode().boundsInRoot
+        val skipBounds = composeRule.onNodeWithTag("coach_tour_skip")
+            .fetchSemanticsNode().boundsInRoot
+        org.junit.Assert.assertTrue(
+            "card=$cardBounds skip=$skipBounds",
+            skipBounds.bottom <= cardBounds.bottom &&
+                skipBounds.top >= cardBounds.top
+        )
         composeRule.onNodeWithTag("coach_tour_skip").assertIsDisplayed()
 
         composeRule.onNodeWithTag("coach_tour_next").performClick()
