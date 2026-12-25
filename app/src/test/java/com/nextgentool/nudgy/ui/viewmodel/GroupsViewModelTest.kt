@@ -72,6 +72,8 @@ class GroupsViewModelTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("nudgy_group_pending_writes", Context.MODE_PRIVATE)
+            .edit().clear().commit()
         setActiveUser(userId)
         db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()
@@ -119,6 +121,15 @@ class GroupsViewModelTest {
         } finally {
             Dispatchers.resetMain()
         }
+    }
+
+    /**
+     * Offline local-first: a local flow emission no longer implies
+     * the remote write landed — await the outbox draining before
+     * asserting on the fake gateway.
+     */
+    private suspend fun awaitPendingEmpty() {
+        groupRepository.observePendingWrites().first { it.isEmpty() }
     }
 
     private suspend fun GroupsViewModel.awaitGroup(name: String): GroupsUiState =
@@ -371,6 +382,7 @@ class GroupsViewModelTest {
             state.allTasks.any { it.id == task.id && it.isCompleted }
         }
         assertTrue(done.allTasks.single { it.id == task.id }.isCompleted)
+        awaitPendingEmpty()
         assertEquals(
             listOf(userId),
             fake.items[entity.groupId]?.get(task.id)?.get("completedBy")
@@ -381,6 +393,7 @@ class GroupsViewModelTest {
             state.allTasks.any { it.id == task.id && !it.isCompleted }
         }
         assertTrue(!reopened.allTasks.single { it.id == task.id }.isCompleted)
+        awaitPendingEmpty()
         assertEquals(
             emptyList<String>(),
             fake.items[entity.groupId]?.get(task.id)?.get("completedBy")
@@ -417,6 +430,7 @@ class GroupsViewModelTest {
 
         val notices = viewModel.observeNotices(entity.groupId).first { it.isNotEmpty() }
         assertEquals(listOf("Class at 10"), notices.map { it.text })
+        awaitPendingEmpty()
         assertEquals(
             "Class at 10",
             fake.notices[entity.groupId]?.values?.single()?.get("text")
@@ -452,6 +466,7 @@ class GroupsViewModelTest {
 
         val lists = viewModel.observeSharedLists(entity.groupId).first { it.isNotEmpty() }
         assertEquals(listOf("Eid shopping"), lists.map { it.name })
+        awaitPendingEmpty()
         assertEquals(
             "Eid shopping",
             fake.sharedLists[entity.groupId]?.values?.single()?.get("name")
@@ -536,6 +551,7 @@ class GroupsViewModelTest {
         viewModel.deleteSharedListItem(entity.groupId, listId, itemId)
 
         viewModel.observeSharedListItems(listId).first { it.isEmpty() }
+        awaitPendingEmpty()
         assertTrue(fake.sharedItems[entity.groupId]?.get(listId).isNullOrEmpty())
     }
 
@@ -556,6 +572,7 @@ class GroupsViewModelTest {
         val assigned = viewModel.observeSharedListItems(listId)
             .first { it.single().assigneeUid == "user-1" }
         assertEquals(itemId, assigned.single().id)
+        awaitPendingEmpty()
         assertEquals(
             "user-1",
             fake.sharedItems[entity.groupId]?.get(listId)?.get(itemId)?.get("assigneeUid")
@@ -593,6 +610,7 @@ class GroupsViewModelTest {
         viewModel.deleteSharedListComment(entity.groupId, listId, itemId, comment.id)
 
         viewModel.observeSharedListComments(itemId).first { it.isEmpty() }
+        awaitPendingEmpty()
         assertTrue(fake.sharedComments[itemId].isNullOrEmpty())
     }
 
@@ -609,6 +627,7 @@ class GroupsViewModelTest {
         viewModel.deleteSharedList(entity.groupId, listId)
 
         viewModel.observeSharedLists(entity.groupId).first { it.isEmpty() }
+        awaitPendingEmpty()
         assertTrue(fake.sharedLists[entity.groupId].isNullOrEmpty())
         assertTrue(
             fake.activity[entity.groupId]?.values?.any { it["type"] == "list_deleted" } == true

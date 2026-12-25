@@ -1574,7 +1574,7 @@ class ChatEngine(
             )
         ) {
             is GroupResult.Ok -> {
-                accum.groupItems += GroupItemRef(group.groupId, result.value.id, true)
+                // groupItems was already journaled in onLocalCreated.
                 // Group task: no personal detail path, so the
                 // row carries no id and takes no tap.
                 accum.turnItems += TurnItem(
