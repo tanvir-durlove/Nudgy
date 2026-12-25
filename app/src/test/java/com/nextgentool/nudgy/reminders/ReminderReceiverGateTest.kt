@@ -282,4 +282,51 @@ class ReminderReceiverGateTest {
         assertTrue(awaitNoRepeatAlarm(taskId))
         assertFalse(postedTitles().contains("Gate stale task"))
     }
+
+    @Test
+    fun `stale mark done on a completed recurring task spawns no duplicate`() {
+        val userId = "gate-completed-stale-mark-done"
+        useUser(userId)
+        setPrefs(taskReminders = true, repeatUntilDone = true)
+        // A daily task completed in the app: exactly one next
+        // occurrence is spawned by that completion.
+        val created = runBlocking {
+            repository.createTask(
+                userId = userId,
+                title = "Gate recurring task",
+                dueEpochMillis = System.currentTimeMillis() + 2 * 24 * 60 * 60 * 1000L,
+                reminderSet = false,
+                recurrenceRule = "DAILY"
+            )
+        }
+        runBlocking { repository.toggleTaskCompletion(created) }
+        assertEquals(2, runBlocking { repository.getAllTasksOnce(userId) }.size)
+        val completedAt = runBlocking { repository.getTaskById(created.id) }
+            ?.completedAtEpochMillis
+
+        // The stale state: an alarm (and its notification) survived
+        // the completion, and the user taps "Mark done" on it.
+        val scheduled = ReminderManager(context).scheduleReminder(
+            created.id, "Gate recurring task",
+            System.currentTimeMillis() + 60 * 60 * 1000L
+        )
+        assertTrue(scheduled)
+        val markDone = Intent(context, ReminderReceiver::class.java).apply {
+            action = ReminderManager.ACTION_MARK_DONE
+            putExtra(ReminderManager.EXTRA_TASK_ID, created.id)
+            putExtra(ReminderManager.EXTRA_TASK_TITLE, "Gate recurring task")
+        }
+        ReminderReceiver().onReceive(context, markDone)
+
+        // The already-completed guard cancels the stale alarm on the
+        // receiver's IO coroutine — poll until it is gone, then give
+        // a (wrong) duplicate spawn a moment to land before counting.
+        assertTrue(awaitNoRepeatAlarm(created.id))
+        Thread.sleep(500L)
+        assertEquals(2, runBlocking { repository.getAllTasksOnce(userId) }.size)
+        assertEquals(
+            completedAt,
+            runBlocking { repository.getTaskById(created.id) }?.completedAtEpochMillis
+        )
+    }
 }
