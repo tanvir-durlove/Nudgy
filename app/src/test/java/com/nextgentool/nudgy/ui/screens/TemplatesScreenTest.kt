@@ -320,6 +320,19 @@ class TemplatesScreenTest {
         // and its initial emission includes the new row.
         val freshViewModel = TemplatesViewModel(repository)
         viewModelStore.put("templates-fresh", freshViewModel)
+        // Same race as renderTemplates (PR #283 CI run 51765760247
+        // proved it here too: this waitUntil timed out while every
+        // renderTemplates test passed): wait for the emission
+        // before setContent so the initial composition already
+        // contains the card.
+        pumpMainLooperUntil(
+            diagnostic = {
+                "pre-setContent freshViewModel.templates=" +
+                    freshViewModel.templates.value.map { it.name }
+            }
+        ) {
+            freshViewModel.templates.value.any { it.name == "Direct call" }
+        }
         composeRule.setContent {
             TemplatesScreen(onBack = {}, viewModel = freshViewModel)
         }
