@@ -17,6 +17,11 @@ import org.junit.Test
  * (stored id replays when consent arrives), show blocks and drops
  * (never queued), decline means no ad at all.
  *
+ * Decline needs the second signal: `canRequestAds()` is true
+ * after reject-all too (a choice was gathered), so the gate also
+ * reads the recorded TCF Purpose 1 choice. The combined-signal
+ * tests below pin exactly that case.
+ *
  * Pure-function test — [AdsConsentGate] touches no SDK, so no
  * Robolectric is needed. The wiring (NudgyAds calling these
  * decisions on every load/show/replay path) is proven by CI
@@ -25,16 +30,76 @@ import org.junit.Test
  */
 class AdsConsentGateTest {
 
+    // ---- Combined consent signal ----
+
+    @Test
+    fun `reject all blocks ads even though canRequestAds is true`() {
+        // The CodeRabbit catch: UMP reports canRequestAds() == true
+        // after reject-all (status OBTAINED — a choice was
+        // gathered), and Google's flow would serve limited ads.
+        // This app's rule is decline = no ad, so the recorded TCF
+        // Purpose 1 '0' must close the gate on its own.
+        val consentAllowsAds = AdsConsentGate.consentAllowsAds(
+            canRequestAds = true,
+            purposeConsents = "0000000000"
+        )
+        assertFalse(consentAllowsAds)
+        assertEquals(
+            AdsConsentGate.LoadDecision.DEFER_UNTIL_CONSENT,
+            AdsConsentGate.loadDecision(consentAllowsAds)
+        )
+        assertEquals(
+            AdsConsentGate.ShowDecision.BLOCK_NO_CONSENT,
+            AdsConsentGate.showDecision(consentAllowsAds)
+        )
+    }
+
+    @Test
+    fun `consented purpose one allows ads once choice is gathered`() {
+        assertTrue(
+            AdsConsentGate.consentAllowsAds(
+                canRequestAds = true,
+                purposeConsents = "1111111111"
+            )
+        )
+        // Partial choice with Purpose 1 consented: ads may run,
+        // the SDK serves per the recorded TC string.
+        assertTrue(
+            AdsConsentGate.consentAllowsAds(
+                canRequestAds = true,
+                purposeConsents = "1000000000"
+            )
+        )
+    }
+
+    @Test
+    fun `no recorded TCF choice leaves decision to canRequestAds`() {
+        // Consent not required for this user (e.g. outside EEA/UK,
+        // the debug device included): no TCF string is recorded,
+        // so canRequestAds alone decides — test ads stay intact.
+        assertTrue(AdsConsentGate.consentAllowsAds(true, null))
+        assertTrue(AdsConsentGate.consentAllowsAds(true, ""))
+        // Flow still running: no ads yet, TCF string or not.
+        assertFalse(AdsConsentGate.consentAllowsAds(false, null))
+        assertFalse(AdsConsentGate.consentAllowsAds(false, "1111111111"))
+    }
+
+    @Test
+    fun `unparseable recorded choice fails closed`() {
+        assertFalse(AdsConsentGate.purposeOneAllowsAds("x111111111"))
+        assertFalse(AdsConsentGate.consentAllowsAds(true, "x111111111"))
+    }
+
     // ---- Load gate ----
 
     @Test
     fun `load defers while consent does not allow ad requests`() {
-        // Covers both UMP states that report canRequestAds() ==
-        // false: the consent flow is still running (the first
-        // MainActivity feed lands here) and the user declined.
+        // Covers both blocked states: the consent flow is still
+        // running (the first MainActivity feed lands here) and
+        // the user declined (combined signal false, above).
         assertEquals(
             AdsConsentGate.LoadDecision.DEFER_UNTIL_CONSENT,
-            AdsConsentGate.loadDecision(canRequestAds = false)
+            AdsConsentGate.loadDecision(consentAllowsAds = false)
         )
     }
 
@@ -42,7 +107,7 @@ class AdsConsentGateTest {
     fun `load proceeds once consent allows ad requests`() {
         assertEquals(
             AdsConsentGate.LoadDecision.LOAD_NOW,
-            AdsConsentGate.loadDecision(canRequestAds = true)
+            AdsConsentGate.loadDecision(consentAllowsAds = true)
         )
     }
 
@@ -54,7 +119,7 @@ class AdsConsentGateTest {
         // after a decline; NudgyAds drops it on this decision.
         assertEquals(
             AdsConsentGate.ShowDecision.BLOCK_NO_CONSENT,
-            AdsConsentGate.showDecision(canRequestAds = false)
+            AdsConsentGate.showDecision(consentAllowsAds = false)
         )
     }
 
@@ -62,7 +127,7 @@ class AdsConsentGateTest {
     fun `show proceeds once consent allows ad requests`() {
         assertEquals(
             AdsConsentGate.ShowDecision.SHOW,
-            AdsConsentGate.showDecision(canRequestAds = true)
+            AdsConsentGate.showDecision(consentAllowsAds = true)
         )
     }
 
@@ -72,7 +137,7 @@ class AdsConsentGateTest {
     fun `stored interstitial id replays when consent arrives`() {
         assertTrue(
             AdsConsentGate.shouldReplayInterstitial(
-                canRequestAds = true,
+                consentAllowsAds = true,
                 storedUnitId = "ca-app-pub-7794111343358988/4162114935"
             )
         )
@@ -86,7 +151,7 @@ class AdsConsentGateTest {
         // lost load.
         assertTrue(
             AdsConsentGate.shouldReplayInterstitial(
-                canRequestAds = true,
+                consentAllowsAds = true,
                 storedUnitId = NudgyAds.TEST_INTERSTITIAL_UNIT_ID
             )
         )
@@ -97,7 +162,7 @@ class AdsConsentGateTest {
         // Declined: the stored id must never load.
         assertFalse(
             AdsConsentGate.shouldReplayInterstitial(
-                canRequestAds = false,
+                consentAllowsAds = false,
                 storedUnitId = "ca-app-pub-7794111343358988/4162114935"
             )
         )
@@ -105,7 +170,7 @@ class AdsConsentGateTest {
         // must never load unfed in production.
         assertFalse(
             AdsConsentGate.shouldReplayInterstitial(
-                canRequestAds = true,
+                consentAllowsAds = true,
                 storedUnitId = null
             )
         )
@@ -117,7 +182,7 @@ class AdsConsentGateTest {
         // allowTestId in a debug build; both replay identically.
         assertTrue(
             AdsConsentGate.shouldReplayRewarded(
-                canRequestAds = true,
+                consentAllowsAds = true,
                 rewardedIdFed = true
             )
         )
@@ -128,7 +193,7 @@ class AdsConsentGateTest {
         // Declined: no rewarded ad, even with a fed id.
         assertFalse(
             AdsConsentGate.shouldReplayRewarded(
-                canRequestAds = false,
+                consentAllowsAds = false,
                 rewardedIdFed = true
             )
         )
@@ -136,7 +201,27 @@ class AdsConsentGateTest {
         // and must never load in production.
         assertFalse(
             AdsConsentGate.shouldReplayRewarded(
-                canRequestAds = true,
+                consentAllowsAds = true,
+                rewardedIdFed = false
+            )
+        )
+    }
+
+    @Test
+    fun `ads disabled clears replay even when consent later arrives`() {
+        // onAdsDisabled clears the stored interstitial id and the
+        // rewarded fed flag; the consent-arrival replay then has
+        // nothing to load, so OFF can never be followed by a
+        // deferred first request.
+        assertFalse(
+            AdsConsentGate.shouldReplayInterstitial(
+                consentAllowsAds = true,
+                storedUnitId = null
+            )
+        )
+        assertFalse(
+            AdsConsentGate.shouldReplayRewarded(
+                consentAllowsAds = true,
                 rewardedIdFed = false
             )
         )
@@ -146,24 +231,24 @@ class AdsConsentGateTest {
 
     @Test
     fun `decline closes load show and replay together`() {
-        val canRequestAds = false
+        val consentAllowsAds = false
         assertEquals(
             AdsConsentGate.LoadDecision.DEFER_UNTIL_CONSENT,
-            AdsConsentGate.loadDecision(canRequestAds)
+            AdsConsentGate.loadDecision(consentAllowsAds)
         )
         assertEquals(
             AdsConsentGate.ShowDecision.BLOCK_NO_CONSENT,
-            AdsConsentGate.showDecision(canRequestAds)
+            AdsConsentGate.showDecision(consentAllowsAds)
         )
         assertFalse(
             AdsConsentGate.shouldReplayInterstitial(
-                canRequestAds,
+                consentAllowsAds,
                 NudgyAds.TEST_INTERSTITIAL_UNIT_ID
             )
         )
         assertFalse(
             AdsConsentGate.shouldReplayRewarded(
-                canRequestAds,
+                consentAllowsAds,
                 rewardedIdFed = true
             )
         )
