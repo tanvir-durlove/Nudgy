@@ -29,10 +29,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -263,24 +264,28 @@ class GroupRepository(
         waitMs: Long = syncWaitMs
     ): Boolean {
         pendingFlow.value = pendingStore.put(entry)
-        launchDrainLoop()
-        if (waitMs <= 0L) return false
-        // Wait for this entry's ack inside the budget. The drain
-        // loop runs in repoScope, so a timeout does not cancel it:
-        // offline, the Firestore mutation stays queued in the SDK
-        // and the entry clears itself when the ack lands.
+        // First attempt inline, oldest-first, inside the wait
+        // budget: online the ack lands before the caller returns
+        // (the pre-local-first observable behaviour), offline the
+        // budget expires with the entry still pending and the
+        // background loop carries it to reconnect. A timeout cancels
+        // only our wait on the gateway — a Firestore mutation already
+        // queued in the SDK still lands, and the entry's idempotent
+        // re-send can never duplicate it.
         withTimeoutOrNull(waitMs) {
-            pendingFlow.first { entries -> entries.none { it.key == entry.key } }
+            pendingDrainMutex.withLock { drainPass(stopAfterKey = entry.key) }
         }
-        return pendingWrites().none { it.key == entry.key }
+        val acked = pendingWrites().none { it.key == entry.key }
+        if (!acked) launchDrainLoop()
+        return acked
     }
 
     /** Manual retry (Groups banner): drain every pending write now. */
     suspend fun retryPendingGroupWrites() {
-        launchDrainLoop()
         withTimeoutOrNull(syncWaitMs) {
-            pendingFlow.first { it.isEmpty() }
+            pendingDrainMutex.withLock { drainPass(stopAfterKey = null) }
         }
+        if (pendingWrites().isNotEmpty()) launchDrainLoop()
     }
 
     /** Fire-and-forget drain of everything pending (sync start, listener arrival). */
@@ -290,38 +295,37 @@ class GroupRepository(
 
     private var pendingDrainJob: Job? = null
 
-    /**
-     * One FIFO drain loop for the whole outbox, oldest entry first —
-     * a delete enqueued after a create for the same doc lands after
-     * it, and a list item lands after its list. A failed entry stays
-     * pending and the loop moves on (dependent writes fail on their
-     * own and stay pending too); the next trigger retries.
-     */
+    // One drain at a time, oldest entry first — a delete enqueued
+    // after a create for the same doc lands after it, and a list
+    // item lands after its list.
+    private val pendingDrainMutex = Mutex()
+
     private fun launchDrainLoop() {
         synchronized(pendingDrainLock) {
             if (pendingDrainJob?.isActive == true) return
             pendingDrainJob = repoScope.launch {
-                val failedThisPass = mutableSetOf<String>()
-                while (true) {
-                    // Pick + retire under the lock so an enqueue
-                    // racing the loop's exit either sees this job
-                    // active (and its entry gets picked) or starts a
-                    // fresh loop — never neither.
-                    val entry = synchronized(pendingDrainLock) {
-                        val next = pendingWrites()
-                            .firstOrNull { it.key !in failedThisPass }
-                        if (next == null) pendingDrainJob = null
-                        next
-                    } ?: break
-                    if (!drainOne(entry)) {
-                        // Still pending (failed) or acked-and-gone:
-                        // either way do not spin on it this pass.
-                        if (pendingWrites().any { it.key == entry.key }) {
-                            failedThisPass += entry.key
-                        }
-                    }
-                }
+                pendingDrainMutex.withLock { drainPass(stopAfterKey = null) }
             }
+        }
+    }
+
+    /**
+     * Drains pending entries oldest-first until the outbox is empty,
+     * [stopAfterKey] has been attempted, or every remaining entry
+     * failed this pass. A failed entry stays pending and the pass
+     * moves on (dependent writes fail on their own and stay pending
+     * too); the next trigger retries. Caller holds [pendingDrainMutex].
+     */
+    private suspend fun drainPass(stopAfterKey: String?) {
+        val failedThisPass = mutableSetOf<String>()
+        while (true) {
+            val entry = pendingWrites()
+                .firstOrNull { it.key !in failedThisPass } ?: return
+            val coalescedNewer = drainOne(entry)
+            if (!coalescedNewer && pendingWrites().any { it.key == entry.key }) {
+                failedThisPass += entry.key
+            }
+            if (entry.key == stopAfterKey && !coalescedNewer) return
         }
     }
 
@@ -690,7 +694,11 @@ class GroupRepository(
         dueDateEpochMillis: Long,
         priority: Priority,
         category: TaskCategory,
-        reminderSet: Boolean
+        reminderSet: Boolean,
+        // Fired once the local row + outbox entry are durable, before
+        // the sync wait — a caller cancelled during the wait (chat
+        // turn rollback) still learns the id and can compensate.
+        onLocalCreated: (TaskEntity) -> Unit = {}
     ): GroupResult<TaskEntity> = withContext(Dispatchers.IO) {
         val creatorCheck = requireCreator(groupId, creatorUid)
         if (creatorCheck is GroupResult.Err) return@withContext creatorCheck
@@ -738,6 +746,7 @@ class GroupRepository(
         // remote write until the server acks it.
         taskDao.insertTask(task)
         scheduleGroupTaskAlarm(task)
+        onLocalCreated(task)
         enqueueAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
