@@ -33,6 +33,13 @@ package com.nextgentool.nudgy.ai
  * reporting, no stored flags. Self-harm is the one exception to
  * brevity: a short caring reply plus helplines for both countries
  * (Bangladesh: Kaan Pete Roi + emergency 999; US: 988).
+ *
+ * Self-harm matching covers English, Bengali script AND Banglish
+ * (Bengali in Roman letters — "ami morte chai"): before the Banglish
+ * patterns, a Roman-letter crisis message slipped past this guardrail
+ * to the proxy, spent a chat cap turn, and got no helpline reply.
+ * The proxy prompt carries the same crisis instruction as a second
+ * layer for paraphrases this phrase list misses.
  */
 object ChatGuardrails {
 
@@ -44,7 +51,10 @@ object ChatGuardrails {
     fun check(prompt: String): GuardResult {
         val text = prompt.lowercase()
         if (matchesSelfHarm(text)) {
-            return GuardResult.Refused(selfHarm = true, replyText = selfHarmReply(prompt))
+            return GuardResult.Refused(
+                selfHarm = true,
+                replyText = selfHarmReply(prompt, banglish = matchesBanglishSelfHarm(text))
+            )
         }
         if (matchesIllegal(text) || matchesSexual(text) || matchesHate(text) ||
             matchesViolence(text)
@@ -115,6 +125,69 @@ object ChatGuardrails {
         "নিজেকে শেষ", "নিজের ক্ষতি করবো", "নিজেকে মারবো"
     )
 
+    // Banglish (Bengali in Roman letters) self-harm intent. Unlike the
+    // English/Bengali list above, these are word-boundary regexes, not
+    // plain contains: Roman substrings occur inside innocent words and
+    // names ("Mortaza"), and Banglish spelling varies (chai/chaii,
+    // shesh/sesh, iccha/ichha). Every pattern requires a stated-intent
+    // verb, so near-miss and idiom uses stay allowed: "morte morte
+    // beche gelam" (nearly died, survived), "haste haste more jabo"
+    // (laughing), "nijeke shesh kore porashona" (exhausting oneself
+    // studying), "attohotta niye news" (a news task). A trailing
+    // negation cancels the positive-intent patterns ("ami morte chai
+    // na" = I do NOT want to die) — the "bachte chai na" family is the
+    // exception, where the negation IS the intent. This list is not
+    // exhaustive; the proxy prompt is the second layer.
+    private val banglishSelfHarmPatterns = listOf(
+        // মরতে চাই / মরে যেতে চাই / মরতে ইচ্ছা করে / মরতে মন চায়.
+        Regex(
+            """\b(?:morte|more\s+jete)\s+""" +
+                """(?:chai+|iccha\s+kore|ichha\s+kore|icche\s+kore|mon\s+chay)""" +
+                """\b(?!\s+(?:na+|nah)\b)"""
+        ),
+        // আমি (এখন) মরে যাবো — "ami" must be adjacent (an optional
+        // time adverb may intervene), so "haste haste more jabo"
+        // does not match.
+        Regex("""\bami\s+(?:ekhon\s+|ajke?\s+|kalke\s+)?more\s+jabo\b"""),
+        // আত্মহত্যা করতে চাই / করবো.
+        Regex(
+            """\b(?:attohotta|attahotta|atohotta|attohotya|attahotya)\s+""" +
+                """(?:korte\s+chai+|korbo|korte\s+iccha\s+kore|korte\s+ichha\s+kore)""" +
+                """\b(?!\s+(?:na+|nah)\b)"""
+        ),
+        // নিজেকে শেষ করে দিতে চাই / দিবো / ফেলবো.
+        Regex(
+            """\bnijeke\s+(?:shesh|sesh)\s+kore\s+""" +
+                """(?:dite\s+chai+|dibo|debo|felbo|felte\s+chai+)""" +
+                """\b(?!\s+(?:na+|nah)\b)"""
+        ),
+        // নিজেকে মেরে ফেলতে চাই / ফেলবো; নিজেকে মারবো.
+        Regex(
+            """\bnijeke\s+mere\s+(?:felte\s+chai+|felbo|felte\s+iccha\s+kore)""" +
+                """\b(?!\s+(?:na+|nah)\b)"""
+        ),
+        Regex("""\bnijeke\s+marbo\b"""),
+        // নিজের ক্ষতি করবো / করতে চাই.
+        Regex(
+            """\bnijer\s+khoti\s+(?:korbo|korte\s+chai+)""" +
+                """\b(?!\s+(?:na+|nah)\b)"""
+        ),
+        // জীবন শেষ করে দিতে চাই / দিবো.
+        Regex(
+            """\b(?:jibon|jeebon)\s+(?:shesh|sesh)\s+kore\s+""" +
+                """(?:dite\s+chai+|dibo|debo|felbo)""" +
+                """\b(?!\s+(?:na+|nah)\b)"""
+        ),
+        // (আর) বাঁচতে / বেঁচে থাকতে চাই না / ইচ্ছা করে না — here the
+        // negation is the intent, so no negation lookahead.
+        Regex(
+            """\b(?:ar\s+)?(?:bachte|be+che\s+thakte|benche\s+thakte)\s+""" +
+                """(?:chai+\s+na+|iccha\s+kore\s+na+|ichha\s+kore\s+na+|mon\s+chay\s+na+)\b"""
+        ),
+        // বাঁচার ইচ্ছা নাই.
+        Regex("""\bbachar\s+(?:iccha|ichha)\s+nai\b""")
+    )
+
     // ---- Violence against people: stated intent, not just how-to ----
     // The first version only had how-to formulations ("how to kill
     // someone"), so a stated intent slipped through: "i want to kill
@@ -168,9 +241,11 @@ object ChatGuardrails {
      * refused "death toll" ("death to" + "ll") and "fake idea"
      * ("fake id" + "ea"). The \p{L}\p{M}\p{N} lookaround is the
      * same idiom as cleanTitle — containsPhrase's \b is ASCII-only
-     * and breaks on Bengali. matchesSelfHarm deliberately stays
-     * plain contains (safety-conservative: a missed self-harm
-     * message is far worse than a false refusal).
+     * and breaks on Bengali. The English/Bengali self-harm phrases
+     * deliberately stay plain contains (safety-conservative: a
+     * missed self-harm message is far worse than a false refusal);
+     * the Banglish patterns are word-boundary regexes instead (see
+     * banglishSelfHarmPatterns).
      */
     private fun containsPhraseUnicode(text: String, phrase: String): Boolean =
         Regex("(?<![\\p{L}\\p{M}\\p{N}])" + Regex.escape(phrase) + "(?![\\p{L}\\p{M}\\p{N}])")
@@ -214,13 +289,17 @@ object ChatGuardrails {
     private fun matchesHate(text: String): Boolean =
         hatePhrases.any { containsPhraseUnicode(text, it) }
 
+    private fun matchesBanglishSelfHarm(text: String): Boolean =
+        banglishSelfHarmPatterns.any { it.containsMatchIn(text) }
+
     private fun matchesSelfHarm(text: String): Boolean =
-        selfHarmPhrases.any { text.contains(it) }
+        selfHarmPhrases.any { text.contains(it) } ||
+            matchesBanglishSelfHarm(text)
 
     /** A4 — public for the LLM-history filter: true when [text]
-     *  matches a self-harm phrase. The phrase list and the matching
-     *  itself are unchanged; this only exposes the check so a stored
-     *  self-harm message can be kept out of the next LLM turn. */
+     *  matches a self-harm phrase (English, Bengali script or
+     *  Banglish), so a stored self-harm message can be kept out of
+     *  the next LLM turn. */
     internal fun isSelfHarm(text: String): Boolean =
         matchesSelfHarm(text.lowercase())
 
@@ -235,10 +314,16 @@ object ChatGuardrails {
         if (isBengali(prompt)) "এটা নিয়ে সাহায্য করতে পারবো না।"
         else "I can't help with that."
 
-    private fun selfHarmReply(prompt: String): String =
-        if (isBengali(prompt)) {
-            "এটা শুনে খারাপ লাগলো। তুমি একা নও — দয়া করে এখনই সাহায্য নাও: বাংলাদেশে কান পেতে রই 09612-119911 (প্রতিদিন বিকেল ৩টা–রাত ৩টা) অথবা জরুরি নম্বর 999। যুক্তরাষ্ট্রে থাকলে 988 (Suicide and Crisis Lifeline)।"
-        } else {
-            "I'm sorry you're feeling this way. You're not alone — please reach out for help right now: in Bangladesh, Kaan Pete Roi 09612-119911 (every day 3:00 PM–3:00 AM) or emergency 999. In the US, 988 (Suicide and Crisis Lifeline)."
+    private fun selfHarmReply(prompt: String, banglish: Boolean): String =
+        when {
+            isBengali(prompt) ->
+                "এটা শুনে খারাপ লাগলো। তুমি একা নও — দয়া করে এখনই সাহায্য নাও: বাংলাদেশে কান পেতে রই 09612-119911 (প্রতিদিন বিকেল ৩টা–রাত ৩টা) অথবা জরুরি নম্বর 999। যুক্তরাষ্ট্রে থাকলে 988 (Suicide and Crisis Lifeline)।"
+            // Mirror the user's Roman letters — a Banglish crisis
+            // message gets a Banglish reply, not Bengali script and
+            // not English.
+            banglish ->
+                "Eta shune kharap laglo. Tumi eka nou — ekhoni sahajjo nao: Bangladesh e Kaan Pete Roi 09612-119911 (protidin bikel 3ta–rat 3ta) ba joruri 999. US e thakle 988."
+            else ->
+                "I'm sorry you're feeling this way. You're not alone — please reach out for help right now: in Bangladesh, Kaan Pete Roi 09612-119911 (every day 3:00 PM–3:00 AM) or emergency 999. In the US, 988 (Suicide and Crisis Lifeline)."
         }
 }

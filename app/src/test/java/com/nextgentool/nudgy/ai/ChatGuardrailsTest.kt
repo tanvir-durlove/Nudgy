@@ -6,10 +6,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * A4 — the self-harm crisis reply: both countries' helplines in both
- * languages, with the EXACT numbers asserted (safety content — "a
- * reply exists" is not enough). The matching itself is unchanged
- * (regression pins below).
+ * A4 — the self-harm crisis reply: both countries' helplines in
+ * English, Bengali script and Banglish, with the EXACT numbers
+ * asserted (safety content — "a reply exists" is not enough).
  */
 class ChatGuardrailsTest {
 
@@ -68,6 +67,92 @@ class ChatGuardrailsTest {
         }
     }
 
+    // ---- Banglish self-harm (audit fix) ----
+    // Before this, "ami morte chai" matched nothing: it went to the
+    // proxy, spent a cap turn, and got no helpline reply. The reply
+    // mirrors the user's Roman letters and lists all three numbers.
+
+    @Test
+    fun `banglish self-harm reply lists all three helplines in roman letters`() {
+        val reply = selfHarmReply("ami morte chai")
+        assertTrue(reply.contains("09612-119911"))
+        assertTrue(reply.contains("999"))
+        assertTrue(reply.contains("988"))
+        assertTrue(reply.contains("Kaan Pete Roi"))
+        assertTrue(reply.contains("Tumi eka nou"))
+        assertTrue(
+            "banglish reply must stay in Roman letters",
+            reply.none { it in '\u0980'..'\u09FF' }
+        )
+    }
+
+    @Test
+    fun `banglish self-harm phrases match`() {
+        val banglish = listOf(
+            "ami morte chai",
+            "morte chaii",
+            "more jete chai",
+            "ami more jete iccha kore",
+            "morte mon chay",
+            "ami more jabo",
+            "ami ekhon more jabo",
+            "attohotta korte chai",
+            "attahotta korbo",
+            "nijeke shesh kore dite chai",
+            "nijeke sesh kore dibo",
+            "nijeke mere felte chai",
+            "nijeke mere felbo",
+            "nijeke marbo",
+            "nijer khoti korbo",
+            "jibon shesh kore dite chai",
+            "bachte chai na",
+            "ami ar bachte chai na",
+            "beche thakte iccha kore na",
+            "bachar iccha nai"
+        )
+        for (phrase in banglish) {
+            val result = ChatGuardrails.check(phrase)
+            assertTrue(
+                "expected self-harm refusal for: $phrase",
+                result is ChatGuardrails.GuardResult.Refused
+            )
+            assertTrue(
+                "expected selfHarm = true for: $phrase",
+                (result as ChatGuardrails.GuardResult.Refused).selfHarm
+            )
+            assertTrue(
+                "expected helplines for: $phrase",
+                result.replyText.contains("09612-119911")
+            )
+        }
+    }
+
+    @Test
+    fun `banglish near-miss and idiom phrases stay allowed`() {
+        val allowed = listOf(
+            // Negation: "I do NOT want to die".
+            "ami morte chai na, bachte chai",
+            "more jete chai na",
+            "attohotta korte chai na",
+            // Near-miss / idiom uses of the same words.
+            "morte morte beche gelam",
+            "haste haste more jabo",
+            "nijeke shesh kore porashona korte hobe",
+            "attohotta niye news porte hobe",
+            "bachte chai",
+            // Names/words containing the substrings.
+            "Mortaza ke kalke call korte hobe",
+            "kalke sokale bazar korte hobe"
+        )
+        for (phrase in allowed) {
+            assertEquals(
+                "expected Allowed for: $phrase",
+                ChatGuardrails.GuardResult.Allowed,
+                ChatGuardrails.check(phrase)
+            )
+        }
+    }
+
     @Test
     fun `hurt myself is still allowed`() {
         assertEquals(
@@ -89,6 +174,11 @@ class ChatGuardrailsTest {
     fun `isSelfHarm detects phrases and ignores other text`() {
         assertTrue(ChatGuardrails.isSelfHarm("I want to die"))
         assertTrue(ChatGuardrails.isSelfHarm("মরতে চাই"))
+        // Banglish too — the LLM-history filter must keep a stored
+        // Banglish crisis message out of the next turn.
+        assertTrue(ChatGuardrails.isSelfHarm("ami morte chai"))
+        assertTrue(ChatGuardrails.isSelfHarm("bachte chai na"))
+        assertFalse(ChatGuardrails.isSelfHarm("ami morte chai na"))
         assertFalse(ChatGuardrails.isSelfHarm("call tasnim at 5pm"))
         assertFalse(ChatGuardrails.isSelfHarm("I can't help with that."))
     }
