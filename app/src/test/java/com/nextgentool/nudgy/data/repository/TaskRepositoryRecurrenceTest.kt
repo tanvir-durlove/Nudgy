@@ -8,6 +8,8 @@ import com.nextgentool.nudgy.data.local.entity.TaskEntity
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -70,6 +72,64 @@ class TaskRepositoryRecurrenceTest {
         assertTrue(next.reminderSet)
         // Reminder lead preserved: original was due - 2h, so is the next one.
         assertEquals(next.dueDateEpochMillis - 2 * 3_600_000L, next.reminderEpochMillis)
+    }
+
+    @Test
+    fun `complete uncomplete re-complete spawns only one next occurrence`() = runTest {
+        val due = System.currentTimeMillis() + 5 * 3_600_000L
+        val created = repository.createTask(
+            userId = userId,
+            title = "Gym",
+            dueEpochMillis = due,
+            recurrenceRule = "DAILY"
+        )
+        val firstSpawn = repository.toggleTaskCompletion(created)
+        assertNotNull(firstSpawn)
+        assertEquals(2, repository.getAllTasksOnce(userId).size)
+
+        // Un-complete, then complete the SAME occurrence again: the
+        // next due is identical, so the spawn must be idempotent —
+        // still exactly one occurrence for that due, and the second
+        // completion reports no new spawn (an Undo must not delete
+        // the occurrence the first completion created).
+        repository.toggleTaskCompletion(db.taskDao().getTaskById(created.id)!!)
+        val secondSpawn =
+            repository.toggleTaskCompletion(db.taskDao().getTaskById(created.id)!!)
+        assertNull(secondSpawn)
+
+        val all = repository.getAllTasksOnce(userId)
+        assertEquals(2, all.size)
+        val next = all.filter { it.id != created.id }
+        assertEquals(1, next.size)
+        assertEquals(firstSpawn!!.id, next[0].id)
+        assertEquals(due + 24 * 3_600_000L, next[0].dueDateEpochMillis)
+    }
+
+    @Test
+    fun `stale forced completion of an already done recurring task spawns nothing`() = runTest {
+        val due = System.currentTimeMillis() + 5 * 3_600_000L
+        val created = repository.createTask(
+            userId = userId,
+            title = "Gym",
+            dueEpochMillis = due,
+            recurrenceRule = "DAILY"
+        )
+        repository.toggleTaskCompletion(created)
+        val done = db.taskDao().getTaskById(created.id)!!
+        assertTrue(done.isCompleted)
+        assertEquals(2, repository.getAllTasksOnce(userId).size)
+
+        // The stale notification "Mark done" shape: the receiver
+        // passes a copy with isCompleted = false to force completion,
+        // but the stored row is already done — no second spawn, and
+        // the done row is not re-stamped or reshuffled.
+        val spawned = repository.toggleTaskCompletion(done.copy(isCompleted = false))
+        assertNull(spawned)
+        assertEquals(2, repository.getAllTasksOnce(userId).size)
+        val after = db.taskDao().getTaskById(created.id)!!
+        assertEquals(done.completedAtEpochMillis, after.completedAtEpochMillis)
+        assertEquals(done.boardOrder, after.boardOrder)
+        assertTrue(after.isCompleted)
     }
 
     @Test

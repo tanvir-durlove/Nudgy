@@ -240,7 +240,11 @@ class TaskRepository @Inject constructor(
         estimatedMinutes: Int? = null,
         // Sprint 6-3 — an onboarding sample task (feature 40): the
         // row's "Sample" chip + one-tap delete read this flag.
-        isSample: Boolean = false
+        isSample: Boolean = false,
+        // Deterministic id for a recurring spawn (see
+        // maybeCreateNextOccurrence): the same parent + next due must
+        // always land on the same row. Null = a fresh random id.
+        taskId: String? = null
     ): TaskEntity = withContext(Dispatchers.IO) {
         // S1-4g (d1): a new top-level task appends at the END of its
         // column (every create lands in TODO) — creating must never
@@ -252,7 +256,7 @@ class TaskRepository @Inject constructor(
             0
         }
         val task = TaskEntity(
-            id = UUID.randomUUID().toString(),
+            id = taskId ?: UUID.randomUUID().toString(),
             userId = userId,
             title = title,
             description = description,
@@ -463,6 +467,20 @@ class TaskRepository @Inject constructor(
      * recurrence is Sprint 5; no-date tasks have no anchor to step from.
      * Completing consumes the current occurrence, so the next one is always
      * a later cycle — even when completed early.
+     *
+     * Idempotent per parent + next due: the spawn's id is derived
+     * deterministically from the completed task's id and the next due
+     * instant, so completing, un-completing and re-completing the same
+     * occurrence (or any duplicate completion signal for it) can only
+     * ever produce ONE next occurrence for that due — a second spawn
+     * attempt finds the row already there and returns null (null, not
+     * the existing row, so a caller's Undo never deletes an occurrence
+     * this call did not create). Two racing spawns insert the same
+     * primary key, so they still land on one row. Deleting the spawned
+     * occurrence and re-completing the parent recreates it under the
+     * same id. Occurrences spawned before this fix carry random ids
+     * and are not recognised — toggling such a parent once more can
+     * still add one deterministic occurrence beside the old one.
      */
     private suspend fun maybeCreateNextOccurrence(completedTask: TaskEntity): TaskEntity? {
         val rule = completedTask.recurrenceRule ?: return null
@@ -470,6 +488,11 @@ class TaskRepository @Inject constructor(
         if (completedTask.groupId != null) return null
         if (completedTask.dueDateEpochMillis == NO_DUE_DATE) return null
         val nextDue = Recurrence.nextOccurrence(rule, completedTask.dueDateEpochMillis) ?: return null
+        val spawnId = UUID.nameUUIDFromBytes(
+            "nudgy-recurrence:${completedTask.id}:$nextDue"
+                .toByteArray(Charsets.UTF_8)
+        ).toString()
+        if (taskDao.getTaskById(spawnId) != null) return null
         val lead = completedTask.reminderEpochMillis?.let { completedTask.dueDateEpochMillis - it }
             ?: ReminderManager.REMINDER_LEAD_MILLIS
         val nextReminder = (nextDue - lead).takeIf { it > System.currentTimeMillis() }
@@ -483,7 +506,8 @@ class TaskRepository @Inject constructor(
             reminderSet = completedTask.reminderSet,
             reminderEpochMillis = if (completedTask.reminderSet) nextReminder else null,
             recurrenceRule = rule,
-            estimatedMinutes = completedTask.estimatedMinutes
+            estimatedMinutes = completedTask.estimatedMinutes,
+            taskId = spawnId
         )
     }
 
@@ -502,6 +526,16 @@ class TaskRepository @Inject constructor(
         val newCompleted = !task.isCompleted
         val newStatus = if (newCompleted) TaskStatus.DONE else TaskStatus.TODO
         val fresh = taskDao.getTaskById(task.id) ?: return@withContext null
+        if (newCompleted && fresh.isCompleted) {
+            // Stale completion signal — a notification "Mark done"
+            // tapped after the task was already completed in the app,
+            // or a stale-UI re-tap: the row is already done, so there
+            // is no transition. No board reshuffle, no re-stamped
+            // completedAt, and above all no second recurring spawn.
+            // The defensive cancel drops any alarm that survived.
+            reminderManager.cancelReminder(task.id)
+            return@withContext null
+        }
         if (fresh.parentTaskId != null) {
             // Subtasks toggle in place — they have no Board column.
             val completedAt = if (newCompleted) System.currentTimeMillis() else null
@@ -545,11 +579,12 @@ class TaskRepository @Inject constructor(
         var spawned: TaskEntity? = null
         if (newCompleted) {
             reminderManager.cancelReminder(task.id)
-            spawned = maybeCreateNextOccurrence(task)
-            // Transition only: the fresh row decides, not the passed
-            // entity — the receiver's forced copy and stale-UI re-taps
-            // on an already-done row emit nothing.
-            if (!fresh.isCompleted) emitCompletion(fresh, source)
+            // Spawn from the FRESH row, not the passed entity: a stale
+            // copy's due/rule would compute (and key) the wrong next
+            // occurrence. The guard above already proved this is a
+            // real not-done → done transition.
+            spawned = maybeCreateNextOccurrence(fresh)
+            emitCompletion(fresh, source)
         } else if (task.reminderSet) {
             val trigger = ReminderManager.dueReminderTriggerMillis(task.reminderEpochMillis, task.dueDateEpochMillis)
             if (trigger > System.currentTimeMillis()) {

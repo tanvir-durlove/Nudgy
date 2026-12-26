@@ -82,6 +82,14 @@ class ReminderReceiver : BroadcastReceiver() {
                         val task = repository.getTaskById(taskId)
                         if (task != null && task.userId != AuthManager.getActiveUserId(context)) {
                             // Not the active account's task — ignore the action.
+                        } else if (task != null && task.isCompleted) {
+                            // Stale notification: the task was already
+                            // completed in the app after this notification
+                            // posted. "Mark done" must not complete it a
+                            // second time — for a recurring task that
+                            // would spawn a duplicate next occurrence.
+                            // Drop any alarm that survived, nothing else.
+                            ReminderManager(context).cancelReminder(taskId)
                         } else if (task != null) {
                             // Ads placement: background completions never count
                             // (and this manual repository emits nowhere anyway).
