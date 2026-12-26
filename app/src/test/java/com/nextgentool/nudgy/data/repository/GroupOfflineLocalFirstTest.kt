@@ -411,13 +411,16 @@ class GroupOfflineLocalFirstTest {
                 it.op == GroupPendingOp.WRITE_ITEM
             }
         }
+        // Let the inline drain reach the offline gate.
+        Thread.sleep(300)
         slowRepo.clearAllLocalGroupsForSignOut()
         reconnect()
         creating.await()
 
         // The resumed call must not enqueue the previous account's
         // activity (or anything else) after the clear.
-        assertTrue(slowRepo.observePendingWrites().first().isEmpty())
+        val leftover = slowRepo.observePendingWrites().first()
+        assertTrue("leftover pending: $leftover", leftover.isEmpty())
         assertTrue(fake.activity[group.groupId].isNullOrEmpty())
         slowRepo.stopGroupSync()
     }

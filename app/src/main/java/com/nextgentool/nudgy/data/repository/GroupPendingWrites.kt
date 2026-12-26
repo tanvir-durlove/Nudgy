@@ -356,6 +356,9 @@ class GroupPendingWriteStore private constructor(
             when (value) {
                 null -> json.put(key, JSONObject.NULL)
                 is Map<*, *> -> json.put(key, JSONObject(value.mapKeys { it.key.toString() }))
+                // Explicit JSONArray: JSONObject.put(String, Object)
+                // stringifies a Collection on some org.json builds.
+                is List<*> -> json.put(key, JSONArray(value))
                 else -> json.put(key, value)
             }
         }
