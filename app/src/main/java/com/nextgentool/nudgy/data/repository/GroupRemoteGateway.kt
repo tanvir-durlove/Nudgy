@@ -4,10 +4,14 @@ import android.util.Log
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.CollectionReference
 import com.google.firebase.firestore.DocumentChange
+import com.google.firebase.firestore.DocumentReference
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.FirebaseFirestoreException
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import java.util.Date
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
 /**
@@ -33,6 +37,65 @@ import kotlinx.coroutines.tasks.await
  *   mechanics, not repository policy).
  */
 interface GroupRemoteGateway {
+
+    /**
+     * Creation write that survives outbox replay (CodeRabbit Major,
+     * PR #293). The first attempt can commit on the server while its
+     * ack is lost (inline wait timed out offline); the retry's set()
+     * then targets an EXISTING doc, which the rules reject as an
+     * update — notices/activity/comments allow no update at all, and
+     * list/list-item updates may not rewrite createdAt/immutable
+     * fields. Without this the entry retries forever against a doc
+     * that already exists.
+     *
+     * On PERMISSION_DENIED only, verify against the SERVER copy: if
+     * the doc exists and its [identityKeys] match the queued
+     * creation, the replay is acknowledged without rewriting
+     * anything. Any other outcome (no doc, mismatched identity,
+     * unverifiable) rethrows the original error — permission errors
+     * are never ignored blindly.
+     */
+    private suspend fun createDocIdempotent(
+        ref: DocumentReference,
+        fields: Map<String, Any>,
+        identityKeys: Set<String>
+    ) {
+        try {
+            ref.set(fields).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            val existing = try {
+                ref.get(Source.SERVER).await()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (readError: Exception) {
+                throw e
+            }
+            if (!existing.exists()) throw e
+            val data = normalizeFields(existing.data ?: emptyMap())
+            val matches = identityKeys.all { key ->
+                creationFieldEquals(data[key], fields[key])
+            }
+            if (!matches) throw e
+            Log.w(TAG, "creation replay acknowledged for ${ref.path}")
+        }
+    }
+
+    /** Plain-field equality across the wire (numbers widen to Long). */
+    private fun creationFieldEquals(server: Any?, queued: Any?): Boolean = when {
+        server is Number && queued is Number ->
+            server.toLong() == queued.toLong()
+        server is List<*> && queued is List<*> ->
+            server.size == queued.size &&
+                server.zip(queued).all { (a, b) -> creationFieldEquals(a, b) }
+        else -> server == queued
+    }
+
+    /** Identity = every plain (non-sentinel) field of an immutable creation. */
+    private fun plainKeys(fields: Map<String, Any>): Set<String> =
+        fields.filterValues { it !is FieldValue }.keys
 
     // ---- codes + groups ----
 
@@ -665,7 +728,28 @@ class FirestoreGroupRemoteGateway(
             val before = itemRef.get().await()
             if (!before.exists()) return null
             val current = completionFromFields(normalizeFields(before.data ?: emptyMap()))
-            if ((uid in current.completedBy) == completed) return current
+            if ((uid in current.completedBy) == completed) {
+                // Desired state visible — but a cached snapshot can
+                // carry our own not-yet-acked mutation. Acknowledging
+                // from that would clear the outbox before the server
+                // commits (and lose the failure record if it rejects
+                // the write). Stay pending instead: the next drain
+                // re-reads, and once the write is server-committed
+                // the metadata is clean and this returns. The
+                // increment is never resent to obtain the ack.
+                if (before.metadata.hasPendingWrites()) {
+                    throw IllegalStateException(
+                        "completion write still pending server ack"
+                    )
+                }
+                return current
+            }
+        } catch (e: CancellationException) {
+            // A cancelled attempt must stop here: falling through
+            // would enqueue the increment unchecked.
+            throw e
+        } catch (e: IllegalStateException) {
+            throw e
         } catch (e: Exception) {
             Log.w(TAG, "runCompletionToggle pre-read failed, writing anyway: ${e.message}")
         }
@@ -694,10 +778,10 @@ class FirestoreGroupRemoteGateway(
         noticeId: String,
         fields: Map<String, Any>
     ) {
-        firestore().collection("groups").document(groupId)
+        val ref = firestore().collection("groups").document(groupId)
             .collection("notices").document(noticeId)
-            .set(fields + timestampFields("createdAt"))
-            .await()
+        val payload = fields + timestampFields("createdAt")
+        createDocIdempotent(ref, payload, plainKeys(payload))
     }
 
     override suspend fun getNotices(groupId: String): List<Pair<String, Map<String, Any?>>> =
@@ -726,10 +810,10 @@ class FirestoreGroupRemoteGateway(
         activityId: String,
         fields: Map<String, Any>
     ) {
-        firestore().collection("groups").document(groupId)
+        val ref = firestore().collection("groups").document(groupId)
             .collection("activity").document(activityId)
-            .set(fields + timestampFields("createdAt"))
-            .await()
+        val payload = fields + timestampFields("createdAt")
+        createDocIdempotent(ref, payload, plainKeys(payload))
     }
 
     override suspend fun getActivity(groupId: String): List<Pair<String, Map<String, Any?>>> =
@@ -763,7 +847,11 @@ class FirestoreGroupRemoteGateway(
             // here, or the update itself would violate the rule.
             ref.set(fields, SetOptions.merge()).await()
         } else {
-            ref.set(fields + timestampFields("createdAt")).await()
+            // Creation replay: identity is the creator (name may
+            // legitimately have been renamed since the first ack
+            // was lost; createdAt must never be rewritten).
+            val payload = fields + timestampFields("createdAt")
+            createDocIdempotent(ref, payload, setOf("createdByUid"))
         }
     }
 
@@ -812,8 +900,14 @@ class FirestoreGroupRemoteGateway(
         merge: Boolean
     ) {
         val ref = sharedListItemsRef(groupId, listId).document(itemId)
-        if (merge) ref.set(fields, SetOptions.merge()).await()
-        else ref.set(fields).await()
+        if (merge) {
+            ref.set(fields, SetOptions.merge()).await()
+        } else {
+            // Creation replay: identity is adder + text (done/
+            // assignee may have moved since; createdAt/addedByUid
+            // are immutable under the update rules).
+            createDocIdempotent(ref, fields, setOf("addedByUid", "text"))
+        }
     }
 
     override suspend fun deleteSharedListItemDocs(
@@ -866,8 +960,9 @@ class FirestoreGroupRemoteGateway(
         commentId: String,
         fields: Map<String, Any>
     ) {
-        sharedListCommentsRef(groupId, listId, itemId).document(commentId)
-            .set(fields + timestampFields("createdAt")).await()
+        val ref = sharedListCommentsRef(groupId, listId, itemId).document(commentId)
+        val payload = fields + timestampFields("createdAt")
+        createDocIdempotent(ref, payload, plainKeys(payload))
     }
 
     override suspend fun deleteSharedListComment(

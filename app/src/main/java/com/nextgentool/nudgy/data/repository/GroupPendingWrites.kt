@@ -1,8 +1,12 @@
 package com.nextgentool.nudgy.data.repository
 
 import android.content.Context
+import android.content.SharedPreferences
 import android.util.Log
 import com.google.firebase.firestore.FieldValue
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -138,18 +142,51 @@ internal fun decodePendingFields(fields: Map<String, Any?>): Map<String, Any> =
     }
 
 /**
- * The outbox store. All access is synchronized on the store instance;
- * the repository is the only writer. Reads are cheap (one prefs
- * string) and happen on IO threads.
+ * The outbox store — the ONE process-wide owner of pending-write
+ * state (CodeRabbit Major, PR #293): the lock, the published flow,
+ * the not-yet-locally-applied set and the inline-operation registry
+ * are companion (static) state, so the Hilt-injected repository and
+ * the instance [com.nextgentool.nudgy.work.GroupPollWorker]
+ * constructs for itself observe and mutate exactly the same outbox.
+ * Per-instance state let the worker's pending guard read a stale
+ * empty list and overwrite/delete rows the UI had just queued.
+ *
+ * Every mutation runs under the shared lock, persists with a CHECKED
+ * synchronous `commit()` (never `apply()` — its async disk write
+ * could lose the entry in a process kill while Room kept the local
+ * row, and group rows are invisible to personal sync), and publishes
+ * the new list to [flow] inside the same lock, so an older mutation
+ * can never overwrite a newer publication. A failed commit publishes
+ * nothing: flow and disk stay in agreement, and [put] throws so the
+ * caller never reports a write as durable when it is not.
  */
-class GroupPendingWriteStore(context: Context) {
+class GroupPendingWriteStore private constructor(
+    private val prefs: SharedPreferences
+) {
 
-    private val prefs = context.getSharedPreferences(
-        "nudgy_group_pending_writes", Context.MODE_PRIVATE
+    constructor(context: Context) : this(
+        context.getSharedPreferences(
+            "nudgy_group_pending_writes", Context.MODE_PRIVATE
+        )
     )
 
-    @Synchronized
-    fun all(): List<GroupPendingWrite> {
+    init {
+        // Re-read on construction: a process restart (or a fresh
+        // worker instance) starts from the durable truth. Mutations
+        // commit before publishing, so this can never lose an entry
+        // another instance queued.
+        synchronized(lock) { sharedFlow.value = readLocked() }
+    }
+
+    /** The shared pending list, oldest first — same flow for every instance. */
+    val flow: StateFlow<List<GroupPendingWrite>> get() = sharedFlow
+
+    /** Durable snapshot; also republishes so the flow can never lag disk. */
+    fun all(): List<GroupPendingWrite> = synchronized(lock) {
+        readLocked().also { sharedFlow.value = it }
+    }
+
+    private fun readLocked(): List<GroupPendingWrite> {
         val raw = prefs.getString(KEY_ENTRIES, null) ?: return emptyList()
         return try {
             val array = JSONArray(raw)
@@ -162,44 +199,114 @@ class GroupPendingWriteStore(context: Context) {
             // the not-yet-acked remote copies, and the pending banner
             // clearing is the visible signal.
             Log.w(PENDING_TAG, "Corrupt pending-writes outbox; dropping: ${e.message}")
-            prefs.edit().remove(KEY_ENTRIES).apply()
+            prefs.edit().remove(KEY_ENTRIES).commit()
             emptyList()
         }
     }
 
-    /** Inserts or replaces (coalesces) one entry by key. Returns the stored list. */
-    @Synchronized
-    fun put(entry: GroupPendingWrite): List<GroupPendingWrite> {
-        val next = all().filter { it.key != entry.key } + entry
-        save(next)
-        return next.sortedBy { it.createdAtEpochMillis }
+    /**
+     * Inserts or replaces (coalesces) one entry by key, durably.
+     * [ready] = false holds the entry out of drains until
+     * [markReady] — the local row is applied after enqueue, and a
+     * background drain must not send the remote write before (or
+     * without) its local application. Throws when the checked commit
+     * fails: nothing was persisted or published.
+     */
+    fun put(entry: GroupPendingWrite, ready: Boolean = true): List<GroupPendingWrite> =
+        synchronized(lock) {
+            val next = (readLocked().filter { it.key != entry.key } + entry)
+                .sortedBy { it.createdAtEpochMillis }
+            check(saveLocked(next)) { "pending-write outbox commit failed" }
+            if (ready) notReadyKeys.remove(entry.key) else notReadyKeys.add(entry.key)
+            sharedFlow.value = next
+            next
+        }
+
+    /** Local application finished: the entry may drain now. */
+    fun markReady(key: String) {
+        synchronized(lock) { notReadyKeys.remove(key) }
     }
 
-    @Synchronized
-    fun remove(key: String): List<GroupPendingWrite> {
-        val next = all().filter { it.key != key }
-        save(next)
-        return next
+    /** True while [key]'s local application has not finished. */
+    fun isReady(key: String): Boolean = synchronized(lock) { key !in notReadyKeys }
+
+    fun remove(key: String): List<GroupPendingWrite> = synchronized(lock) {
+        val current = readLocked()
+        val next = current.filter { it.key != key }
+        if (next.size == current.size) return@synchronized current
+        if (!saveLocked(next)) return@synchronized current
+        notReadyKeys.remove(key)
+        sharedFlow.value = next
+        next
+    }
+
+    /**
+     * Atomic compare-and-remove for the ack path: removes only if
+     * the stored entry is still exactly [expected]. A newer coalesced
+     * edit (or a concurrent clear) makes this return false and is
+     * left untouched — it still needs its own ack.
+     */
+    fun removeIfEquals(expected: GroupPendingWrite): Boolean = synchronized(lock) {
+        val current = readLocked()
+        if (current.firstOrNull { it.key == expected.key } != expected) {
+            return@synchronized false
+        }
+        val next = current.filter { it.key != expected.key }
+        if (!saveLocked(next)) return@synchronized false
+        notReadyKeys.remove(expected.key)
+        sharedFlow.value = next
+        true
+    }
+
+    /**
+     * Atomic compare-and-update for the failure path: applies
+     * [transform] only if the stored entry is still exactly
+     * [expected], so a failure record can never overwrite a newer
+     * edit or resurrect a cleared entry.
+     */
+    fun updateIfEquals(
+        expected: GroupPendingWrite,
+        transform: (GroupPendingWrite) -> GroupPendingWrite
+    ): Boolean = synchronized(lock) {
+        val current = readLocked()
+        if (current.firstOrNull { it.key == expected.key } != expected) {
+            return@synchronized false
+        }
+        val next = (current.filter { it.key != expected.key } + transform(expected))
+            .sortedBy { it.createdAtEpochMillis }
+        if (!saveLocked(next)) return@synchronized false
+        sharedFlow.value = next
+        true
     }
 
     /** Drops every entry for one group (purge/delete/leave — the group is gone). */
-    @Synchronized
-    fun removeForGroup(groupId: String): List<GroupPendingWrite> {
-        val next = all().filter { it.groupId != groupId }
-        save(next)
-        return next
+    fun removeForGroup(groupId: String): List<GroupPendingWrite> = synchronized(lock) {
+        val current = readLocked()
+        val next = current.filter { it.groupId != groupId }
+        if (next.size == current.size) return@synchronized current
+        if (!saveLocked(next)) return@synchronized current
+        notReadyKeys.retainAll(next.map { it.key }.toSet())
+        sharedFlow.value = next
+        next
     }
 
-    @Synchronized
-    fun clear(): List<GroupPendingWrite> {
-        prefs.edit().remove(KEY_ENTRIES).apply()
-        return emptyList()
+    fun clear(): List<GroupPendingWrite> = synchronized(lock) {
+        if (!prefs.edit().remove(KEY_ENTRIES).commit()) {
+            Log.w(PENDING_TAG, "pending-write outbox clear commit failed")
+            return@synchronized readLocked()
+        }
+        notReadyKeys.clear()
+        sharedFlow.value = emptyList()
+        emptyList()
     }
 
-    private fun save(entries: List<GroupPendingWrite>) {
+    /** Checked synchronous persist. False = nothing durable changed. */
+    private fun saveLocked(entries: List<GroupPendingWrite>): Boolean {
         val array = JSONArray()
         entries.forEach { array.put(entryToJson(it)) }
-        prefs.edit().putString(KEY_ENTRIES, array.toString()).apply()
+        val ok = prefs.edit().putString(KEY_ENTRIES, array.toString()).commit()
+        if (!ok) Log.w(PENDING_TAG, "pending-write outbox commit failed")
+        return ok
     }
 
     private fun entryToJson(entry: GroupPendingWrite): JSONObject = JSONObject().apply {
@@ -277,7 +384,61 @@ class GroupPendingWriteStore(context: Context) {
         return fields
     }
 
-    private companion object {
-        const val KEY_ENTRIES = "entries"
+    companion object {
+        private const val KEY_ENTRIES = "entries"
+
+        // Process-wide outbox ownership (see class doc): every
+        // repository instance shares this lock + flow.
+        private val lock = Any()
+        private val sharedFlow =
+            MutableStateFlow<List<GroupPendingWrite>>(emptyList())
+        private val notReadyKeys = mutableSetOf<String>()
+
+        // Inline content operations in flight, by coroutine Job.
+        // Sign-out invalidates them so a call that resumes after the
+        // outbox clear cannot enqueue the previous account's writes
+        // (its recordActivity follow-up runs in the same Job).
+        private val inFlightJobs = mutableSetOf<Job>()
+        private val invalidatedJobs = mutableSetOf<Job>()
+
+        /** Test seam: a store over a caller-supplied prefs (commit-failure injection). */
+        internal fun forTest(prefs: SharedPreferences): GroupPendingWriteStore =
+            GroupPendingWriteStore(prefs)
+
+        /**
+         * Registers an inline operation. False = this Job was
+         * invalidated by sign-out; the caller must not enqueue or
+         * apply locally.
+         */
+        internal fun registerInline(job: Job?): Boolean {
+            if (job == null) return true
+            return synchronized(lock) {
+                if (job in invalidatedJobs) false
+                else {
+                    inFlightJobs.add(job)
+                    true
+                }
+            }
+        }
+
+        internal fun unregisterInline(job: Job?) {
+            if (job == null) return
+            synchronized(lock) { inFlightJobs.remove(job) }
+        }
+
+        internal fun isInvalidated(job: Job?): Boolean {
+            if (job == null) return false
+            return synchronized(lock) { job in invalidatedJobs }
+        }
+
+        /** Sign-out: every inline operation in flight is stale now. */
+        internal fun invalidateInFlight() {
+            synchronized(lock) {
+                invalidatedJobs.addAll(inFlightJobs)
+                // Completed jobs never enqueue again; drop them so
+                // the set cannot grow across sign-outs.
+                invalidatedJobs.retainAll { it.isActive }
+            }
+        }
     }
 }

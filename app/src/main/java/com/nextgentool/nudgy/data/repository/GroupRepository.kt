@@ -23,6 +23,7 @@ import com.nextgentool.nudgy.work.GroupPollWorker
 import java.security.SecureRandom
 import java.util.UUID
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -236,15 +237,23 @@ class GroupRepository(
      * the sync; the entry leaves only on server ack. The flow is the
      * honest not-yet-synced state the Groups banner + retry read.
      */
+    // One process-wide outbox owner (store companion): this instance
+    // and GroupPollWorker's own repository share the lock, the flow
+    // and the drain coordination below, so a write queued by the UI
+    // is visible to the worker's guards before it can overwrite or
+    // reconcile-delete the local row (CodeRabbit Major, PR #293).
     private val pendingStore = GroupPendingWriteStore(context)
-    private val pendingFlow = MutableStateFlow(pendingStore.all())
-    private val pendingDrainLock = Any()
+    private val pendingFlow = pendingStore.flow
 
     /** Pending (not yet server-acked) group writes, oldest first. */
     fun observePendingWrites(): Flow<List<GroupPendingWrite>> = pendingFlow
 
-    /** Snapshot for guards (reconcile/listener must not wipe pending rows). */
-    private fun pendingWrites(): List<GroupPendingWrite> = pendingFlow.value
+    /**
+     * Snapshot for guards (reconcile/listener must not wipe pending
+     * rows). Reads the durable store (which republishes the shared
+     * flow), so a guard can never act on a stale per-instance list.
+     */
+    private fun pendingWrites(): List<GroupPendingWrite> = pendingStore.all()
 
     private fun hasPendingForItem(itemId: String): Boolean =
         pendingWrites().any { it.itemId == itemId }
@@ -264,25 +273,54 @@ class GroupRepository(
         waitMs: Long = syncWaitMs,
         localApply: suspend () -> Unit
     ): Boolean {
-        // Outbox first, local row second: an observer who sees the
-        // row (Room flow) always sees the pending entry too — the
-        // not-yet-synced state can never lag behind the visible row.
-        pendingFlow.value = pendingStore.put(entry)
-        localApply()
-        // First attempt inline, oldest-first, inside the wait
-        // budget: online the ack lands before the caller returns
-        // (the pre-local-first observable behaviour), offline the
-        // budget expires with the entry still pending and the
-        // background loop carries it to reconnect. A timeout cancels
-        // only our wait on the gateway — a Firestore mutation already
-        // queued in the SDK still lands, and the entry's idempotent
-        // re-send can never duplicate it.
-        withTimeoutOrNull(waitMs) {
-            pendingDrainMutex.withLock { drainPass(stopAfterKey = entry.key) }
+        // Sign-out invalidation: an inline call that was in flight
+        // when the outbox was cleared must not enqueue (or locally
+        // apply) the previous account's write after cleanup — its
+        // recordActivity follow-up runs in the same Job and is
+        // refused here.
+        val job = currentCoroutineContext()[Job]
+        if (!GroupPendingWriteStore.registerInline(job)) return false
+        try {
+            val previous = pendingWrites().firstOrNull { it.key == entry.key }
+            // Outbox first, local row second: an observer who sees
+            // the row (Room flow) always sees the pending entry too.
+            // put() commits synchronously and throws on failure, so
+            // the local row is never applied without a durable entry
+            // behind it. The entry is held not-ready until the local
+            // application finishes, so a background drain cannot send
+            // the remote write before/without its local row.
+            pendingStore.put(entry, ready = false)
+            try {
+                localApply()
+            } catch (e: Exception) {
+                // Failed local application must not leave an eligible
+                // remote write. Conditional cleanup: only our exact
+                // entry is removed (a newer concurrent edit stays),
+                // and the coalesced entry it replaced is restored.
+                if (pendingStore.removeIfEquals(entry) && previous != null) {
+                    pendingStore.put(previous)
+                }
+                throw e
+            }
+            pendingStore.markReady(entry.key)
+            // First attempt inline, oldest-first, inside the wait
+            // budget: online the ack lands before the caller returns
+            // (the pre-local-first observable behaviour), offline the
+            // budget expires with the entry still pending and the
+            // background loop carries it to reconnect. A timeout
+            // cancels only our wait on the gateway — a Firestore
+            // mutation already queued in the SDK still lands, and the
+            // entry's idempotent re-send can never duplicate it.
+            withTimeoutOrNull(waitMs) {
+                pendingDrainMutex.withLock { drainPass(stopAfterKey = entry.key) }
+            }
+            if (GroupPendingWriteStore.isInvalidated(job)) return false
+            val acked = pendingWrites().none { it.key == entry.key }
+            if (!acked) launchDrainLoop()
+            return acked
+        } finally {
+            GroupPendingWriteStore.unregisterInline(job)
         }
-        val acked = pendingWrites().none { it.key == entry.key }
-        if (!acked) launchDrainLoop()
-        return acked
     }
 
     /** Manual retry (Groups banner): drain every pending write now. */
@@ -298,14 +336,8 @@ class GroupRepository(
         if (pendingWrites().isNotEmpty()) launchDrainLoop()
     }
 
-    private var pendingDrainJob: Job? = null
-
-    // One drain at a time, oldest entry first — a delete enqueued
-    // after a create for the same doc lands after it, and a list
-    // item lands after its list.
-    private val pendingDrainMutex = Mutex()
-
-    private var pendingDrainAgain = false
+    // Drain coordination (mutex/job) lives in the companion: one
+    // drain at a time process-wide, whichever instance triggers it.
 
     private fun launchDrainLoop() {
         synchronized(pendingDrainLock) {
@@ -341,12 +373,29 @@ class GroupRepository(
      */
     private suspend fun drainPass(stopAfterKey: String?) {
         val failedThisPass = mutableSetOf<String>()
+        // Items whose creation (non-merge WRITE_ITEM) failed this
+        // pass: a dependent entry for the same item (completion)
+        // must wait behind it. Draining the completion now would
+        // read a missing remote doc, mistake it for a remote delete
+        // and ack the completion away — the task would land later
+        // without it (CodeRabbit Major, PR #293). Unrelated entries
+        // still drain.
+        val failedCreateItems = mutableSetOf<String>()
         while (true) {
-            val entry = pendingWrites()
-                .firstOrNull { it.key !in failedThisPass } ?: return
+            val entry = pendingWrites().firstOrNull {
+                it.key !in failedThisPass &&
+                    pendingStore.isReady(it.key) &&
+                    !(it.itemId != null && it.itemId in failedCreateItems &&
+                        it.op != GroupPendingOp.WRITE_ITEM)
+            } ?: return
             val coalescedNewer = drainOne(entry)
             if (!coalescedNewer && pendingWrites().any { it.key == entry.key }) {
                 failedThisPass += entry.key
+                if (entry.op == GroupPendingOp.WRITE_ITEM && !entry.merge &&
+                    entry.itemId != null
+                ) {
+                    failedCreateItems += entry.itemId
+                }
             }
             if (entry.key == stopAfterKey && !coalescedNewer) return
         }
@@ -416,36 +465,34 @@ class GroupRepository(
                             it.commentId == entry.commentId &&
                                 it.op == GroupPendingOp.WRITE_COMMENT
                         }
-                        .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                        .forEach { pendingStore.remove(it.key) }
                     remote.deleteSharedListComment(
                         entry.groupId, entry.listId!!, entry.itemId!!, entry.commentId!!
                     )
                 }
             }
-            // Ack: drop the entry — unless a newer coalesced write
-            // replaced it while this drain was in flight (its
-            // createdAt/fields differ); that newer state still needs
-            // its own ack, so re-drain instead of dropping.
+            // Ack: conditional compare-and-remove inside the store
+            // lock. If a newer coalesced write replaced the entry
+            // while this drain was in flight, the remove is refused
+            // and that newer state drains for its own ack instead of
+            // being deleted unsent (CodeRabbit Major, PR #293).
+            if (pendingStore.removeIfEquals(entry)) return false
             val current = pendingWrites().firstOrNull { it.key == key }
-            if (current != null && current != entry) return true
-            pendingFlow.value = pendingStore.remove(key)
-            return false
+            return current != null && current != entry
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "pending group write ${entry.op} ${entry.itemId} failed: ${e.message}")
-            val current = pendingWrites().firstOrNull { it.key == key }
-            if (current != null && current == entry) {
-                pendingFlow.value = pendingStore.put(
-                    current.copy(
-                        attempts = current.attempts + 1,
-                        lastError = e.message
-                    )
-                )
+            // Conditional compare-and-update inside the store lock:
+            // the failure record can never overwrite a newer edit or
+            // resurrect an entry a concurrent clear removed.
+            pendingStore.updateIfEquals(entry) {
+                it.copy(attempts = it.attempts + 1, lastError = e.message)
             }
             // A newer coalesced entry arrived during the failed
             // attempt: drain that state now rather than waiting for
             // the next trigger.
+            val current = pendingWrites().firstOrNull { it.key == key }
             return current != null && current != entry
         }
     }
@@ -463,14 +510,14 @@ class GroupRepository(
                     it.op != GroupPendingOp.DELETE_ITEM &&
                     it.op != GroupPendingOp.DELETE_LIST_ITEM
             }
-            .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+            .forEach { pendingStore.remove(it.key) }
     }
 
     /** Drops queued writes under one shared list that its delete supersedes. */
     private fun dropPendingWritesForList(listId: String) {
         pendingWrites()
             .filter { it.listId == listId && it.op != GroupPendingOp.DELETE_LIST }
-            .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+            .forEach { pendingStore.remove(it.key) }
     }
 
     /**
@@ -511,11 +558,21 @@ class GroupRepository(
 
     /** Drops a group's pending writes (purge/delete/leave: the group is gone). */
     private fun clearPendingForGroup(groupId: String) {
-        pendingFlow.value = pendingStore.removeForGroup(groupId)
+        pendingStore.removeForGroup(groupId)
     }
 
     companion object {
         private const val TAG = "GroupRepository"
+
+        // Process-wide drain coordination, shared with the outbox
+        // owner: one drain at a time, oldest entry first — a delete
+        // enqueued after a create for the same doc lands after it,
+        // and a list item lands after its list. Whichever repository
+        // instance triggers a drain, the others see the same job.
+        private val pendingDrainMutex = Mutex()
+        private val pendingDrainLock = Any()
+        private var pendingDrainJob: Job? = null
+        private var pendingDrainAgain = false
         const val DEFAULT_SYNC_WAIT_MS = 3_000L
         // Activity entries are history, not user content: a shorter
         // wait so an offline content write does not pay two full
@@ -1558,8 +1615,11 @@ class GroupRepository(
             noticesFlow.update { emptyMap() }
             activityFlow.update { emptyMap() }
             // Sign-out: the next account must not inherit (or sync)
-            // the previous account's queued writes.
-            pendingFlow.value = pendingStore.clear()
+            // the previous account's queued writes. Invalidate
+            // inline operations first so one resuming after this
+            // clear cannot enqueue the old account's activity.
+            GroupPendingWriteStore.invalidateInFlight()
+            pendingStore.clear()
         }
     }
 
@@ -2617,7 +2677,7 @@ class GroupRepository(
             sharedListCommentDao.deleteCommentById(commentId)
             pendingWrites()
                 .filter { it.commentId == commentId && it.op == GroupPendingOp.WRITE_COMMENT }
-                .forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                .forEach { pendingStore.remove(it.key) }
         }
         GroupResult.Ok(Unit)
     }
@@ -2736,7 +2796,16 @@ class GroupRepository(
         }
         var newCount = 0
         for (doc in items) {
-            if (hasPendingForItem(doc.id)) continue
+            // Only item-level writes make the polled doc stale; a
+            // pending comment carries the same itemId but does not
+            // change the item doc, and skipping on it dropped the
+            // remote update past the poll watermark for good.
+            if (pendingWrites().any {
+                    it.itemId == doc.id &&
+                        (it.op == GroupPendingOp.WRITE_LIST_ITEM ||
+                            it.op == GroupPendingOp.DELETE_LIST_ITEM)
+                }
+            ) continue
             if (sharedListDao.getListById(doc.listId) == null) {
                 // Cross-call race (the list doc vanished between the
                 // lists fetch and this items fetch): skip, never
@@ -2808,7 +2877,7 @@ class GroupRepository(
                 if (pending.any { it.op == GroupPendingOp.WRITE_LIST && !it.merge }) {
                     continue
                 }
-                pending.forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                pending.forEach { pendingStore.remove(it.key) }
                 sharedListDao.deleteListById(list.id)
             }
         }
@@ -2823,7 +2892,7 @@ class GroupRepository(
                 if (pending.any { it.op == GroupPendingOp.WRITE_LIST_ITEM && !it.merge }) {
                     continue
                 }
-                pending.forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                pending.forEach { pendingStore.remove(it.key) }
                 sharedListItemDao.deleteItemById(item.id)
             }
         }
@@ -2907,7 +2976,7 @@ class GroupRepository(
                 if (pending.any { it.op == GroupPendingOp.WRITE_ITEM && !it.merge }) {
                     return true
                 }
-                pending.forEach { pendingFlow.value = pendingStore.remove(it.key) }
+                pending.forEach { pendingStore.remove(it.key) }
                 return false
             }
             for (id in taskDao.getTaskIdsByGroupId(userId, groupId)) {

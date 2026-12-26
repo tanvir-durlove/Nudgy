@@ -8,6 +8,7 @@ import com.nextgentool.nudgy.data.local.entity.GroupEntity
 import com.nextgentool.nudgy.data.model.Priority
 import com.nextgentool.nudgy.data.model.TaskCategory
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -329,5 +330,92 @@ class GroupOfflineLocalFirstTest {
         awaitCondition { repo2.observePendingWrites().first().isEmpty() }
         assertEquals("Homework", fake.items[group.groupId]?.get(task.id)?.get("title"))
         repo2.stopGroupSync()
+    }
+
+    @Test
+    fun `second instance sees pending writes queued by the first`() = runTest {
+        // GroupPollWorker constructs its own repository; its guards
+        // must see what the injected instance queued (shared outbox
+        // owner), or a poll reconcile deletes the offline row.
+        val group = createTestGroup()
+        goOffline()
+        val list = (repo.createSharedList(
+            group.groupId, "user-1", "Creator", "Shopping"
+        ) as GroupResult.Ok).value
+
+        val workerRepo = GroupRepository(context, db, fake, syncWaitMs = 150L)
+        assertTrue(
+            workerRepo.observePendingWrites().first().any {
+                it.op == GroupPendingOp.WRITE_LIST && it.listId == list.id
+            }
+        )
+        // The worker's reconcile against the empty remote keeps it.
+        workerRepo.reconcileSharedLists(group.groupId, emptySet())
+        assertNotNull(db.sharedListDao().getListById(list.id))
+
+        reconnect()
+        awaitCondition { repo.observePendingWrites().first().isEmpty() }
+        workerRepo.stopGroupSync()
+    }
+
+    @Test
+    fun `completion waits behind its failed creation`() = runTest {
+        val group = createTestGroup()
+        fake.failWritesWith = RuntimeException("network down")
+        val task = (repo.createGroupTask(
+            group.groupId, "user-1", "Homework", null,
+            5000L, Priority.MEDIUM, TaskCategory.WORK, false
+        ) as GroupResult.Ok).value
+
+        // Completing while the creation is still failing: the
+        // completion must stay queued behind it, never drained
+        // against the missing remote doc (which would ack it away
+        // as "deleted remotely").
+        assertTrue(
+            repo.setGroupTaskCompleted(group.groupId, task.id, "user-1", true)
+                is GroupResult.Ok
+        )
+        val completion = repo.observePendingWrites().first()
+            .first { it.op == GroupPendingOp.COMPLETION && it.itemId == task.id }
+        assertEquals(0, completion.attempts)
+        assertNull(fake.items[group.groupId]?.get(task.id))
+
+        fake.failWritesWith = null
+        repo.retryPendingGroupWrites()
+        awaitCondition { repo.observePendingWrites().first().isEmpty() }
+        assertEquals(
+            listOf("user-1"),
+            fake.items[group.groupId]?.get(task.id)?.get("completedBy")
+        )
+        assertEquals(1, fake.items[group.groupId]?.get(task.id)?.get("completedCount"))
+    }
+
+    @Test
+    fun `sign-out during inline sync does not resurrect activity`() = runTest {
+        val group = createTestGroup()
+        // Long wait budget: the inline drain is still blocked on the
+        // offline gate when sign-out clears the outbox.
+        val slowRepo = GroupRepository(context, db, fake, syncWaitMs = 5_000L)
+        goOffline()
+        val creating = async {
+            slowRepo.createGroupTask(
+                group.groupId, "user-1", "Homework", null,
+                5000L, Priority.MEDIUM, TaskCategory.WORK, false
+            )
+        }
+        awaitCondition {
+            slowRepo.observePendingWrites().first().any {
+                it.op == GroupPendingOp.WRITE_ITEM
+            }
+        }
+        slowRepo.clearAllLocalGroupsForSignOut()
+        reconnect()
+        creating.await()
+
+        // The resumed call must not enqueue the previous account's
+        // activity (or anything else) after the clear.
+        assertTrue(slowRepo.observePendingWrites().first().isEmpty())
+        assertTrue(fake.activity[group.groupId].isNullOrEmpty())
+        slowRepo.stopGroupSync()
     }
 }
