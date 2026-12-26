@@ -14,6 +14,7 @@ import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.GroupResult
+import com.nextgentool.nudgy.work.GroupPollWorker
 import android.content.Intent
 import android.provider.Settings
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
@@ -86,7 +87,14 @@ class AuthManager(
     // no-op. Same nullable-param pattern as accountDeleteRemote and
     // authOverride. Both call sites (sign-out and delete-account) go
     // through [clearCredentialState] so they can never drift apart.
-    private val clearCredentialStateOverride: (suspend () -> Unit)? = null
+    private val clearCredentialStateOverride: (suspend () -> Unit)? = null,
+    // Group poll wiring test seam: scheduling the periodic poll on
+    // sign-in (see the auth-state listener in init). Nullable lambda,
+    // null in production (the real GroupPollWorker.schedule runs);
+    // tests pass a counter so the sign-in -> schedule wiring is
+    // provable without a WorkManager instance under Robolectric.
+    // Same nullable-param pattern as clearCredentialStateOverride.
+    private val groupPollSchedulerOverride: ((Context) -> Unit)? = null
 ) {
     // Nullable: Firebase is unavailable when google-services.json is absent (e.g. CI builds).
     private val auth: FirebaseAuth? = authOverride ?: try {
@@ -161,9 +169,40 @@ class AuthManager(
                     photoUrl = user.photoUrl?.toString(),
                     isGuest = false
                 )
+                // Group poll wiring: a signed-in user gets the hourly
+                // background poll (shared lists/items/comments +
+                // notice summary). This listener is the one place
+                // every sign-in path flows through — interactive,
+                // silent, and a returning session (the listener fires
+                // once on registration with the current user) — so
+                // scheduling here covers fresh install and app start
+                // without depending on the Groups screen ever being
+                // opened. Guests never reach this branch, and
+                // sign-out cancels the work in
+                // GroupRepository.clearAllLocalGroupsForSignOut.
+                // schedule() enqueues UNIQUE work with KEEP, so a
+                // repeat event (re-registration, account switch)
+                // never duplicates the poll.
+                scheduleGroupPoll()
             } else if (!prefs.getBoolean(KEY_IS_GUEST, false)) {
                 _userState.value = null
             }
+        }
+    }
+
+    /**
+     * Enqueues the group background poll, best effort: WorkManager
+     * may be uninitialized in unit tests, and a scheduling failure
+     * must never break sign-in itself. The failure is logged, not
+     * swallowed silently — if this ever fires in production, the
+     * poll is not running and the log says why. The next sign-in
+     * event (or app start with a live session) retries it.
+     */
+    private fun scheduleGroupPoll() {
+        try {
+            (groupPollSchedulerOverride ?: GroupPollWorker::schedule)(context)
+        } catch (e: Exception) {
+            Log.w(TAG, "Group poll schedule failed: ${e.message}")
         }
     }
 

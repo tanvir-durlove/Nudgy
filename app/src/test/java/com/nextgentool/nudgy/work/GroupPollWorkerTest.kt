@@ -3,6 +3,7 @@ package com.nextgentool.nudgy.work
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.room.Room
+import androidx.work.NetworkType
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
 import com.nextgentool.nudgy.data.local.entity.GroupEntity
@@ -19,6 +20,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.util.concurrent.TimeUnit
 
 /**
  * Shared lists (micro-task 6): the poll orchestration, driven directly
@@ -91,6 +93,37 @@ class GroupPollWorkerTest {
                 "text" to "Full-cream", "createdAt" to at
             )
         )
+    }
+
+    @Test
+    fun `poll request repeats hourly, needs network, and targets this worker`() {
+        val request = GroupPollWorker.buildRequest()
+        assertEquals(
+            TimeUnit.HOURS.toMillis(1),
+            request.workSpec.intervalDuration
+        )
+        assertEquals(
+            NetworkType.CONNECTED,
+            request.workSpec.constraints.requiredNetworkType
+        )
+        assertEquals(
+            GroupPollWorker::class.java.name,
+            request.workSpec.workerClassName
+        )
+    }
+
+    @Test
+    fun `recordAppOpen stamps the key the inactive pause reads`() {
+        val pollPrefs = context.getSharedPreferences(
+            GroupPollWorker.PREFS_NAME, Context.MODE_PRIVATE
+        )
+        pollPrefs.edit().clear().apply()
+        val before = System.currentTimeMillis()
+        GroupPollWorker.recordAppOpen(context)
+        val stamped = pollPrefs.getLong(GroupPollWorker.KEY_LAST_APP_OPEN, 0L)
+        assertTrue(stamped >= before)
+        assertTrue(stamped <= System.currentTimeMillis())
+        pollPrefs.edit().clear().apply()
     }
 
     @Test

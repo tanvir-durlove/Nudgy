@@ -415,4 +415,78 @@ class AuthManagerTest {
             Mockito.verify(user).delete()
             assertNull(fakeGroups.groups["gb"])
         }
+    // ------------------------------------------------- group poll wiring
+    // The hourly GroupPollWorker had a schedule() with no caller, so
+    // background shared-list sync and notice summaries never ran.
+    // AuthManager's auth-state listener now schedules on every
+    // signed-in event; these tests capture that listener off the
+    // mock FirebaseAuth and fire it, with the scheduler seam
+    // counting calls (no WorkManager under Robolectric). The
+    // KEEP/unique-work dedup itself is WorkManager's, proven by
+    // GroupPollWorkerTest's request test + the unique name.
+
+    /** A mock auth whose currentUser the test flips, capturing the listener. */
+    private class CapturedAuth {
+        var current: FirebaseUser? = null
+        var listener: FirebaseAuth.AuthStateListener? = null
+        val auth: FirebaseAuth = Mockito.mock(FirebaseAuth::class.java)
+
+        init {
+            Mockito.`when`(auth.currentUser).thenAnswer { current }
+            Mockito.doAnswer { invocation ->
+                listener = invocation.getArgument<FirebaseAuth.AuthStateListener>(0)
+                null
+            }.`when`(auth).addAuthStateListener(
+                Mockito.any(FirebaseAuth.AuthStateListener::class.java)
+            )
+        }
+
+        fun fire() {
+            val captured = listener ?: error("AuthManager registered no auth-state listener")
+            captured.onAuthStateChanged(auth)
+        }
+    }
+
+    @Test
+    fun `signed-in auth event schedules the group poll, repeat events re-schedule`() {
+        val captured = CapturedAuth()
+        var schedules = 0
+        AuthManager(
+            context,
+            authOverride = captured.auth,
+            groupPollSchedulerOverride = { schedules++ }
+        )
+        // Registration alone (mock never fires it) schedules nothing;
+        // in production Firebase fires once on registration with the
+        // returning user, which is the app-start schedule.
+        assertEquals(0, schedules)
+
+        captured.current = mockUser("user-1")
+        captured.fire()
+        assertEquals(1, schedules)
+
+        // A repeat signed-in event (re-registration, account switch)
+        // calls schedule again — enqueueUniquePeriodicWork(KEEP)
+        // keeps exactly one poll, so this can never duplicate it.
+        captured.fire()
+        assertEquals(2, schedules)
+    }
+
+    @Test
+    fun `signed-out auth event and guest mode never schedule the group poll`() {
+        val captured = CapturedAuth()
+        var schedules = 0
+        val manager = AuthManager(
+            context,
+            authOverride = captured.auth,
+            groupPollSchedulerOverride = { schedules++ }
+        )
+
+        captured.current = null
+        captured.fire()
+        assertEquals(0, schedules)
+
+        manager.continueAsGuest()
+        assertEquals(0, schedules)
+    }
 }

@@ -12,6 +12,7 @@ import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -95,8 +96,11 @@ import java.util.concurrent.TimeUnit
  * item is on the device, independent of polling.
  *
  * Guest handling: the worker no-ops for guests (no signed-in uid) —
- * cheap return, no queries. Scheduling is KEEP-policy: sign-in
- * re-schedules, sign-out cancels (see NudgyMainFlow). The worker is
+ * cheap return, no queries. Scheduling is KEEP-policy: AuthManager's
+ * auth-state listener schedules on every signed-in event (interactive
+ * sign-in, silent sign-in, returning session at app start), and
+ * sign-out cancels via GroupRepository.clearAllLocalGroupsForSignOut.
+ * The worker is
  * never cancelled on activity destroy, so polling survives the app
  * being swiped away.
  *
@@ -461,7 +465,10 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         internal const val KEY_LAST_EXISTENCE_CHECK_PREFIX = "last_existence_check_"
         internal const val KEY_LAST_DELETE_AT_PREFIX = "last_delete_at_"
         internal const val KEY_LAST_PROCESSED_DELETE_AT_PREFIX = "last_processed_delete_at_"
-        private const val KEY_LAST_APP_OPEN = "last_app_open_epoch_ms"
+        // Internal (not private) so GroupPollWorkerTest can prove
+        // recordAppOpen stamps the key the inactive pause reads —
+        // same reason PREFS_NAME above is internal.
+        internal const val KEY_LAST_APP_OPEN = "last_app_open_epoch_ms"
 
         /** Unknown delete signal: field absent (pre-gating group doc) or read failed. */
         private const val UNKNOWN_DELETE_AT = -1L
@@ -480,19 +487,27 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         private const val NIGHT_MIN_INTERVAL_MS = 3L * 60L * 60L * 1000L
         private const val RECONCILE_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
-        /** Enqueue (KEEP) the 1-hour periodic poll. Safe to call on every sign-in. */
-        fun schedule(context: Context) {
-            val request = PeriodicWorkRequestBuilder<GroupPollWorker>(1, TimeUnit.HOURS)
+        /**
+         * The 1-hour periodic request, network-connected only.
+         * Split out (MorningBriefWorker.buildRequest pattern) so
+         * the interval/constraint/worker are unit-testable without
+         * a WorkManager instance under Robolectric.
+         */
+        internal fun buildRequest(): PeriodicWorkRequest =
+            PeriodicWorkRequestBuilder<GroupPollWorker>(1, TimeUnit.HOURS)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
                 )
                 .build()
+
+        /** Enqueue (KEEP) the 1-hour periodic poll. Safe to call on every sign-in. */
+        fun schedule(context: Context) {
             WorkManager.getInstance(context).enqueueUniquePeriodicWork(
                 UNIQUE_WORK_NAME,
                 ExistingPeriodicWorkPolicy.KEEP,
-                request
+                buildRequest()
             )
         }
 
