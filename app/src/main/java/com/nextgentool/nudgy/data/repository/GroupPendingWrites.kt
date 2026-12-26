@@ -218,8 +218,11 @@ class GroupPendingWriteStore private constructor(
                 .sortedBy { it.createdAtEpochMillis }
             check(saveLocked(next)) { "pending-write outbox commit failed" }
             if (ready) notReadyKeys.remove(entry.key) else notReadyKeys.add(entry.key)
-            sharedFlow.value = next
-            next
+            // Publish the parsed form: JSON round-trip widens/narrows
+            // number types (Long 5000 -> Int 5000), and the ack
+            // path's compare-and-remove must compare equal against
+            // the stored entry or it would refuse forever.
+            readLocked().also { sharedFlow.value = it }
         }
 
     /** Local application finished: the entry may drain now. */
@@ -236,8 +239,7 @@ class GroupPendingWriteStore private constructor(
         if (next.size == current.size) return@synchronized current
         if (!saveLocked(next)) return@synchronized current
         notReadyKeys.remove(key)
-        sharedFlow.value = next
-        next
+        readLocked().also { sharedFlow.value = it }
     }
 
     /**
@@ -254,7 +256,7 @@ class GroupPendingWriteStore private constructor(
         val next = current.filter { it.key != expected.key }
         if (!saveLocked(next)) return@synchronized false
         notReadyKeys.remove(expected.key)
-        sharedFlow.value = next
+        sharedFlow.value = readLocked()
         true
     }
 
@@ -275,7 +277,7 @@ class GroupPendingWriteStore private constructor(
         val next = (current.filter { it.key != expected.key } + transform(expected))
             .sortedBy { it.createdAtEpochMillis }
         if (!saveLocked(next)) return@synchronized false
-        sharedFlow.value = next
+        sharedFlow.value = readLocked()
         true
     }
 
@@ -286,8 +288,7 @@ class GroupPendingWriteStore private constructor(
         if (next.size == current.size) return@synchronized current
         if (!saveLocked(next)) return@synchronized current
         notReadyKeys.retainAll(next.map { it.key }.toSet())
-        sharedFlow.value = next
-        next
+        readLocked().also { sharedFlow.value = it }
     }
 
     fun clear(): List<GroupPendingWrite> = synchronized(lock) {
@@ -377,6 +378,15 @@ class GroupPendingWriteStore private constructor(
                         map[innerKey] = value.get(innerKey)
                     }
                     map
+                }
+                // List payloads (e.g. completedBy) must come back as
+                // Lists: a raw JSONArray would go to Firestore as-is
+                // on drain and never equals another parse.
+                is JSONArray -> (0 until value.length()).map { i ->
+                    when (val element = value.get(i)) {
+                        JSONObject.NULL -> null
+                        else -> element
+                    }
                 }
                 else -> value
             }

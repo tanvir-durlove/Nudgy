@@ -382,6 +382,10 @@ class GroupRepository(
         // without it (CodeRabbit Major, PR #293). Unrelated entries
         // still drain.
         val failedCreateItems = mutableSetOf<String>()
+        // Loop guard: a coalesced-newer return must make progress.
+        // If the same entry comes back unchanged, treat it as failed
+        // this pass instead of spinning on it forever.
+        var lastCoalesced: GroupPendingWrite? = null
         while (true) {
             val entry = pendingWrites().firstOrNull {
                 it.key !in failedThisPass &&
@@ -389,7 +393,9 @@ class GroupRepository(
                     !(it.itemId != null && it.itemId in failedCreateItems &&
                         it.op != GroupPendingOp.WRITE_ITEM)
             } ?: return
-            val coalescedNewer = drainOne(entry)
+            var coalescedNewer = drainOne(entry)
+            if (coalescedNewer && entry == lastCoalesced) coalescedNewer = false
+            lastCoalesced = if (coalescedNewer) entry else null
             if (!coalescedNewer && pendingWrites().any { it.key == entry.key }) {
                 failedThisPass += entry.key
                 if (entry.op == GroupPendingOp.WRITE_ITEM && !entry.merge &&

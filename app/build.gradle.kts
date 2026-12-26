@@ -69,13 +69,6 @@ android {
     buildConfig = true
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
-  // TEMP diagnostic (PR #293 CI timeout): per-test events so the log
-  // shows where the suite stalls. Remove before merge.
-  tasks.withType<Test>().configureEach {
-    testLogging {
-      events("started", "passed", "failed", "skipped")
-    }
-  }
   dependenciesInfo {
     includeInApk = false
     includeInBundle = true

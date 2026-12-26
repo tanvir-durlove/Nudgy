@@ -531,6 +531,28 @@ class GroupOfflineLocalFirstTest {
         assertTrue(store.isReady("k1"))
     }
 
+
+    @Test
+    fun `published entry equals stored entry across number and list fields`() {
+        // JSON round-trip narrows Long 5000 to Int and lists to
+        // JSONArray; the published flow entry must still compare
+        // equal to the stored one or compare-and-remove refuses
+        // forever and the drain spins on the entry.
+        val store = GroupPendingWriteStore(context)
+        store.put(
+            storeEntry().copy(
+                fields = mapOf(
+                    "dueDateEpochMillis" to 5000L,
+                    "completedBy" to listOf("user-1")
+                )
+            )
+        )
+        val published = store.flow.value.single()
+        assertEquals(listOf("user-1"), published.fields["completedBy"])
+        assertTrue(store.removeIfEquals(published))
+        assertTrue(store.all().isEmpty())
+    }
+
     /** SharedPreferences whose commit always fails (disk-full model). */
     private class FailingCommitPrefs : SharedPreferences {
         private val values = mutableMapOf<String, Any?>()
