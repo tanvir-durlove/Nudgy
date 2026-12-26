@@ -265,10 +265,12 @@ class MainActivity : FragmentActivity() {
         // one today). When RC flips ON, the collector below inits
         // and feeds both unit ids; initialize() is idempotent, so a
         // rotation is a no-op. Feeds accept real ids only (the RC
-        // defaults ARE the test ids — a pending/failed fetch must
-        // never trigger a test-ad load); debug builds force ads ON
-        // with test ids via AdsDebugOverride (device verification,
-        // compile-time dead in release). No test launches this
+        // defaults are empty and there is no test-id fallback — a
+        // pending/failed fetch, or a flip with test ids still in the
+        // console, must never trigger a test-ad load); debug builds
+        // force ads ON with test ids via AdsDebugOverride (device
+        // verification, compile-time dead in release). No test
+        // launches this
         // Activity (see MainActivitySplashTest), so this wiring is
         // verified by CI compile + the device test.
         val remoteConfig = (application as NudgyApplication).remoteConfig

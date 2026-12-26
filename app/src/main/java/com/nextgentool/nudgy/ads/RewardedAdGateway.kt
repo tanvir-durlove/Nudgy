@@ -19,8 +19,9 @@ import kotlinx.coroutines.flow.StateFlow
  * Config rewarded unit id (only a real, non-test id — see
  * [NudgyAds.feedRewardedUnitId]) whenever the config changes, so a
  * rewarded ad is preloaded in the real app and [show] can return
- * true. Until the fetch completes the button stays disabled
- * ("Loading ad…"), exactly as before.
+ * true. Until a real id arrives the offer is hidden entirely (the
+ * LlmConfig ads gate), and [show]/[retryLoad] with nothing fed are
+ * no-ops — never a test-ad load.
  */
 interface RewardedAdGateway {
     /** True when a rewarded ad is preloaded and ready to show. */

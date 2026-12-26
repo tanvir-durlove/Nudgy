@@ -40,6 +40,17 @@ class NudgyRemoteConfigTest {
     }
 
     @Test
+    fun `default ad unit ids are empty - never Google test ids`() {
+        // A pending/failed fetch must load nothing in production:
+        // the defaults carry no unit id at all, so there is no
+        // test-id fallback for the feeds to trip over. Debug builds
+        // get the test ids from AdsDebugOverride instead.
+        val values = RemoteConfigValues()
+        assertEquals("", values.adInterstitialUnitId)
+        assertEquals("", values.adRewardedUnitId)
+    }
+
+    @Test
     fun `realtime publish flips configState on and back off`() {
         val remoteConfig = NudgyRemoteConfig()
         assertFalse(remoteConfig.configState.value.chatEngineV2)

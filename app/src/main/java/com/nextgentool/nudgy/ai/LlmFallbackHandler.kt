@@ -3,10 +3,13 @@ package com.nextgentool.nudgy.ai
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import com.nextgentool.nudgy.BuildConfig
 import com.nextgentool.nudgy.ads.AdsDebugOverride
 import com.nextgentool.nudgy.ads.ChatTurnCap
 import com.nextgentool.nudgy.ads.ChatTurnConsumeResult
+import com.nextgentool.nudgy.ads.NudgyAds
 import com.nextgentool.nudgy.analytics.NudgyRemoteConfig
+import com.nextgentool.nudgy.analytics.RemoteConfigValues
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.model.TaskCategory
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -60,7 +63,13 @@ data class LlmConfig(
     val maxRewardedTurnsPerDay: Long,
     val modelVersion: String,
     // Ads placement (D1): the rewarded offer exists only while
-    // ads_enabled is on. Default false — ads OFF until launch.
+    // ads_enabled is on AND an accepted rewarded unit id is present
+    // (a real id in release; the test id in a debug build). A launch
+    // flip whose console values still hold test/blank ids therefore
+    // hides the offer instead of showing a zero-revenue test ad or a
+    // dead "Loading ad…" button. Default false — ads OFF until launch.
+    // (The interstitial trigger reads Remote Config separately; every
+    // consumer of this flag is a rewarded-offer surface.)
     val adsEnabled: Boolean = false,
     // Batch 3 — chat_engine_v2: on = proxy router (PR-3), off =
     // today's prefilter/preview-card path exactly (D14 rollback).
@@ -88,19 +97,32 @@ fun interface LlmConnectivity {
 class RemoteConfigLlmConfigProvider(
     private val remoteConfig: NudgyRemoteConfig
 ) : LlmConfigProvider {
-    override fun current(): LlmConfig {
-        val v = remoteConfig.configState.value
-        return LlmConfig(
-            centralEnabled = v.llmCentralEnabled,
-            freeTurnsPerDay = v.chatFreeTurnsPerDay,
-            maxRewardedTurnsPerDay = v.adRewardedMaxTurnsPerDay,
-            modelVersion = v.geminiModelVersion,
-            // Debug builds force ads ON with test ids (D6);
-            // identity in release.
-            adsEnabled = AdsDebugOverride.apply(v).adsEnabled,
-            chatEngineV2 = v.chatEngineV2
-        )
-    }
+    override fun current(): LlmConfig =
+        llmConfigFrom(remoteConfig.configState.value, BuildConfig.DEBUG)
+}
+
+/**
+ * Decision seam for [RemoteConfigLlmConfigProvider] so tests can pin
+ * both build flavours. [LlmConfig.adsEnabled] (the rewarded-offer
+ * gate) needs ads_enabled on AND an accepted rewarded unit id:
+ * debug builds force ads ON with the test id (D6, accepted there);
+ * in release a test/blank/malformed console id keeps the offer
+ * hidden — no test ad, no dead button — until a real id arrives.
+ */
+internal fun llmConfigFrom(
+    values: RemoteConfigValues,
+    debug: Boolean
+): LlmConfig {
+    val effective = AdsDebugOverride.apply(values, debug)
+    return LlmConfig(
+        centralEnabled = values.llmCentralEnabled,
+        freeTurnsPerDay = values.chatFreeTurnsPerDay,
+        maxRewardedTurnsPerDay = values.adRewardedMaxTurnsPerDay,
+        modelVersion = values.geminiModelVersion,
+        adsEnabled = effective.adsEnabled &&
+            NudgyAds.acceptedRewardedUnitId(effective.adRewardedUnitId, debug) != null,
+        chatEngineV2 = values.chatEngineV2
+    )
 }
 
 /** Production [LlmConnectivity]: the device's active network must
