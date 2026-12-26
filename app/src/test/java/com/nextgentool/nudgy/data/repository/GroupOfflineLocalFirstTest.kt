@@ -433,6 +433,111 @@ class GroupOfflineLocalFirstTest {
         slowRepo.stopGroupSync()
     }
 
+    @Test
+    fun `merge edit waits behind its failed creation and survives it`() = runTest {
+        // CodeRabbit Major (PR #294): the drain guard held back
+        // completions behind a failed creation but let merge edits
+        // through — the edit set-merged a partial doc into
+        // existence and acked away, then the creation's full set
+        // overwrote it. The edit must wait, then land after.
+        val group = createTestGroup()
+        fake.failWritesWith = RuntimeException("network down")
+        val task = (repo.createGroupTask(
+            group.groupId, "user-1", "Homework", null,
+            5000L, Priority.MEDIUM, TaskCategory.WORK, false
+        ) as GroupResult.Ok).value
+
+        assertTrue(
+            repo.updateGroupTask(group.groupId, "user-1", task.copy(title = "Final"))
+                is GroupResult.Ok
+        )
+        val edit = repo.observePendingWrites().first()
+            .first { it.op == GroupPendingOp.WRITE_ITEM && it.merge && it.itemId == task.id }
+        assertEquals(0, edit.attempts)
+        assertNull(fake.items[group.groupId]?.get(task.id))
+
+        fake.failWritesWith = null
+        repo.retryPendingGroupWrites()
+        awaitCondition { repo.observePendingWrites().first().isEmpty() }
+        assertEquals(1, fake.items[group.groupId]?.size)
+        assertEquals("Final", fake.items[group.groupId]?.get(task.id)?.get("title"))
+    }
+
+    @Test
+    fun `outbox commit failure returns Err and applies nothing locally`() = runTest {
+        // CodeRabbit Major (PR #294): a failed outbox commit threw
+        // past the caller — the ViewModels only read GroupResult,
+        // so the UI error handling never saw it.
+        val group = createTestGroup()
+        val failingRepo = GroupRepository(
+            context, db, fake, syncWaitMs = 150L,
+            pendingWriteStore = GroupPendingWriteStore.forTest(FailingCommitPrefs())
+        )
+        val result = failingRepo.createGroupTask(
+            group.groupId, "user-1", "Homework", null,
+            5000L, Priority.MEDIUM, TaskCategory.WORK, false
+        )
+        assertEquals(
+            GroupResult.Err(GroupError.POST_TASK_FAILED), result
+        )
+        assertTrue(db.taskDao().getAllTasksOnce("user-1").isEmpty())
+        assertTrue(failingRepo.observePendingWrites().first().isEmpty())
+        failingRepo.stopGroupSync()
+    }
+
+    @Test
+    fun `activity failure neither fails nor duplicates group creation`() = runTest {
+        // CodeRabbit Major (PR #294): recordActivity is documented
+        // best-effort but threw on outbox commit failure — inside
+        // createGroup's retry loop that re-ran the whole creation
+        // and duplicated the group.
+        val failingRepo = GroupRepository(
+            context, db, fake, syncWaitMs = 150L,
+            pendingWriteStore = GroupPendingWriteStore.forTest(FailingCommitPrefs())
+        )
+        val result = failingRepo.createGroup("user-1", "Creator", "DIU 41")
+        assertTrue(result is GroupResult.Ok)
+        assertEquals(1, fake.createGroupDocsCalls)
+        assertEquals(1, fake.groups.size)
+        failingRepo.stopGroupSync()
+    }
+
+    @Test
+    fun `completion snapshot decision never acks from cache`() {
+        // CodeRabbit Major (PR #294): a stale cached snapshot
+        // showing the desired state acked the queued completion
+        // away without it reaching the server.
+        fun decide(
+            exists: Boolean = true,
+            matches: Boolean = true,
+            cache: Boolean = false,
+            pending: Boolean = false
+        ) = completionSnapshotDecision(exists, matches, cache, pending)
+
+        assertEquals(CompletionSnapshotDecision.ACK_DESIRED, decide())
+        assertEquals(
+            CompletionSnapshotDecision.WAIT_FOR_SERVER, decide(cache = true)
+        )
+        assertEquals(
+            CompletionSnapshotDecision.WAIT_FOR_SERVER, decide(pending = true)
+        )
+        assertEquals(
+            CompletionSnapshotDecision.WAIT_FOR_SERVER,
+            decide(exists = false, matches = false, cache = true)
+        )
+        assertEquals(
+            CompletionSnapshotDecision.GONE,
+            decide(exists = false, matches = false)
+        )
+        assertEquals(
+            CompletionSnapshotDecision.WRITE, decide(matches = false)
+        )
+        assertEquals(
+            CompletionSnapshotDecision.WRITE,
+            decide(matches = false, cache = true)
+        )
+    }
+
     // ---- store-level pins (PR #293 Major fixes) ----
 
     private fun storeEntry(
@@ -492,7 +597,36 @@ class GroupOfflineLocalFirstTest {
             // expected
         }
         assertTrue(store.flow.value.isEmpty())
+        // No phantom: Android's commit() already updated the
+        // in-memory map when it returns false, so without the
+        // store's restore all() would still read the entry back
+        // and a later drain could send a write whose local
+        // application never ran (CodeRabbit Major, PR #294).
         assertTrue(store.all().isEmpty())
+        assertNull(failing.getString("entries", null))
+    }
+
+    @Test
+    fun `failed commit preserves the previous entry`() {
+        val prefs = FailingCommitPrefs()
+        prefs.failCommits = false
+        val store = GroupPendingWriteStore.forTest(prefs)
+        store.put(storeEntry(title = "Draft"))
+
+        prefs.failCommits = true
+        try {
+            store.put(storeEntry(title = "Final", createdAt = 2_000L))
+            fail("put must throw when the checked commit fails")
+        } catch (expected: IllegalStateException) {
+            // expected
+        }
+        // The uncommitted edit is nowhere: memory, flow and disk
+        // still hold the previous entry, and a failed remove/clear
+        // likewise leaves it in place.
+        assertEquals(listOf("Draft"), store.all().map { it.fields["title"] })
+        assertEquals(listOf("Draft"), store.remove("k1").map { it.fields["title"] })
+        assertEquals(listOf("Draft"), store.clear().map { it.fields["title"] })
+        assertEquals(listOf("Draft"), store.all().map { it.fields["title"] })
     }
 
     @Test
@@ -564,8 +698,15 @@ class GroupOfflineLocalFirstTest {
         assertTrue(store.all().isEmpty())
     }
 
-    /** SharedPreferences whose commit always fails (disk-full model). */
+    /**
+     * SharedPreferences whose commit fails on demand (disk-full
+     * model). Models REAL Android semantics: `commit()`/`apply()`
+     * update the in-memory map first; a failed commit only means
+     * the disk write failed — the new value stays readable unless
+     * the store restores it (CodeRabbit Major, PR #294).
+     */
     private class FailingCommitPrefs : SharedPreferences {
+        var failCommits = true
         private val values = mutableMapOf<String, Any?>()
         override fun getAll(): MutableMap<String, *> = values.toMutableMap()
         override fun getString(key: String, defValue: String?): String? =
@@ -600,8 +741,17 @@ class GroupOfflineLocalFirstTest {
             override fun putBoolean(key: String, value: Boolean) = this
             override fun remove(key: String) = apply { pending[key] = null }
             override fun clear() = apply { clearAll = true }
-            override fun commit(): Boolean = false
-            override fun apply() = Unit
+            override fun commit(): Boolean {
+                applyToMemory()
+                return !failCommits
+            }
+            override fun apply() = applyToMemory()
+            private fun applyToMemory() {
+                if (clearAll) values.clear()
+                for ((key, value) in pending) {
+                    if (value == null) values.remove(key) else values[key] = value
+                }
+            }
         }
     }
 }

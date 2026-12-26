@@ -157,8 +157,13 @@ internal fun decodePendingFields(fields: Map<String, Any?>): Map<String, Any> =
  * row, and group rows are invisible to personal sync), and publishes
  * the new list to [flow] inside the same lock, so an older mutation
  * can never overwrite a newer publication. A failed commit publishes
- * nothing: flow and disk stay in agreement, and [put] throws so the
- * caller never reports a write as durable when it is not.
+ * nothing and restores the previous in-memory value (Android applies
+ * editor changes to the in-memory map BEFORE the disk write, so a
+ * commit that returns false would otherwise leave the new value
+ * readable — a phantom entry a later drain could send even though
+ * its local application never ran): flow, memory and disk stay in
+ * agreement, and [put] throws so the caller never reports a write
+ * as durable when it is not.
  */
 class GroupPendingWriteStore private constructor(
     private val prefs: SharedPreferences
@@ -292,8 +297,10 @@ class GroupPendingWriteStore private constructor(
     }
 
     fun clear(): List<GroupPendingWrite> = synchronized(lock) {
+        val previous = prefs.getString(KEY_ENTRIES, null)
         if (!prefs.edit().remove(KEY_ENTRIES).commit()) {
             Log.w(PENDING_TAG, "pending-write outbox clear commit failed")
+            restoreInMemory(previous)
             return@synchronized readLocked()
         }
         notReadyKeys.clear()
@@ -301,13 +308,39 @@ class GroupPendingWriteStore private constructor(
         emptyList()
     }
 
-    /** Checked synchronous persist. False = nothing durable changed. */
+    /**
+     * Checked synchronous persist. False = nothing changed anywhere:
+     * the previous value is restored in memory too, because Android's
+     * `commit()` updates the in-memory map before attempting the disk
+     * write — without the restore, [readLocked] would keep returning
+     * the uncommitted value and a drain could send an entry whose
+     * local application never ran (or a later successful commit would
+     * silently make it durable).
+     */
     private fun saveLocked(entries: List<GroupPendingWrite>): Boolean {
+        val previous = prefs.getString(KEY_ENTRIES, null)
         val array = JSONArray()
         entries.forEach { array.put(entryToJson(it)) }
         val ok = prefs.edit().putString(KEY_ENTRIES, array.toString()).commit()
-        if (!ok) Log.w(PENDING_TAG, "pending-write outbox commit failed")
+        if (!ok) {
+            Log.w(PENDING_TAG, "pending-write outbox commit failed")
+            restoreInMemory(previous)
+        }
         return ok
+    }
+
+    /**
+     * Puts [previous] back into the in-memory map after a failed
+     * commit. `apply()` updates memory synchronously; its queued disk
+     * write rewrites the value disk already holds (the failed commit
+     * never landed), and queued writes stay ordered ahead of any
+     * later commit under this lock.
+     */
+    private fun restoreInMemory(previous: String?) {
+        val editor = prefs.edit()
+        if (previous == null) editor.remove(KEY_ENTRIES)
+        else editor.putString(KEY_ENTRIES, previous)
+        editor.apply()
     }
 
     private fun entryToJson(entry: GroupPendingWrite): JSONObject = JSONObject().apply {

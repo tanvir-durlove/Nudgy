@@ -141,6 +141,16 @@ sealed class GroupResult<out T> {
     data class Err(val error: GroupError) : GroupResult<Nothing>()
 }
 
+/**
+ * How one local-first content write ended. [FAILED] is the only
+ * outcome the caller turns into a [GroupResult.Err]: the outbox
+ * commit or the local application failed, so nothing durable
+ * happened. [PENDING] (offline, ack not yet arrived) is still a
+ * success — the local row + outbox entry are durable and the
+ * pending banner carries the not-yet-synced state.
+ */
+private enum class EnqueueOutcome { ACKED, PENDING, FAILED }
+
 /** A group member row, as stored in groups/{gid}/members/{uid}. */
 data class GroupMember(val uid: String, val displayName: String)
 
@@ -158,7 +168,10 @@ class GroupRepository(
     // outbox entry are already durable, so returning is honest —
     // the pending flow/banner carries the not-yet-synced state.
     // Tests inject a small budget for the offline paths.
-    private val syncWaitMs: Long = DEFAULT_SYNC_WAIT_MS
+    private val syncWaitMs: Long = DEFAULT_SYNC_WAIT_MS,
+    // Test seam: a store over commit-failing prefs (outbox
+    // persistence failure). Production always uses the context one.
+    pendingWriteStore: GroupPendingWriteStore? = null
 ) {
     private val groupDao = database.groupDao()
     private val groupMemberDao = database.groupMemberDao()
@@ -242,7 +255,7 @@ class GroupRepository(
     // and the drain coordination below, so a write queued by the UI
     // is visible to the worker's guards before it can overwrite or
     // reconcile-delete the local row (CodeRabbit Major, PR #293).
-    private val pendingStore = GroupPendingWriteStore(context)
+    private val pendingStore = pendingWriteStore ?: GroupPendingWriteStore(context)
     private val pendingFlow = pendingStore.flow
 
     /** Pending (not yet server-acked) group writes, oldest first. */
@@ -267,20 +280,24 @@ class GroupRepository(
      * the SDK and the entry clears itself when the ack lands on
      * reconnect. A failed attempt records attempts/lastError and the
      * entry stays for the next drain (sync start, next write, manual
-     * retry). Returns true only when the ack arrived inside the wait.
+     * retry). [EnqueueOutcome.FAILED] when the outbox commit or the
+     * local application failed — the caller maps it to its
+     * [GroupResult.Err] code instead of letting the exception escape
+     * past the UI's error handling (the ViewModels only read
+     * GroupResult). Cancellation still propagates.
      */
     private suspend fun enqueueLocalAndSync(
         entry: GroupPendingWrite,
         waitMs: Long = syncWaitMs,
         localApply: suspend () -> Unit
-    ): Boolean {
+    ): EnqueueOutcome {
         // Sign-out invalidation: an inline call that was in flight
         // when the outbox was cleared must not enqueue (or locally
         // apply) the previous account's write after cleanup — its
         // recordActivity follow-up runs in the same Job and is
         // refused here.
         val job = currentCoroutineContext()[Job]
-        if (!GroupPendingWriteStore.registerInline(job)) return false
+        if (!GroupPendingWriteStore.registerInline(job)) return EnqueueOutcome.PENDING
         try {
             val previous = pendingWrites().firstOrNull { it.key == entry.key }
             // Outbox first, local row second: an observer who sees
@@ -290,7 +307,12 @@ class GroupRepository(
             // behind it. The entry is held not-ready until the local
             // application finishes, so a background drain cannot send
             // the remote write before/without its local row.
-            pendingStore.put(entry, ready = false)
+            try {
+                pendingStore.put(entry, ready = false)
+            } catch (e: Exception) {
+                Log.w(TAG, "pending-write outbox enqueue failed: ${e.message}")
+                return EnqueueOutcome.FAILED
+            }
             try {
                 localApply()
             } catch (e: Exception) {
@@ -298,10 +320,16 @@ class GroupRepository(
                 // remote write. Conditional cleanup: only our exact
                 // entry is removed (a newer concurrent edit stays),
                 // and the coalesced entry it replaced is restored.
-                if (pendingStore.removeIfEquals(entry) && previous != null) {
-                    pendingStore.put(previous)
+                try {
+                    if (pendingStore.removeIfEquals(entry) && previous != null) {
+                        pendingStore.put(previous)
+                    }
+                } catch (cleanup: Exception) {
+                    Log.w(TAG, "pending-write cleanup failed: ${cleanup.message}")
                 }
-                throw e
+                if (e is CancellationException) throw e
+                Log.w(TAG, "group local apply failed: ${e.message}")
+                return EnqueueOutcome.FAILED
             }
             pendingStore.markReady(entry.key)
             // First attempt inline, oldest-first, inside the wait
@@ -315,10 +343,10 @@ class GroupRepository(
             withTimeoutOrNull(waitMs) {
                 pendingDrainMutex.withLock { drainPass(stopAfterKey = entry.key) }
             }
-            if (GroupPendingWriteStore.isInvalidated(job)) return false
+            if (GroupPendingWriteStore.isInvalidated(job)) return EnqueueOutcome.PENDING
             val acked = pendingWrites().none { it.key == entry.key }
             if (!acked) launchDrainLoop()
-            return acked
+            return if (acked) EnqueueOutcome.ACKED else EnqueueOutcome.PENDING
         } finally {
             GroupPendingWriteStore.unregisterInline(job)
         }
@@ -374,14 +402,17 @@ class GroupRepository(
      */
     private suspend fun drainPass(stopAfterKey: String?) {
         val failedThisPass = mutableSetOf<String>()
-        // Items whose creation (non-merge WRITE_ITEM) failed this
-        // pass: a dependent entry for the same item (completion)
-        // must wait behind it. Draining the completion now would
-        // read a missing remote doc, mistake it for a remote delete
-        // and ack the completion away — the task would land later
-        // without it (CodeRabbit Major, PR #293). Unrelated entries
-        // still drain.
-        val failedCreateItems = mutableSetOf<String>()
+        // Docs whose creation (a non-merge write) failed this pass:
+        // a dependent entry for the same doc must wait behind it.
+        // Draining a completion now would read a missing remote doc,
+        // mistake it for a remote delete and ack the completion away
+        // (CodeRabbit Major, PR #293); draining a merge edit now
+        // would set-merge a partial doc into existence, ack the edit
+        // away, and the creation's later full set would overwrite
+        // the edit (CodeRabbit Major, PR #294). Deletes are exempt:
+        // they supersede the queued creation instead of depending
+        // on it. Unrelated entries still drain.
+        val failedCreateIds = mutableSetOf<String>()
         // Loop guard: a coalesced-newer return must make progress.
         // If the same entry comes back unchanged, treat it as failed
         // this pass instead of spinning on it forever.
@@ -390,8 +421,7 @@ class GroupRepository(
             val entry = pendingWrites().firstOrNull {
                 it.key !in failedThisPass &&
                     pendingStore.isReady(it.key) &&
-                    !(it.itemId != null && it.itemId in failedCreateItems &&
-                        it.op != GroupPendingOp.WRITE_ITEM)
+                    !waitsBehindFailedCreate(it, failedCreateIds)
             } ?: return
             var coalescedNewer = drainOne(entry)
             if (coalescedNewer && entry.key == lastCoalescedKey) {
@@ -400,14 +430,42 @@ class GroupRepository(
             lastCoalescedKey = if (coalescedNewer) entry.key else null
             if (!coalescedNewer && pendingWrites().any { it.key == entry.key }) {
                 failedThisPass += entry.key
-                if (entry.op == GroupPendingOp.WRITE_ITEM && !entry.merge &&
-                    entry.itemId != null
-                ) {
-                    failedCreateItems += entry.itemId
+                if (!entry.merge) {
+                    when (entry.op) {
+                        GroupPendingOp.WRITE_ITEM,
+                        GroupPendingOp.WRITE_LIST_ITEM ->
+                            entry.itemId?.let { failedCreateIds += it }
+                        GroupPendingOp.WRITE_LIST ->
+                            entry.listId?.let { failedCreateIds += it }
+                        else -> Unit
+                    }
                 }
             }
             if (entry.key == stopAfterKey && !coalescedNewer) return
         }
+    }
+
+    /**
+     * True when [entry] depends on a doc whose creation failed this
+     * pass and must wait for a later pass (see [drainPass]): a merge
+     * edit/rename/done/assign of the doc itself, a completion or
+     * comment on it, or anything under a list whose creation failed.
+     * Deletes never wait — they supersede the creation.
+     */
+    private fun waitsBehindFailedCreate(
+        entry: GroupPendingWrite,
+        failedCreateIds: Set<String>
+    ): Boolean {
+        if (failedCreateIds.isEmpty()) return false
+        val underFailedList = entry.listId != null &&
+            entry.listId in failedCreateIds &&
+            entry.op != GroupPendingOp.DELETE_LIST &&
+            !(entry.op == GroupPendingOp.WRITE_LIST && !entry.merge)
+        if (underFailedList) return true
+        if (entry.itemId == null || entry.itemId !in failedCreateIds) return false
+        return entry.merge ||
+            entry.op == GroupPendingOp.COMPLETION ||
+            entry.op == GroupPendingOp.WRITE_COMMENT
     }
 
     /** One drain attempt. True = acked, check for a coalesced newer entry. */
@@ -841,7 +899,7 @@ class GroupRepository(
         // Local-first: the creator sees the task in their own list
         // at once, online or not; the outbox entry carries the
         // remote write until the server acks it.
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_ITEM, groupId, itemId = itemId
@@ -855,6 +913,8 @@ class GroupRepository(
             taskDao.insertTask(task)
             scheduleGroupTaskAlarm(task)
             onLocalCreated(task)
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.POST_TASK_FAILED)
         }
         recordActivity(
             groupId,
@@ -907,7 +967,7 @@ class GroupRepository(
             isFromGoogleCalendar = false,
             groupId = groupId
         )
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_ITEM, groupId, itemId = itemId
@@ -919,6 +979,8 @@ class GroupRepository(
             )
         ) {
             calendarDao.insertEvent(event)
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.POST_SCHEDULE_FAILED)
         }
         recordActivity(
             groupId,
@@ -978,7 +1040,7 @@ class GroupRepository(
                 isSyncedToCloud = true,
                 updatedAtEpochMillis = System.currentTimeMillis()
             )
-            enqueueLocalAndSync(
+            if (enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.WRITE_ITEM, groupId,
@@ -993,6 +1055,8 @@ class GroupRepository(
             ) {
                 taskDao.insertTask(merged)
                 scheduleGroupTaskAlarm(merged)
+            } == EnqueueOutcome.FAILED) {
+                return@withContext GroupResult.Err(GroupError.UPDATE_TASK_FAILED)
             }
             recordActivity(
                 groupId,
@@ -1020,7 +1084,7 @@ class GroupRepository(
             // before the local row is deleted below.
             val title = if (isTask) taskDao.getTaskById(itemId)?.title
             else calendarDao.getEventById(itemId)?.title
-            enqueueLocalAndSync(
+            if (enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.DELETE_ITEM, groupId, itemId = itemId
@@ -1037,6 +1101,8 @@ class GroupRepository(
                     calendarDao.deleteEventByIdForUser(userId, itemId)
                 }
                 dropPendingWritesForItem(itemId)
+            } == EnqueueOutcome.FAILED) {
+                return@withContext GroupResult.Err(GroupError.DELETE_ITEM_FAILED)
             }
             recordActivity(
                 groupId,
@@ -1099,7 +1165,7 @@ class GroupRepository(
                 completionFlow.value[itemId] ?: GroupCompletion(),
                 userId, completed
             )
-            enqueueLocalAndSync(
+            if (enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.COMPLETION, groupId,
@@ -1115,6 +1181,8 @@ class GroupRepository(
                 taskDao.insertTask(merged)
                 scheduleGroupTaskAlarm(merged)
                 completionFlow.update { it + (itemId to optimistic) }
+            } == EnqueueOutcome.FAILED) {
+                return@withContext GroupResult.Err(GroupError.SAVE_TASK_FAILED)
             }
             // The drain may have landed the server truth in the flow
             // already; report whichever is current.
@@ -1176,7 +1244,7 @@ class GroupRepository(
                 text = text,
                 createdAtEpochMillis = System.currentTimeMillis()
             )
-            enqueueLocalAndSync(
+            if (enqueueLocalAndSync(
                 GroupPendingWrite(
                     key = GroupPendingWrite.keyFor(
                         GroupPendingOp.NOTICE, groupId, itemId = id
@@ -1193,6 +1261,8 @@ class GroupRepository(
                     val existing = current[groupId] ?: emptyList()
                     current + (groupId to listOf(notice) + existing.filter { it.id != id })
                 }
+            } == EnqueueOutcome.FAILED) {
+                return@withContext GroupResult.Err(GroupError.SEND_NOTICE_FAILED)
             }
             recordActivity(
                 groupId,
@@ -1303,45 +1373,56 @@ class GroupRepository(
         assigneeUid: String? = null,
         assigneeName: String? = null
     ) {
-        // Local-first like every content write, but with the short
-        // activity wait budget: history must never fail or stall the
-        // action it records. The entry shows at once; the outbox
-        // carries the remote copy until ack (client id, so a retry
-        // never duplicates the history entry).
-        val id = UUID.randomUUID().toString()
-        val entry = GroupActivityEntry(
-            id = id,
-            groupId = groupId,
-            actorUid = actorUid,
-            actorName = actorName,
-            type = type,
-            itemId = itemId,
-            itemTitle = itemTitle,
-            assigneeUid = assigneeUid,
-            assigneeName = assigneeName,
-            createdAtEpochMillis = System.currentTimeMillis()
-        )
-        enqueueLocalAndSync(
-            GroupPendingWrite(
-                key = GroupPendingWrite.keyFor(
-                    GroupPendingOp.ACTIVITY, groupId, itemId = id
-                ),
-                op = GroupPendingOp.ACTIVITY,
+        // Best-effort, as the doc above promises: ANY failure here
+        // (outbox commit, encoding, local flow) is logged, never
+        // thrown — the recorded action already succeeded, and in
+        // createGroup a throw would retry the whole creation and
+        // duplicate the group (CodeRabbit Major, PR #294).
+        try {
+            // Local-first like every content write, but with the short
+            // activity wait budget: history must never fail or stall the
+            // action it records. The entry shows at once; the outbox
+            // carries the remote copy until ack (client id, so a retry
+            // never duplicates the history entry).
+            val id = UUID.randomUUID().toString()
+            val entry = GroupActivityEntry(
+                id = id,
                 groupId = groupId,
-                itemId = id,
-                fields = encodePendingFields(
-                    activityToFields(
-                        actorUid, actorName, type, itemId, itemTitle,
-                        assigneeUid, assigneeName
+                actorUid = actorUid,
+                actorName = actorName,
+                type = type,
+                itemId = itemId,
+                itemTitle = itemTitle,
+                assigneeUid = assigneeUid,
+                assigneeName = assigneeName,
+                createdAtEpochMillis = System.currentTimeMillis()
+            )
+            enqueueLocalAndSync(
+                GroupPendingWrite(
+                    key = GroupPendingWrite.keyFor(
+                        GroupPendingOp.ACTIVITY, groupId, itemId = id
+                    ),
+                    op = GroupPendingOp.ACTIVITY,
+                    groupId = groupId,
+                    itemId = id,
+                    fields = encodePendingFields(
+                        activityToFields(
+                            actorUid, actorName, type, itemId, itemTitle,
+                            assigneeUid, assigneeName
+                        )
                     )
-                )
-            ),
-            waitMs = minOf(syncWaitMs, ACTIVITY_SYNC_WAIT_MS)
-        ) {
-            activityFlow.update { current ->
-                val existing = current[groupId] ?: emptyList()
-                current + (groupId to listOf(entry) + existing.filter { it.id != id })
+                ),
+                waitMs = minOf(syncWaitMs, ACTIVITY_SYNC_WAIT_MS)
+            ) {
+                activityFlow.update { current ->
+                    val existing = current[groupId] ?: emptyList()
+                    current + (groupId to listOf(entry) + existing.filter { it.id != id })
+                }
             }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "recordActivity failed: ${e.message}")
         }
     }
 
@@ -1396,7 +1477,7 @@ class GroupRepository(
             payload["assigneeUid"] = assigneeUid
             payload["assigneeName"] = assigneeName ?: ""
         }
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_ITEM, groupId,
@@ -1416,6 +1497,8 @@ class GroupRepository(
                     updatedAtEpochMillis = System.currentTimeMillis()
                 )
             )
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.ASSIGN_TASK_FAILED)
         }
         recordActivity(
             groupId = groupId,
@@ -2212,7 +2295,7 @@ class GroupRepository(
             createdByName = displayName,
             createdAtEpochMillis = now
         )
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST, groupId, listId = listId
@@ -2226,6 +2309,8 @@ class GroupRepository(
             )
         ) {
             sharedListDao.insertList(entity)
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.CREATE_LIST_FAILED)
         }
         recordActivity(
             groupId,
@@ -2268,7 +2353,7 @@ class GroupRepository(
         }
         // @Update, not insertList: REPLACE on the existing row would
         // delete it and CASCADE-wipe the list's items + comments.
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST, groupId,
@@ -2282,6 +2367,8 @@ class GroupRepository(
             )
         ) {
             sharedListDao.updateList(local.copy(name = name))
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.RENAME_LIST_FAILED)
         }
         GroupResult.Ok(Unit)
     }
@@ -2311,7 +2398,7 @@ class GroupRepository(
         // The name is needed for the history entry — read it before
         // the local row is deleted below.
         val title = local.name
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.DELETE_LIST, groupId, listId = listId
@@ -2323,6 +2410,8 @@ class GroupRepository(
         ) {
             sharedListDao.deleteListById(listId)
             dropPendingWritesForList(listId)
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.DELETE_LIST_FAILED)
         }
         recordActivity(
             groupId,
@@ -2371,7 +2460,7 @@ class GroupRepository(
             createdAtEpochMillis = now,
             updatedAtEpochMillis = now
         )
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST_ITEM, groupId,
@@ -2385,6 +2474,8 @@ class GroupRepository(
             )
         ) {
             sharedListItemDao.insertItem(entity)
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.ADD_ITEM_FAILED)
         }
         recordActivity(
             groupId,
@@ -2425,7 +2516,7 @@ class GroupRepository(
         else payload["doneByUid"] = PendingDelete
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST_ITEM, groupId,
@@ -2447,6 +2538,8 @@ class GroupRepository(
                     updatedAtEpochMillis = System.currentTimeMillis()
                 )
             )
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.UPDATE_ITEM_FAILED)
         }
         recordActivity(
             groupId,
@@ -2512,7 +2605,7 @@ class GroupRepository(
         }
         // @Update, not insertItem: REPLACE on the existing row would
         // delete it and CASCADE-wipe the item's comments.
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_LIST_ITEM, groupId,
@@ -2534,6 +2627,8 @@ class GroupRepository(
                     updatedAtEpochMillis = System.currentTimeMillis()
                 )
             )
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.ASSIGN_ITEM_FAILED)
         }
         if (assigneeUid != null) {
             recordActivity(
@@ -2573,7 +2668,7 @@ class GroupRepository(
         if (local.addedByUid != userId && group?.creatorUid != userId) {
             return@withContext GroupResult.Err(GroupError.DELETE_ITEM_NOT_ALLOWED)
         }
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.DELETE_LIST_ITEM, groupId,
@@ -2587,6 +2682,8 @@ class GroupRepository(
         ) {
             sharedListItemDao.deleteItemById(itemId)
             dropPendingWritesForItem(itemId)
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.DELETE_ITEM_FAILED)
         }
         GroupResult.Ok(Unit)
     }
@@ -2622,7 +2719,7 @@ class GroupRepository(
             text = text,
             createdAtEpochMillis = System.currentTimeMillis()
         )
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.WRITE_COMMENT, groupId,
@@ -2639,6 +2736,8 @@ class GroupRepository(
             )
         ) {
             sharedListCommentDao.insertComment(entity)
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.SEND_COMMENT_FAILED)
         }
         recordActivity(
             groupId,
@@ -2674,7 +2773,7 @@ class GroupRepository(
         if (local.authorUid != userId && group?.creatorUid != userId) {
             return@withContext GroupResult.Err(GroupError.DELETE_COMMENT_NOT_ALLOWED)
         }
-        enqueueLocalAndSync(
+        if (enqueueLocalAndSync(
             GroupPendingWrite(
                 key = GroupPendingWrite.keyFor(
                     GroupPendingOp.DELETE_COMMENT, groupId,
@@ -2691,6 +2790,8 @@ class GroupRepository(
             pendingWrites()
                 .filter { it.commentId == commentId && it.op == GroupPendingOp.WRITE_COMMENT }
                 .forEach { pendingStore.remove(it.key) }
+        } == EnqueueOutcome.FAILED) {
+            return@withContext GroupResult.Err(GroupError.DELETE_COMMENT_FAILED)
         }
         GroupResult.Ok(Unit)
     }
