@@ -424,7 +424,12 @@ class GroupOfflineLocalFirstTest {
             "",
             leftover.joinToString(",") { "${it.op}:${it.itemId}:${it.attempts}" }
         )
-        assertTrue(fake.activity[group.groupId].isNullOrEmpty())
+        // group_created history from setup may exist; the task's
+        // activity must not have been recorded after the clear.
+        assertTrue(
+            fake.activity[group.groupId].orEmpty().values
+                .none { it["type"] == GroupActivityType.TASK_CREATED }
+        )
         slowRepo.stopGroupSync()
     }
 
