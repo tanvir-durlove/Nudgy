@@ -16,6 +16,7 @@ import com.nextgentool.nudgy.data.model.TaskCategory
 import com.nextgentool.nudgy.data.repository.CalendarRepository
 import com.nextgentool.nudgy.data.repository.FakeGroupRemoteGateway
 import com.nextgentool.nudgy.data.repository.GroupActivityType
+import com.nextgentool.nudgy.data.repository.GroupPendingWriteStore
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.GroupError
 import com.nextgentool.nudgy.data.repository.GroupResult
@@ -75,6 +76,7 @@ class GroupsViewModelTest {
         context = ApplicationProvider.getApplicationContext()
         context.getSharedPreferences("nudgy_group_pending_writes", Context.MODE_PRIVATE)
             .edit().clear().commit()
+        GroupPendingWriteStore.resetSessionForTest()
         setActiveUser(userId)
         db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()

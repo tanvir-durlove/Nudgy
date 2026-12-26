@@ -58,6 +58,7 @@ class GroupRepositoryTest {
         // a previous test's pending writes cannot leak into this one.
         context.getSharedPreferences("nudgy_group_pending_writes", Context.MODE_PRIVATE)
             .edit().clear().commit()
+        GroupPendingWriteStore.resetSessionForTest()
         db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()
             .build()

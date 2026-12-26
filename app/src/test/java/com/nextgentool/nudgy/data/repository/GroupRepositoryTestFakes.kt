@@ -55,6 +55,10 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
     // Fail every content write with this (once per call, until cleared)
     // — the server-rejection / still-offline retry path.
     var failWritesWith: Exception? = null
+    // Fail only shared-list CREATION writes (merge=false) — models a
+    // list doc that exists remotely but whose creation entry cannot
+    // clear, while child writes/deletes would be authorized.
+    var failListCreateWith: Exception? = null
     var collideFirstCodeCheck = false
     var createGroupDocsCalls = 0
     var joinMemberDocsCalls = 0
@@ -502,6 +506,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         fields: Map<String, Any>,
         merge: Boolean
     ) {
+        if (!merge) failListCreateWith?.let { throw it }
         maybeHangOrFailWrite()
         maybeThrow()
         val groupLists = sharedLists.getOrPut(groupId) { mutableMapOf() }

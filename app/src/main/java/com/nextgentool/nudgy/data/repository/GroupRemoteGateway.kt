@@ -14,6 +14,52 @@ import java.util.Date
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 
+/** What a completion pre-read snapshot allows the drain to conclude. */
+internal enum class CompletionSnapshotDecision {
+    /** Server truth already shows the desired state: ack without resending. */
+    ACK_DESIRED,
+
+    /** Server truth says the doc is gone: drop the queued toggle. */
+    GONE,
+
+    /**
+     * The snapshot cannot prove server state (cache or unacked local
+     * writes): stay pending and re-read on a later drain.
+     */
+    WAIT_FOR_SERVER,
+
+    /** Server truth does not show the desired state: send the toggle. */
+    WRITE
+}
+
+/**
+ * Pure decision for [FirestoreGroupRemoteGateway.runCompletionToggle]'s
+ * pre-read. A cached snapshot must never ack: the cache can be stale
+ * (the same member un-completed on another device while this one was
+ * offline), and acking from it would clear the outbox entry without
+ * the completion ever reaching the server. The same holds for a
+ * cached "doc gone" and for a snapshot carrying unacked local writes.
+ * A mismatch still writes — the array ops + increment queue in the
+ * SDK offline, as before.
+ */
+internal fun completionSnapshotDecision(
+    exists: Boolean,
+    desiredMatches: Boolean,
+    isFromCache: Boolean,
+    hasPendingWrites: Boolean
+): CompletionSnapshotDecision = when {
+    !exists ->
+        if (isFromCache) CompletionSnapshotDecision.WAIT_FOR_SERVER
+        else CompletionSnapshotDecision.GONE
+    desiredMatches ->
+        if (isFromCache || hasPendingWrites) {
+            CompletionSnapshotDecision.WAIT_FOR_SERVER
+        } else {
+            CompletionSnapshotDecision.ACK_DESIRED
+        }
+    else -> CompletionSnapshotDecision.WRITE
+}
+
 /**
  * Sprint 5-0 — the Firestore access seam for Groups (spec §3, §8 S5-0).
  *
@@ -726,23 +772,31 @@ class FirestoreGroupRemoteGateway(
         // the write, which queues in the SDK as before.
         try {
             val before = itemRef.get().await()
-            if (!before.exists()) return null
             val current = completionFromFields(normalizeFields(before.data ?: emptyMap()))
-            if ((uid in current.completedBy) == completed) {
-                // Desired state visible — but a cached snapshot can
-                // carry our own not-yet-acked mutation. Acknowledging
-                // from that would clear the outbox before the server
-                // commits (and lose the failure record if it rejects
-                // the write). Stay pending instead: the next drain
-                // re-reads, and once the write is server-committed
-                // the metadata is clean and this returns. The
-                // increment is never resent to obtain the ack.
-                if (before.metadata.hasPendingWrites()) {
+            // Desired state (or a missing doc) visible only in cache
+            // proves nothing about the server: the cache can carry
+            // our own not-yet-acked mutation, or be stale against a
+            // change the same member made on another device.
+            // Acknowledging from it would clear the outbox before
+            // the server commits — the completion would never land
+            // (and a rejected write's failure record would be lost).
+            // Stay pending instead: the next drain re-reads, and
+            // once the state is server-committed the metadata is
+            // clean and this returns. The increment is never resent
+            // to obtain the ack.
+            when (completionSnapshotDecision(
+                exists = before.exists(),
+                desiredMatches = (uid in current.completedBy) == completed,
+                isFromCache = before.metadata.isFromCache,
+                hasPendingWrites = before.metadata.hasPendingWrites()
+            )) {
+                CompletionSnapshotDecision.ACK_DESIRED -> return current
+                CompletionSnapshotDecision.GONE -> return null
+                CompletionSnapshotDecision.WAIT_FOR_SERVER ->
                     throw IllegalStateException(
-                        "completion write still pending server ack"
+                        "completion state not yet confirmed by server"
                     )
-                }
-                return current
+                CompletionSnapshotDecision.WRITE -> Unit // fall through
             }
         } catch (e: CancellationException) {
             // A cancelled attempt must stop here: falling through

@@ -20,6 +20,7 @@ import com.nextgentool.nudgy.MainActivity
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.auth.AuthManager
 import com.nextgentool.nudgy.data.repository.GroupNotice
+import com.nextgentool.nudgy.data.repository.GroupPendingWriteStore
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.SharedListCommentDoc
 import com.nextgentool.nudgy.data.repository.SharedListItemDoc
@@ -114,6 +115,14 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
 
     override suspend fun doWork(): Result {
         val context = applicationContext
+        // Capture the session generation BEFORE reading the uid:
+        // adoption validates against it under the outbox lock, so
+        // a sign-out + sign-in as another account finishing in
+        // between makes this worker stale instead of letting it
+        // adopt the old account over the new session and purge
+        // its pending writes (CodeRabbit Major, PR #295).
+        val sessionGeneration =
+            GroupPendingWriteStore.currentSessionGeneration()
         val uid = AuthManager.getActiveUserId(context)
         if (uid.isBlank() || uid == AuthManager.GUEST_USER_ID) {
             return Result.success()
@@ -139,9 +148,25 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         }
         prefs.edit().putLong(KEY_LAST_POLL, now).apply()
         val repo = GroupRepository(context)
+        // Establish the outbox session owner: in a fresh process no
+        // sync start has run, and the pending guards must see this
+        // account's not-yet-acked writes (never another account's
+        // retained residue) before reconcile can delete rows.
+        // Refused = the session changed since the capture: stop
+        // without touching the new session's owner or rows.
+        if (!repo.adoptPendingOwner(uid, sessionGeneration)) {
+            return Result.success()
+        }
         for (groupId in repo.getJoinedGroupIds()) {
+            // Account switch mid-poll: stop reconciling as the
+            // previous account.
+            if (!repo.isPendingSessionCurrent(uid, sessionGeneration)) {
+                return Result.success()
+            }
             try {
-                pollGroup(context, repo, prefs, uid, groupId, now)
+                pollGroup(
+                    context, repo, prefs, uid, sessionGeneration, groupId, now
+                )
             } catch (e: Exception) {
                 // One group's failure must not kill the other groups'
                 // ticks. The next hourly tick retries; never Result.retry()
@@ -157,9 +182,16 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         repo: GroupRepository,
         prefs: android.content.SharedPreferences,
         uid: String,
+        sessionGeneration: Long,
         groupId: String,
         now: Long
     ) {
+        // Stale-session guard for the destructive steps below:
+        // an account switch during a network read must not let
+        // this tick purge/apply/reconcile the new session's rows
+        // as the previous account.
+        fun sessionCurrent() =
+            repo.isPendingSessionCurrent(uid, sessionGeneration)
         // Existence check, at most once per day per group (minimization):
         // the app-wide group-doc listener already purges on app open, so
         // this only matters while the app is dead. The same doc get also
@@ -174,7 +206,7 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         if (now - prefs.getLong(existenceKey, 0L) > EXISTENCE_CHECK_INTERVAL_MS) {
             val (exists, signal) = repo.getGroupDeleteSignal(groupId)
             if (!exists) {
-                repo.purgeLocalGroup(uid, groupId)
+                if (sessionCurrent()) repo.purgeLocalGroup(uid, groupId)
                 return
             }
             prefs.edit()
@@ -188,6 +220,7 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         // notification, so there is no flood to avoid, and a fresh
         // member's lists must appear on the first poll, not the
         // second.
+        if (!sessionCurrent()) return
         pollSharedLists(repo, prefs, groupId, now)
         val lastSeenKey = KEY_LAST_SEEN_PREFIX + groupId
         val lastSeen = prefs.getLong(lastSeenKey, 0L)
@@ -204,6 +237,7 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
             val ts = doc.updatedAtEpochMillis
             if (ts != null && ts > maxUpdatedAt) maxUpdatedAt = ts
         }
+        if (!sessionCurrent()) return
         val newCount = repo.applyPolledDocs(uid, groupId, docs)
         if (docs.isNotEmpty()) {
             prefs.edit().putLong(lastSeenKey, maxUpdatedAt).apply()
@@ -254,6 +288,7 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         }
         if (shouldReconcile) {
             val remoteIds = repo.queryGroupItemIds(groupId).toSet()
+            if (!sessionCurrent()) return
             repo.reconcileGroupItems(uid, groupId, remoteIds)
             prefs.edit()
                 .putLong(reconcileKey, now)

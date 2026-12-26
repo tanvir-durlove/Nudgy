@@ -12,6 +12,7 @@ import androidx.credentials.exceptions.GetCredentialCancellationException
 import androidx.credentials.exceptions.NoCredentialException
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.data.local.NudgyDatabase
+import com.nextgentool.nudgy.data.repository.GroupPendingWriteStore
 import com.nextgentool.nudgy.data.repository.GroupRepository
 import com.nextgentool.nudgy.data.repository.GroupResult
 import com.nextgentool.nudgy.work.GroupPollWorker
@@ -156,6 +157,12 @@ class AuthManager(
 
         auth?.addAuthStateListener { firebaseAuth ->
             val user = firebaseAuth.currentUser
+            // Session identity for the group outbox, noted
+            // synchronously under its lock: a poll worker that
+            // read the previous account's uid must refuse adoption
+            // over this session instead of purging its pending
+            // writes (CodeRabbit Major, PR #295 full review).
+            GroupPendingWriteStore.noteSessionTransition(user?.uid)
             if (user != null) {
                 prefs.edit()
                     .putString(KEY_ACTIVE_USER_ID, user.uid)
@@ -207,6 +214,7 @@ class AuthManager(
     }
 
     fun continueAsGuest() {
+        GroupPendingWriteStore.noteSessionTransition(null)
         val guest = NudgyUser(
             uid = GUEST_USER_ID,
             displayName = "Guest User",
@@ -556,6 +564,11 @@ class AuthManager(
      * Sign Out
      */
     fun signOut(scope: CoroutineScope, onComplete: () -> Unit = {}) {
+        // Note the transition NOW, not when the async group clear
+        // below lands: a stale poll worker must refuse adoption
+        // from this moment, and the outgoing account's pending
+        // writes isolate immediately.
+        GroupPendingWriteStore.noteSessionTransition(null)
         auth?.signOut()
         prefs.edit()
             .clear()
