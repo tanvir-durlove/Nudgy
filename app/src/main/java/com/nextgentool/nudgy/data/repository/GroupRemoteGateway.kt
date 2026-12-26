@@ -38,65 +38,6 @@ import kotlinx.coroutines.tasks.await
  */
 interface GroupRemoteGateway {
 
-    /**
-     * Creation write that survives outbox replay (CodeRabbit Major,
-     * PR #293). The first attempt can commit on the server while its
-     * ack is lost (inline wait timed out offline); the retry's set()
-     * then targets an EXISTING doc, which the rules reject as an
-     * update — notices/activity/comments allow no update at all, and
-     * list/list-item updates may not rewrite createdAt/immutable
-     * fields. Without this the entry retries forever against a doc
-     * that already exists.
-     *
-     * On PERMISSION_DENIED only, verify against the SERVER copy: if
-     * the doc exists and its [identityKeys] match the queued
-     * creation, the replay is acknowledged without rewriting
-     * anything. Any other outcome (no doc, mismatched identity,
-     * unverifiable) rethrows the original error — permission errors
-     * are never ignored blindly.
-     */
-    private suspend fun createDocIdempotent(
-        ref: DocumentReference,
-        fields: Map<String, Any>,
-        identityKeys: Set<String>
-    ) {
-        try {
-            ref.set(fields).await()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: FirebaseFirestoreException) {
-            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
-            val existing = try {
-                ref.get(Source.SERVER).await()
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (readError: Exception) {
-                throw e
-            }
-            if (!existing.exists()) throw e
-            val data = normalizeFields(existing.data ?: emptyMap())
-            val matches = identityKeys.all { key ->
-                creationFieldEquals(data[key], fields[key])
-            }
-            if (!matches) throw e
-            Log.w(TAG, "creation replay acknowledged for ${ref.path}")
-        }
-    }
-
-    /** Plain-field equality across the wire (numbers widen to Long). */
-    private fun creationFieldEquals(server: Any?, queued: Any?): Boolean = when {
-        server is Number && queued is Number ->
-            server.toLong() == queued.toLong()
-        server is List<*> && queued is List<*> ->
-            server.size == queued.size &&
-                server.zip(queued).all { (a, b) -> creationFieldEquals(a, b) }
-        else -> server == queued
-    }
-
-    /** Identity = every plain (non-sentinel) field of an immutable creation. */
-    private fun plainKeys(fields: Map<String, Any>): Set<String> =
-        fields.filterValues { it !is FieldValue }.keys
-
     // ---- codes + groups ----
 
     /** The groupId a join code maps to, or null when the code matches nothing. */
@@ -414,6 +355,65 @@ class FirestoreGroupRemoteGateway(
                 else -> value
             }
         }
+
+    /**
+     * Creation write that survives outbox replay (CodeRabbit Major,
+     * PR #293). The first attempt can commit on the server while its
+     * ack is lost (inline wait timed out offline); the retry's set()
+     * then targets an EXISTING doc, which the rules reject as an
+     * update — notices/activity/comments allow no update at all, and
+     * list/list-item updates may not rewrite createdAt/immutable
+     * fields. Without this the entry retries forever against a doc
+     * that already exists.
+     *
+     * On PERMISSION_DENIED only, verify against the SERVER copy: if
+     * the doc exists and its [identityKeys] match the queued
+     * creation, the replay is acknowledged without rewriting
+     * anything. Any other outcome (no doc, mismatched identity,
+     * unverifiable) rethrows the original error — permission errors
+     * are never ignored blindly.
+     */
+    private suspend fun createDocIdempotent(
+        ref: DocumentReference,
+        fields: Map<String, Any>,
+        identityKeys: Set<String>
+    ) {
+        try {
+            ref.set(fields).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: FirebaseFirestoreException) {
+            if (e.code != FirebaseFirestoreException.Code.PERMISSION_DENIED) throw e
+            val existing = try {
+                ref.get(Source.SERVER).await()
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (readError: Exception) {
+                throw e
+            }
+            if (!existing.exists()) throw e
+            val data = normalizeFields(existing.data ?: emptyMap())
+            val matches = identityKeys.all { key ->
+                creationFieldEquals(data[key], fields[key])
+            }
+            if (!matches) throw e
+            Log.w(TAG, "creation replay acknowledged for ${ref.path}")
+        }
+    }
+
+    /** Plain-field equality across the wire (numbers widen to Long). */
+    private fun creationFieldEquals(server: Any?, queued: Any?): Boolean = when {
+        server is Number && queued is Number ->
+            server.toLong() == queued.toLong()
+        server is List<*> && queued is List<*> ->
+            server.size == queued.size &&
+                server.zip(queued).all { (a, b) -> creationFieldEquals(a, b) }
+        else -> server == queued
+    }
+
+    /** Identity = every plain (non-sentinel) field of an immutable creation. */
+    private fun plainKeys(fields: Map<String, Any>): Set<String> =
+        fields.filterValues { it !is FieldValue }.keys
 
     // ---- codes + groups ----
 
