@@ -420,7 +420,10 @@ class GroupOfflineLocalFirstTest {
         // The resumed call must not enqueue the previous account's
         // activity (or anything else) after the clear.
         val leftover = slowRepo.observePendingWrites().first()
-        assertTrue("leftover pending: $leftover", leftover.isEmpty())
+        assertEquals(
+            "",
+            leftover.joinToString(",") { "${it.op}:${it.itemId}:${it.attempts}" }
+        )
         assertTrue(fake.activity[group.groupId].isNullOrEmpty())
         slowRepo.stopGroupSync()
     }
