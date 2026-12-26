@@ -460,14 +460,19 @@ class MainActivity : FragmentActivity() {
 
     /**
      * Ads placement — apply one Remote Config snapshot to the ad
-     * layer. OFF: nothing initializes, nothing feeds, no requests.
+     * layer. OFF: nothing initializes, nothing feeds, no requests,
+     * and anything an earlier ON armed is revoked (preloaded ads
+     * drop; a consent-deferred load must never replay after OFF).
      * ON: init (UMP consent inside, idempotent) and feed both unit
      * ids through the real-ID-only feeds (test ids accepted only in
      * debug builds, where AdsDebugOverride forced them).
      */
     private fun applyAdsConfig(values: RemoteConfigValues) {
         val effective = AdsDebugOverride.apply(values)
-        if (!effective.adsEnabled) return
+        if (!effective.adsEnabled) {
+            NudgyAds.onAdsDisabled()
+            return
+        }
         NudgyAds.initialize(this)
         NudgyAds.feedRewardedUnitId(
             this, effective.adRewardedUnitId, allowTestId = BuildConfig.DEBUG

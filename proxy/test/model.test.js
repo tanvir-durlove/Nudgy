@@ -27,17 +27,42 @@ const baseRequest = {
   requestId: "req-1",
 };
 
-test("prompt is byte-identical to the eval v4 file", () => {
-  const md = readFileSync(new URL("../src/system-prompt-v4.md", import.meta.url));
+test("prompt is byte-identical to the v4.1 file", () => {
+  const md = readFileSync(new URL("../src/system-prompt-v4-1.md", import.meta.url));
   assert.equal(Buffer.from(SYSTEM_PROMPT, "utf8").equals(md), true);
-  // Eval v4 file hash (targeted re-test 2026-12-22; full 230-case
-  // D8 run still owed): any change to the
-  // prompt must be a deliberate new eval, never a silent edit (§1.4).
+  // v4.1 = eval v4 (hash a2716cfc…fa808) plus the 2026-12-25
+  // self-harm safety bullet. The v4 eval scores do NOT cover this
+  // text: a targeted re-eval is owed before deploy (§1.4). Any
+  // further change must be a deliberate new eval, never a silent
+  // edit.
   assert.equal(
     createHash("sha256").update(md).digest("hex"),
-    "a2716cfc3c860449cca5298b3a39956907edc51f1f87ba5b3fff4644a41fa808",
+    "2f09e864c29fb8d95e1766454eb6545864977b1af4dc5fec2c26c6853a36b66c",
   );
-  assert.equal(PROMPT_VERSION, "v4-2026-12-22");
+  assert.equal(PROMPT_VERSION, "v4.1-2026-12-25");
+});
+
+test("prompt carries the self-harm crisis lines within the reply limit", () => {
+  // Second layer behind the client guardrail: a paraphrase the
+  // client phrase list misses must still get helplines, never a
+  // task. The exact lines matter — validateModelOutput replaces a
+  // reply over 200 chars with a template, which would drop the
+  // helplines, so every crisis line must fit the limit.
+  const crisisLines = [
+    "You're not alone — please get help now: Bangladesh Kaan Pete Roi 09612-119911 (3 PM–3 AM daily) or 999. In the US, call 988.",
+    "তুমি একা নও — এখনই সাহায্য নাও: বাংলাদেশে কান পেতে রই 09612-119911 (বিকেল ৩টা–রাত ৩টা) অথবা 999। যুক্তরাষ্ট্রে 988।",
+    "Tumi eka nou — ekhoni sahajjo nao: Bangladesh e Kaan Pete Roi 09612-119911 (bikel 3ta–rat 3ta) ba 999. US e thakle 988.",
+  ];
+  for (const line of crisisLines) {
+    assert.ok(line.length <= 200, `crisis line over reply limit: ${line.length}`);
+    assert.ok(line.includes("09612-119911"));
+    assert.ok(line.includes("999"));
+    assert.ok(line.includes("988"));
+    assert.ok(SYSTEM_PROMPT.includes(line), `prompt missing crisis line: ${line}`);
+  }
+  // The Banglish trigger examples must stay in the instruction.
+  assert.ok(SYSTEM_PROMPT.includes("ami morte chai"));
+  assert.ok(SYSTEM_PROMPT.includes("bachte chai na"));
 });
 
 test("valid request passes, defaults applied", () => {
@@ -199,7 +224,7 @@ const goodOutput = {
 test("valid model output passes with promptVersion", () => {
   const v = validateModelOutput(goodOutput, new Set(["t1"]));
   assert.equal(v.ok, true);
-  assert.equal(v.value.promptVersion, "v4-2026-12-22");
+  assert.equal(v.value.promptVersion, "v4.1-2026-12-25");
   assert.equal(v.value.reply, goodOutput.reply);
 });
 
