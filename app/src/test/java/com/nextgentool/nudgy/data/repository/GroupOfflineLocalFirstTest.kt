@@ -55,6 +55,7 @@ class GroupOfflineLocalFirstTest {
         // Companion session state (active owner, in-flight counts)
         // is process-wide; reset it so tests cannot leak an owner
         // into each other.
+        GroupPendingWriteStore.resetSessionForTest()
         GroupPendingWriteStore(context).clear()
         db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()

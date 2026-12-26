@@ -233,7 +233,12 @@ class GroupPendingWriteStore private constructor(
     fun setActiveOwner(uid: String?) {
         synchronized(lock) {
             activeOwnerUid = uid
-            if (uid != null) purgeForeignLocked()
+            if (uid != null) {
+                // This account's session is established again; its
+                // entries are its own to drain.
+                quarantinedOwners.remove(uid)
+                purgeForeignLocked()
+            }
             purgeDeadLocked()
             publishLocked()
         }
@@ -247,15 +252,29 @@ class GroupPendingWriteStore private constructor(
      */
     fun adoptOwnerIfNone(uid: String) {
         synchronized(lock) {
-            if (activeOwnerUid == null) {
+            // A quarantined (signed-out) account never re-adopts
+            // the session through a stray write; only its next
+            // session establishment un-quarantines it.
+            if (activeOwnerUid == null && uid !in quarantinedOwners) {
                 activeOwnerUid = uid
+                quarantinedOwners.remove(uid)
+                purgeForeignLocked()
+                purgeDeadLocked()
                 publishLocked()
             }
         }
     }
 
     private fun isVisibleLocked(entry: GroupPendingWrite): Boolean {
-        val ownerOk = entry.ownerUid == null || entry.ownerUid == activeOwnerUid
+        // Isolation targets sign-out residue: entries whose owner
+        // signed out (quarantined at clear) stay hidden until that
+        // account's session is established again. An entry queued
+        // by a non-active uid without a sign-out is that account's
+        // live work (its auth session is the one sending), so it
+        // stays visible/drainable.
+        val ownerOk = entry.ownerUid == null ||
+            entry.ownerUid == activeOwnerUid ||
+            entry.ownerUid !in quarantinedOwners
         val readyOk = entry.ready ||
             (notReadyCounts[entry.key] ?: 0) > 0 ||
             entry.key in promotionPendingKeys
@@ -517,6 +536,11 @@ class GroupPendingWriteStore private constructor(
      * account the previous account's queue.
      */
     fun clear(): List<GroupPendingWrite> = synchronized(lock) {
+        // Quarantine the outgoing account even if the clear commit
+        // succeeds: retained entries (commit failed) and any stray
+        // later write from that account stay isolated until its
+        // next session establishment.
+        activeOwnerUid?.let { quarantinedOwners.add(it) }
         activeOwnerUid = null
         val previous = prefs.getString(KEY_ENTRIES, null)
         if (!prefs.edit().remove(KEY_ENTRIES).commit()) {
@@ -671,9 +695,24 @@ class GroupPendingWriteStore private constructor(
         // failed; retried at drain preparation.
         private val promotionPendingKeys = mutableSetOf<String>()
         // The signed-in account whose entries may be shown/drained.
-        // Null = signed out / not yet established: owned entries
-        // are isolated, legacy owner-less entries stay visible.
+        // Null = signed out / not yet established: drains hold,
+        // legacy owner-less entries stay visible.
         private var activeOwnerUid: String? = null
+        // Accounts that signed out in this process: their retained
+        // entries are isolated from successor sessions. A restart
+        // loses this set, but then no owner is established either,
+        // and the next establishment purges foreign residue.
+        private val quarantinedOwners = mutableSetOf<String>()
+
+        /** Test seam: reset process-wide session state between tests. */
+        internal fun resetSessionForTest() {
+            synchronized(lock) {
+                activeOwnerUid = null
+                quarantinedOwners.clear()
+                notReadyCounts.clear()
+                promotionPendingKeys.clear()
+            }
+        }
 
         // Inline content operations in flight, by coroutine Job.
         // Sign-out invalidates them so a call that resumes after the
