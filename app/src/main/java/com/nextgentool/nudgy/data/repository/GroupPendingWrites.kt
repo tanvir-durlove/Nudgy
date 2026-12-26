@@ -78,6 +78,21 @@ data class GroupPendingWrite(
     val uid: String? = null,
     val completed: Boolean? = null,
     val merge: Boolean = false,
+    // The account that queued this write. A drain may only send an
+    // entry under its owner's session: if the sign-out clear commit
+    // fails, the retained entries stay isolated from the next
+    // account instead of draining under it (CodeRabbit Major,
+    // PR #295). Null only on entries queued before this field
+    // existed — those keep the old drain-under-active-session
+    // behaviour so an app update cannot strand legit pending work.
+    val ownerUid: String? = null,
+    // Durable local-apply acceptance. Entries are stored
+    // ready=false and promoted (a checked commit) only after the
+    // local row applied; an entry whose local apply failed and
+    // whose compensating removal also failed therefore stays
+    // ready=false on disk and can never replay after a restart
+    // (CodeRabbit Minor, PR #295). Legacy entries default true.
+    val ready: Boolean = true,
     val fields: Map<String, Any?> = emptyMap(),
     val createdAtEpochMillis: Long = System.currentTimeMillis(),
     val attempts: Int = 0,
@@ -179,16 +194,130 @@ class GroupPendingWriteStore private constructor(
         // Re-read on construction: a process restart (or a fresh
         // worker instance) starts from the durable truth. Mutations
         // commit before publishing, so this can never lose an entry
-        // another instance queued.
-        synchronized(lock) { sharedFlow.value = readLocked() }
+        // another instance queued. Dead entries (stored ready=false
+        // with no local application in flight in this process — a
+        // rejected write whose removal failed, or a kill mid-apply)
+        // are purged best-effort and stay hidden either way.
+        synchronized(lock) {
+            purgeDeadLocked()
+            publishLocked()
+        }
     }
 
-    /** The shared pending list, oldest first — same flow for every instance. */
+    /**
+     * The shared pending list, oldest first — same flow for every
+     * instance. Only entries the ACTIVE session may see/drain are
+     * published: another account's retained entries (sign-out clear
+     * commit failed) and dead rejected entries stay on disk,
+     * isolated, until a purge commit lands or their owner returns.
+     */
     val flow: StateFlow<List<GroupPendingWrite>> get() = sharedFlow
 
-    /** Durable snapshot; also republishes so the flow can never lag disk. */
-    fun all(): List<GroupPendingWrite> = synchronized(lock) {
-        readLocked().also { sharedFlow.value = it }
+    /** Visible snapshot; also republishes so the flow can never lag disk. */
+    fun all(): List<GroupPendingWrite> = synchronized(lock) { publishLocked() }
+
+    /** Raw presence, including isolated/dead entries the flow hides. */
+    fun containsKey(key: String): Boolean = synchronized(lock) {
+        readLocked().any { it.key == key }
+    }
+
+    /** True once a session owner is known (drains require one). */
+    fun hasActiveOwner(): Boolean = synchronized(lock) { activeOwnerUid != null }
+
+    /**
+     * Establishes the active session owner (sign-in / sync start /
+     * poll worker). Entries owned by a DIFFERENT account are the
+     * residue of a failed sign-out clear: purge them best-effort,
+     * and keep them hidden from the flow if the purge commit fails.
+     */
+    fun setActiveOwner(uid: String?) {
+        synchronized(lock) {
+            activeOwnerUid = uid
+            if (uid != null) purgeForeignLocked()
+            purgeDeadLocked()
+            publishLocked()
+        }
+    }
+
+    /**
+     * First write of a session whose sync start has not run yet:
+     * adopt its owner so the entry is visible/drainable. Never
+     * overrides a known owner — a stale call from the previous
+     * account must not re-adopt the session.
+     */
+    fun adoptOwnerIfNone(uid: String) {
+        synchronized(lock) {
+            if (activeOwnerUid == null) {
+                activeOwnerUid = uid
+                publishLocked()
+            }
+        }
+    }
+
+    private fun isVisibleLocked(entry: GroupPendingWrite): Boolean {
+        val ownerOk = entry.ownerUid == null || entry.ownerUid == activeOwnerUid
+        val readyOk = entry.ready ||
+            (notReadyCounts[entry.key] ?: 0) > 0 ||
+            entry.key in promotionPendingKeys
+        return ownerOk && readyOk
+    }
+
+    private fun publishLocked(): List<GroupPendingWrite> {
+        val visible = readLocked().filter { isVisibleLocked(it) }
+        sharedFlow.value = visible
+        return visible
+    }
+
+    /** Removes dead entries best-effort; hidden by the flow regardless. */
+    private fun purgeDeadLocked() {
+        val current = readLocked()
+        val next = current.filter { entry ->
+            entry.ready ||
+                (notReadyCounts[entry.key] ?: 0) > 0 ||
+                entry.key in promotionPendingKeys
+        }
+        if (next.size != current.size) saveLocked(next)
+    }
+
+    /** Removes other accounts' retained entries best-effort. */
+    private fun purgeForeignLocked() {
+        val owner = activeOwnerUid ?: return
+        val current = readLocked()
+        val next = current.filter { it.ownerUid == null || it.ownerUid == owner }
+        if (next.size != current.size) saveLocked(next)
+    }
+
+    /**
+     * Drain preparation: retry ready-promotions whose commit
+     * failed after local application, and purge dead entries.
+     * Foreign entries are NOT purged here — only session
+     * establishment ([setActiveOwner]) may drop another account's
+     * residue, never a drain running under a stale owner.
+     */
+    fun prepareForDrain() {
+        synchronized(lock) {
+            // Only keys with no local application still in flight
+            // may promote; a coalesced newer write for the same
+            // doc must finish applying first.
+            val promotable = promotionPendingKeys.filter {
+                (notReadyCounts[it] ?: 0) == 0
+            }
+            if (promotable.isNotEmpty()) {
+                val current = readLocked()
+                val next = current.map { entry ->
+                    if (entry.key in promotable && !entry.ready) {
+                        entry.copy(ready = true)
+                    } else {
+                        entry
+                    }
+                }
+                if (next == current || saveLocked(next)) {
+                    promotionPendingKeys.removeAll(promotable.toSet())
+                }
+            }
+            purgeDeadLocked()
+            publishLocked()
+        }
     }
 
     private fun readLocked(): List<GroupPendingWrite> {
@@ -211,40 +340,121 @@ class GroupPendingWriteStore private constructor(
 
     /**
      * Inserts or replaces (coalesces) one entry by key, durably.
-     * [ready] = false holds the entry out of drains until
-     * [markReady] — the local row is applied after enqueue, and a
-     * background drain must not send the remote write before (or
-     * without) its local application. Throws when the checked commit
-     * fails: nothing was persisted or published.
+     * [ready] = false stores the entry not-yet-accepted: it holds
+     * out of drains until [markReady] promotes it with a checked
+     * commit after the local row applied — so a rejected write
+     * (local apply failed, compensating removal failed) is durably
+     * distinguishable from accepted work and never replays after a
+     * restart. Throws when the checked commit fails: nothing was
+     * persisted or published.
+     *
+     * [trackNotReady] counts this call as one in-flight local
+     * application for the key (coalesced writes to one doc can
+     * overlap); the restore-previous path passes false because the
+     * previous entry's own application is already counted.
      */
-    fun put(entry: GroupPendingWrite, ready: Boolean = true): List<GroupPendingWrite> =
-        synchronized(lock) {
-            val next = (readLocked().filter { it.key != entry.key } + entry)
-                .sortedBy { it.createdAtEpochMillis }
-            check(saveLocked(next)) { "pending-write outbox commit failed" }
-            if (ready) notReadyKeys.remove(entry.key) else notReadyKeys.add(entry.key)
-            // Publish the parsed form: JSON round-trip widens/narrows
-            // number types (Long 5000 -> Int 5000), and the ack
-            // path's compare-and-remove must compare equal against
-            // the stored entry or it would refuse forever.
-            readLocked().also { sharedFlow.value = it }
+    fun put(
+        entry: GroupPendingWrite,
+        ready: Boolean = true,
+        trackNotReady: Boolean = !ready
+    ): List<GroupPendingWrite> = synchronized(lock) {
+        val stored = entry.copy(ready = ready)
+        val next = (readLocked().filter { it.key != entry.key } + stored)
+            .sortedBy { it.createdAtEpochMillis }
+        check(saveLocked(next)) { "pending-write outbox commit failed" }
+        if (trackNotReady) {
+            notReadyCounts[entry.key] = (notReadyCounts[entry.key] ?: 0) + 1
         }
-
-    /** Local application finished: the entry may drain now. */
-    fun markReady(key: String) {
-        synchronized(lock) { notReadyKeys.remove(key) }
+        // Publish the parsed form: JSON round-trip widens/narrows
+        // number types (Long 5000 -> Int 5000), and the ack
+        // path's compare-and-remove must compare equal against
+        // the stored entry or it would refuse forever.
+        publishLocked()
     }
 
-    /** True while [key]'s local application has not finished. */
-    fun isReady(key: String): Boolean = synchronized(lock) { key !in notReadyKeys }
+    /**
+     * Local application finished: promote the entry to drainable
+     * with a checked commit once no overlapping application for
+     * the same key is still in flight. A failed promotion commit
+     * keeps the entry visible as pending and retries on the next
+     * drain preparation — the local row applied, so this is
+     * pending work, never a caller failure.
+     */
+    fun markReady(key: String) {
+        synchronized(lock) {
+            decrementNotReadyLocked(key)
+            if ((notReadyCounts[key] ?: 0) > 0) {
+                // A coalesced newer application for this doc is
+                // still in flight; remember this acceptance so the
+                // entry promotes when the last application ends
+                // (ready or rejected) instead of reading as dead.
+                promotionPendingKeys.add(key)
+                publishLocked()
+                return@synchronized
+            }
+            promoteLocked(key)
+            publishLocked()
+        }
+    }
+
+    /** Checked ready=true promotion for one key; failure stays pending. */
+    private fun promoteLocked(key: String) {
+        val current = readLocked()
+        val entry = current.firstOrNull { it.key == key }
+        if (entry == null || entry.ready) {
+            promotionPendingKeys.remove(key)
+            return
+        }
+        val next = current.map {
+            if (it.key == key) it.copy(ready = true) else it
+        }
+        if (saveLocked(next)) {
+            promotionPendingKeys.remove(key)
+        } else {
+            promotionPendingKeys.add(key)
+        }
+    }
+
+    /**
+     * Local application failed and the caller was told so: this
+     * attempt's entry must never drain. If the compensating
+     * removal also failed, the stored ready=false is the durable
+     * rejection — dropping the in-flight count makes it dead
+     * (hidden, purge attempted), across restarts too. A coalesced
+     * previous entry restored by the cleanup, whose own local
+     * application already finished, promotes instead of purging.
+     */
+    fun markRejected(key: String) {
+        synchronized(lock) {
+            decrementNotReadyLocked(key)
+            if ((notReadyCounts[key] ?: 0) == 0 &&
+                key in promotionPendingKeys
+            ) {
+                promoteLocked(key)
+            }
+            purgeDeadLocked()
+            publishLocked()
+        }
+    }
+
+    private fun decrementNotReadyLocked(key: String) {
+        val count = (notReadyCounts[key] ?: 0) - 1
+        if (count <= 0) notReadyCounts.remove(key) else notReadyCounts[key] = count
+    }
+
+    /** True while no local application for [key] is in flight. */
+    fun isReady(key: String): Boolean = synchronized(lock) {
+        (notReadyCounts[key] ?: 0) == 0
+    }
 
     fun remove(key: String): List<GroupPendingWrite> = synchronized(lock) {
         val current = readLocked()
         val next = current.filter { it.key != key }
-        if (next.size == current.size) return@synchronized current
-        if (!saveLocked(next)) return@synchronized current
-        notReadyKeys.remove(key)
-        readLocked().also { sharedFlow.value = it }
+        if (next.size == current.size) return@synchronized publishLocked()
+        if (!saveLocked(next)) return@synchronized publishLocked()
+        notReadyCounts.remove(key)
+        promotionPendingKeys.remove(key)
+        publishLocked()
     }
 
     /**
@@ -260,8 +470,8 @@ class GroupPendingWriteStore private constructor(
         }
         val next = current.filter { it.key != expected.key }
         if (!saveLocked(next)) return@synchronized false
-        notReadyKeys.remove(expected.key)
-        sharedFlow.value = readLocked()
+        promotionPendingKeys.remove(expected.key)
+        publishLocked()
         true
     }
 
@@ -282,7 +492,7 @@ class GroupPendingWriteStore private constructor(
         val next = (current.filter { it.key != expected.key } + transform(expected))
             .sortedBy { it.createdAtEpochMillis }
         if (!saveLocked(next)) return@synchronized false
-        sharedFlow.value = readLocked()
+        publishLocked()
         true
     }
 
@@ -290,20 +500,32 @@ class GroupPendingWriteStore private constructor(
     fun removeForGroup(groupId: String): List<GroupPendingWrite> = synchronized(lock) {
         val current = readLocked()
         val next = current.filter { it.groupId != groupId }
-        if (next.size == current.size) return@synchronized current
-        if (!saveLocked(next)) return@synchronized current
-        notReadyKeys.retainAll(next.map { it.key }.toSet())
-        readLocked().also { sharedFlow.value = it }
+        if (next.size == current.size) return@synchronized publishLocked()
+        if (!saveLocked(next)) return@synchronized publishLocked()
+        val remainingKeys = next.map { it.key }.toSet()
+        notReadyCounts.keys.retainAll(remainingKeys)
+        promotionPendingKeys.retainAll(remainingKeys)
+        publishLocked()
     }
 
+    /**
+     * Sign-out clear. The session owner is dropped FIRST: if the
+     * clear commit fails, the retained entries are owned by the
+     * previous account and stay hidden/undrainable under whoever
+     * signs in next (their session establishment purges them
+     * best-effort) — a failed clear can no longer hand the next
+     * account the previous account's queue.
+     */
     fun clear(): List<GroupPendingWrite> = synchronized(lock) {
+        activeOwnerUid = null
         val previous = prefs.getString(KEY_ENTRIES, null)
         if (!prefs.edit().remove(KEY_ENTRIES).commit()) {
             Log.w(PENDING_TAG, "pending-write outbox clear commit failed")
             restoreInMemory(previous)
-            return@synchronized readLocked()
+            return@synchronized publishLocked()
         }
-        notReadyKeys.clear()
+        notReadyCounts.clear()
+        promotionPendingKeys.clear()
         sharedFlow.value = emptyList()
         emptyList()
     }
@@ -353,6 +575,8 @@ class GroupPendingWriteStore private constructor(
         entry.uid?.let { put("uid", it) }
         entry.completed?.let { put("completed", it) }
         put("merge", entry.merge)
+        entry.ownerUid?.let { put("ownerUid", it) }
+        put("ready", entry.ready)
         put("fields", fieldsToJson(entry.fields))
         put("createdAt", entry.createdAtEpochMillis)
         put("attempts", entry.attempts)
@@ -376,6 +600,8 @@ class GroupPendingWriteStore private constructor(
             uid = json.optString("uid").ifEmpty { null },
             completed = if (json.has("completed")) json.getBoolean("completed") else null,
             merge = json.optBoolean("merge", false),
+            ownerUid = json.optString("ownerUid").ifEmpty { null },
+            ready = json.optBoolean("ready", true),
             fields = fieldsFromJson(json.optJSONObject("fields")),
             createdAtEpochMillis = json.optLong("createdAt", 0L),
             attempts = json.optInt("attempts", 0),
@@ -438,7 +664,16 @@ class GroupPendingWriteStore private constructor(
         private val lock = Any()
         private val sharedFlow =
             MutableStateFlow<List<GroupPendingWrite>>(emptyList())
-        private val notReadyKeys = mutableSetOf<String>()
+        // In-flight local applications per key (coalesced writes
+        // to one doc can overlap; promotion waits for the last).
+        private val notReadyCounts = mutableMapOf<String, Int>()
+        // Locally applied entries whose ready-promotion commit
+        // failed; retried at drain preparation.
+        private val promotionPendingKeys = mutableSetOf<String>()
+        // The signed-in account whose entries may be shown/drained.
+        // Null = signed out / not yet established: owned entries
+        // are isolated, legacy owner-less entries stay visible.
+        private var activeOwnerUid: String? = null
 
         // Inline content operations in flight, by coroutine Job.
         // Sign-out invalidates them so a call that resumes after the

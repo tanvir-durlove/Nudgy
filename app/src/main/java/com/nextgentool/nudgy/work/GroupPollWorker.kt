@@ -139,6 +139,11 @@ class GroupPollWorker(appContext: Context, params: WorkerParameters) :
         }
         prefs.edit().putLong(KEY_LAST_POLL, now).apply()
         val repo = GroupRepository(context)
+        // Establish the outbox session owner: in a fresh process no
+        // sync start has run, and the pending guards must see this
+        // account's not-yet-acked writes (never another account's
+        // retained residue) before reconcile can delete rows.
+        repo.adoptPendingOwner(uid)
         for (groupId in repo.getJoinedGroupIds()) {
             try {
                 pollGroup(context, repo, prefs, uid, groupId, now)

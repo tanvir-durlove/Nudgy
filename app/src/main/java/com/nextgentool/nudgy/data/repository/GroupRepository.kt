@@ -1,6 +1,10 @@
 package com.nextgentool.nudgy.data.repository
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
+import android.net.NetworkRequest
 import android.util.Log
 import com.nextgentool.nudgy.R
 import com.nextgentool.nudgy.ads.CompletionEvent
@@ -171,7 +175,12 @@ class GroupRepository(
     private val syncWaitMs: Long = DEFAULT_SYNC_WAIT_MS,
     // Test seam: a store over commit-failing prefs (outbox
     // persistence failure). Production always uses the context one.
-    pendingWriteStore: GroupPendingWriteStore? = null
+    pendingWriteStore: GroupPendingWriteStore? = null,
+    // Test seam: replaces the group-task alarm step so a test can
+    // make scheduling throw (alarm-limit IllegalStateException)
+    // after the Room row committed. Production always uses
+    // ReminderManager via scheduleGroupTaskAlarm.
+    private val groupTaskAlarmScheduler: ((TaskEntity) -> Unit)? = null
 ) {
     private val groupDao = database.groupDao()
     private val groupMemberDao = database.groupMemberDao()
@@ -288,6 +297,7 @@ class GroupRepository(
      */
     private suspend fun enqueueLocalAndSync(
         entry: GroupPendingWrite,
+        ownerUid: String,
         waitMs: Long = syncWaitMs,
         localApply: suspend () -> Unit
     ): EnqueueOutcome {
@@ -299,6 +309,13 @@ class GroupRepository(
         val job = currentCoroutineContext()[Job]
         if (!GroupPendingWriteStore.registerInline(job)) return EnqueueOutcome.PENDING
         try {
+            // The entry is stamped with its account and stored
+            // not-yet-accepted (ready=false): a drain may only send
+            // it under the owner's session, and only after the
+            // local application promotes it (CodeRabbit Major +
+            // Minor, PR #295).
+            pendingStore.adoptOwnerIfNone(ownerUid)
+            val storedEntry = entry.copy(ownerUid = ownerUid, ready = false)
             val previous = pendingWrites().firstOrNull { it.key == entry.key }
             // Outbox first, local row second: an observer who sees
             // the row (Room flow) always sees the pending entry too.
@@ -308,7 +325,7 @@ class GroupRepository(
             // application finishes, so a background drain cannot send
             // the remote write before/without its local row.
             try {
-                pendingStore.put(entry, ready = false)
+                pendingStore.put(storedEntry, ready = false)
             } catch (e: Exception) {
                 Log.w(TAG, "pending-write outbox enqueue failed: ${e.message}")
                 return EnqueueOutcome.FAILED
@@ -320,12 +337,23 @@ class GroupRepository(
                 // remote write. Conditional cleanup: only our exact
                 // entry is removed (a newer concurrent edit stays),
                 // and the coalesced entry it replaced is restored.
+                // If the removal commit itself fails, the stored
+                // ready=false is the durable rejection: markRejected
+                // makes the entry dead (hidden, never drained, purge
+                // attempted) instead of replaying after a restart a
+                // request the caller was told had failed.
                 try {
-                    if (pendingStore.removeIfEquals(entry) && previous != null) {
-                        pendingStore.put(previous)
+                    if (pendingStore.removeIfEquals(storedEntry) && previous != null) {
+                        pendingStore.put(
+                            previous,
+                            ready = previous.ready,
+                            trackNotReady = false
+                        )
                     }
                 } catch (cleanup: Exception) {
                     Log.w(TAG, "pending-write cleanup failed: ${cleanup.message}")
+                } finally {
+                    pendingStore.markRejected(entry.key)
                 }
                 if (e is CancellationException) throw e
                 Log.w(TAG, "group local apply failed: ${e.message}")
@@ -344,7 +372,10 @@ class GroupRepository(
                 pendingDrainMutex.withLock { drainPass(stopAfterKey = entry.key) }
             }
             if (GroupPendingWriteStore.isInvalidated(job)) return EnqueueOutcome.PENDING
-            val acked = pendingWrites().none { it.key == entry.key }
+            // Raw presence, not flow visibility: an entry isolated
+            // under another session owner is still pending work,
+            // never an ack.
+            val acked = !pendingStore.containsKey(entry.key)
             if (!acked) launchDrainLoop()
             return if (acked) EnqueueOutcome.ACKED else EnqueueOutcome.PENDING
         } finally {
@@ -401,6 +432,14 @@ class GroupRepository(
      * too); the next trigger retries. Caller holds [pendingDrainMutex].
      */
     private suspend fun drainPass(stopAfterKey: String?) {
+        // No established session, no drain: retained entries must
+        // never send under a signed-out (or not-yet-known) account.
+        // The flow already hides other accounts' entries; this also
+        // holds legacy owner-less entries until a session adopts.
+        if (!pendingStore.hasActiveOwner()) return
+        // Retry ready-promotions whose commit failed after local
+        // application; purge dead rejected entries.
+        pendingStore.prepareForDrain()
         val failedThisPass = mutableSetOf<String>()
         // Docs whose creation (a non-merge write) failed this pass:
         // a dependent entry for the same doc must wait behind it.
@@ -420,6 +459,7 @@ class GroupRepository(
         while (true) {
             val entry = pendingWrites().firstOrNull {
                 it.key !in failedThisPass &&
+                    it.ready &&
                     pendingStore.isReady(it.key) &&
                     !waitsBehindFailedCreate(it, failedCreateIds)
             } ?: return
@@ -457,9 +497,22 @@ class GroupRepository(
         failedCreateIds: Set<String>
     ): Boolean {
         if (failedCreateIds.isEmpty()) return false
+        // Deletes never wait, child deletes included: deleting a
+        // shared-list item/comment supersedes its queued writes
+        // and Firestore authorizes it independently of whether the
+        // parent list's creation entry has cleared yet (CodeRabbit
+        // Minor, PR #295 — the list guard previously blocked
+        // DELETE_LIST_ITEM/DELETE_COMMENT behind a failed list
+        // creation, contrary to the stated delete exemption).
+        if (entry.op == GroupPendingOp.DELETE_ITEM ||
+            entry.op == GroupPendingOp.DELETE_LIST ||
+            entry.op == GroupPendingOp.DELETE_LIST_ITEM ||
+            entry.op == GroupPendingOp.DELETE_COMMENT
+        ) {
+            return false
+        }
         val underFailedList = entry.listId != null &&
             entry.listId in failedCreateIds &&
-            entry.op != GroupPendingOp.DELETE_LIST &&
             !(entry.op == GroupPendingOp.WRITE_LIST && !entry.merge)
         if (underFailedList) return true
         if (entry.itemId == null || entry.itemId !in failedCreateIds) return false
@@ -644,6 +697,17 @@ class GroupRepository(
         private val pendingDrainLock = Any()
         private var pendingDrainJob: Job? = null
         private var pendingDrainAgain = false
+        // Reconnect drain trigger (CodeRabbit Minor, PR #295): a
+        // cache-gated completion entry (WAIT_FOR_SERVER) ends its
+        // drain attempt without a queued mutation, and nothing
+        // restarted the drain when connectivity returned — the
+        // NetworkCallback only updated the status pill, so the
+        // entry/pending indicator could sit indefinitely. One
+        // process-wide callback, registered at sync start, drains
+        // through the latest started repository instance.
+        private val connectivityLock = Any()
+        private var connectivityManager: ConnectivityManager? = null
+        private var connectivityDrainTrigger: (() -> Unit)? = null
         const val DEFAULT_SYNC_WAIT_MS = 3_000L
         // Activity entries are history, not user content: a shorter
         // wait so an offline content write does not pay two full
@@ -908,7 +972,7 @@ class GroupRepository(
                 groupId = groupId,
                 itemId = itemId,
                 fields = encodePendingFields(payload)
-            )
+            ), ownerUid = creatorUid
         ) {
             taskDao.insertTask(task)
             scheduleGroupTaskAlarm(task)
@@ -976,7 +1040,7 @@ class GroupRepository(
                 groupId = groupId,
                 itemId = itemId,
                 fields = encodePendingFields(payload)
-            )
+            ), ownerUid = creatorUid
         ) {
             calendarDao.insertEvent(event)
         } == EnqueueOutcome.FAILED) {
@@ -1051,7 +1115,7 @@ class GroupRepository(
                     itemId = task.id,
                     merge = true,
                     fields = encodePendingFields(payload)
-                )
+                ), ownerUid = actorUid
             ) {
                 taskDao.insertTask(merged)
                 scheduleGroupTaskAlarm(merged)
@@ -1092,7 +1156,7 @@ class GroupRepository(
                     op = GroupPendingOp.DELETE_ITEM,
                     groupId = groupId,
                     itemId = itemId
-                )
+                ), ownerUid = userId
             ) {
                 if (isTask) {
                     taskDao.deleteTaskByIdForUser(userId, itemId)
@@ -1176,7 +1240,7 @@ class GroupRepository(
                     itemId = itemId,
                     uid = userId,
                     completed = completed
-                )
+                ), ownerUid = userId
             ) {
                 taskDao.insertTask(merged)
                 scheduleGroupTaskAlarm(merged)
@@ -1255,7 +1319,7 @@ class GroupRepository(
                     fields = encodePendingFields(
                         noticeToFields(authorUid, authorName, text)
                     )
-                )
+                ), ownerUid = authorUid
             ) {
                 noticesFlow.update { current ->
                     val existing = current[groupId] ?: emptyList()
@@ -1411,7 +1475,7 @@ class GroupRepository(
                             assigneeUid, assigneeName
                         )
                     )
-                ),
+                ), ownerUid = actorUid,
                 waitMs = minOf(syncWaitMs, ACTIVITY_SYNC_WAIT_MS)
             ) {
                 activityFlow.update { current ->
@@ -1488,7 +1552,7 @@ class GroupRepository(
                 itemId = itemId,
                 merge = true,
                 fields = encodePendingFields(payload)
-            )
+            ), ownerUid = actorUid
         ) {
             taskDao.insertTask(
                 local.copy(
@@ -2014,6 +2078,14 @@ class GroupRepository(
     fun startGroupSync(userId: String) {
         if (userId == AuthManager.GUEST_USER_ID) return
         stopGroupSync()
+        // Establish the session owner BEFORE draining: entries a
+        // failed sign-out clear retained for another account are
+        // purged best-effort and stay isolated either way.
+        pendingStore.setActiveOwner(userId)
+        synchronized(connectivityLock) {
+            connectivityDrainTrigger = { drainPendingInBackground() }
+        }
+        registerConnectivityDrain()
         // Offline local-first: anything still pending from a previous
         // session (app killed offline, ack lost) drains now.
         drainPendingInBackground()
@@ -2028,7 +2100,71 @@ class GroupRepository(
         }
     }
 
+    /**
+     * Poll-worker session adoption: the worker constructs its own
+     * repository in a possibly fresh process, where no sync start
+     * has established the outbox owner — without this its pending
+     * guards would read an isolated (empty) flow and reconcile
+     * could delete not-yet-acked rows.
+     */
+    fun adoptPendingOwner(userId: String) {
+        pendingStore.setActiveOwner(userId)
+    }
+
+    /** One process-wide reconnect callback (see companion). */
+    private fun registerConnectivityDrain() {
+        val manager = context.applicationContext
+            .getSystemService(Context.CONNECTIVITY_SERVICE)
+            as? ConnectivityManager ?: return
+        synchronized(connectivityLock) {
+            // One callback per manager instance (the production
+            // manager is a process singleton).
+            if (connectivityManager === manager) return
+            connectivityManager = manager
+        }
+        try {
+            val callback = object : ConnectivityManager.NetworkCallback() {
+                override fun onAvailable(network: Network) {
+                    onConnectivityRestored()
+                }
+
+                override fun onCapabilitiesChanged(
+                    network: Network,
+                    capabilities: NetworkCapabilities
+                ) {
+                    if (capabilities.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_INTERNET
+                    )
+                    ) {
+                        onConnectivityRestored()
+                    }
+                }
+            }
+            manager.registerNetworkCallback(
+                NetworkRequest.Builder()
+                    .addCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+                    .build(),
+                callback
+            )
+        } catch (e: Exception) {
+            // Best-effort: sync start / listener / manual retry
+            // drains still apply without the reconnect trigger.
+            Log.w(TAG, "connectivity drain callback failed: ${e.message}")
+            synchronized(connectivityLock) {
+                if (connectivityManager === manager) connectivityManager = null
+            }
+        }
+    }
+
+    private fun onConnectivityRestored() {
+        val trigger = synchronized(connectivityLock) { connectivityDrainTrigger }
+        trigger?.invoke()
+    }
+
     fun stopGroupSync() {
+        // No reconnect drain while sync is stopped (sign-out): the
+        // next startGroupSync re-arms the trigger for its session.
+        synchronized(connectivityLock) { connectivityDrainTrigger = null }
         // In-flight drains stop with sync; their entries stay in the
         // outbox and re-drain on the next startGroupSync.
         synchronized(pendingDrainLock) {
@@ -2248,19 +2384,38 @@ class GroupRepository(
      * same upsert arriving on a member's phone, both flow through here).
      */
     private fun scheduleGroupTaskAlarm(task: TaskEntity) {
-        if (!task.reminderSet) {
-            reminderManager.cancelReminder(task.id)
-            return
-        }
-        if (task.isCompleted) {
-            reminderManager.cancelReminder(task.id)
-            return
-        }
-        val trigger = ReminderManager.dueReminderTriggerMillis(task.reminderEpochMillis, task.dueDateEpochMillis)
-        if (trigger > System.currentTimeMillis()) {
-            reminderManager.scheduleReminder(task.id, task.title, trigger)
-        } else {
-            reminderManager.cancelReminder(task.id)
+        // Best-effort, never a write failure (CodeRabbit Minor,
+        // PR #295): this runs inside localApply AFTER the Room row
+        // committed. ReminderManager only catches SecurityException,
+        // so an alarm-limit IllegalStateException escaped into the
+        // enqueue cleanup, which removed the outbox entry — the
+        // committed row then never reached the server and poll
+        // reconciliation deleted it. Log and let the entry drain;
+        // the reminder is re-armed on the next listener/poll upsert.
+        // Cancellation still propagates.
+        try {
+            groupTaskAlarmScheduler?.let {
+                it(task)
+                return
+            }
+            if (!task.reminderSet) {
+                reminderManager.cancelReminder(task.id)
+                return
+            }
+            if (task.isCompleted) {
+                reminderManager.cancelReminder(task.id)
+                return
+            }
+            val trigger = ReminderManager.dueReminderTriggerMillis(task.reminderEpochMillis, task.dueDateEpochMillis)
+            if (trigger > System.currentTimeMillis()) {
+                reminderManager.scheduleReminder(task.id, task.title, trigger)
+            } else {
+                reminderManager.cancelReminder(task.id)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "group task alarm scheduling failed: ${e.message}")
         }
     }
 
@@ -2306,7 +2461,7 @@ class GroupRepository(
                 fields = encodePendingFields(
                     sharedListToFields(name, userId, displayName)
                 )
-            )
+            ), ownerUid = userId
         ) {
             sharedListDao.insertList(entity)
         } == EnqueueOutcome.FAILED) {
@@ -2364,7 +2519,7 @@ class GroupRepository(
                 listId = listId,
                 merge = true,
                 fields = encodePendingFields(mapOf("name" to name))
-            )
+            ), ownerUid = userId
         ) {
             sharedListDao.updateList(local.copy(name = name))
         } == EnqueueOutcome.FAILED) {
@@ -2406,7 +2561,7 @@ class GroupRepository(
                 op = GroupPendingOp.DELETE_LIST,
                 groupId = groupId,
                 listId = listId
-            )
+            ), ownerUid = userId
         ) {
             sharedListDao.deleteListById(listId)
             dropPendingWritesForList(listId)
@@ -2471,7 +2626,7 @@ class GroupRepository(
                 listId = listId,
                 itemId = itemId,
                 fields = encodePendingFields(payload)
-            )
+            ), ownerUid = userId
         ) {
             sharedListItemDao.insertItem(entity)
         } == EnqueueOutcome.FAILED) {
@@ -2529,7 +2684,7 @@ class GroupRepository(
                 itemId = itemId,
                 merge = true,
                 fields = encodePendingFields(payload)
-            )
+            ), ownerUid = userId
         ) {
             sharedListItemDao.updateItem(
                 local.copy(
@@ -2618,7 +2773,7 @@ class GroupRepository(
                 itemId = itemId,
                 merge = true,
                 fields = encodePendingFields(payload)
-            )
+            ), ownerUid = userId
         ) {
             sharedListItemDao.updateItem(
                 local.copy(
@@ -2678,7 +2833,7 @@ class GroupRepository(
                 groupId = groupId,
                 listId = listId,
                 itemId = itemId
-            )
+            ), ownerUid = userId
         ) {
             sharedListItemDao.deleteItemById(itemId)
             dropPendingWritesForItem(itemId)
@@ -2733,7 +2888,7 @@ class GroupRepository(
                 fields = encodePendingFields(
                     sharedListCommentToFields(userId, displayName, text)
                 )
-            )
+            ), ownerUid = userId
         ) {
             sharedListCommentDao.insertComment(entity)
         } == EnqueueOutcome.FAILED) {
@@ -2784,7 +2939,7 @@ class GroupRepository(
                 listId = listId,
                 itemId = itemId,
                 commentId = commentId
-            )
+            ), ownerUid = userId
         ) {
             sharedListCommentDao.deleteCommentById(commentId)
             pendingWrites()

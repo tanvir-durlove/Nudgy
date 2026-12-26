@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.data.repository
 
 import android.content.Context
 import android.content.SharedPreferences
+import android.net.ConnectivityManager
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.nextgentool.nudgy.data.local.NudgyDatabase
@@ -24,6 +25,8 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
+import org.robolectric.shadows.ShadowNetwork
 import org.robolectric.annotation.Config
 
 /**
@@ -49,6 +52,10 @@ class GroupOfflineLocalFirstTest {
         // The outbox is SharedPreferences-backed; start each test empty.
         context.getSharedPreferences("nudgy_group_pending_writes", Context.MODE_PRIVATE)
             .edit().clear().commit()
+        // Companion session state (active owner, in-flight counts)
+        // is process-wide; reset it so tests cannot leak an owner
+        // into each other.
+        GroupPendingWriteStore(context).clear()
         db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()
             .build()
@@ -536,6 +543,227 @@ class GroupOfflineLocalFirstTest {
             CompletionSnapshotDecision.WRITE,
             decide(matches = false, cache = true)
         )
+    }
+
+
+    @Test
+    fun `failed sign-out clear isolates retained entries from the next account`() {
+        // CodeRabbit Major (PR #295): the clear commit failed, the
+        // old entries were restored to the live map, sign-out
+        // finished anyway, and the next account's drain could send
+        // the previous account's edit under its own session.
+        val prefs = FailingCommitPrefs()
+        prefs.failCommits = false
+        val store = GroupPendingWriteStore.forTest(prefs)
+        store.setActiveOwner("user-1")
+        store.put(storeEntry().copy(ownerUid = "user-1"))
+        assertEquals(listOf("k1"), store.flow.value.map { it.key })
+
+        prefs.failCommits = true
+        // The clear fails: the entry is retained on disk...
+        assertTrue(store.clear().isEmpty())
+        assertTrue(prefs.getString("entries", null)!!.contains("Homework"))
+        // ...but isolated: signed out, nobody sees it...
+        assertTrue(store.flow.value.isEmpty())
+        assertTrue(store.all().isEmpty())
+        // ...and the next account cannot see or drain it even
+        // while storage still fails (its purge cannot land yet).
+        store.setActiveOwner("user-2")
+        assertTrue(store.flow.value.isEmpty())
+        assertTrue(store.all().isEmpty())
+        assertTrue(prefs.getString("entries", null)!!.contains("Homework"))
+
+        // Storage recovers: establishing the next session purges
+        // the residue for good.
+        prefs.failCommits = false
+        store.setActiveOwner("user-2")
+        assertTrue(store.all().isEmpty())
+        assertFalse(
+            prefs.getString("entries", null)?.contains("Homework") == true
+        )
+        store.clear()
+    }
+
+    @Test
+    fun `rejected write whose removal fails never replays after restart`() = runTest {
+        // CodeRabbit Minor (PR #295): outbox commit succeeded,
+        // local apply failed, compensating removal failed — the
+        // caller got Err but the entry stayed eligible and a
+        // restart (losing the in-memory not-ready marker) replayed
+        // it to the server.
+        val group = createTestGroup()
+        val prefs = FailingCommitPrefs()
+        prefs.failCommits = false
+        val failingRepo = GroupRepository(
+            context, db, fake, syncWaitMs = 150L,
+            pendingWriteStore = GroupPendingWriteStore.forTest(prefs)
+        )
+        val result = failingRepo.createGroupTask(
+            group.groupId, "user-1", "Rejected", null,
+            5000L, Priority.MEDIUM, TaskCategory.WORK, false,
+            onLocalCreated = {
+                // Local apply fails AFTER the row insert, and the
+                // compensating outbox removal will fail too.
+                prefs.failCommits = true
+                throw RuntimeException("local apply boom")
+            }
+        )
+        assertEquals(GroupResult.Err(GroupError.POST_TASK_FAILED), result)
+        // Retained on disk as ready=false, but dead: not visible,
+        // not drainable.
+        assertTrue(prefs.getString("entries", null)!!.contains("Rejected"))
+        assertTrue(prefs.getString("entries", null)!!.contains("\"ready\":false"))
+        assertTrue(failingRepo.observePendingWrites().first().isEmpty())
+
+        // Simulated restart: a fresh store over the same prefs
+        // still cannot see/drain it while storage fails...
+        val restarted = GroupPendingWriteStore.forTest(prefs)
+        assertTrue(restarted.flow.value.isEmpty())
+        assertTrue(restarted.all().isEmpty())
+        // ...and once storage recovers it is purged, never sent.
+        prefs.failCommits = false
+        GroupPendingWriteStore.forTest(prefs)
+        assertFalse(
+            prefs.getString("entries", null)?.contains("Rejected") == true
+        )
+        failingRepo.retryPendingGroupWrites()
+        assertTrue(
+            fake.items[group.groupId].orEmpty().values
+                .none { it["title"] == "Rejected" }
+        )
+        failingRepo.stopGroupSync()
+    }
+
+    @Test
+    fun `child deletes drain behind a failed list creation`() = runTest {
+        // CodeRabbit Minor (PR #295): DELETE_LIST_ITEM and
+        // DELETE_COMMENT were blocked behind a failed WRITE_LIST
+        // creation, contrary to the delete exemption — the child
+        // vanished locally but stayed visible to other members.
+        val group = createTestGroup()
+        fake.failListCreateWith = RuntimeException("list create cannot clear")
+        val list = (repo.createSharedList(
+            group.groupId, "user-1", "Creator", "Shopping"
+        ) as GroupResult.Ok).value
+        val item1 = (repo.addSharedListItem(
+            group.groupId, list.id, "user-1", "Creator", "Milk"
+        ) as GroupResult.Ok).value
+        val item2 = (repo.addSharedListItem(
+            group.groupId, list.id, "user-1", "Creator", "Eggs"
+        ) as GroupResult.Ok).value
+        val comment = (repo.addSharedListComment(
+            group.groupId, list.id, item1.id, "user-1", "Creator", "oat"
+        ) as GroupResult.Ok).value
+
+        assertTrue(
+            repo.deleteSharedListComment(
+                group.groupId, list.id, item1.id, "user-1", comment.id
+            ) is GroupResult.Ok
+        )
+        assertTrue(
+            repo.deleteSharedListItem(group.groupId, list.id, "user-1", item2.id)
+                is GroupResult.Ok
+        )
+        // One more pass with the list creation still failing: the
+        // deletes must drain (ack away), while the surviving item
+        // creation still waits behind its parent.
+        repo.retryPendingGroupWrites()
+        val pending = repo.observePendingWrites().first()
+        assertTrue(pending.none { it.op == GroupPendingOp.DELETE_LIST_ITEM })
+        assertTrue(pending.none { it.op == GroupPendingOp.DELETE_COMMENT })
+        val waitingItem = pending.first {
+            it.op == GroupPendingOp.WRITE_LIST_ITEM && it.itemId == item1.id
+        }
+        assertEquals(0, waitingItem.attempts)
+        assertTrue(pending.any { it.op == GroupPendingOp.WRITE_LIST })
+
+        fake.failListCreateWith = null
+        repo.retryPendingGroupWrites()
+        awaitCondition { repo.observePendingWrites().first().isEmpty() }
+        assertEquals("Shopping", fake.sharedLists[group.groupId]?.get(list.id)?.get("name"))
+        assertEquals(
+            "Milk",
+            fake.sharedItems[group.groupId]?.get(list.id)?.get(item1.id)?.get("text")
+        )
+        assertNull(fake.sharedItems[group.groupId]?.get(list.id)?.get(item2.id))
+    }
+
+    @Test
+    fun `reconnect restarts a cache-gated completion drain`() = runTest {
+        // CodeRabbit Minor (PR #295): a completion held at
+        // WAIT_FOR_SERVER ends its drain attempt with no queued
+        // mutation, and reconnecting alone never restarted the
+        // drain (the NetworkCallback only updated the status pill).
+        val group = createTestGroup()
+        val task = (repo.createGroupTask(
+            group.groupId, "user-1", "Homework", null,
+            5000L, Priority.MEDIUM, TaskCategory.WORK, false
+        ) as GroupResult.Ok).value
+
+        fake.failWritesWith =
+            IllegalStateException("completion state not yet confirmed by server")
+        assertTrue(
+            repo.setGroupTaskCompleted(group.groupId, task.id, "user-1", true)
+                is GroupResult.Ok
+        )
+        assertTrue(
+            repo.observePendingWrites().first().any {
+                it.op == GroupPendingOp.COMPLETION && it.itemId == task.id
+            }
+        )
+
+        // Connectivity returns: the registered callback drains
+        // without any sync start, listener change or manual retry.
+        fake.failWritesWith = null
+        val manager = context.getSystemService(ConnectivityManager::class.java)
+        val callbacks = Shadows.shadowOf(manager).networkCallbacks
+        assertTrue(callbacks.isNotEmpty())
+        callbacks.forEach { it.onAvailable(ShadowNetwork.newInstance(1)) }
+
+        awaitCondition { repo.observePendingWrites().first().isEmpty() }
+        assertEquals(
+            listOf("user-1"),
+            fake.items[group.groupId]?.get(task.id)?.get("completedBy")
+        )
+        assertEquals(1, fake.items[group.groupId]?.get(task.id)?.get("completedCount"))
+    }
+
+    @Test
+    fun `alarm scheduling failure keeps the outbox entry and the write lands`() = runTest {
+        // CodeRabbit Minor (PR #295): the Room row committed, then
+        // alarm scheduling threw IllegalStateException (only
+        // SecurityException was caught) into the enqueue cleanup,
+        // which removed the outbox entry — the row never reached
+        // the server and poll reconciliation deleted it.
+        val alarmRepo = GroupRepository(
+            context, db, fake, syncWaitMs = 150L,
+            groupTaskAlarmScheduler = {
+                throw IllegalStateException("alarm limit reached")
+            }
+        )
+        val group = (alarmRepo.createGroup("user-1", "Creator", "DIU 41")
+            as GroupResult.Ok).value
+        val created = alarmRepo.createGroupTask(
+            group.groupId, "user-1", "Homework", null,
+            System.currentTimeMillis() + 3_600_000L,
+            Priority.MEDIUM, TaskCategory.WORK, true
+        )
+        val task = (created as GroupResult.Ok).value
+        assertNotNull(db.taskDao().getTaskById(task.id))
+        awaitCondition { alarmRepo.observePendingWrites().first().isEmpty() }
+        assertEquals("Homework", fake.items[group.groupId]?.get(task.id)?.get("title"))
+
+        // Completion has the same post-insert alarm step.
+        val completed = alarmRepo.setGroupTaskCompleted(
+            group.groupId, task.id, "user-1", true
+        )
+        assertTrue(completed is GroupResult.Ok)
+        awaitCondition { alarmRepo.observePendingWrites().first().isEmpty() }
+        assertEquals(
+            listOf("user-1"),
+            fake.items[group.groupId]?.get(task.id)?.get("completedBy")
+        )
+        alarmRepo.stopGroupSync()
     }
 
     // ---- store-level pins (PR #293 Major fixes) ----
