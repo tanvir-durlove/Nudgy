@@ -330,13 +330,16 @@ class GroupOfflineLocalFirstTest {
         repo.stopGroupSync()
 
         // A fresh instance (process restart) reads the same outbox.
-        fake.failWritesWith = null
+        // Assert while writes still fail: reconnecting first lets
+        // the background drain ack the entry before the assert
+        // reads the flow (race, not a lost write).
         val repo2 = GroupRepository(context, db, fake, syncWaitMs = 150L)
         assertTrue(
             repo2.observePendingWrites().first().any {
                 it.op == GroupPendingOp.WRITE_ITEM && it.itemId == task.id
             }
         )
+        fake.failWritesWith = null
         repo2.retryPendingGroupWrites()
         awaitCondition { repo2.observePendingWrites().first().isEmpty() }
         assertEquals("Homework", fake.items[group.groupId]?.get(task.id)?.get("title"))
