@@ -385,7 +385,7 @@ class GroupRepository(
         // Loop guard: a coalesced-newer return must make progress.
         // If the same entry comes back unchanged, treat it as failed
         // this pass instead of spinning on it forever.
-        var lastCoalesced: GroupPendingWrite? = null
+        var lastCoalescedKey: String? = null
         while (true) {
             val entry = pendingWrites().firstOrNull {
                 it.key !in failedThisPass &&
@@ -394,8 +394,10 @@ class GroupRepository(
                         it.op != GroupPendingOp.WRITE_ITEM)
             } ?: return
             var coalescedNewer = drainOne(entry)
-            if (coalescedNewer && entry == lastCoalesced) coalescedNewer = false
-            lastCoalesced = if (coalescedNewer) entry else null
+            if (coalescedNewer && entry.key == lastCoalescedKey) {
+                coalescedNewer = false
+            }
+            lastCoalescedKey = if (coalescedNewer) entry.key else null
             if (!coalescedNewer && pendingWrites().any { it.key == entry.key }) {
                 failedThisPass += entry.key
                 if (entry.op == GroupPendingOp.WRITE_ITEM && !entry.merge &&
@@ -492,10 +494,14 @@ class GroupRepository(
             Log.w(TAG, "pending group write ${entry.op} ${entry.itemId} failed: ${e.message}")
             // Conditional compare-and-update inside the store lock:
             // the failure record can never overwrite a newer edit or
-            // resurrect an entry a concurrent clear removed.
-            pendingStore.updateIfEquals(entry) {
+            // resurrect an entry a concurrent clear removed. When it
+            // lands, this attempt is simply failed — the updated
+            // entry is our own failure record, not a newer edit, so
+            // it must not re-drain in this pass.
+            val recorded = pendingStore.updateIfEquals(entry) {
                 it.copy(attempts = it.attempts + 1, lastError = e.message)
             }
+            if (recorded) return false
             // A newer coalesced entry arrived during the failed
             // attempt: drain that state now rather than waiting for
             // the next trigger.
