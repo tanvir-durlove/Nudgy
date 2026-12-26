@@ -250,10 +250,11 @@ class GroupRepository(
 
     /**
      * Snapshot for guards (reconcile/listener must not wipe pending
-     * rows). Reads the durable store (which republishes the shared
-     * flow), so a guard can never act on a stale per-instance list.
+     * rows). The flow is the process-wide shared one and every store
+     * mutation publishes inside the store lock, so this can never be
+     * a stale per-instance list.
      */
-    private fun pendingWrites(): List<GroupPendingWrite> = pendingStore.all()
+    private fun pendingWrites(): List<GroupPendingWrite> = pendingFlow.value
 
     private fun hasPendingForItem(itemId: String): Boolean =
         pendingWrites().any { it.itemId == itemId }
