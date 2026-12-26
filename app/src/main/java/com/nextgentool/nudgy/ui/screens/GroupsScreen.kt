@@ -319,6 +319,11 @@ fun GroupsScreen(
     // groups list (detail/shared-list state lives here, not on
     // the nav stack, so a nav pop alone cannot reset it).
     resetSignal: Int = 0,
+    // Offline local-first: writes saved on this phone but not yet
+    // acked by the server. >0 shows the pending banner with a retry
+    // tap — never a silent "saved" that only exists locally.
+    pendingWriteCount: Int = 0,
+    onRetryPendingWrites: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -644,6 +649,39 @@ fun GroupsScreen(
                 }
             }
             return@Column
+        }
+
+        if (pendingWriteCount > 0) {
+            Surface(
+                shape = NudgyTokens.cardRadius,
+                color = NudgyCard,
+                border = BorderStroke(1.dp, NudgyCardBorder),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 10.dp)
+                    .testTag("group_pending_writes_banner")
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(
+                            R.string.group_pending_writes, pendingWriteCount
+                        ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = NudgyCharcoal,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = onRetryPendingWrites) {
+                        Text(
+                            text = stringResource(R.string.group_pending_retry),
+                            color = tealDark,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
 
         val group = selectedGroup

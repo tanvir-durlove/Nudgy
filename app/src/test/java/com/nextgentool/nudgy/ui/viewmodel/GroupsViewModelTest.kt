@@ -24,6 +24,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -72,6 +73,8 @@ class GroupsViewModelTest {
     @Before
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
+        context.getSharedPreferences("nudgy_group_pending_writes", Context.MODE_PRIVATE)
+            .edit().clear().commit()
         setActiveUser(userId)
         db = Room.inMemoryDatabaseBuilder(context, NudgyDatabase::class.java)
             .allowMainThreadQueries()
@@ -118,6 +121,33 @@ class GroupsViewModelTest {
             block()
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    /**
+     * Offline local-first: a local flow emission no longer implies
+     * the remote write landed — await the outbox draining before
+     * asserting on the fake gateway.
+     */
+    private suspend fun awaitPendingEmpty() {
+        groupRepository.observePendingWrites().first { it.isEmpty() }
+    }
+
+    /**
+     * Real-time poll for a remote-side condition. The delete tests
+     * cannot rely on the local flow + pending-empty: the flow's
+     * first emission can be the pre-seed empty list, before the
+     * delete coroutine has even enqueued its pending entry.
+     */
+    private suspend fun awaitRemote(check: () -> Boolean) {
+        withContext(Dispatchers.IO) {
+            val deadline = System.currentTimeMillis() + 5_000L
+            while (!check()) {
+                if (System.currentTimeMillis() > deadline) {
+                    error("remote condition not met within 5000ms")
+                }
+                Thread.sleep(25)
+            }
         }
     }
 
@@ -335,6 +365,7 @@ class GroupsViewModelTest {
         val state = viewModel.awaitGroupTask(entity.groupId)
         val task = state.allTasks.single { it.groupId == entity.groupId }
         assertEquals("Homework", task.title)
+        awaitPendingEmpty()
         assertEquals("TASK", fake.items[entity.groupId]?.get(task.id)?.get("kind"))
     }
 
@@ -371,6 +402,7 @@ class GroupsViewModelTest {
             state.allTasks.any { it.id == task.id && it.isCompleted }
         }
         assertTrue(done.allTasks.single { it.id == task.id }.isCompleted)
+        awaitPendingEmpty()
         assertEquals(
             listOf(userId),
             fake.items[entity.groupId]?.get(task.id)?.get("completedBy")
@@ -381,6 +413,7 @@ class GroupsViewModelTest {
             state.allTasks.any { it.id == task.id && !it.isCompleted }
         }
         assertTrue(!reopened.allTasks.single { it.id == task.id }.isCompleted)
+        awaitPendingEmpty()
         assertEquals(
             emptyList<String>(),
             fake.items[entity.groupId]?.get(task.id)?.get("completedBy")
@@ -417,6 +450,7 @@ class GroupsViewModelTest {
 
         val notices = viewModel.observeNotices(entity.groupId).first { it.isNotEmpty() }
         assertEquals(listOf("Class at 10"), notices.map { it.text })
+        awaitPendingEmpty()
         assertEquals(
             "Class at 10",
             fake.notices[entity.groupId]?.values?.single()?.get("text")
@@ -452,6 +486,7 @@ class GroupsViewModelTest {
 
         val lists = viewModel.observeSharedLists(entity.groupId).first { it.isNotEmpty() }
         assertEquals(listOf("Eid shopping"), lists.map { it.name })
+        awaitPendingEmpty()
         assertEquals(
             "Eid shopping",
             fake.sharedLists[entity.groupId]?.values?.single()?.get("name")
@@ -503,6 +538,7 @@ class GroupsViewModelTest {
 
         val flipped = viewModel.observeSharedListItems(listId).first { it.single().done }
         assertEquals(itemId, flipped.single().id)
+        awaitPendingEmpty()
         assertEquals(
             true,
             fake.sharedItems[entity.groupId]?.get(listId)?.get(itemId)?.get("done")
@@ -532,10 +568,15 @@ class GroupsViewModelTest {
         val entity = (created as GroupResult.Ok).value
         val (listId, itemId) = seedSharedListWithItem(entity.groupId)
         val viewModel = buildViewModel()
+        // Seeded item visible first, so the empty-flow await below
+        // cannot return on the pre-seed emission before the delete
+        // coroutine runs.
+        viewModel.observeSharedListItems(listId).first { it.isNotEmpty() }
 
         viewModel.deleteSharedListItem(entity.groupId, listId, itemId)
 
         viewModel.observeSharedListItems(listId).first { it.isEmpty() }
+        awaitRemote { fake.sharedItems[entity.groupId]?.get(listId).isNullOrEmpty() }
         assertTrue(fake.sharedItems[entity.groupId]?.get(listId).isNullOrEmpty())
     }
 
@@ -556,6 +597,7 @@ class GroupsViewModelTest {
         val assigned = viewModel.observeSharedListItems(listId)
             .first { it.single().assigneeUid == "user-1" }
         assertEquals(itemId, assigned.single().id)
+        awaitPendingEmpty()
         assertEquals(
             "user-1",
             fake.sharedItems[entity.groupId]?.get(listId)?.get(itemId)?.get("assigneeUid")
@@ -593,6 +635,7 @@ class GroupsViewModelTest {
         viewModel.deleteSharedListComment(entity.groupId, listId, itemId, comment.id)
 
         viewModel.observeSharedListComments(itemId).first { it.isEmpty() }
+        awaitPendingEmpty()
         assertTrue(fake.sharedComments[itemId].isNullOrEmpty())
     }
 
@@ -609,6 +652,11 @@ class GroupsViewModelTest {
         viewModel.deleteSharedList(entity.groupId, listId)
 
         viewModel.observeSharedLists(entity.groupId).first { it.isEmpty() }
+        awaitRemote {
+            fake.sharedLists[entity.groupId].isNullOrEmpty() &&
+                fake.activity[entity.groupId]?.values
+                    ?.any { it["type"] == "list_deleted" } == true
+        }
         assertTrue(fake.sharedLists[entity.groupId].isNullOrEmpty())
         assertTrue(
             fake.activity[entity.groupId]?.values?.any { it["type"] == "list_deleted" } == true

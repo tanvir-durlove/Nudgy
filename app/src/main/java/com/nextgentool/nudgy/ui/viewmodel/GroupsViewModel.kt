@@ -45,7 +45,13 @@ data class GroupsUiState(
     val allTasks: List<TaskEntity> = emptyList(),
     val allEvents: List<CalendarEventEntity> = emptyList(),
     /** One-shot App Links join-code prefill (null = none pending). */
-    val prefillJoinCode: String? = null
+    val prefillJoinCode: String? = null,
+    /**
+     * Offline local-first: group writes saved on this phone but not
+     * yet acked by the server. >0 shows the pending banner + retry
+     * on the Groups list — the honest not-yet-synced state.
+     */
+    val pendingWriteCount: Int = 0
 )
 
 /**
@@ -437,21 +443,26 @@ class GroupsViewModel @Inject constructor(
         }
     }
 
+    // Two-stage combine: the typed combine overloads stop at five
+    // flows, and the pending-write count is the sixth input.
     val uiState: StateFlow<GroupsUiState> = combine(
-        groupRepository.observeGroups(),
-        userFlow.flatMapLatest { user -> taskRepository.observeAllTasks(user.uid) },
-        userFlow.flatMapLatest { user -> calendarRepository.observeAllEvents(user.uid) },
-        prefillJoinCodeFlow,
-        userFlow
-    ) { groups, tasks, events, prefill, user ->
-        GroupsUiState(
-            user = user,
-            groups = groups,
-            allTasks = tasks,
-            allEvents = events,
-            prefillJoinCode = prefill
-        )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GroupsUiState(user = fallbackUser))
+        combine(
+            groupRepository.observeGroups(),
+            userFlow.flatMapLatest { user -> taskRepository.observeAllTasks(user.uid) },
+            userFlow.flatMapLatest { user -> calendarRepository.observeAllEvents(user.uid) },
+            prefillJoinCodeFlow,
+            userFlow
+        ) { groups, tasks, events, prefill, user ->
+            GroupsUiState(
+                user = user,
+                groups = groups,
+                allTasks = tasks,
+                allEvents = events,
+                prefillJoinCode = prefill
+            )
+        },
+        groupRepository.observePendingWrites()
+    ) { state, pending -> state.copy(pendingWriteCount = pending.size) }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), GroupsUiState(user = fallbackUser))
 
     init {
         // Sprint 5 fix round — follow the LIVE user. The auth flow
@@ -497,6 +508,11 @@ class GroupsViewModel @Inject constructor(
                 viewModelScope.launch { _groupTaskError.emit(GroupTaskError.Raw(message)) }
             }
         )
+    }
+
+    /** Banner retry: drain the pending-write outbox now. */
+    fun retryPendingWrites() {
+        viewModelScope.launch { groupRepository.retryPendingGroupWrites() }
     }
 
     /** Creates a group (name validation + guest guard live in the repo). */

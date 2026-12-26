@@ -1564,11 +1564,17 @@ class ChatEngine(
                 dueDateEpochMillis = due,
                 priority = parsePriority(action.priority),
                 category = parseCategory(action.category),
-                reminderSet = false
+                reminderSet = false,
+                // Local-first: the row is durable before the sync
+                // wait, so journal it then — a turn cancelled during
+                // the wait must still roll this task back.
+                onLocalCreated = { task ->
+                    accum.groupItems += GroupItemRef(group.groupId, task.id, true)
+                }
             )
         ) {
             is GroupResult.Ok -> {
-                accum.groupItems += GroupItemRef(group.groupId, result.value.id, true)
+                // groupItems was already journaled in onLocalCreated.
                 // Group task: no personal detail path, so the
                 // row carries no id and takes no tap.
                 accum.turnItems += TurnItem(

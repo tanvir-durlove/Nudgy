@@ -2,6 +2,7 @@ package com.nextgentool.nudgy.data.repository
 
 import com.nextgentool.nudgy.auth.AccountDeleteRemote
 import java.util.UUID
+import kotlinx.coroutines.CompletableDeferred
 
 /**
  * Sprint 5-0 — in-memory fake for [GroupRemoteGateway] (same placement
@@ -46,6 +47,14 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         mutableMapOf<String, MutableList<(List<GroupActivityEntry>) -> Unit>>()
 
     var failNextWith: Exception? = null
+    // Offline local-first: when set, every content WRITE suspends on
+    // this gate before applying — modelling Firestore offline, where
+    // the mutation queues and the ack never arrives until reconnect.
+    // Reads are unaffected. Complete the gate to simulate reconnect.
+    var writeGate: CompletableDeferred<Unit>? = null
+    // Fail every content write with this (once per call, until cleared)
+    // — the server-rejection / still-offline retry path.
+    var failWritesWith: Exception? = null
     var collideFirstCodeCheck = false
     var createGroupDocsCalls = 0
     var joinMemberDocsCalls = 0
@@ -139,6 +148,11 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
     /** Seeds one group doc (as the real gateway would have stored it). */
     fun seedGroup(groupId: String, fields: Map<String, Any?>) {
         groups[groupId] = fields.toMutableMap()
+    }
+
+    private suspend fun maybeHangOrFailWrite() {
+        writeGate?.await()
+        failWritesWith?.let { throw it }
     }
 
     private fun maybeThrow() {
@@ -276,6 +290,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         fields: Map<String, Any>,
         merge: Boolean
     ) {
+        maybeHangOrFailWrite()
         maybeThrow()
         val groupItems = items.getOrPut(groupId) { mutableMapOf() }
         val existing = groupItems[itemId]
@@ -287,6 +302,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
     }
 
     override suspend fun deleteGroupItem(groupId: String, itemId: String) {
+        maybeHangOrFailWrite()
         maybeThrow()
         items[groupId]?.remove(itemId)
         groups[groupId]?.set("lastDeleteAt", System.currentTimeMillis())
@@ -430,6 +446,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         uid: String,
         completed: Boolean
     ): GroupCompletion? {
+        maybeHangOrFailWrite()
         maybeThrow()
         val fields = items[groupId]?.get(itemId) ?: return null
         val updated = toggleCompletion(completionFromFields(fields), uid, completed)
@@ -437,12 +454,11 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         return updated
     }
 
-    override suspend fun createNotice(groupId: String, fields: Map<String, Any>): String {
+    override suspend fun createNotice(groupId: String, noticeId: String, fields: Map<String, Any>) {
+        maybeHangOrFailWrite()
         maybeThrow()
-        val id = UUID.randomUUID().toString()
-        notices.getOrPut(groupId) { mutableMapOf() }[id] =
+        notices.getOrPut(groupId) { mutableMapOf() }[noticeId] =
             (fields + mapOf("createdAt" to System.currentTimeMillis())).toMutableMap()
-        return id
     }
 
     override suspend fun getNotices(groupId: String): List<Pair<String, Map<String, Any?>>> {
@@ -463,12 +479,11 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         }?.sortedBy { it.createdAtEpochMillis } ?: emptyList()
     }
 
-    override suspend fun addActivity(groupId: String, fields: Map<String, Any>): String {
+    override suspend fun addActivity(groupId: String, activityId: String, fields: Map<String, Any>) {
+        maybeHangOrFailWrite()
         maybeThrow()
-        val id = UUID.randomUUID().toString()
-        activity.getOrPut(groupId) { mutableMapOf() }[id] =
+        activity.getOrPut(groupId) { mutableMapOf() }[activityId] =
             (fields + mapOf("createdAt" to System.currentTimeMillis())).toMutableMap()
-        return id
     }
 
     override suspend fun getActivity(groupId: String): List<Pair<String, Map<String, Any?>>> {
@@ -487,6 +502,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         fields: Map<String, Any>,
         merge: Boolean
     ) {
+        maybeHangOrFailWrite()
         maybeThrow()
         val groupLists = sharedLists.getOrPut(groupId) { mutableMapOf() }
         val existing = groupLists[listId]
@@ -498,6 +514,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
     }
 
     override suspend fun deleteSharedListDocs(groupId: String, listId: String) {
+        maybeHangOrFailWrite()
         maybeThrow()
         // The rules do not cascade — the real gateway deletes the
         // comments, then the items, then the list doc.
@@ -522,6 +539,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         fields: Map<String, Any>,
         merge: Boolean
     ) {
+        maybeHangOrFailWrite()
         maybeThrow()
         val listItems = sharedItems.getOrPut(groupId) { mutableMapOf() }
             .getOrPut(listId) { mutableMapOf() }
@@ -538,6 +556,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         listId: String,
         itemId: String
     ) {
+        maybeHangOrFailWrite()
         maybeThrow()
         sharedComments.remove(itemId)
         sharedItems[groupId]?.get(listId)?.remove(itemId)
@@ -574,6 +593,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         commentId: String,
         fields: Map<String, Any>
     ) {
+        maybeHangOrFailWrite()
         maybeThrow()
         sharedComments.getOrPut(itemId) { mutableMapOf() }[commentId] =
             (fields + mapOf("createdAt" to System.currentTimeMillis())).toMutableMap()
@@ -585,6 +605,7 @@ class FakeGroupRemoteGateway : GroupRemoteGateway {
         itemId: String,
         commentId: String
     ) {
+        maybeHangOrFailWrite()
         maybeThrow()
         sharedComments[itemId]?.remove(commentId)
     }
