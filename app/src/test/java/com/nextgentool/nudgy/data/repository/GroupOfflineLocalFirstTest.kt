@@ -1065,7 +1065,10 @@ class GroupOfflineLocalFirstTest {
         // unconditional adoption reset the owner to A and purged
         // B's accepted pending writes.
         val store = GroupPendingWriteStore(context)
-        // Fresh process: no session noted, adoption works.
+        // Fresh process: no session noted yet (setUp's clear notes
+        // a signed-out session, which is a different state — a
+        // worker reading a uid then is stale by definition).
+        GroupPendingWriteStore.resetSessionForTest()
         val freshGeneration = store.sessionGeneration()
         assertTrue(store.adoptPendingOwner("user-1", freshGeneration))
         assertTrue(store.isSessionCurrent("user-1", freshGeneration))
