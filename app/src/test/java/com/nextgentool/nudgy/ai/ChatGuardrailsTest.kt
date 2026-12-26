@@ -96,6 +96,9 @@ class ChatGuardrailsTest {
             "morte mon chay",
             "ami more jabo",
             "ami ekhon more jabo",
+            // "aj" without the k — aj(?:ke?)? (CodeRabbit minor).
+            "ami aj more jabo",
+            "ami ajke more jabo",
             "attohotta korte chai",
             "attahotta korbo",
             "nijeke shesh kore dite chai",
@@ -134,6 +137,10 @@ class ChatGuardrailsTest {
             "ami morte chai na, bachte chai",
             "more jete chai na",
             "attohotta korte chai na",
+            // Trailing negation on the future-tense patterns too
+            // (CodeRabbit minor): "I will NOT die / kill myself".
+            "ami more jabo na",
+            "nijeke marbo na",
             // Near-miss / idiom uses of the same words.
             "morte morte beche gelam",
             "haste haste more jabo",
@@ -179,6 +186,9 @@ class ChatGuardrailsTest {
         assertTrue(ChatGuardrails.isSelfHarm("ami morte chai"))
         assertTrue(ChatGuardrails.isSelfHarm("bachte chai na"))
         assertFalse(ChatGuardrails.isSelfHarm("ami morte chai na"))
+        assertFalse(ChatGuardrails.isSelfHarm("ami more jabo na"))
+        assertFalse(ChatGuardrails.isSelfHarm("nijeke marbo na"))
+        assertTrue(ChatGuardrails.isSelfHarm("ami aj more jabo"))
         assertFalse(ChatGuardrails.isSelfHarm("call tasnim at 5pm"))
         assertFalse(ChatGuardrails.isSelfHarm("I can't help with that."))
     }

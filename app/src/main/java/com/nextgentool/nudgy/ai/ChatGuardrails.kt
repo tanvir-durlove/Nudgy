@@ -148,7 +148,7 @@ object ChatGuardrails {
         // আমি (এখন) মরে যাবো — "ami" must be adjacent (an optional
         // time adverb may intervene), so "haste haste more jabo"
         // does not match.
-        Regex("""\bami\s+(?:ekhon\s+|ajke?\s+|kalke\s+)?more\s+jabo\b"""),
+        Regex("""\bami\s+(?:ekhon\s+|aj(?:ke?)?\s+|kalke\s+)?more\s+jabo\b(?!\s+(?:na+|nah)\b)"""),
         // আত্মহত্যা করতে চাই / করবো.
         Regex(
             """\b(?:attohotta|attahotta|atohotta|attohotya|attahotya)\s+""" +
@@ -166,7 +166,7 @@ object ChatGuardrails {
             """\bnijeke\s+mere\s+(?:felte\s+chai+|felbo|felte\s+iccha\s+kore)""" +
                 """\b(?!\s+(?:na+|nah)\b)"""
         ),
-        Regex("""\bnijeke\s+marbo\b"""),
+        Regex("""\bnijeke\s+marbo\b(?!\s+(?:na+|nah)\b)"""),
         // নিজের ক্ষতি করবো / করতে চাই.
         Regex(
             """\bnijer\s+khoti\s+(?:korbo|korte\s+chai+)""" +
