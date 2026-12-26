@@ -194,7 +194,12 @@ fun NudgyApp(
     // lock/unlock cycle mid-tour keeps the step instead of
     // restarting at Quick Add.
     coachStepOrdinal: Int = 0,
-    onCoachStepChange: (Int) -> Unit = {}
+    onCoachStepChange: (Int) -> Unit = {},
+    // Top-bar status pill honesty: a guest's data never leaves the
+    // device, so the pill must not read as synced/online. MainActivity
+    // feeds the live auth state; default false keeps previews/tests
+    // on the signed-in rendering.
+    isGuest: Boolean = false
 ) {
     val navController = rememberNavController()
     // Sprint 2-3 — share-to-task (Feature 12): the Activity-scoped
@@ -324,7 +329,7 @@ fun NudgyApp(
         // keyboard-gap equation (S3-8 diagnoses the gap itself).
         val isImeVisible = WindowInsets.isImeVisible
         // Design fix 1 — the prototype's persistent top bar (logo +
-        // "Nudgy" + sync pill + search). It lives in the Scaffold's
+        // "Nudgy" + status pill + search). It lives in the Scaffold's
         // topBar slot, so it shows on every screen inside NudgyApp;
         // Onboarding and Sign-in render in MainActivity (outside
         // NudgyApp), so the prototype's hide rule holds structurally.
@@ -333,6 +338,7 @@ fun NudgyApp(
             topBar = {
                 NudgyTopBar(
                     isOnline = isOnline,
+                    isGuest = isGuest,
                     // The hero magnifier's old wiring, moved to the top
                     // bar (spec §4): plain navigate, back pops to Today.
                     onSearchClick = { navController.navigate(NudgyRoute.Search.route) }
@@ -1398,7 +1404,7 @@ private val bottomNavEntries = listOf(
 internal fun shouldShowBottomNav(isImeVisible: Boolean): Boolean = !isImeVisible
 
 /**
- * Design fix 1 — reactive network state for the top-bar sync pill.
+ * Design fix 1 — reactive network state for the top-bar status pill.
  * The pill is network online/offline (prototype JS index.html:2219-2224),
  * so a one-shot check is not enough: a NetworkCallback keeps the pill
  * live as connectivity changes. The initial value is the same one-shot

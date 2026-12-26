@@ -307,7 +307,7 @@
     <string name="onboarding_tagline">তোমার দিন, নরমভাবে গুছিয়ে রাখা।</string>
     <string name="onboarding_slide1_pill">ধাপ ১ / ৩ · চ্যাট</string>
     <string name="onboarding_slide1_title">শুধু বলে দাও</string>
-    <string name="onboarding_slide1_body">ইংরেজি বা বাংলায় বলো বা লেখো। Nudgy সেটাকে টাস্ক আর রিমাইন্ডার বানায়, আর সেভ করার আগে তোমাকে জিজ্ঞেস করে।</string>
+    <string name="onboarding_slide1_body">ইংরেজি বা বাংলায় বলো বা লেখো। Nudgy সেটাকে টাস্ক আর রিমাইন্ডার বানিয়ে সঙ্গে সঙ্গে সেভ করে — চাইলে Undo করে ফিরিয়ে নিতে পারো।</string>
     <string name="onboarding_slide2_pill">ধাপ ২ / ৩ · পরিকল্পনা</string>
     <string name="onboarding_slide2_title">তোমার দিন, সাজানো</string>
     <string name="onboarding_slide2_body">এক নজরে তোমার সারাদিনের সূচি দেখো, ফাঁকা সময় খুঁজে পাও, আর ঠিক সময়ে রিমাইন্ডার পাও।</string>
@@ -439,9 +439,12 @@
 
     <!-- Global search screen (S6-4) -->
     <string name="search_title">খুঁজুন</string>
-    <!-- Design fix 1 — top-bar sync pill (prototype .syncpill). -->
-    <string name="topbar_synced">সিঙ্ক হয়েছে</string>
+    <!-- Design fix 1 — top-bar status pill (prototype .syncpill).
+         Honest states only: the pill knows network + guest, never
+         claims a sync it cannot prove. -->
+    <string name="topbar_online">অনলাইন</string>
     <string name="topbar_offline">অফলাইন</string>
+    <string name="topbar_not_synced">সিঙ্ক হয় না</string>
     <string name="search_hint">টাস্ক, শিডিউল, নোট, গ্রুপ খুঁজুন…</string>
     <string name="search_section_tasks">টাস্ক</string>
     <string name="search_section_schedules">শিডিউল</string>

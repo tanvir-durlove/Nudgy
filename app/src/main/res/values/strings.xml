@@ -308,7 +308,7 @@
     <string name="onboarding_tagline">Your day, gently kept on track.</string>
     <string name="onboarding_slide1_pill">Step 1 of 3 · Chat</string>
     <string name="onboarding_slide1_title">Just say it</string>
-    <string name="onboarding_slide1_body">Speak or type in English or Bangla. Nudgy turns it into tasks and reminders, and asks before it saves anything.</string>
+    <string name="onboarding_slide1_body">Speak or type in English or Bangla. Nudgy turns it into tasks and reminders, saves them right away, and lets you undo.</string>
     <string name="onboarding_slide2_pill">Step 2 of 3 · Plan</string>
     <string name="onboarding_slide2_title">Your day, planned</string>
     <string name="onboarding_slide2_body">See your schedule at a glance, find free slots, and get reminded right on time.</string>
@@ -451,9 +451,12 @@
 
     <!-- Global search screen (S6-4) -->
     <string name="search_title">Search</string>
-    <!-- Design fix 1 — top-bar sync pill (prototype .syncpill). -->
-    <string name="topbar_synced">Synced</string>
+    <!-- Design fix 1 — top-bar status pill (prototype .syncpill).
+         Honest states only: the pill knows network + guest, never
+         claims a sync it cannot prove. -->
+    <string name="topbar_online">Online</string>
     <string name="topbar_offline">Offline</string>
+    <string name="topbar_not_synced">Not synced</string>
     <string name="search_hint">Search tasks, schedules, notes, groups…</string>
     <string name="search_section_tasks">Tasks</string>
     <string name="search_section_schedules">Schedules</string>

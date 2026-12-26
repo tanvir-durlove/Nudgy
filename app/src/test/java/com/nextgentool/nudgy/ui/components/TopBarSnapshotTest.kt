@@ -10,7 +10,7 @@ import org.junit.Test
  * Design fix 1 — the prototype's persistent app bar, pixel-verified.
  *
  * Proven mismatch (design audit): the prototype's app bar (logo +
- * "Nudgy" + "Synced" pill + search icon) existed on no screen in the
+ * "Nudgy" + status pill + search icon) existed on no screen in the
  * app. This golden pins the app bar in its default (online) state.
  *
  * Paparazzi, not Robolectric — it renders in Paparazzi's own layoutlib

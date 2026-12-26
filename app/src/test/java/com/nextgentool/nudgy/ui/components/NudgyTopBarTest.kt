@@ -7,6 +7,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import com.nextgentool.nudgy.ui.theme.NudgyTheme
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -16,13 +17,16 @@ import org.robolectric.annotation.Config
 
 /**
  * Design fix 1 — the prototype's persistent app bar (index.html:371-378):
- * logo mark + "Nudgy" brand name + sync pill + search icon.
+ * logo mark + "Nudgy" brand name + status pill + search icon.
  *
- * The sync pill is network online/offline (prototype JS
- * index.html:2219-2224): online shows "Synced" + teal dot, offline
- * shows "Offline" + coral dot. The pill state is a plain parameter
- * here ([isOnline]) — the NetworkCallback observation lives in
- * NudgyApp, so this test drives both states directly.
+ * The pill claims only what it can prove: it used to read "Synced"
+ * whenever the network was up — false for a guest (nothing leaves
+ * the device) and false after a failed sync. Now: guest → "On this
+ * device" (online or not), signed-in online → "Online", signed-in
+ * offline → "Offline". The inputs are plain parameters here
+ * ([isOnline], [isGuest]) — the NetworkCallback observation and the
+ * auth state live in NudgyApp/MainActivity, so this test drives
+ * every state directly.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [36])
@@ -31,33 +35,83 @@ class NudgyTopBarTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private fun setTopBarContent(isOnline: Boolean, onSearchClick: () -> Unit = {}) {
+    private fun setTopBarContent(
+        isOnline: Boolean,
+        isGuest: Boolean = false,
+        onSearchClick: () -> Unit = {}
+    ) {
         composeRule.setContent {
             NudgyTheme {
-                NudgyTopBar(isOnline = isOnline, onSearchClick = onSearchClick)
+                NudgyTopBar(
+                    isOnline = isOnline,
+                    isGuest = isGuest,
+                    onSearchClick = onSearchClick
+                )
             }
         }
         composeRule.waitForIdle()
     }
 
     @Test
-    fun `online top bar shows logo, brand name, Synced pill and search button`() {
+    fun `pill state - guest wins over network, signed-in follows network`() {
+        assertEquals(
+            TopBarPillState.NOT_SYNCED,
+            topBarPillState(isOnline = true, isGuest = true)
+        )
+        assertEquals(
+            TopBarPillState.NOT_SYNCED,
+            topBarPillState(isOnline = false, isGuest = true)
+        )
+        assertEquals(
+            TopBarPillState.ONLINE,
+            topBarPillState(isOnline = true, isGuest = false)
+        )
+        assertEquals(
+            TopBarPillState.OFFLINE,
+            topBarPillState(isOnline = false, isGuest = false)
+        )
+    }
+
+    @Test
+    fun `online top bar shows logo, brand name, Online pill and search button`() {
         setTopBarContent(isOnline = true)
 
         composeRule.onNodeWithContentDescription("Nudgy logo").assertIsDisplayed()
         composeRule.onNodeWithText("Nudgy").assertIsDisplayed()
         composeRule.onNodeWithTag("sync_pill").assertIsDisplayed()
-        composeRule.onNodeWithText("Synced").assertIsDisplayed()
+        composeRule.onNodeWithText("Online").assertIsDisplayed()
+        // The old false claim is gone in every state.
+        composeRule.onNodeWithText("Synced").assertDoesNotExist()
         composeRule.onNodeWithTag("search_button").assertIsDisplayed()
     }
 
     @Test
-    fun `offline top bar shows Offline pill and no Synced text`() {
+    fun `offline top bar shows Offline pill and no Online or Synced text`() {
         setTopBarContent(isOnline = false)
 
         composeRule.onNodeWithTag("sync_pill").assertIsDisplayed()
         composeRule.onNodeWithText("Offline").assertIsDisplayed()
+        composeRule.onNodeWithText("Online").assertDoesNotExist()
         composeRule.onNodeWithText("Synced").assertDoesNotExist()
+    }
+
+    @Test
+    fun `guest top bar shows Not synced even when online`() {
+        setTopBarContent(isOnline = true, isGuest = true)
+
+        composeRule.onNodeWithTag("sync_pill").assertIsDisplayed()
+        composeRule.onNodeWithText("Not synced").assertIsDisplayed()
+        composeRule.onNodeWithText("Online").assertDoesNotExist()
+        composeRule.onNodeWithText("Synced").assertDoesNotExist()
+    }
+
+    @Test
+    fun `guest top bar shows Not synced even when offline`() {
+        setTopBarContent(isOnline = false, isGuest = true)
+
+        composeRule.onNodeWithTag("sync_pill").assertIsDisplayed()
+        composeRule.onNodeWithText("Not synced").assertIsDisplayed()
+        composeRule.onNodeWithText("Offline").assertDoesNotExist()
     }
 
     @Test
