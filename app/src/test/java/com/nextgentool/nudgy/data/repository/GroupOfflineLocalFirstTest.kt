@@ -772,12 +772,14 @@ class GroupOfflineLocalFirstTest {
     private fun storeEntry(
         key: String = "k1",
         title: String = "Homework",
-        createdAt: Long = 1_000L
+        createdAt: Long = 1_000L,
+        version: String? = null
     ) = GroupPendingWrite(
         key = key,
         op = GroupPendingOp.WRITE_ITEM,
         groupId = "g1",
         itemId = "item-1",
+        version = version,
         fields = mapOf("title" to title),
         createdAtEpochMillis = createdAt
     )
@@ -899,10 +901,199 @@ class GroupOfflineLocalFirstTest {
     @Test
     fun `not-ready entry is held out of drains until local apply finishes`() {
         val store = GroupPendingWriteStore(context)
-        store.put(storeEntry(), ready = false)
+        val entry = storeEntry(version = "v1")
+        store.put(entry, ready = false)
         assertFalse(store.isReady("k1"))
-        store.markReady("k1")
+        store.markReady(entry)
         assertTrue(store.isReady("k1"))
+        assertTrue(store.flow.value.single().ready)
+    }
+
+    @Test
+    fun `accepted edit survives newer overlapping edit failure`() {
+        // CodeRabbit Major (PR #295 full review): edit A applies
+        // while newer edit B occupies the same key, so A's
+        // acceptance was only a key marker; B's cleanup removal
+        // erased the marker, restored A ready=false, and B's
+        // rejection then purged the accepted A — storage healthy,
+        // no restart, edit lost.
+        val store = GroupPendingWriteStore(context)
+        store.setActiveOwner("user-1")
+        val editA = storeEntry(title = "Draft", version = "v-a")
+            .copy(ownerUid = "user-1")
+        store.put(editA, ready = false)
+        // B coalesces over A before either application finishes;
+        // B's cleanup snapshot is A as published (ready=false).
+        val previous = store.flow.value.single { it.key == "k1" }
+        assertFalse(previous.ready)
+        val editB = storeEntry(title = "Final", createdAt = 2_000L, version = "v-b")
+            .copy(ownerUid = "user-1")
+        store.put(editB, ready = false)
+
+        // A finishes first: accepted, but B still in flight.
+        store.markReady(editA)
+        assertEquals(listOf("Final"), store.flow.value.map { it.fields["title"] })
+
+        // B's local apply fails: cleanup removes B, restores A,
+        // then the rejection releases the last in-flight count.
+        assertTrue(store.removeIfEquals(store.flow.value.single()))
+        store.put(previous, ready = previous.ready, trackNotReady = false)
+        store.markRejected(editB)
+
+        // A is back, drainable — not purged with B's rejection.
+        val restored = store.flow.value.single()
+        assertEquals("Draft", restored.fields["title"])
+        assertTrue(restored.ready)
+        assertEquals("v-a", restored.version)
+    }
+
+    @Test
+    fun `latest accepted edit survives two newer failures`() {
+        // Chain form of the same Major: A and B both accepted,
+        // C fails and its cleanup restores B's snapshot; B must
+        // settle drainable, and a further failure restoring a
+        // rejected snapshot must still fall back to the latest
+        // accepted version instead of purging it.
+        val store = GroupPendingWriteStore(context)
+        store.setActiveOwner("user-1")
+        val editA = storeEntry(title = "Draft", version = "v-a")
+            .copy(ownerUid = "user-1")
+        store.put(editA, ready = false)
+        val editB = storeEntry(title = "Final", createdAt = 2_000L, version = "v-b")
+            .copy(ownerUid = "user-1")
+        store.put(editB, ready = false)
+        store.markReady(editA)
+        store.markReady(editB)
+        // B settled ready; A's acceptance is superseded.
+        assertTrue(store.flow.value.single().ready)
+        assertEquals("Final", store.flow.value.single().fields["title"])
+
+        val previous = store.flow.value.single()
+        val editC = storeEntry(title = "Broken", createdAt = 3_000L, version = "v-c")
+            .copy(ownerUid = "user-1")
+        store.put(editC, ready = false)
+        assertTrue(store.removeIfEquals(store.flow.value.single()))
+        store.put(previous, ready = previous.ready, trackNotReady = false)
+        store.markRejected(editC)
+        val restored = store.flow.value.single()
+        assertEquals("Final", restored.fields["title"])
+        assertTrue(restored.ready)
+    }
+
+    @Test
+    fun `accepted snapshot never resurrects after delete supersede or clear`() {
+        // The retained snapshot must only restore a predecessor a
+        // newer failure displaced — never work a delete or the
+        // sign-out clear superseded while it was still applying.
+        val store = GroupPendingWriteStore(context)
+        store.setActiveOwner("user-1")
+        val edit = storeEntry(title = "Draft", version = "v-a")
+            .copy(ownerUid = "user-1")
+        store.put(edit, ready = false)
+        store.remove("k1")
+        store.markReady(edit)
+        assertTrue(store.flow.value.isEmpty())
+        assertTrue(store.all().isEmpty())
+
+        val edit2 = storeEntry(
+            key = "k2", title = "Final", createdAt = 2_000L, version = "v-b"
+        ).copy(ownerUid = "user-1")
+        store.put(edit2, ready = false)
+        store.clear()
+        store.markReady(edit2)
+        assertTrue(store.flow.value.isEmpty())
+        assertTrue(store.all().isEmpty())
+    }
+
+    @Test
+    fun `merge edit waits behind unready creation and lands after it`() = runTest {
+        // CodeRabbit Major (PR #295 full review): the creation's
+        // ready-promotion commit fails, leaving it accepted but
+        // ready=false; the selector skipped it without blocking
+        // dependents, so the ready merge edit drained and acked
+        // first and the creation's later full set (Homework)
+        // overwrote the edit (Final).
+        val group = createTestGroup()
+        val prefs = FailingCommitPrefs()
+        prefs.failCommits = false
+        // Fail only commits that would promote the Homework
+        // creation to ready=true; every other commit lands.
+        prefs.failWhenEntries = { entries ->
+            Regex("\"ready\":true,(?:\"version\":\"[^\"]*\",)?\"fields\":\\{[^}]*\"title\":\"Homework\"")
+                .containsMatchIn(entries)
+        }
+        val selectiveRepo = GroupRepository(
+            context, db, fake, syncWaitMs = 150L,
+            pendingWriteStore = GroupPendingWriteStore.forTest(prefs)
+        )
+        val task = (selectiveRepo.createGroupTask(
+            group.groupId, "user-1", "Homework", null,
+            5000L, Priority.MEDIUM, TaskCategory.WORK, false
+        ) as GroupResult.Ok).value
+        val creation = selectiveRepo.observePendingWrites().first()
+            .single { it.op == GroupPendingOp.WRITE_ITEM && !it.merge }
+        assertFalse(creation.ready)
+        assertNull(fake.items[group.groupId]?.get(task.id))
+
+        assertTrue(
+            selectiveRepo.updateGroupTask(
+                group.groupId, "user-1", task.copy(title = "Final")
+            ) is GroupResult.Ok
+        )
+        // The edit is ready but held behind the unready creation:
+        // never attempted, nothing reached the server.
+        val edit = selectiveRepo.observePendingWrites().first()
+            .single { it.op == GroupPendingOp.WRITE_ITEM && it.merge }
+        assertTrue(edit.ready)
+        assertEquals(0, edit.attempts)
+        assertNull(fake.items[group.groupId]?.get(task.id))
+
+        // Storage recovers: creation promotes and drains first,
+        // then the edit lands on top of it.
+        prefs.failWhenEntries = null
+        selectiveRepo.retryPendingGroupWrites()
+        awaitCondition { selectiveRepo.observePendingWrites().first().isEmpty() }
+        assertEquals(1, fake.items[group.groupId]?.size)
+        assertEquals("Final", fake.items[group.groupId]?.get(task.id)?.get("title"))
+        selectiveRepo.stopGroupSync()
+    }
+
+    @Test
+    fun `stale worker adoption cannot purge the new account pending writes`() {
+        // CodeRabbit Major (PR #295 full review): the worker read
+        // account A's uid, sign-out + sign-in as B finished, then
+        // unconditional adoption reset the owner to A and purged
+        // B's accepted pending writes.
+        val store = GroupPendingWriteStore(context)
+        // Fresh process: no session noted, adoption works.
+        val freshGeneration = store.sessionGeneration()
+        assertTrue(store.adoptPendingOwner("user-1", freshGeneration))
+        assertTrue(store.isSessionCurrent("user-1", freshGeneration))
+
+        // A second worker tick captures the generation, then the
+        // account switch completes before it adopts: sign-out
+        // notes the transition, B establishes and queues work.
+        val staleGeneration = store.sessionGeneration()
+        GroupPendingWriteStore.noteSessionTransition(null)
+        store.clear()
+        store.setActiveOwner("user-2")
+        store.put(
+            storeEntry(key = "k2", title = "B work", version = "v-b")
+                .copy(ownerUid = "user-2")
+        )
+        assertEquals(listOf("k2"), store.flow.value.map { it.key })
+
+        // The stale worker refuses: B's owner and entry untouched.
+        assertFalse(store.adoptPendingOwner("user-1", staleGeneration))
+        assertFalse(store.isSessionCurrent("user-1", staleGeneration))
+        assertEquals(listOf("k2"), store.flow.value.map { it.key })
+        assertEquals("B work", store.flow.value.single().fields["title"])
+
+        // A worker for the live session still adopts normally.
+        val liveGeneration = store.sessionGeneration()
+        assertTrue(store.adoptPendingOwner("user-2", liveGeneration))
+        assertTrue(store.isSessionCurrent("user-2", liveGeneration))
+        assertEquals(listOf("k2"), store.flow.value.map { it.key })
     }
 
 
@@ -936,6 +1127,11 @@ class GroupOfflineLocalFirstTest {
      */
     private class FailingCommitPrefs : SharedPreferences {
         var failCommits = true
+        // Selective failure: fail only commits whose entries JSON
+        // matches (e.g. one entry's ready-promotion), while every
+        // other commit lands — the transient-storage shape behind
+        // the unready-creation Major.
+        var failWhenEntries: ((String) -> Boolean)? = null
         private val values = mutableMapOf<String, Any?>()
         override fun getAll(): MutableMap<String, *> = values.toMutableMap()
         override fun getString(key: String, defValue: String?): String? =
@@ -971,8 +1167,11 @@ class GroupOfflineLocalFirstTest {
             override fun remove(key: String) = apply { pending[key] = null }
             override fun clear() = apply { clearAll = true }
             override fun commit(): Boolean {
+                val entries = pending["entries"] as? String
+                val selectiveFail = entries != null &&
+                    failWhenEntries?.invoke(entries) == true
                 applyToMemory()
-                return !failCommits
+                return !failCommits && !selectiveFail
             }
             override fun apply() = applyToMemory()
             private fun applyToMemory() {

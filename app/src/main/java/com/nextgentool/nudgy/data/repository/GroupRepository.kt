@@ -315,7 +315,15 @@ class GroupRepository(
             // local application promotes it (CodeRabbit Major +
             // Minor, PR #295).
             pendingStore.adoptOwnerIfNone(ownerUid)
-            val storedEntry = entry.copy(ownerUid = ownerUid, ready = false)
+            // Each attempt gets its own version: acceptance is
+            // recorded against this version, so an overlapping
+            // newer edit's cleanup cannot erase it (CodeRabbit
+            // Major, PR #295 full review).
+            val storedEntry = entry.copy(
+                ownerUid = ownerUid,
+                ready = false,
+                version = UUID.randomUUID().toString()
+            )
             val previous = pendingWrites().firstOrNull { it.key == entry.key }
             // Outbox first, local row second: an observer who sees
             // the row (Room flow) always sees the pending entry too.
@@ -353,13 +361,13 @@ class GroupRepository(
                 } catch (cleanup: Exception) {
                     Log.w(TAG, "pending-write cleanup failed: ${cleanup.message}")
                 } finally {
-                    pendingStore.markRejected(entry.key)
+                    pendingStore.markRejected(storedEntry)
                 }
                 if (e is CancellationException) throw e
                 Log.w(TAG, "group local apply failed: ${e.message}")
                 return EnqueueOutcome.FAILED
             }
-            pendingStore.markReady(entry.key)
+            pendingStore.markReady(storedEntry)
             // First attempt inline, oldest-first, inside the wait
             // budget: online the ack lands before the caller returns
             // (the pre-local-first observable behaviour), offline the
@@ -376,7 +384,12 @@ class GroupRepository(
             // under another session owner is still pending work,
             // never an ack.
             val acked = !pendingStore.containsKey(entry.key)
-            if (!acked) launchDrainLoop()
+            // Also when this ack releases a dependent that was
+            // held behind this entry (creation acked, merge edit
+            // waiting): the inline pass stopped at this key, so a
+            // background pass must carry the dependent instead of
+            // stranding it until the next trigger.
+            if (!acked || pendingWrites().isNotEmpty()) launchDrainLoop()
             return if (acked) EnqueueOutcome.ACKED else EnqueueOutcome.PENDING
         } finally {
             GroupPendingWriteStore.unregisterInline(job)
@@ -441,27 +454,47 @@ class GroupRepository(
         // application; purge dead rejected entries.
         pendingStore.prepareForDrain()
         val failedThisPass = mutableSetOf<String>()
-        // Docs whose creation (a non-merge write) failed this pass:
-        // a dependent entry for the same doc must wait behind it.
-        // Draining a completion now would read a missing remote doc,
-        // mistake it for a remote delete and ack the completion away
-        // (CodeRabbit Major, PR #293); draining a merge edit now
-        // would set-merge a partial doc into existence, ack the edit
-        // away, and the creation's later full set would overwrite
-        // the edit (CodeRabbit Major, PR #294). Deletes are exempt:
-        // they supersede the queued creation instead of depending
-        // on it. Unrelated entries still drain.
-        val failedCreateIds = mutableSetOf<String>()
         // Loop guard: a coalesced-newer return must make progress.
         // If the same entry comes back unchanged, treat it as failed
         // this pass instead of spinning on it forever.
         var lastCoalescedKey: String? = null
         while (true) {
-            val entry = pendingWrites().firstOrNull {
+            // A dependent entry must wait behind its doc's pending
+            // creation (a non-merge write) until that creation is
+            // acked or superseded — whether the creation failed
+            // this pass, is still applying locally, or is accepted
+            // but ready=false because its promotion commit failed.
+            // The selector previously skipped an unready creation
+            // without blocking dependents, so a ready merge edit
+            // drained and acked first and the creation's later
+            // full set overwrote it (CodeRabbit Major, PR #295
+            // full review; failed-creation cases were PR #293/#294).
+            // Draining a completion early would likewise read a
+            // missing remote doc, mistake it for a remote delete
+            // and ack the completion away. Deletes are exempt:
+            // they supersede the queued creation instead of
+            // depending on it. Unrelated entries still drain, and
+            // the creation itself is never blocked by its own id,
+            // so each pass makes progress creation-first.
+            val pending = pendingWrites()
+            val pendingCreateIds = pending
+                .filter { !it.merge }
+                .flatMap { entry ->
+                    when (entry.op) {
+                        GroupPendingOp.WRITE_ITEM,
+                        GroupPendingOp.WRITE_LIST_ITEM ->
+                            listOfNotNull(entry.itemId)
+                        GroupPendingOp.WRITE_LIST ->
+                            listOfNotNull(entry.listId)
+                        else -> emptyList()
+                    }
+                }
+                .toSet()
+            val entry = pending.firstOrNull {
                 it.key !in failedThisPass &&
                     it.ready &&
                     pendingStore.isReady(it.key) &&
-                    !waitsBehindFailedCreate(it, failedCreateIds)
+                    !waitsBehindPendingCreate(it, pendingCreateIds)
             } ?: return
             var coalescedNewer = drainOne(entry)
             if (coalescedNewer && entry.key == lastCoalescedKey) {
@@ -470,33 +503,24 @@ class GroupRepository(
             lastCoalescedKey = if (coalescedNewer) entry.key else null
             if (!coalescedNewer && pendingWrites().any { it.key == entry.key }) {
                 failedThisPass += entry.key
-                if (!entry.merge) {
-                    when (entry.op) {
-                        GroupPendingOp.WRITE_ITEM,
-                        GroupPendingOp.WRITE_LIST_ITEM ->
-                            entry.itemId?.let { failedCreateIds += it }
-                        GroupPendingOp.WRITE_LIST ->
-                            entry.listId?.let { failedCreateIds += it }
-                        else -> Unit
-                    }
-                }
             }
             if (entry.key == stopAfterKey && !coalescedNewer) return
         }
     }
 
     /**
-     * True when [entry] depends on a doc whose creation failed this
-     * pass and must wait for a later pass (see [drainPass]): a merge
+     * True when [entry] depends on a doc whose creation is still
+     * pending and must wait behind it (see [drainPass]): a merge
      * edit/rename/done/assign of the doc itself, a completion or
-     * comment on it, or anything under a list whose creation failed.
-     * Deletes never wait — they supersede the creation.
+     * comment on it, or anything under a list whose creation is
+     * pending. The creation entry itself never waits behind its
+     * own id. Deletes never wait — they supersede the creation.
      */
-    private fun waitsBehindFailedCreate(
+    private fun waitsBehindPendingCreate(
         entry: GroupPendingWrite,
-        failedCreateIds: Set<String>
+        pendingCreateIds: Set<String>
     ): Boolean {
-        if (failedCreateIds.isEmpty()) return false
+        if (pendingCreateIds.isEmpty()) return false
         // Deletes never wait, child deletes included: deleting a
         // shared-list item/comment supersedes its queued writes
         // and Firestore authorizes it independently of whether the
@@ -511,11 +535,11 @@ class GroupRepository(
         ) {
             return false
         }
-        val underFailedList = entry.listId != null &&
-            entry.listId in failedCreateIds &&
+        val underPendingList = entry.listId != null &&
+            entry.listId in pendingCreateIds &&
             !(entry.op == GroupPendingOp.WRITE_LIST && !entry.merge)
-        if (underFailedList) return true
-        if (entry.itemId == null || entry.itemId !in failedCreateIds) return false
+        if (underPendingList) return true
+        if (entry.itemId == null || entry.itemId !in pendingCreateIds) return false
         return entry.merge ||
             entry.op == GroupPendingOp.COMPLETION ||
             entry.op == GroupPendingOp.WRITE_COMMENT
@@ -2100,16 +2124,27 @@ class GroupRepository(
         }
     }
 
+    /** Session generation to capture before reading the account uid. */
+    fun pendingSessionGeneration(): Long = pendingStore.sessionGeneration()
+
     /**
-     * Poll-worker session adoption: the worker constructs its own
-     * repository in a possibly fresh process, where no sync start
-     * has established the outbox owner — without this its pending
-     * guards would read an isolated (empty) flow and reconcile
-     * could delete not-yet-acked rows.
+     * Poll-worker session adoption, bound to the generation
+     * captured before the worker read [userId]: the worker
+     * constructs its own repository in a possibly fresh process,
+     * where no sync start has established the outbox owner —
+     * without this its pending guards would read an isolated
+     * (empty) flow and reconcile could delete not-yet-acked
+     * rows. False = the session changed since the capture
+     * (sign-out / another account): owner and pending writes are
+     * untouched and the worker must stop (CodeRabbit Major,
+     * PR #295 full review).
      */
-    fun adoptPendingOwner(userId: String) {
-        pendingStore.setActiveOwner(userId)
-    }
+    fun adoptPendingOwner(userId: String, generation: Long): Boolean =
+        pendingStore.adoptPendingOwner(userId, generation)
+
+    /** True while the worker's captured session is still live. */
+    fun isPendingSessionCurrent(userId: String, generation: Long): Boolean =
+        pendingStore.isSessionCurrent(userId, generation)
 
     /** One process-wide reconnect callback (see companion). */
     private fun registerConnectivityDrain() {
